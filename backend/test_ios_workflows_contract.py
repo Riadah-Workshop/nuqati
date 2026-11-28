@@ -119,6 +119,15 @@ def test_ios_builds_get_the_same_build_settings_as_android():
     assert "vars.NUQATI_PRODUCTION_API" in release
 
 
+def test_panels_let_list_tiles_paint_their_ripples():
+    """Found by the iOS smoke test: a tile inside a coloured Container hides its tap ripple, and Flutter's debug check says so."""
+    for name in ("driver_app", "manager_app"):
+        text = _text(ROOT / name / "main.dart")
+        panel = [line for line in text.splitlines() if line.strip().startswith("Widget panel(")]
+        assert len(panel) == 1, name
+        assert "child:Material(type:MaterialType.transparency,child:child)" in panel[0], f"{name}: panel() must wrap its child in a Material"
+
+
 def test_ios_icons_are_square_1024_and_opaque():
     for app in ("driver_app", "manager_app"):
         data = (ROOT / app / "assets" / "nuqati_icon_ios.png").read_bytes()

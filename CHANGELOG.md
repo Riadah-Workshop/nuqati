@@ -16,6 +16,7 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - **The app icon was 110 x 95 with transparency**; Apple needs a 1024 x 1024 opaque PNG. A clean redraw of the existing mark is included.
 - `build-ios.yml` did not copy `nuqati_network.dart`; the iOS builds did not pass the manager's `MAPTILER_API_KEY` or the driver's
   `NUQATI_FALLBACK_API` that the Android builds pass.
+- Both apps: a switch or tick box inside a coloured panel (the manager's "Remember me", the driver's settings switches) could not show its tap ripple; Flutter's debug check reported it when the iOS smoke test opened the sign-in screen. The panels now wrap their content in a transparent `Material`. No visual change otherwise.
 - Driver, *Check tracking permissions* on iOS no longer talks about Android battery settings or requests the Android-only battery permission.
 
 #### Added
