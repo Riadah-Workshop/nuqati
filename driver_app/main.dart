@@ -620,7 +620,10 @@ Future<bool> trackingPermissionsReady() async {
 }
 final FlutterLocalNotificationsPlugin nuqatiAlerts=FlutterLocalNotificationsPlugin();
 Future<void> initializeViolationAlerts({bool requestPermission=true}) async {
- const settings=InitializationSettings(android:AndroidInitializationSettings('ic_bg_service_small'),iOS:DarwinInitializationSettings());
+ // iOS: initialize() must not open the system notification dialog by itself. main() awaits it before runApp, so the first launch showed a
+ // blank screen until the driver answered, and a test or a driver who never answers kept the app from starting. The dialog is requested
+ // with the other permissions in checkTrackingRequirements().
+ const settings=InitializationSettings(android:AndroidInitializationSettings('ic_bg_service_small'),iOS:DarwinInitializationSettings(requestAlertPermission:false,requestBadgePermission:false,requestSoundPermission:false));
  await nuqatiAlerts.initialize(settings);
  const channel=AndroidNotificationChannel('nuqati_violations_v1','Driving safety warnings',description:'Speeding, braking, acceleration and cornering alerts',importance:Importance.high,playSound:true,enableVibration:true);
  final android=nuqatiAlerts.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();

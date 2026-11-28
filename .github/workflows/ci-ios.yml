@@ -72,6 +72,7 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
       - name: Build the app and start it on the simulator
+        timeout-minutes: 30
         working-directory: ${{ matrix.app }}_app
         run: >
           flutter test integration_test/ios_smoke_test.dart

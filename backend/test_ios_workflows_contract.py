@@ -128,6 +128,21 @@ def test_panels_let_list_tiles_paint_their_ripples():
         assert "child:Material(type:MaterialType.transparency,child:child)" in panel[0], f"{name}: panel() must wrap its child in a Material"
 
 
+def test_ios_start_up_never_waits_for_a_system_dialog():
+    """Found on the first simulator run: DarwinInitializationSettings() asks for notification permission inside initialize(),
+    main() awaits it before runApp, so the driver app showed nothing until the dialog was answered (and the smoke test hung)."""
+    main = _text(ROOT / "driver_app" / "main.dart")
+    call = re.search(r"DarwinInitializationSettings\(([^)]*)\)", main)
+    assert call, "the iOS notification settings moved; update this test"
+    for flag in ("requestAlertPermission", "requestBadgePermission", "requestSoundPermission"):
+        assert f"{flag}:false" in call.group(1), f"{flag} must be false so start-up never opens a system dialog"
+    assert "ph.Permission.notification.request()" in main, "notifications must still be requested, with the other permissions"
+    for app in ("driver_app", "manager_app"):
+        smoke = _text(ROOT / app / "integration_test" / "ios_smoke_test.dart")
+        assert smoke.count("timeout: limit") == smoke.count("testWidgets("), f"{app}: every smoke test needs a time limit"
+    assert "timeout-minutes:" in _text(WORKFLOWS / "ci-ios.yml")
+
+
 def test_ios_icons_are_square_1024_and_opaque():
     for app in ("driver_app", "manager_app"):
         data = (ROOT / app / "assets" / "nuqati_icon_ios.png").read_bytes()
