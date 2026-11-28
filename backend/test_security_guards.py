@@ -204,6 +204,7 @@ AUDITED_HANDLERS = {
     "create_report": "report_subscription.create",
     "toggle_report": "report_subscription.toggle",
     "delete_report": "report_subscription.delete",
+    "retract_announcement": "announcement.retract",
 }
 
 # Functions that are not routes but write audit rows for the routes that call them (two-step sign-in, reviewed).
@@ -211,6 +212,7 @@ AUDIT_HELPERS = {
     "verify_second_factor": "auth.mfa",  # app/mfa_db.py: every check of a code: ok, failed, locked, error
     "_check_password": "auth.mfa_password",  # features/mfa_accounts.py: a wrong password on an account-security action
     "main": "auth.mfa_reset",  # app/mfa_tools.py: the server command
+    "create_announcement": "announcement.send",  # features/announcements.py: the send route and the monthly award message both call it
 }
 
 

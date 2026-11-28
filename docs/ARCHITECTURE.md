@@ -143,12 +143,12 @@ What the server does with each sample (`submit_sample` in `features/trips.py`):
   `features/` modules, `hardware.py`, `report_subscriptions.py` reads and writes them with `text()` SQL): audit and evidence tables (privacy requests and
   audit, lifecycle, notification, tracking heartbeat, safety observations, admin trip actions),
   trip numbering and client-ID / sample / event receipts, driver service history, dashboard
-  account tokens, two-step sign-in (`user_mfa`, `user_mfa_recovery_codes`; accessed by `mfa_db.py`), workshop assistance requests, mobile diagnostics, telematics devices and
+  account tokens, two-step sign-in (`user_mfa`, `user_mfa_recovery_codes`; accessed by `mfa_db.py`), driver announcements (`announcements`, `announcement_recipients`; `features/announcements.py`, rules in `announcement_logic.py`), workshop assistance requests, mobile diagnostics, telematics devices and
   points, report email subscriptions, the security audit trail (`audit.py`) and the auth
   rate-limit table (`auth_limits.py`).
   `vehicle_handover.py` defines its own ORM tables, including photos stored as binary rows.
 - **Migrations (Alembic, since Phase 3.3; the only way the schema changes since Phase 3.4).** `backend/app/migrations/` holds
-  numbered revisions; `0001` is the baseline, the schema the application used to build by itself, `0002` adds the two-step sign-in tables. `python -m app.migrate`
+  numbered revisions; `0001` is the baseline, the schema the application used to build by itself, `0002` adds the two-step sign-in tables, `0003` the driver announcements. `python -m app.migrate`
   applies them and adopts an existing database without changing it (`docs/DEVELOPMENT.md` section 6). The `api` container
   runs it before the API starts (`NUQATI_RUN_MIGRATIONS=0` skips it). The application code creates no table, column or index:
   a test fails if it tries, and CI checks that the ORM models match the migrated schema. The SQL uses PostgreSQL features

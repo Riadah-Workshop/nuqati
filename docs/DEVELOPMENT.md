@@ -71,6 +71,8 @@ What the backend test files cover:
 | `test_concept_reports.py` | API (in-memory SQLite) | report suite queries and Excel / CSV / PDF export |
 | `test_mfa_units.py` | unit | two-step sign-in: TOTP against the RFC 6238 test vectors, replay refusal, encrypted secrets and key rotation, recovery codes, guessing lock, settings checks, step tokens |
 | `test_auth_runtime_postgres.py` | API (PostgreSQL) | login, scoping, drivers, maintenance; imports `app.main`, so it proves the app boots on PostgreSQL |
+| `test_announcement_logic.py` | unit | manager messages to drivers: text cleaning (control and direction-override characters, length), time zones, audience choice (all, sites, chosen drivers), who receives, categories match the database constraint |
+| `test_announcements_postgres.py` | API (PostgreSQL) | announcements end to end: who may send, exactly who receives (active, with an app account, own company), audience fixed at send time, inbox per driver, read tracking, retract, expiry, company separation, audit rows without the text, cascades |
 | `test_mfa_postgres.py` | API (PostgreSQL) | two-step sign-in end to end: enrolment, second step, recovery codes, lock, required roles, authenticator change, reset (button and `app.mfa_tools`), encrypted storage, fail-closed on a lost key |
 | `test_security_audit_postgres.py` | API (PostgreSQL) | audit rows for sign-ins and edits, logout revokes the token, company-scoped audit endpoint, secret rotation end to end, API docs off |
 

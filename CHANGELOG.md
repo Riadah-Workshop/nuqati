@@ -5,6 +5,31 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 6.1: messages from managers to drivers (backend)
+
+#### Added
+- **Managers can send a message to drivers**: to all drivers of the company, to one or more sites, to chosen drivers or to a single driver. A message
+  has a title, a text, a category (announcement, advertising, meeting, recognition, other), an optional meeting time and an optional expiry.
+  Sending is for company admins and fleet managers (`POST /api/v1/announcements`); the sender first asks `GET /api/v1/announcements/audience` for the
+  sites and the drivers who can receive a message (active, with an app account).
+- The list shows, per message, how many phones fetched it and how many drivers opened it; the detail shows this per driver. A message can be
+  retracted (hidden from the drivers, record kept).
+- Drivers get an inbox (`GET /api/v1/mobile/inbox`, `after_id` for polling, `POST .../{id}/read`, `POST .../read-all`). A driver sees only their own
+  messages and never who else received or read them.
+- Plain text only: control characters and text-direction override characters are removed, nothing is interpreted as HTML or as a link. The audience
+  is fixed when the message is sent. Choosing a driver of another company, or one who cannot receive, is refused and nothing is stored.
+- Rate limit `announce` (10, then 0.05 per second per user), documented in `docs/OPERATIONS.md` section 7.
+- Migration `0003` (`announcements`, `announcement_recipients`). The audit trail records send and retract with the category, the audience kind and the
+  number of recipients, never the text. `docs/compliance/DATA_INVENTORY.md` and `RETENTION_SCHEDULE.md` (R17, proposed 12 months) list the new data.
+- Tests: `test_announcement_logic.py` (50 cases, no server needed) and `test_announcements_postgres.py` (22 end-to-end cases, run by CI).
+
+#### Changed
+- The CI job **Migrations** expects revision `0003` and uses `0004` for its throw-away revisions.
+
+#### Not yet included
+- Screens (web "Messages", driver inbox) and the monthly best-driver recognition come in the following pull requests. Without a push service
+  (Firebase / Apple), a phone fetches new messages while the app is open or running in the background; see the proposal in the project documents.
+
 ### Phase 5.9: iOS groundwork (driver and manager)
 
 #### Found and fixed (by running the iOS build on a macOS runner, which nobody had done since Flutter changed its iOS template)
