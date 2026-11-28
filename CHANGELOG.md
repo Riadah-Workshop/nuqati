@@ -5,6 +5,23 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 6.3: Messages and Driver Recognition tabs (web)
+
+#### Added
+- **Messages** tab (📣, Fleet group): write a message (announcement, advertising, meeting, recognition or other), choose **all drivers**, **chosen sites** or
+  **chosen drivers (or one driver)**, see how many drivers will receive it before sending, optionally add a meeting time and an expiry, confirm, send.
+  A table shows every message with how many drivers it reached and how many read it; the row menu opens the per-driver delivery list or retracts the
+  message. Drivers who are active but have no app account are counted and shown, so nobody assumes they were reached. Plain text only.
+- **Driver Recognition** tab (🏆, Safety group): pick a month, review the ranking with the reason next to every driver who does not qualify, remove a driver
+  (written reason) or put the driver back, see the most-improved drivers, and publish (the screen sends the fingerprint of what the manager saw and says
+  why publishing is not possible yet). After publishing: podium with certificate numbers, honour roll, revoke an award (written reason), and the
+  **best-driver announcement**: an editable text, to all drivers or to the winners only, sendable at any time and more than once. When a winner asked
+  not to be named, the screen says so and the text names nobody.
+- Both tabs are for super admin, company admin and fleet manager only (hidden in the sidebar and refused when rendering); the guided tour keeps its six groups.
+- Node tests for the screens' rules (`web/tests/ui_logic.test.ts`, 11 cases, run by the Web job with plain Node) and a source contract test
+  (`backend/test_web_messages_recognition_contract.py`: every request the screens make is a real route, manager-only, confirmations and written reasons,
+  plain-text display, both languages).
+
 ### Phase 6.2: monthly driver recognition (backend)
 
 #### Added
