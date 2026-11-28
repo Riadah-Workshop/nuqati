@@ -620,7 +620,10 @@ Future<bool> trackingPermissionsReady() async {
 }
 final FlutterLocalNotificationsPlugin nuqatiAlerts=FlutterLocalNotificationsPlugin();
 Future<void> initializeViolationAlerts({bool requestPermission=true}) async {
- const settings=InitializationSettings(android:AndroidInitializationSettings('ic_bg_service_small'),iOS:DarwinInitializationSettings());
+ // iOS: initialize() must not open the system notification dialog by itself. main() awaits it before runApp, so the first launch showed a
+ // blank screen until the driver answered, and a test or a driver who never answers kept the app from starting. The dialog is requested
+ // with the other permissions in checkTrackingRequirements().
+ const settings=InitializationSettings(android:AndroidInitializationSettings('ic_bg_service_small'),iOS:DarwinInitializationSettings(requestAlertPermission:false,requestBadgePermission:false,requestSoundPermission:false));
  await nuqatiAlerts.initialize(settings);
  const channel=AndroidNotificationChannel('nuqati_violations_v1','Driving safety warnings',description:'Speeding, braking, acceleration and cornering alerts',importance:Importance.high,playSound:true,enableVibration:true);
  final android=nuqatiAlerts.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -1862,12 +1865,15 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
 Future<void> checkTrackingRequirements() async {
   final location=await Geolocator.checkPermission();
   final notifications=await ph.Permission.notification.status;
-  final battery=await ph.Permission.ignoreBatteryOptimizations.status;
+  // The battery-optimisation exemption exists on Android only; iOS has Background App Refresh instead (a setting, not a request).
+  final battery=Platform.isAndroid?await ph.Permission.ignoreBatteryOptimizations.status:null;
   if(!mounted)return;
   await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
    title:Text(tr('Tracking setup','إعداد التتبع')),
-   content:Text('Location: $location\nNotifications: $notifications\nBattery optimization exemption: $battery\n\nRequired: Location = Allow all the time, Notifications = Allowed, Battery = Unrestricted. If any of these are missing, finish them in Android settings.'),
-   actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close')),TextButton(onPressed:(){Navigator.pop(ctx);Geolocator.openAppSettings();},child:const Text('App settings')),TextButton(onPressed:()async{Navigator.pop(ctx);await ph.Permission.notification.request();await ph.Permission.ignoreBatteryOptimizations.request();},child:const Text('Request permissions'))]));
+   content:Text(Platform.isIOS
+     ?'Location: $location\nNotifications: $notifications\n\nRequired: Location = Always, Notifications = Allowed, and Background App Refresh = On for Nuqati. If any of these are missing, finish them in iOS Settings > Nuqati.'
+     :'Location: $location\nNotifications: $notifications\nBattery optimization exemption: $battery\n\nRequired: Location = Allow all the time, Notifications = Allowed, Battery = Unrestricted. If any of these are missing, finish them in Android settings.'),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close')),TextButton(onPressed:(){Navigator.pop(ctx);Geolocator.openAppSettings();},child:const Text('App settings')),TextButton(onPressed:()async{Navigator.pop(ctx);await ph.Permission.notification.request();if(Platform.isAndroid)await ph.Permission.ignoreBatteryOptimizations.request();},child:const Text('Request permissions'))]));
  }
 
  bool gpsReady=false, gpsChecking=false; DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
@@ -2904,7 +2910,7 @@ Future<void> checkTrackingRequirements() async {
  Widget field(TextEditingController c,String label,{bool secret=false,bool numeric=false})=>TextField(controller:c,obscureText:secret,keyboardType:numeric?TextInputType.number:TextInputType.text,maxLength:numeric?10:null,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:label,labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12))));
  Widget action(String title,VoidCallback? onPressed,{bool secondary=false})=>ConstrainedBox(constraints:const BoxConstraints(minWidth:double.infinity,minHeight:50),child:ElevatedButton(onPressed:onPressed,style:ElevatedButton.styleFrom(backgroundColor:secondary?blue:lime,foregroundColor:secondary?Colors.white:navy,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),child:Text(title,style:const TextStyle(fontWeight:FontWeight.bold))));
 
- Widget panel({required Widget child})=>Container(width:double.infinity,margin:const EdgeInsets.only(bottom:14),padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:blue.withOpacity(.9),borderRadius:BorderRadius.circular(22),border:Border.all(color:Colors.white12)),child:child);
+ Widget panel({required Widget child})=>Container(width:double.infinity,margin:const EdgeInsets.only(bottom:14),padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:blue.withOpacity(.9),borderRadius:BorderRadius.circular(22),border:Border.all(color:Colors.white12)),child:Material(type:MaterialType.transparency,child:child));
  // Tiles and rows come from nuqati_adaptive.dart: no fixed heights, equal heights per row, columns follow the width and font size.
  Widget stat(String title,String value,IconData icon)=>NuqatiMetricTile(label:title,value:value,icon:icon,accent:lime,fill:blue.withOpacity(.9),large:true,border:Colors.white12);
  Widget compactMetric(String label,String value,IconData icon)=>NuqatiMetricTile(label:label,value:value,icon:icon,accent:lime,fill:navy.withOpacity(.55));
