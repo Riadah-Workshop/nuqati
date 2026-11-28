@@ -70,6 +70,8 @@ registered, that the native CoreLocation recorder answers on `nuqati/native_trac
 compiled in, and that the sign-in screen appears. A compile alone proved little here: the first version of this project compiled and would
 have started, but its app delegate never installed the tracking channel (Flutter 3.41+ starts iOS apps differently).
 
+A cold macOS job takes about 8 to 12 minutes per app. The simulator on a shared GitHub runner sometimes stalls (seen once: the job printed nothing for 20 minutes after the build); the step is limited to 20 minutes and prints the tail of a verbose log, so re-run the failed job. A job that fails with a test message is a real failure.
+
 `prepare_ios_project.py` refuses a generated project it does not understand, so a future Flutter template change fails the build with a message
 instead of shipping an app that starts but does not track.
 
@@ -115,6 +117,7 @@ Send me the diagnostics and screenshots of anything odd. iOS background behaviou
 
 * **Never run on a real iPhone.** CI proves build, start-up and wiring on a simulator (section 4). Background tracking, the permission
   dialogs on a real device, camera and notifications are unproven until section 5 is done.
+* **The simulator cannot answer system dialogs.** Anything that opens one at start-up (notifications, location) hangs the test; the app therefore asks for permissions only from *Check tracking permissions*, after the sign-in screen.
 * **`release-ios.yml` has not run** (no Apple account yet). Its first run is its first test; the usual first-time failures are a wrong Team ID,
   an API key without *Admin* access, or a bundle id that is not registered. The error text from Apple is printed in the log.
 * **No relaunch after the system ends the app.** The recorder keeps the app alive with continuous location updates, which is the supported
