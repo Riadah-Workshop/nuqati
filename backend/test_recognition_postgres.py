@@ -137,6 +137,9 @@ def world():
         db.execute(text('DELETE FROM announcements WHERE company_id IN (:a, :b)'), {'a': ids['a'], 'b': ids['b']})
         db.execute(text('DELETE FROM driving_events WHERE company_id IN (:a, :b)'), {'a': ids['a'], 'b': ids['b']})
         db.execute(text('DELETE FROM trips WHERE company_id IN (:a, :b)'), {'a': ids['a'], 'b': ids['b']})
+        # creating a vehicle also creates its default maintenance schedules (and a service may add odometer readings)
+        db.execute(text('DELETE FROM maintenance_schedules WHERE vehicle_id = ANY(:v)'), {'v': out['vehicles']})
+        db.execute(text('DELETE FROM odometer_readings WHERE vehicle_id = ANY(:v)'), {'v': out['vehicles']})
         db.execute(text('DELETE FROM vehicles WHERE id = ANY(:v)'), {'v': out['vehicles']})
         for driver_id in out['driver_ids']:
             db.execute(text('DELETE FROM driver_accounts WHERE driver_id=:d'), {'d': driver_id})
