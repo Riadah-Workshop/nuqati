@@ -242,6 +242,11 @@ EXPECTED = {
     ('GET', '/api/v1/fleet/concept-reports/{kind}'): 'report',
     ('GET', '/api/v1/fleet/concept-reports/{kind}/export'): 'export',
     ('GET', '/assignments/{assignment_id}/report'): 'export',  # router prefix is added by vehicle_handover.py
+    ('POST', '/api/v1/announcements'): 'announce',
+    ('GET', '/api/v1/announcements'): 'report',
+    ('GET', '/api/v1/announcements/audience'): 'report',
+    ('GET', '/api/v1/announcements/{announcement_id}'): 'report',
+    ('GET', '/api/v1/mobile/inbox'): 'report',
 }
 
 
