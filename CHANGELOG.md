@@ -5,6 +5,37 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 6.2: monthly driver recognition (backend)
+
+#### Added
+- **Monthly ranking of the drivers of a company** from the figures of the monthly fleet report (`GET /api/v1/recognition/preview?month=2026-10`), using
+  the company's own score model: higher is better with the 100-point score, **lower is better with Flexible RAG**. A driver needs at least **300 km**
+  and **8 active days** in the month (or the company's own scoring minimum if that is higher), must be active and have a score. Drivers who do not
+  qualify stay in the list with the reason (distance, active days, inactive, no score, excluded).
+- **Fair ties**: equal rounded scores are separated by the exact penalty; drivers who are still equal **share the rank** (1, 1, 3); more kilometres do not
+  win a tie.
+- A manager can **remove a driver from a month's ranking with a written reason** before publishing, and put the driver back.
+- **Publishing** (`POST /recognition/{month}/publish`): only from the 3rd of the next month (late-synced trips), only with the fingerprint of the ranking the
+  manager reviewed (refused with 409 if the figures moved), once per month. The result is frozen together with the rules that were applied.
+- **Honour roll** (top ten, ties share the last place), **certificates for ranks 1 to 3** and for **most improved** (largest drop in penalty against the
+  driver's own previous month, at least 10 %, both months eligible), each with a random certificate number `NQ-XXXX-XXXX-XXXX`.
+- **Revoking** an award needs a reason; the record stays, the award disappears from the drivers' screens.
+- **Announce the best driver** (`POST /recognition/{month}/announce`) whenever the manager wants, to all drivers or to the winners only, as a message in the
+  drivers' inbox. The default text is English, Arabic and Urdu and can be edited (`GET .../announce-draft`).
+- **Drivers**: `GET /api/v1/mobile/recognition` (latest honour roll, months, own awards with certificate number) and `.../{month}`. A driver can **hide their
+  name** from the other drivers (`PUT /mobile/recognition/preferences`); managers always see names. A winner who hid their name is not named in the
+  message to everybody and is told personally.
+- Migration `0004` (`recognition_periods`, `recognition_awards`, `recognition_exclusions`, `driver_recognition_prefs`). Audit rows for exclude, include,
+  publish, revoke, announce and the name choice never contain names, reasons or message text.
+- Tests: `test_recognition_logic.py` (44 cases, no server needed, mutation-checked) and `test_recognition_postgres.py` (end to end from trips and events).
+
+#### Changed
+- The CI job **Migrations** expects revision `0004` and uses `0005` for its throw-away revisions.
+
+#### Not yet included
+- The screens (manager "Recognition" tab, certificate and card rendering with each company's logo, the driver's honour-roll screen) and the public
+  certificate check come next. Prizes are the company's own policy and are not handled by the product.
+
 ### Phase 6.1: messages from managers to drivers (backend)
 
 #### Added

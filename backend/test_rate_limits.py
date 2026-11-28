@@ -247,6 +247,11 @@ EXPECTED = {
     ('GET', '/api/v1/announcements/audience'): 'report',
     ('GET', '/api/v1/announcements/{announcement_id}'): 'report',
     ('GET', '/api/v1/mobile/inbox'): 'report',
+    ('GET', '/api/v1/recognition/preview'): 'report',
+    ('GET', '/api/v1/recognition/periods'): 'report',
+    ('POST', '/api/v1/recognition/{month}/announce'): 'announce',
+    ('GET', '/api/v1/mobile/recognition'): 'report',
+    ('GET', '/api/v1/mobile/recognition/{month}'): 'report',
 }
 
 

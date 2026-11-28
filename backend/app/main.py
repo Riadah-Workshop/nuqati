@@ -49,6 +49,7 @@ install_connection_monitor(app)
 from .features import connection_alerts  # noqa: F401  (unreachable-driver alerts)
 from .features import security_audit_log  # noqa: F401  (read access to the security audit trail)
 from .features import announcements  # noqa: F401  (manager messages to drivers and the driver inbox)
+from .features import recognition  # noqa: F401  (monthly driver recognition: ranking, awards, honour roll)
 
 # Already imported above, so these lines do not change the registration order.
 from .features.fleet_settings import thresholds
