@@ -72,15 +72,24 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
       - name: Build the app and start it on the simulator
-        timeout-minutes: 30
+        timeout-minutes: 20
         working-directory: ${{ matrix.app }}_app
-        run: >
-          flutter test integration_test/ios_smoke_test.dart
-          -d "${{ steps.simulator.outputs.udid }}"
-          --dart-define=NUQATI_API=https://nuqati.al-riadah.sa
+        run: |
+          set -euo pipefail
+          # Verbose, kept in a file: when something hangs, the tail of this file says what flutter was waiting for.
+          flutter test integration_test/ios_smoke_test.dart \
+            -d "${{ steps.simulator.outputs.udid }}" \
+            --dart-define=NUQATI_API=https://nuqati.al-riadah.sa -v 2>&1 | tee "$RUNNER_TEMP/flutter_test.log"
 
       - name: Simulator log of the app (only when something failed)
-        if: failure()
+        if: ${{ !success() }}
+        timeout-minutes: 5
         run: |
-          xcrun simctl spawn "${{ steps.simulator.outputs.udid }}" log show --last 15m --style compact \
-            --predicate 'process == "Runner"' | tail -300 || true
+          echo "== end of the verbose flutter test log"
+          tail -150 "$RUNNER_TEMP/flutter_test.log" || true
+          echo "== app log"
+          xcrun simctl spawn "${{ steps.simulator.outputs.udid }}" log show --last 30m --style compact \
+            --predicate 'process == "Runner"' | tail -400 || true
+          echo "== crash reports"
+          ls -la ~/Library/Logs/DiagnosticReports 2>/dev/null | tail -20 || true
+          for f in ~/Library/Logs/DiagnosticReports/Runner*; do [ -f "$f" ] && head -c 6000 "$f"; done || true
