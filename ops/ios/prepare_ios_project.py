@@ -148,20 +148,22 @@ def register_privacy_manifest(ios_dir: Path) -> None:
     if file_ref in text or build_file in text:
         raise ProjectError("internal ids already used in the project")
 
-    def insert(pattern: str, replacement: str, what: str, flags: int = 0) -> None:
+    def insert(pattern: str, addition: str, what: str) -> None:
+        """Adds `addition` right after the match. A function (not a template string) is used so that backslashes
+        and quotes in the new lines reach the file exactly as written."""
         nonlocal text
-        text, count = re.subn(pattern, replacement, text, count=1, flags=flags)
+        text, count = re.subn(pattern, lambda m: m.group(1) + addition, text, count=1)
         if count != 1:
             raise ProjectError(f"could not add the privacy manifest to the Xcode project: {what} not found")
 
     insert(r"(/\* Begin PBXBuildFile section \*/\n)",
-           rf"\1\t\t{build_file} /* {PRIVACY_FILE} in Resources */ = {{isa = PBXBuildFile; fileRef = {file_ref} /* {PRIVACY_FILE} */; }};\n",
+           f"\t\t{build_file} /* {PRIVACY_FILE} in Resources */ = {{isa = PBXBuildFile; fileRef = {file_ref} /* {PRIVACY_FILE} */; }};\n",
            "PBXBuildFile section")
     insert(r"(/\* Begin PBXFileReference section \*/\n)",
-           rf"\1\t\t{file_ref} /* {PRIVACY_FILE} */ = {{isa = PBXFileReference; lastKnownFileType = text.xml; path = {PRIVACY_FILE}; sourceTree = \"<group>\"; }};\n",
+           f'\t\t{file_ref} /* {PRIVACY_FILE} */ = {{isa = PBXFileReference; lastKnownFileType = text.xml; path = {PRIVACY_FILE}; sourceTree = "<group>"; }};\n',
            "PBXFileReference section")
     insert(r"(/\* Runner \*/ = \{\s*isa = PBXGroup;\s*children = \(\n)",
-           rf"\1\t\t\t\t{file_ref} /* {PRIVACY_FILE} */,\n", "Runner group")
+           f"\t\t\t\t{file_ref} /* {PRIVACY_FILE} */,\n", "Runner group")
     # The Resources phase of the Runner target is the one that already holds Assets.xcassets.
     phases = list(re.finditer(r"\t\t[0-9A-F]{24} /\* Resources \*/ = \{\n\t\t\tisa = PBXResourcesBuildPhase;[\s\S]*?\n\t\t\};\n", text))
     runner_phase = [m for m in phases if "Assets.xcassets in Resources" in m.group(0)]

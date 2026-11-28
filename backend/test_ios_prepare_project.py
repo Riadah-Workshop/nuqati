@@ -31,6 +31,101 @@ def _read(project, relative):
     return (project / "ios" / relative).read_text(encoding="utf-8")
 
 
+# --- a strict reader for the project file -------------------------------------------------------------------------------------
+# Xcode refuses a project.pbxproj with the slightest syntax error ("The project 'Runner' is damaged"), and nothing here runs Xcode.
+# So the tests parse it the way Xcode's old-style property list reader does: this is what caught a stray backslash in the first
+# version of the privacy-manifest edit, which every text-based check had passed.
+_UNQUOTED = re.compile(r"[A-Za-z0-9_$/:.\-]+")
+
+
+def parse_pbxproj(text):
+    pos = 0
+
+    def skip():
+        nonlocal pos
+        while pos < len(text):
+            if text[pos].isspace():
+                pos += 1
+            elif text.startswith("/*", pos):
+                end = text.find("*/", pos + 2)
+                if end < 0:
+                    raise ValueError(f"unterminated comment at {pos}")
+                pos = end + 2
+            elif text.startswith("//", pos):
+                end = text.find("\n", pos)
+                pos = len(text) if end < 0 else end + 1
+            else:
+                return
+
+    def expect(char):
+        nonlocal pos
+        skip()
+        if text[pos:pos + 1] != char:
+            raise ValueError(f"expected {char!r} at offset {pos} (line {text.count(chr(10), 0, pos) + 1}), found {text[pos:pos + 20]!r}")
+        pos += 1
+
+    def string():
+        nonlocal pos
+        skip()
+        if text[pos:pos + 1] == '"':
+            pos += 1
+            out = []
+            while pos < len(text) and text[pos] != '"':
+                if text[pos] == "\\":
+                    pos += 1
+                out.append(text[pos])
+                pos += 1
+            if pos >= len(text):
+                raise ValueError("unterminated string")
+            pos += 1
+            return "".join(out)
+        match = _UNQUOTED.match(text, pos)
+        if not match:
+            raise ValueError(f"unexpected {text[pos:pos + 20]!r} at offset {pos} (line {text.count(chr(10), 0, pos) + 1})")
+        pos = match.end()
+        return match.group(0)
+
+    def value():
+        nonlocal pos
+        skip()
+        char = text[pos:pos + 1]
+        if char == "{":
+            pos += 1
+            result = {}
+            while True:
+                skip()
+                if text[pos:pos + 1] == "}":
+                    pos += 1
+                    return result
+                key = string()
+                expect("=")
+                result[key] = value()
+                expect(";")
+        if char == "(":
+            pos += 1
+            items = []
+            while True:
+                skip()
+                if text[pos:pos + 1] == ")":
+                    pos += 1
+                    return items
+                items.append(value())
+                skip()
+                if text[pos:pos + 1] == ",":
+                    pos += 1
+        return string()
+
+    result = value()
+    skip()
+    if pos != len(text):
+        raise ValueError(f"unexpected content after the project at offset {pos}")
+    return result
+
+
+def _pbxproj(project):
+    return parse_pbxproj(_read(project, "Runner.xcodeproj/project.pbxproj"))
+
+
 def _plist(project):
     with (project / "ios" / "Runner" / "Info.plist").open("rb") as handle:
         return plistlib.load(handle)
@@ -115,6 +210,42 @@ def test_privacy_manifest_is_added_to_the_runner_target(project):
     # The test target's (empty) Resources phase must not have received it.
     tests_phase = re.search(r"331C807F294A63A400263BE5 /\* Resources \*/ = \{[\s\S]*?\n\t\t\};", pbx).group(0)
     assert "PrivacyInfo" not in tests_phase
+
+
+def test_the_project_file_is_still_valid_after_preparation(project):
+    """Fixture first (proves the reader accepts what Flutter wrote), then the prepared file, then a deliberate break."""
+    original = parse_pbxproj((FIXTURE / "Runner.xcodeproj" / "project.pbxproj").read_text(encoding="utf-8"))
+    assert original["rootObject"] in original["objects"]
+    prepare_ios.prepare("driver", project)
+    objects = _pbxproj(project)["objects"]
+    refs = {key: obj for key, obj in objects.items() if obj["isa"] == "PBXFileReference"}
+    privacy = [key for key, obj in refs.items() if obj["path"] == "PrivacyInfo.xcprivacy"]
+    assert len(privacy) == 1
+    assert refs[privacy[0]]["sourceTree"] == "<group>"
+    # Every reference points at an object that exists: the file in a group, and the file in the Resources phase.
+    for obj in objects.values():
+        if obj["isa"] == "PBXBuildFile" and "fileRef" in obj:
+            assert obj["fileRef"] in objects
+        if obj["isa"] in ("PBXGroup", "PBXResourcesBuildPhase", "PBXNativeTarget"):
+            for key in obj.get("children", []) + obj.get("files", []) + obj.get("buildPhases", []):
+                assert key in objects, key
+    groups = [obj for obj in objects.values() if obj["isa"] == "PBXGroup" and privacy[0] in obj["children"]]
+    assert len(groups) == 1 and groups[0].get("path") == "Runner"
+    phases = [obj for obj in objects.values() if obj["isa"] == "PBXResourcesBuildPhase"
+              and any(objects[f].get("fileRef") == privacy[0] for f in obj["files"])]
+    assert len(phases) == 1
+    assert any(objects[objects[f]["fileRef"]].get("path") == "Assets.xcassets" for f in phases[0]["files"] if "fileRef" in objects[f]), "must be the Runner target's phase"
+
+
+def test_the_project_reader_rejects_what_xcode_rejects():
+    good = '// !$*UTF8*$!\n{ a = { b = "<group>"; c = (x, y,); }; }\n'
+    assert parse_pbxproj(good)["a"]["c"] == ["x", "y"]
+    for broken in (good.replace('"<group>"', '\\"<group>\\"'),   # the stray backslashes the first version wrote
+                   good.replace("b = ", "b "),                     # missing =
+                   good.replace('";', '"'),                        # missing ;
+                   good.replace("}; }", "} }")):
+        with pytest.raises(ValueError):
+            parse_pbxproj(broken)
 
 
 def test_running_twice_changes_nothing(project):
