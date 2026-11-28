@@ -27,6 +27,7 @@ Key: **Ref** = the table names that hold the data (see [DATA_INVENTORY.md](DATA_
 | R15 | Database backups | on-server dumps (`db_backup`, volume `nuqati_backups`) and off-server copies | **14 days** on the server (automatic, `NUQATI_BACKUP_KEEP_DAYS`); **30 days** off the server (automatic once switched on, `NUQATI_OFFSITE_KEEP_DAYS`; Google Drive keeps deleted copies in its trash for up to 30 more days) (see [BACKUP_RESTORE.md](BACKUP_RESTORE.md)) | Limits how long deleted data can still be restored | Delete oldest dumps (automatic on the server) |
 | R16 | Two-step sign-in data | `user_mfa`, `user_mfa_recovery_codes` | While the account exists; removed with the account (database cascade), when the person switches it off, or on a reset | Already implemented | None |
 | R17 | Driver messages | `announcements`, `announcement_recipients` | **12 months** after sending (proposed) | A message and who opened it are only useful for a short while; read receipts are personal data about each driver | Delete rows |
+| R18 | Driver recognition | `recognition_periods`, `recognition_awards`, `recognition_exclusions`, `driver_recognition_prefs` | Results and certificate numbers: **while the driver is employed plus 12 months** (follows R12); exclusion reasons: **12 months** after the month (proposed) | A certificate must stay verifiable for as long as the driver may show it; exclusion reasons are internal notes about a person | Delete rows with the driver (database cascade); delete exclusion rows |
 
 **Backups and deletion.** Rows deleted by the job can still exist in a backup until that backup expires (R15). State this in answers to deletion requests ([DATA_SUBJECT_REQUESTS.md](DATA_SUBJECT_REQUESTS.md)).
 
@@ -40,6 +41,8 @@ Key: **Ref** = the table names that hold the data (see [DATA_INVENTORY.md](DATA_
 | Keep event coordinates beyond 12 months? | Keep 24 months / strip the coordinates at 12 months and keep the event | Strip at 12 months (needs a small change in the job) |
 | Is 24 months right for the audit trail and Privacy Mode records? | 12 / 24 / 36 months | 24 |
 | How long should driver messages and who opened them be kept? | 6 / 12 / 24 months | 12 |
+| How long should the reason a manager removed a driver from a month's ranking be kept? | 6 / 12 / 24 months | 12 |
+| Should the honour roll show names by default (a driver can hide theirs), or only after the driver agrees? | Show with opt-out / show only with opt-in | Show with opt-out; ask your legal adviser whether opt-in is required for your customers |
 | Can a customer company choose shorter periods for its own data? | No / yes, never longer than the maximum | Yes, never longer |
 | Who approves a legal hold? | Owner / counsel | Owner, on counsel's advice |
 

@@ -205,6 +205,12 @@ AUDITED_HANDLERS = {
     "toggle_report": "report_subscription.toggle",
     "delete_report": "report_subscription.delete",
     "retract_announcement": "announcement.retract",
+    "recognition_exclude": "recognition.exclude",
+    "recognition_include": "recognition.include",
+    "recognition_publish": "recognition.publish",
+    "recognition_revoke": "recognition.revoke",
+    "recognition_announce": "recognition.announce",
+    "mobile_recognition_set_preferences": "recognition.name_preference",
 }
 
 # Functions that are not routes but write audit rows for the routes that call them (two-step sign-in, reviewed).
