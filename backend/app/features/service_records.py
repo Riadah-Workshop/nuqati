@@ -288,22 +288,34 @@ def _own_record(db: Session, user: User, record_id: int):
     return head
 
 
+def _vehicle_record(db: Session, user: User, record_id: int):
+    """A record on the vehicle the driver is linked to NOW, whoever made it. The papers belong to the vehicle, not to the driver who
+    happened to hold it: when the vehicle is returned and somebody else receives it, he opens the invoices and warranty cards of the
+    earlier services. The earlier driver is no longer linked, so he loses all of it. A record voided by a manager is closed to him."""
+    driver, vehicle = _driver_vehicle(db, user)
+    head = _head(db, record_id)
+    if head['vehicle_id'] != vehicle.id or head['company_id'] != vehicle.company_id or head['voided_at'] is not None:
+        raise HTTPException(404, 'Service record not found')
+    return head
+
+
 @app.post('/api/v1/mobile/service-records/{record_id}/attachments', dependencies=[Depends(limit('service_upload'))])
 def driver_add_files(record_id: int, payload: AttachmentsIn, request: Request, db: Session = Depends(get_db),
                      user: User = Depends(current_user)):
-    """Add the invoice or the warranty card later to a record the driver made himself."""
+    """Add the invoice or the warranty card later to a record the driver made himself (the papers of other records are read-only
+    for him; a manager attaches those)."""
     return _attach(db, request, user, _own_record(db, user, record_id), payload.attachments)
 
 
 @app.get('/api/v1/mobile/service-records/{record_id}/attachments', dependencies=[Depends(limit('report'))])
 def driver_list_files(record_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    _own_record(db, user, record_id)
+    _vehicle_record(db, user, record_id)
     return _file_list(db, record_id)
 
 
 @app.get('/api/v1/mobile/service-records/{record_id}/attachments/{attachment_id}', dependencies=[Depends(limit('report'))])
 def driver_get_file(record_id: int, attachment_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    _own_record(db, user, record_id)
+    _vehicle_record(db, user, record_id)
     return _file(db, record_id, attachment_id)
 
 

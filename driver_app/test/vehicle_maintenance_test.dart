@@ -94,6 +94,9 @@ class FakeService implements VehicleServiceApi {
   Object? historyError;
   Object? addError;
   Object? filesError;
+  List<Map<String, dynamic>> fileItems = [
+    {'id': 5, 'category': 'invoice', 'mime_type': 'image/png', 'size_bytes': png.length, 'created_at': '2026-11-30T10:00:00Z'},
+  ];
   final List<Map<String, dynamic>> added = <Map<String, dynamic>>[];
   final List<List<Map<String, String>>> fileCalls = <List<Map<String, String>>>[];
   int historyCalls = 0;
@@ -146,9 +149,7 @@ class FakeService implements VehicleServiceApi {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> files(int recordId) async => [
-        {'id': 5, 'category': 'invoice', 'mime_type': 'image/png', 'size_bytes': png.length, 'created_at': '2026-11-30T10:00:00Z'},
-      ];
+  Future<List<Map<String, dynamic>>> files(int recordId) async => fileItems;
 
   @override
   Future<Uint8List> fileBytes(int recordId, int fileId) async => png;
@@ -334,11 +335,33 @@ void main() {
       expect(find.text('Recorded by the company'), findsOneWidget);
     });
 
-    testWidgets('only the files of the driver\'s own records can be added or viewed', (tester) async {
+    testWidgets('the papers of every record can be opened, but only his own records can get new ones', (tester) async {
       await pumpPage(tester, FakeService());
       expect(find.byKey(const Key('add-invoice-11')), findsOneWidget, reason: 'his own record without an invoice');
-      expect(find.byKey(const Key('add-invoice-12')), findsNothing, reason: 'recorded by the manager');
-      expect(find.byKey(const Key('view-files-12')), findsNothing, reason: 'not his');
+      expect(find.byKey(const Key('add-invoice-12')), findsNothing, reason: 'recorded by the manager: read-only for him');
+      expect(find.byKey(const Key('view-files-12')), findsOneWidget, reason: 'the vehicle\'s papers, whoever made the record');
+      expect(find.byKey(const Key('view-files-11')), findsNothing, reason: 'no files on that record yet');
+    });
+
+    testWidgets('a driver who has just received the vehicle opens an earlier record\'s invoice photo', (tester) async {
+      await pumpPage(tester, FakeService());
+      await tapKey(tester, 'view-files-12');
+      expect(find.text('Invoice and warranty files'), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Invoice and warranty files'), findsNothing);
+    });
+
+    testWidgets('a PDF cannot be drawn in the app: the driver is told where to open it', (tester) async {
+      final service = FakeService()
+        ..fileItems = [
+          {'id': 6, 'category': 'invoice', 'mime_type': 'application/pdf', 'size_bytes': 5000, 'created_at': '2026-11-30T10:00:00Z'},
+        ];
+      await pumpPage(tester, service);
+      await tapKey(tester, 'view-files-12');
+      expect(find.textContaining('PDF file(s) cannot be shown in the app'), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
     });
 
     testWidgets('the server decides which buttons exist (can_add)', (tester) async {
