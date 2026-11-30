@@ -1114,7 +1114,7 @@ export default function App() {
       </section>}
       {message && <div className="notice" role="status">{message}</div>}
       {tab==='messages'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Messages key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId}/>}
-      {tab==='recognition'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Recognition key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId}/>}
+      {tab==='recognition'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Recognition key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId} companyName={companies.find(c=>String(c.id)===activeCompanyId)?.name||''}/>}
       {tab==='handover'&&<VehicleHandover key={activeCompanyId} token={token} lang={lang} api={API} companyId={Number(activeCompanyId)||null} isSuperAdmin={me.role==='super_admin'} companies={companies}/>}
       {tab==='my-account'&&<section className="panel nuqati-self-service" aria-label="My account security">
         <div className="nuqati-account-heading"><div className="nuqati-account-heading-icon"><ShieldCheck size={21}/></div><div><h3>{lang==='en'?'Account & Security':'الحساب والأمان'}</h3><p>{lang==='en'?'Manage your login details securely.':'إدارة بيانات الدخول الخاصة بك بأمان.'}</p></div></div>

@@ -2,7 +2,10 @@ name: Web UI in a real browser
 
 # Mounts the real three-dot row menu and the first-login tour in headless Chrome, clicks and presses keys, and checks where
 # things end up on screen (web/scripts/check-ui-components.mjs). A control run with a deliberately broken menu must fail the
-# same checks. Nothing here deploys or publishes anything. It is a separate workflow so it never edits ci.yml.
+# same checks. The same job then opens the printable driver certificate (web/scripts/check-certificate.mjs): it measures four
+# certificates (English, Arabic, a very long name, no logo), checks the dialog (focus, Esc, a phone-sized window) and prints
+# the certificate to PDF, which must be exactly one A4 landscape page without the toolbar; broken controls must fail.
+# Nothing here deploys or publishes anything. It is a separate workflow so it never edits ci.yml.
 
 on:
   pull_request:
@@ -37,3 +40,11 @@ jobs:
 
       - name: Row menu and tour work in a real browser
         run: node scripts/check-ui-components.mjs
+
+      # The certificate check reads the printed PDF back as text, so it needs pdftotext (poppler-utils; already on most runner images).
+      - name: pdftotext is installed
+        working-directory: .
+        run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+
+      - name: Certificate looks right and prints on one A4 landscape page
+        run: node scripts/check-certificate.mjs

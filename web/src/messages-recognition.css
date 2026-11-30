@@ -31,3 +31,4 @@
 .nq-rec-silver{border-color:#aab4bd;background:linear-gradient(180deg,#2c353d,#152536)}
 .nq-rec-bronze{border-color:#b87333;background:linear-gradient(180deg,#38261a,#152536)}
 @media(max-width:700px){.nq-msg-form{grid-template-columns:1fr}.nq-msg-choices{grid-template-columns:1fr}}
+.nq-rec-medal button{margin-top:6px}
