@@ -5,6 +5,22 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 7.2: invoices and warranty in the web dashboard (Maintenance)
+
+#### Added
+- **Maintenance → Invoices and warranty** (managers: super admin, company admin, fleet manager; no new sidebar group). Pick a vehicle in the Maintenance panel, or leave it empty for the whole company:
+  the history of every service with its odometer, date, **warranty** (active, ending within 30 days, expired), who recorded it (the driver or a manager) and how many files it has.
+  Chips count what needs action; **Need an invoice** filters the battery and tyre records that have no invoice yet.
+- **Record a service** done without the driver (battery, tyres, oil, spark plugs, gearbox oil) with the odometer at the service, the date, the warranty (months or an end date), a short note,
+  the driver (optional) and the invoice or warranty card. The form stops what the server refuses (an odometer above the vehicle's recorded one, a future date, a text file) before anything is sent.
+- **Add an invoice later** to a record that has none (for example one the driver recorded without a photo); **view** a photo or **download** a PDF (fetched with the login token, never a plain link).
+  A phone photo is made **smaller in the browser** (JPEG, 950 KB or less) before it is sent; a PDF over 950 KB is refused with a clear message.
+- **Void** a wrong record with a written reason: it stays in the history (shown with "Show voided"), is never deleted and the maintenance reminder is not moved back.
+- English and Arabic (right-to-left), phone width (the table scrolls sideways, the form is one column).
+- Tests: `web/tests/service_records.test.ts` (12 rules tests in plain Node, mutation-checked), `backend/test_web_service_records_contract.py` (11 source-contract tests, including that the web limits equal the server's),
+  and `web/scripts/check-service-records.mjs` in the "Web UI in a real browser" workflow: the real component in headless Chrome against a fake server, 77 checks at desktop and at phone width, with three
+  deliberately broken runs (a photo that is not made smaller, voiding that changes nothing, a line of text that is too wide) that must fail their own checks. `NQ_SCREENSHOT_DIR=/folder node scripts/check-service-records.mjs` saves pictures of each stage.
+
 ### Phase 7.1: battery and tyre invoices with warranty, and the vehicle's service history (backend)
 
 #### Added
@@ -25,7 +41,7 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - Documentation: data inventory, retention proposal R19 (while the vehicle is in the fleet + 24 months, or longer if your accountant requires it) and its decision row.
 
 #### Not included yet
-- The driver app page "Periodic maintenance" and the manager screen in the web dashboard (next pull requests). History before this release is limited to the last
+- The driver app page "Periodic maintenance" (next pull request). The manager screen is Phase 7.2. History before this release is limited to the last
   service of each schedule: earlier confirmations left only an odometer note.
 
 ### Phase 6.4: printable driver certificate (web)

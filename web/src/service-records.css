@@ -1,0 +1,49 @@
+/* Invoices, warranty and service history (src/ServiceRecords.tsx), inside Maintenance. Dark dashboard colours; logical properties so the
+   Arabic (right-to-left) layout needs no separate rules. */
+.nq-svc{display:grid;gap:14px;min-width:0}
+.nq-svc-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.nq-svc-heading h3,.nq-svc-heading h4{margin:0 0 4px}
+.nq-svc-heading p{margin:0 0 4px;color:#9fb6c3;max-width:75ch;line-height:1.6}
+.nq-svc h5{margin:6px 0 4px;font-size:14px}
+.nq-svc-hint{margin:0;color:#9fb6c3;font-size:13px;overflow-wrap:anywhere}
+.nq-svc-chips{display:flex;flex-wrap:wrap;gap:8px}
+.nq-svc-chip{border:1px solid #365060;background:#152536;color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;white-space:nowrap}
+.nq-svc-chip strong{margin-inline-start:4px}
+button.nq-svc-chip{cursor:pointer}
+button.nq-svc-chip:disabled{opacity:.55;cursor:default}
+.nq-svc-warn.on{border-color:#c9a227;background:#3a3213}
+.nq-svc-new{border:1px solid #365060;border-radius:12px;background:#102638;padding:0}
+.nq-svc-new>summary{cursor:pointer;padding:12px 16px;font-weight:600;list-style-position:inside}
+.nq-svc-new[open]>summary{border-bottom:1px solid #2a4152}
+.nq-svc-new>.nq-svc-form{padding:14px 16px}
+.nq-svc-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.nq-svc-form label,.nq-svc-filters label{display:grid;gap:6px;font-size:13px;min-width:0}
+.nq-svc-form .nq-svc-wide{grid-column:1/-1}
+.nq-svc-form input,.nq-svc-form select,.nq-svc-filters select{width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid #365060;background:#0f1d2a;color:inherit;font:inherit}
+.nq-svc-form input:not([type=file]),.nq-svc-form select,.nq-svc-filters select{min-height:42px}
+.nq-svc-form input[type=file]{padding:7px 8px}
+.nq-svc-form small{color:#9fb6c3;overflow-wrap:anywhere}
+.nq-svc-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.nq-svc-filters{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.nq-svc-filters select{min-width:180px}
+.nq-svc-filters .nq-svc-check{display:flex;align-items:center;gap:8px;padding-bottom:9px}
+.nq-svc-table td small.nq-svc-detail{display:block;color:#9fb6c3;font-size:12px;margin-top:2px;overflow-wrap:anywhere}
+.nq-svc-table td small.nq-svc-tag{margin-inline-start:6px}
+.nq-svc-tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;border:1px solid #436f48;background:#254633;color:#cbf59a;white-space:nowrap}
+.nq-svc-tag.nq-svc-expiring{border-color:#c9a227;background:#3a3213;color:#f1dc8a}
+.nq-svc-tag.nq-svc-expired{border-color:#8a4a4a;background:#3a1f1f;color:#f3b4b4}
+.nq-svc-tag.nq-svc-none{border-color:#365060;background:#152536;color:#9fb6c3}
+.nq-svc-none{color:#9fb6c3}
+.nq-svc-table td[dir=ltr],.nq-svc-nowrap,.nq-svc-table span[dir=ltr]{white-space:nowrap}
+.nq-svc-void td{opacity:.62}
+.nq-svc-sel td{background:rgba(195,236,97,.07)}
+.nq-svc-panel{border:1px solid #365060;border-radius:12px;padding:14px 16px;background:#102638;display:grid;gap:10px;min-width:0}
+.nq-svc-voidnote{border:1px solid #8a4a4a;background:#3a1f1f;border-radius:8px;padding:10px 12px;overflow-wrap:anywhere}
+.nq-svc-files{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.nq-svc-files li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;border:1px solid #2a4152;background:#0f1d2a}
+.nq-svc-preview{border:1px solid #2a4152;border-radius:8px;background:#0f1d2a;padding:8px;display:grid;justify-items:center}
+.nq-svc-preview img{max-width:100%;max-height:70vh;height:auto;border-radius:6px;background:#fff}
+.nq-svc-add{display:grid;gap:8px;border-top:1px solid #2a4152;padding-top:10px}
+.nq-svc .danger{border:1px solid #8a4a4a;background:#3a1f1f;color:#f3b4b4;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+.nq-svc .danger:disabled{opacity:.5;cursor:default}
+@media(max-width:700px){.nq-svc-form{grid-template-columns:1fr}.nq-svc-filters select{min-width:0;width:100%}.nq-svc-filters label{flex:1 1 100%}}
