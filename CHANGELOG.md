@@ -5,6 +5,22 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 7.3: "Periodic maintenance" in the driver app
+
+#### Added
+- **Periodic maintenance** button on the driver's home screen, **next to** "My Vehicle · Receive / Return" (side by side; stacked on a very narrow phone) and also in the settings tab.
+  Inside, in one place: the vehicle (plate, model, current odometer), the two buttons **New battery · invoice / warranty** and **New tyres · invoice / warranty**, the **warranties**
+  (active, ending within 30 days, expired), the **service reminders** (engine oil, spark plugs, gearbox oil, tyres: next due, remaining km, status) and the whole **service history**.
+- **New battery / New tyres form**: the **current odometer** (refused on the phone if lower than the recorded reading), the date, an optional **warranty in months**, a short note
+  and up to **3 photos** (invoice, warranty card) from the camera. Saving without a photo is allowed after a question; the record then shows **Needs invoice** and the driver can
+  **add the invoice later** from the same page (only to records he made himself; he can also look at his own files). Saving moves the vehicle's odometer up on the server and the
+  home screen reads it again.
+- Online only, like the handover: nothing is saved on the phone, the camera's temporary file is deleted as soon as it is read, photos stay in memory until the server has them.
+  English, Arabic and Urdu; right-to-left.
+- Tests: `driver_app/test/vehicle_maintenance_test.dart` (the rules and words, the page and the form with a fake server and camera, and the layout at five widths x four font sizes x
+  three languages; run by "Driver app analyze"), `backend/test_driver_service_records_contract.py` (10 source-contract tests: the routes, limits and kinds equal the server's, nothing is
+  stored on the phone, the buttons sit next to the handover button) and the file added to every copy / analyze list (Android debug and release builds, the iOS project action, CI).
+
 ### Phase 7.2: invoices and warranty in the web dashboard (Maintenance)
 
 #### Added

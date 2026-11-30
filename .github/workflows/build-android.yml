@@ -42,6 +42,9 @@ jobs:
           test -s vehicle_handover.dart || (echo 'ERROR: driver_app/vehicle_handover.dart missing; handover cannot compile' && exit 1)
           cp vehicle_handover.dart lib/vehicle_handover.dart
           test -s lib/vehicle_handover.dart || (echo 'ERROR: vehicle handover screen missing from lib/' && exit 1)
+          test -s vehicle_maintenance.dart || (echo 'ERROR: driver_app/vehicle_maintenance.dart missing; the maintenance page cannot compile' && exit 1)
+          cp vehicle_maintenance.dart lib/vehicle_maintenance.dart
+          test -s lib/vehicle_maintenance.dart || (echo 'ERROR: periodic maintenance screen missing from lib/' && exit 1)
           # The home simulator is a separate Dart library, not part of main.dart.
           test -s nuqati_home_test.dart || (echo 'ERROR: driver_app/nuqati_home_test.dart missing; upload both files from the home-test patch' && exit 1)
           cp nuqati_home_test.dart lib/nuqati_home_test.dart
@@ -192,6 +195,12 @@ jobs:
           test -s lib/vehicle_handover.dart || (echo 'Missing handover screen in lib/' && exit 1)
           dart format --output=none lib/vehicle_handover.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/vehicle_handover.dart
+
+      - name: Analyze periodic maintenance Dart source
+        run: |
+          test -s lib/vehicle_maintenance.dart || (echo 'Missing periodic maintenance screen in lib/' && exit 1)
+          dart format --output=none lib/vehicle_maintenance.dart
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/vehicle_maintenance.dart
 
       - name: Generate Nuqati launcher icon
         run: |

@@ -1,4 +1,5 @@
 import 'vehicle_handover.dart';
+import 'vehicle_maintenance.dart';
 import 'nuqati_network.dart';
 import 'nuqati_adaptive.dart';
 import 'package:geolocator_android/geolocator_android.dart';
@@ -1878,6 +1879,7 @@ Future<void> checkTrackingRequirements() async {
 
  bool gpsReady=false, gpsChecking=false; DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
  static const Map<String,String> urduLabels={
+ 'Periodic maintenance':'دوری دیکھ بھال','My Vehicle · Receive / Return':'میری گاڑی · وصولی / واپسی',
  'NUQATI · Driver':'نقاطی · ڈرائیور','A new version of Nuqati is ready':'نقاطی کا نیا ورژن تیار ہے','Restart to update':'اپ ڈیٹ کے لیے دوبارہ شروع کریں','My points':'میرے پوائنٹس','Driving':'ڈرائیونگ','Settings':'ترتیبات',
  'GPS status':'جی پی ایس کی حالت','Ready':'تیار','Check required':'جانچ ضروری','Check GPS':'جی پی ایس چیک کریں',
  'MY SAFE TRIP':'میرا محفوظ سفر','Start green. Stay safe. Earn a better score.':'محفوظ ڈرائیونگ کریں اور بہتر اسکور حاصل کریں۔',
@@ -2920,7 +2922,7 @@ Future<void> checkTrackingRequirements() async {
    const SizedBox(height:12),
    action(tr('Restart to update','إعادة التشغيل للتحديث'),restartForUpdate),
   ])),
-  action(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),openVehicleHandover,secondary:true),
+  vehicleActions(),
   panel(child:Column(children:[
    Row(children:[const CircleAvatar(radius:18,backgroundColor:lime,child:Icon(Icons.person,color:navy,size:20)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:16)),if(company.isNotEmpty)Text('${tr('Company','الشركة')}: $company',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:12)),Text('${tr('Vehicle','المركبة')}: $plate',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:lime,fontSize:12)),if(vehicleModel.isNotEmpty||vehicleYear.isNotEmpty)Text('${tr('Model','الطراز')}: $vehicleModel${vehicleYear.isNotEmpty?' ($vehicleYear)':''}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11)),if(vehicleDoor.isNotEmpty)Text('${tr('Door number','رقم الباب')}: $vehicleDoor',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11)),Text("${tr('Odometer','عداد المركبة')}: ${displayedOdometer==null?'—':((pendingOdometerFloor!=null && pendingOdometerFloor!>displayedOdometer! ? pendingOdometerFloor! : displayedOdometer!)+(tripId!=null&&liveTripKmId==tripId?liveTripKm:0)).toStringAsFixed(1)} km${tripId!=null?' (${tr('live estimate','تقدير مباشر')})':''}",style:const TextStyle(color:Colors.white70,fontSize:11))])),Icon(gpsReady?Icons.gps_fixed:Icons.gps_off,color:gpsReady?lime:Colors.orangeAccent)]),
    const SizedBox(height:10),Row(children:[Icon(tripId!=null?Icons.directions_car:Icons.flag_outlined,color:lime,size:19),const SizedBox(width:7),Expanded(child:Text(tripId!=null&&displayedNumberForTrip==tripId&&displayedTripNumber!=null?'${tr('Trip','الرحلة')} #$displayedTripNumber · $tripStateLabel':tripStateLabel,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),if(tripId!=null&&tripEndRemaining!=null)Text('${tr('Trip ending in','تنتهي الرحلة خلال')} $tripEndRemaining s',style:const TextStyle(color:Colors.orangeAccent,fontSize:12,fontWeight:FontWeight.bold))]),
@@ -3068,8 +3070,31 @@ Future<void> checkTrackingRequirements() async {
   // Supervisor might have approved the handover while the page was open.
   try{await refreshHandoverIdentity();}catch(_){}
  }
+ Future<void> openVehicleMaintenance() async {
+  if(token.isEmpty)return;
+  await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>VehicleMaintenancePage(
+   language:language,service:HttpVehicleServiceApi(api:api,accessToken:()=>nuqatiValidDriverToken(api)))));
+  // A new battery or tyres moves the vehicle's odometer on the server: refresh what this screen shows about the vehicle.
+  try{unawaited(refreshVehicleCare());}catch(_){}
+ }
+ // Two buttons side by side: the vehicle handover and, next to it, the periodic maintenance page (history, reminders, warranties and
+ // the battery / tyres invoice buttons). On a very narrow screen they stack so neither label is squeezed.
+ Widget vehicleActions()=>LayoutBuilder(builder:(context,box){
+  final handover=action(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),openVehicleHandover,secondary:true);
+  final maintenance=action(tr('Periodic maintenance','الصيانة الدورية'),openVehicleMaintenance,secondary:true);
+  if(box.maxWidth<340)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[handover,const SizedBox(height:8),maintenance]);
+  // Side by side the labels may wrap to two or three lines, so the buttons are built here (action() forces an infinite minimum width,
+  // which IntrinsicHeight cannot measure) and both take the height of the taller one.
+  Widget half(String label,VoidCallback onTap)=>ElevatedButton(onPressed:onTap,
+   style:ElevatedButton.styleFrom(backgroundColor:blue,foregroundColor:Colors.white,minimumSize:const Size(0,50),padding:const EdgeInsets.symmetric(horizontal:8,vertical:10),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
+   child:Text(label,textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.bold)));
+  return IntrinsicHeight(child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   Expanded(child:half(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),openVehicleHandover)),const SizedBox(width:8),
+   Expanded(child:half(tr('Periodic maintenance','الصيانة الدورية'),openVehicleMaintenance))]));
+ });
  Widget settingsTab()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
   action(tr('Vehicle handover & inspection','استلام وتسليم وفحص المركبة'),openVehicleHandover,secondary:true),
+  action(tr('Periodic maintenance','الصيانة الدورية'),openVehicleMaintenance,secondary:true),
   panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Driver profile','الملف الشخصي'),style:const TextStyle(color:lime,fontSize:20,fontWeight:FontWeight.bold)),const SizedBox(height:12),Text('${tr('Name','الاسم')}: $name',style:const TextStyle(color:Colors.white)),const SizedBox(height:8),Text('${tr('Iqama / Saudi ID','الإقامة / الهوية')}: ••••${iqama.text.length>=4?iqama.text.substring(iqama.text.length-4):''}',style:const TextStyle(color:Colors.white)),const SizedBox(height:8),Text('${tr('Phone','الهاتف')}: ${phone.isEmpty?tr('Not provided','غير متوفر'):phone}',style:const TextStyle(color:Colors.white)),const SizedBox(height:8),Text('${tr('Company','الشركة')}: $company',style:const TextStyle(color:Colors.white))])),
   panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(tr('Language','اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:10),Row(children:[Expanded(child:action('English',()=>changeLanguage('en'),secondary:language!='en')),const SizedBox(width:8),Expanded(child:action('العربية',()=>changeLanguage('ar'),secondary:language!='ar')),const SizedBox(width:8),Expanded(child:action('اردو',()=>changeLanguage('ur'),secondary:language!='ur'))])])),
   panel(child:SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,activeColor:lime,
