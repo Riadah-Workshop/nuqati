@@ -379,8 +379,18 @@ def test_a_vehicle_with_records_cannot_be_deleted_and_the_company_preview_counts
                                                             'serviced_on': today().isoformat(), 'attachments': [file_of(JPEG, 'image/jpeg')]}, headers=manager)
         assert made.status_code == 200, made.text
         admin = staff(client, world['super'])
+        # as the vehicle stands (it also has its tyre schedule) the older history guard answers first: either way it is kept
         refused = client.delete(f'/api/v1/vehicles/{world["veh_clean"]}', headers=admin)
-        assert refused.status_code == 409 and 'service records' in refused.json()['detail']
+        assert refused.status_code == 409, refused.text
+        # the new guard on its own: take the older history away and the records still hold the vehicle
+        with SessionLocal() as db:
+            db.execute(text('DELETE FROM maintenance_schedules WHERE vehicle_id=:v'), {'v': world['veh_clean']})
+            db.execute(text('DELETE FROM odometer_readings WHERE vehicle_id=:v'), {'v': world['veh_clean']})
+            db.commit()
+        refused = client.delete(f'/api/v1/vehicles/{world["veh_clean"]}', headers=admin)
+        assert refused.status_code == 409 and 'service records' in refused.json()['detail'], refused.text
+        with SessionLocal() as db:
+            assert db.execute(text('SELECT count(*) FROM vehicles WHERE id=:v'), {'v': world['veh_clean']}).scalar_one() == 1
         preview = client.get(f'/api/v1/companies/{world["company_a"]}/deletion-preview', headers=admin).json()['counts']
         assert preview['vehicle_service_records'] == 1 and preview['vehicle_service_attachments'] == 1
 
