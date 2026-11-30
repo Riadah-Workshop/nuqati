@@ -4,7 +4,10 @@ name: Web UI in a real browser
 # things end up on screen (web/scripts/check-ui-components.mjs). A control run with a deliberately broken menu must fail the
 # same checks. The same job then opens the printable driver certificate (web/scripts/check-certificate.mjs): it measures four
 # certificates (English, Arabic, a very long name, no logo), checks the dialog (focus, Esc, a phone-sized window) and prints
-# the certificate to PDF, which must be exactly one A4 landscape page without the toolbar; broken controls must fail.
+# the certificate to PDF, which must be exactly one A4 landscape page without the toolbar; broken controls must fail. Last it
+# opens the Invoices and warranty section of Maintenance (web/scripts/check-service-records.mjs): list and filters, the form and
+# its refusals, a big phone photo made smaller before it is sent, viewing a file, adding an invoice later, voiding with a reason,
+# Arabic, and nothing sticking out on a phone; three deliberately broken runs must fail their own checks.
 # Nothing here deploys or publishes anything. It is a separate workflow so it never edits ci.yml.
 
 on:
@@ -48,3 +51,6 @@ jobs:
 
       - name: Certificate looks right and prints on one A4 landscape page
         run: node scripts/check-certificate.mjs
+
+      - name: Invoices and warranty screen works in a real browser
+        run: node scripts/check-service-records.mjs
