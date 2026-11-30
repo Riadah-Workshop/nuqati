@@ -211,6 +211,7 @@ AUDITED_HANDLERS = {
     "recognition_revoke": "recognition.revoke",
     "recognition_announce": "recognition.announce",
     "mobile_recognition_set_preferences": "recognition.name_preference",
+    "void_service_record": "service_record.void",
 }
 
 # Functions that are not routes but write audit rows for the routes that call them (two-step sign-in, reviewed).
@@ -219,6 +220,8 @@ AUDIT_HELPERS = {
     "_check_password": "auth.mfa_password",  # features/mfa_accounts.py: a wrong password on an account-security action
     "main": "auth.mfa_reset",  # app/mfa_tools.py: the server command
     "create_announcement": "announcement.send",  # features/announcements.py: the send route and the monthly award message both call it
+    "_create": "service_record.create",  # features/service_records.py: the driver's and the manager's "add a record" routes
+    "_attach": "service_record.attach",  # features/service_records.py: adding the invoice or warranty card later (driver and manager)
 }
 
 

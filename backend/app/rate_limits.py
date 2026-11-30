@@ -59,6 +59,7 @@ RULES: dict[str, Rule] = {
     'export':       Rule(capacity=10,  refill_per_second=0.2, group='reports'),    # file generation is CPU heavy
     'report':       Rule(capacity=60,  refill_per_second=1.0, group='reports'),
     'announce':     Rule(capacity=10,  refill_per_second=0.05, group='reports'),   # one message can reach thousands of phones
+    'service_upload': Rule(capacity=10, refill_per_second=0.05, group='reports'),  # a record can carry up to three files of about 1 MB
 }
 
 

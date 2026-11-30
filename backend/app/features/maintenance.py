@@ -236,6 +236,10 @@ def mobile_driver_service_complete(schedule_id: int, payload: DriverServiceCompl
     db.add(OdometerReading(company_id=vehicle.company_id, vehicle_id=vehicle.id,
         reading_km=payload.reading_km, source='SERVICE_COMPLETE',
         note=f'Driver #{driver.id} confirmed {schedule.service_type} service; previous baseline {previous:g} km; schedule #{schedule.id}'))
+    # the vehicle's service history (Periodic maintenance page): this confirmation is one more entry in it
+    from .service_records import insert_record
+    insert_record(db, vehicle=vehicle, driver_id=driver.id, recorder=user, kind=schedule.service_type,
+                  odometer_km=payload.reading_km, serviced_on=datetime.now(timezone.utc).date())
     db.commit()
     return {'saved': True, 'service_type': schedule.service_type, 'next_due_km': schedule.last_service_km + schedule.interval_km}
 

@@ -28,6 +28,7 @@ Key: **Ref** = the table names that hold the data (see [DATA_INVENTORY.md](DATA_
 | R16 | Two-step sign-in data | `user_mfa`, `user_mfa_recovery_codes` | While the account exists; removed with the account (database cascade), when the person switches it off, or on a reset | Already implemented | None |
 | R17 | Driver messages | `announcements`, `announcement_recipients` | **12 months** after sending (proposed) | A message and who opened it are only useful for a short while; read receipts are personal data about each driver | Delete rows |
 | R18 | Driver recognition | `recognition_periods`, `recognition_awards`, `recognition_exclusions`, `driver_recognition_prefs` | Results and certificate numbers: **while the driver is employed plus 12 months** (follows R12); exclusion reasons: **12 months** after the month (proposed) | A certificate must stay verifiable for as long as the driver may show it; exclusion reasons are internal notes about a person | Delete rows with the driver (database cascade); delete exclusion rows |
+| R19 | Vehicle service records and invoices | `vehicle_service_records`, `vehicle_service_attachments` | **While the vehicle is in the company's fleet plus 24 months** (proposed; longer if your accountant requires it for invoices) | An invoice and a warranty card are the proof for a warranty claim, a resale and the accounts; the only personal link is the driver or manager who recorded the service | Deleted with the vehicle or the company (database cascade); the API refuses to delete a vehicle that has records; a clean-up job is not built yet |
 
 **Backups and deletion.** Rows deleted by the job can still exist in a backup until that backup expires (R15). State this in answers to deletion requests ([DATA_SUBJECT_REQUESTS.md](DATA_SUBJECT_REQUESTS.md)).
 
@@ -42,6 +43,7 @@ Key: **Ref** = the table names that hold the data (see [DATA_INVENTORY.md](DATA_
 | Is 24 months right for the audit trail and Privacy Mode records? | 12 / 24 / 36 months | 24 |
 | How long should driver messages and who opened them be kept? | 6 / 12 / 24 months | 12 |
 | How long should the reason a manager removed a driver from a month's ranking be kept? | 6 / 12 / 24 months | 12 |
+| How long should vehicle invoices, warranty cards and service records be kept? | While in the fleet + 12 / 24 / 60 months | While in the fleet + 24 months, or longer if your accountant requires it (confirm with them) |
 | Should the honour roll show names by default (a driver can hide theirs), or only after the driver agrees? | Show with opt-out / show only with opt-in | Show with opt-out; ask your legal adviser whether opt-in is required for your customers |
 | Can a customer company choose shorter periods for its own data? | No / yes, never longer than the maximum | Yes, never longer |
 | Who approves a legal hold? | Owner / counsel | Owner, on counsel's advice |
