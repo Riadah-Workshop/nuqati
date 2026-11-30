@@ -5,6 +5,28 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 6.5a: message inbox and phone notification in the driver app
+
+#### Fixed
+- **Drivers received nothing from the manager's Messages tab or "announce best driver".** The server side (inbox routes) and the dashboard were merged, but the driver app had no inbox
+  and no code to fetch or announce messages (the planned step 6.5 was not built). A test on a real phone showed it.
+
+#### Added
+- **Messages** button on the driver's home screen, highlighted with the number of new messages ("Messages (2 new)"), opening the **inbox**: newest first, category, new mark, meeting time,
+  sender and date, tap to open (marks it read), mark all as read, refresh. Plain text only (nothing is interpreted as a link). English, Arabic and Urdu.
+- **A phone notification for each new message**: the app checks every minute while it is open and whenever it comes to the front; the tracking service checks every 2 minutes (and
+  25 seconds after it starts), so a notice appears even when the app screen is closed as long as the service is alive. One message is announced once (the newest announced message is
+  remembered per driver in the secure storage, nothing else is kept). More than three at once become one "N new messages" notice; a driver who has just installed the app is told only
+  about messages from the last 24 hours.
+- Tests: `driver_app/test/driver_inbox_test.dart` (what is announced and when, the check against a fake server, the page, the layout at five widths x four font sizes x three languages;
+  run by "Driver app analyze") and `backend/test_driver_inbox_contract.py` (10 source-contract tests: routes and parameters equal the server's, the screen and the tracking service both
+  check, both login paths start the polling, one notice per message and per driver, notification ids do not collide, the file is copied and analyzed by every build).
+
+#### Known limits (no push service yet)
+- Without Firebase (Android) or Apple push (iOS) a message cannot reach a phone that is **off or offline**, or one where the system has **stopped the app and its tracking service**
+  (some Android makers do this to save battery), and **an iPhone with the app closed** gets it only when the app is opened. The Messages tab already shows each manager which phones
+  fetched and opened each message. Real push needs a Firebase project (and an Apple push key) set up by the owner; see `docs/IOS.md`.
+
 ### Phase 7.3: "Periodic maintenance" in the driver app
 
 #### Added
