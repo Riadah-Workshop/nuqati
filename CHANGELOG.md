@@ -5,6 +5,29 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 7.1: battery and tyre invoices with warranty, and the vehicle's service history (backend)
+
+#### Added
+- **Service records** (`vehicle_service_records`, `vehicle_service_attachments`, migration `0005`): one history per vehicle of every service done: engine oil,
+  spark plugs, gearbox oil, **tyres** and **battery**, each with the odometer reading, the date, an optional **warranty** (months or an end date; its status is
+  none, active, expiring within 30 days, or expired), a short plain-text detail and up to six files (the **invoice**, the warranty card; JPEG, PNG or PDF,
+  at most 950 KB each, checked by their own bytes and stored in the database with a SHA-256, like the handover photos).
+- **Driver** (`/api/v1/mobile/service-history`, `POST /mobile/service-records`, `.../attachments`): for the vehicle he is linked to, the driver sees the whole history and
+  the maintenance schedules, and adds a **new battery** or **new tyres** with the **current odometer** (never lower than the recorded one; the vehicle's odometer moves
+  up to it). New tyres restart the tyre schedule. A record without an invoice is flagged (`needs_invoice`) and the invoice can be added later. The driver sees no names
+  and only the files of the records he recorded himself.
+- **Manager** (`/api/v1/service-records`): records a service done without the driver (any vehicle of the company, any kind, the odometer at the service, never above the
+  vehicle's recorded odometer), attaches an invoice or warranty card to any record, downloads files, and **voids** a wrong record with a written reason (kept, hidden
+  from the driver; the maintenance schedule is not moved back). Rate limit `service_upload`: 10, then 3 per minute.
+- The existing "service done" confirmation in the driver app now also adds a history record.
+- A vehicle that has service records cannot be deleted, and the permanent company deletion preview counts the records and files.
+- The audit trail records the kind, the vehicle, the odometer and the number of files, never a file or the typed text.
+- Documentation: data inventory, retention proposal R19 (while the vehicle is in the fleet + 24 months, or longer if your accountant requires it) and its decision row.
+
+#### Not included yet
+- The driver app page "Periodic maintenance" and the manager screen in the web dashboard (next pull requests). History before this release is limited to the last
+  service of each schedule: earlier confirmations left only an odometer note.
+
 ### Phase 6.4: printable driver certificate (web)
 
 #### Added

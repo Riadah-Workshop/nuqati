@@ -252,6 +252,16 @@ EXPECTED = {
     ('POST', '/api/v1/recognition/{month}/announce'): 'announce',
     ('GET', '/api/v1/mobile/recognition'): 'report',
     ('GET', '/api/v1/mobile/recognition/{month}'): 'report',
+    ('GET', '/api/v1/mobile/service-history'): 'report',
+    ('POST', '/api/v1/mobile/service-records'): 'service_upload',
+    ('POST', '/api/v1/mobile/service-records/{record_id}/attachments'): 'service_upload',
+    ('GET', '/api/v1/mobile/service-records/{record_id}/attachments'): 'report',
+    ('GET', '/api/v1/mobile/service-records/{record_id}/attachments/{attachment_id}'): 'report',
+    ('GET', '/api/v1/service-records'): 'report',
+    ('POST', '/api/v1/service-records'): 'service_upload',
+    ('POST', '/api/v1/service-records/{record_id}/attachments'): 'service_upload',
+    ('GET', '/api/v1/service-records/{record_id}/attachments'): 'report',
+    ('GET', '/api/v1/service-records/{record_id}/attachments/{attachment_id}'): 'report',
 }
 
 

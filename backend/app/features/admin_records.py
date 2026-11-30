@@ -113,6 +113,8 @@ def company_delete_counts(db: Session, company_id: int):
     )) for model in COMPANY_DELETE_MODELS}
     from ..vehicle_handover import company_handover_counts
     counts.update(company_handover_counts(db,company_id))
+    from .service_records import company_service_counts
+    counts.update(company_service_counts(db,company_id))
     return counts
 
 def purge_company_records(db: Session, company_id: int):
@@ -366,6 +368,9 @@ def delete_vehicle(vehicle_id:int,db:Session=Depends(get_db),user:User=Depends(c
     for model in (Trip,OdometerReading,MaintenanceSchedule):
         if db.scalar(select(func.count()).select_from(model).where(model.vehicle_id==vehicle_id)):
             raise HTTPException(409,'Vehicle has trip, odometer or maintenance history. Deletion blocked.')
+    from .service_records import vehicle_has_service_records
+    if vehicle_has_service_records(db,vehicle_id):
+        raise HTTPException(409,'Vehicle has service records (invoices and warranties). Deletion blocked.')
     audit(db,'vehicle.delete',actor=user,target_type='vehicle',target_id=vehicle_id,company_id=row.company_id)
     db.delete(row);db.commit();return {'status':'deleted'}
 
