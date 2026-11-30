@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Ban, RotateCcw, Undo2 } from 'lucide-react';
+import { Award, Ban, RotateCcw, Undo2 } from 'lucide-react';
 import RowMenu from './RowMenu';
+import CertificateDialog from './Certificate';
 import './messages-recognition.css';
-import { directionNote, medalEmoji, monthTitle, publishBlocker, reasonText, recentMonths, scoreText, sortEntries, type Lang } from './recognitionUi';
+import { canIssueCertificate, directionNote, medalEmoji, monthTitle, publishBlocker, reasonText, recentMonths, scoreText, sortEntries, type Lang } from './recognitionUi';
 
 type Request = (path: string, options?: RequestInit) => Promise<any>;
-type Props = { request: Request; lang: Lang; companyId: string };
+type Props = { request: Request; lang: Lang; companyId: string; companyName: string };
 
-export default function Recognition({ request, lang, companyId }: Props) {
+export default function Recognition({ request, lang, companyId, companyName }: Props) {
   const ar = lang === 'ar';
   const cid = companyId ? Number(companyId) : null;
   const months = useMemo(() => recentMonths(new Date(), 12), []);
@@ -18,13 +19,15 @@ export default function Recognition({ request, lang, companyId }: Props) {
   const [audience, setAudience] = useState<'all' | 'winners'>('all');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [logo, setLogo] = useState<{ company: number; data: string } | null>(null);
+  const [cert, setCert] = useState<{ award: any; logo: string } | null>(null);
   const [note, setNote] = useState('');
   const query = cid ? `?company_id=${cid}` : '';
   const fail = (e: unknown) => setNote(e instanceof Error ? e.message : String(e));
   const when = (value: string | null) => (value ? new Date(value).toLocaleString(ar ? 'ar-SA' : 'en-GB') : '');
 
   async function load() {
-    setPreview(null); setResult(null); setText(null);
+    setPreview(null); setResult(null); setText(null); setCert(null);
     if (!cid) return;
     setLoading(true);
     try {
@@ -58,6 +61,17 @@ export default function Recognition({ request, lang, companyId }: Props) {
   function publish() {
     if (!preview || !window.confirm(ar ? `نشر نتائج ${monthTitle(month, lang)}؟ لا يمكن تغييرها بعد النشر (يمكن سحب جائزة بسبب مكتوب).` : `Publish the result for ${monthTitle(month, lang)}? It cannot be changed afterwards (an award can be revoked with a reason).`)) return;
     void act(`/api/v1/recognition/${month}/publish${query}`, { fingerprint: preview.fingerprint }, ar ? 'تم نشر النتائج' : 'Result published');
+  }
+
+  // The company's own logo (set under Companies) goes on the certificate. A missing or unreadable logo never blocks the certificate.
+  async function openCertificate(award: any) {
+    if (!canIssueCertificate(award)) return;
+    let data = logo && logo.company === cid ? logo.data : '';
+    if (!(logo && logo.company === cid)) {
+      try { data = (await request(`/api/v1/companies/${cid}/driver-logo`)).logo_data || ''; } catch { data = ''; }
+      setLogo({ company: cid as number, data });
+    }
+    setCert({ award, logo: data });
   }
 
   function revoke(awardId: number) {
@@ -129,6 +143,7 @@ export default function Recognition({ request, lang, companyId }: Props) {
           <span className="nq-rec-emoji" aria-hidden="true">{medalEmoji(a.rank)}</span>
           <strong dir="auto">{a.name}</strong><span>{scoreText(a.score)}</span>
           <small>{a.certificate_no}</small>
+          <button type="button" className="refresh" onClick={() => void openCertificate(a)}>{ar ? 'الشهادة' : 'Certificate'}</button>
         </div>)}
       </div>
       <div className="table-wrap"><table>
@@ -141,11 +156,14 @@ export default function Recognition({ request, lang, companyId }: Props) {
             <td>{a.certificate_no || '—'}</td>
             <td>{a.revoked_at ? <>{ar ? 'مسحوبة' : 'Revoked'}<small dir="auto"> — {a.revoke_reason}</small></> : a.kind === 'most_improved' ? (ar ? 'الأكثر تحسناً' : 'Most improved') : (ar ? 'منشورة' : 'Published')}</td>
             <td><RowMenu lang={lang} label={ar ? 'إجراءات الجائزة' : 'Award actions'} items={[
+              { id: 'certificate', label: ar ? 'فتح الشهادة / طباعة' : 'Open certificate / print', icon: <Award size={15} />, disabled: !canIssueCertificate(a), onSelect: () => { void openCertificate(a); } },
               { id: 'revoke', label: ar ? 'سحب الجائزة…' : 'Revoke the award…', icon: <Undo2 size={15} />, danger: true, disabled: !!a.revoked_at, onSelect: () => revoke(a.id) },
             ]} /></td>
           </tr>)}
         </tbody>
       </table></div>
+
+      {cert && <CertificateDialog lang={lang} onClose={() => setCert(null)} award={cert.award} month={month} direction={result.score_direction} company={companyName} logo={cert.logo} />}
 
       {text && <div className="nq-rec-announce">
         <h4>{ar ? 'إعلان أفضل سائق' : 'Announce the best driver'}</h4>

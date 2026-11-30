@@ -5,6 +5,28 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 6.4: printable driver certificate (web)
+
+#### Added
+- **Certificate** for ranks 1 to 3 and for most improved: on the Driver Recognition tab, a button under each podium card and "Open certificate / print" in the
+  award's row menu. One **A4 landscape** page, **Arabic and English together**, with **the company's own logo** (the one set under Companies for the driver
+  app) and the company name, the driver's name (any script; the type steps down for long names, at most two lines), the month, the score with its
+  direction (out of 100, or lower is better with Flexible RAG), the certificate number and a signature line for the fleet manager. Gold, silver, bronze and
+  teal ("most improved") colours; no logo set means no logo, never a broken image.
+- **Print / Save as PDF** button: the browser's print window with the paper already A4 landscape and no margins; the toolbar and the page behind are not printed.
+  Esc closes the dialog and the focus returns to where it was; on a phone the certificate is scaled to fit the screen.
+- A revoked award has no certificate (the menu item is disabled and opening re-checks).
+
+#### Checked
+- `web/scripts/check-certificate.mjs` (in the "Web UI in a real browser" workflow): the real component in headless Chrome. It measures four certificates (English,
+  Arabic, a very long Arabic name, no logo), checks the dialog (focus, Esc, a phone-sized window) and **prints to PDF**: exactly one A4 landscape page, with the
+  driver, number and title in the text and without the toolbar. Controls (a broken name line, something tall in the printed area) must fail the same checks.
+- Node tests for the certificate wording, tone and name sizing; contract tests for the manager-only wiring, the logo, the print rules and the workflow.
+
+#### Not included
+- Public verification of a certificate number by a third party (it needs an unauthenticated route with its own throttling and a decision on what it may
+  reveal) and the shareable card inside the driver app: next steps.
+
 ### Phase 6.3: Messages and Driver Recognition tabs (web)
 
 #### Added

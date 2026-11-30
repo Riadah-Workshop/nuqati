@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   audienceSummary, categoryText, medalEmoji, medalOf, messagePayload, messageProblem, monthTitle, publishBlocker, reasonText,
   recentMonths, recipientCount, scoreText, sortEntries, BODY_MAX, TITLE_MAX,
+  canIssueCertificate, certificateText, certificateTone, nameFontPx,
   type AudienceInfo, type MessageDraft,
 } from '../src/recognitionUi.ts';
 
@@ -120,4 +121,50 @@ test('the publish button explains why it is disabled', () => {
   assert.equal(publishBlocker({ ...ok, can_publish: false }, 'en'), 'Can be published from 2026-12-03');
   assert.match(publishBlocker({ ...ok, can_publish: false }, 'ar'), /2026-12-03/);
   assert.match(publishBlocker({ ...ok, eligibleCount: 0 }, 'en'), /No driver is eligible/);
+});
+
+// ---------------------------------------------------------------- certificate
+
+const award = (over: Record<string, unknown> = {}) => ({ name: 'Ahmed Ali', kind: 'rank', rank: 1, score: 94, certificate_no: 'NQ-ABCD-EFGH-JKMN', revoked_at: null, ...over });
+
+test('certificates exist for ranks 1 to 3 and most improved, never for a revoked award or one without a number', () => {
+  assert.equal(canIssueCertificate(award()), true);
+  assert.equal(canIssueCertificate(award({ rank: 3 })), true);
+  assert.equal(canIssueCertificate(award({ rank: 4 })), false);
+  assert.equal(canIssueCertificate(award({ kind: 'most_improved', rank: null })), true);
+  assert.equal(canIssueCertificate(award({ revoked_at: '2026-11-04T10:00:00Z' })), false);
+  assert.equal(canIssueCertificate(award({ certificate_no: null })), false);
+  assert.equal(canIssueCertificate(award({ kind: 'other' })), false);
+});
+
+test('the certificate tone follows the rank and a tie keeps the shared medal', () => {
+  assert.equal(certificateTone(award({ rank: 1 })), 'gold');
+  assert.equal(certificateTone(award({ rank: 2 })), 'silver');
+  assert.equal(certificateTone(award({ rank: 3 })), 'bronze');
+  assert.equal(certificateTone(award({ kind: 'most_improved', rank: null })), 'improved');
+});
+
+test('the name gets smaller as it gets longer and is never tiny', () => {
+  const sizes = ['Ali', 'A'.repeat(25), 'A'.repeat(35), 'A'.repeat(50), 'A'.repeat(90)].map(nameFontPx);
+  assert.deepEqual(sizes, [60, 50, 42, 34, 28]);
+  assert.equal(nameFontPx('  أحمد بن علي  '), 60, 'spaces around the name do not count');
+  assert.equal(nameFontPx('😀'.repeat(21)), 50, 'characters are counted, not UTF-16 units');
+});
+
+test('the certificate says everything in English and Arabic, with the right score direction', () => {
+  const higher = certificateText(award(), '2026-10', 'higher_is_better');
+  assert.equal(higher.heading.en, 'Best Driver');
+  assert.equal(higher.heading.ar, 'أفضل سائق');
+  assert.equal(higher.month.en, 'October 2026');
+  assert.match(higher.month.ar, /2026$/);
+  assert.equal(higher.score.en, 'Score: 94 out of 100');
+  assert.match(higher.reason.en, /safe and responsible driving in October 2026$/);
+  assert.match(higher.reason.ar, /^تقديراً للقيادة الآمنة/);
+  assert.equal(higher.number, 'NQ-ABCD-EFGH-JKMN');
+  const lower = certificateText(award({ score: 0.1234 }), '2026-10', 'lower_is_better');
+  assert.equal(lower.score.en, 'Score: 0.123 (lower is better)');
+  assert.match(lower.score.ar, /الأقل أفضل/);
+  const improved = certificateText(award({ kind: 'most_improved', rank: null }), '2026-10', 'higher_is_better');
+  assert.equal(improved.heading.en, 'Most Improved Driver');
+  assert.match(improved.reason.en, /greatest improvement/);
 });

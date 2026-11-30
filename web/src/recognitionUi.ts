@@ -166,3 +166,58 @@ export function publishBlocker(info: { published: boolean; can_publish: boolean;
   if (info.eligibleCount < 1) return ar ? 'لا يوجد سائق مؤهل هذا الشهر' : 'No driver is eligible this month';
   return '';
 }
+
+// ---------------------------------------------------------------- certificate (src/Certificate.tsx)
+export type CertificateAward = {
+  name: string; kind: string; rank: number | null; score: number; certificate_no: string | null; revoked_at?: string | null;
+};
+export type CertificateTone = 'gold' | 'silver' | 'bronze' | 'improved';
+export type Bilingual = { en: string; ar: string };
+
+/** Certificates exist for ranks 1 to 3 and for "most improved"; a revoked award has none and a record without a number has none. */
+export function canIssueCertificate(award: Pick<CertificateAward, 'kind' | 'rank' | 'certificate_no' | 'revoked_at'>): boolean {
+  if (award.revoked_at || !award.certificate_no) return false;
+  return award.kind === 'most_improved' || (award.kind === 'rank' && medalOf(award.rank) !== null);
+}
+
+export function certificateTone(award: Pick<CertificateAward, 'kind' | 'rank'>): CertificateTone {
+  if (award.kind === 'most_improved') return 'improved';
+  return medalOf(award.rank) ?? 'improved';
+}
+
+/** The driver's name is the one long, unpredictable line on the page: the type size steps down so it stays on one or two lines. */
+export function nameFontPx(name: string): number {
+  const length = Array.from(name.trim()).length;
+  return length <= 20 ? 60 : length <= 30 ? 50 : length <= 42 ? 42 : length <= 56 ? 34 : 28;
+}
+
+const HEADING: Record<CertificateTone, Bilingual> = {
+  gold: { en: 'Best Driver', ar: 'أفضل سائق' },
+  silver: { en: 'Second Place Driver', ar: 'سائق المركز الثاني' },
+  bronze: { en: 'Third Place Driver', ar: 'سائق المركز الثالث' },
+  improved: { en: 'Most Improved Driver', ar: 'السائق الأكثر تحسناً' },
+};
+
+/** Everything the printed certificate says, in both languages at once (the sheet shows Arabic and English together). */
+export function certificateText(award: CertificateAward, month: string, direction: string) {
+  const tone = certificateTone(award);
+  const monthName: Bilingual = { en: monthTitle(month, 'en'), ar: monthTitle(month, 'ar') };
+  const improved = tone === 'improved';
+  const lower = direction === 'lower_is_better';
+  const score = scoreText(award.score);
+  return {
+    tone,
+    heading: HEADING[tone],
+    month: monthName,
+    reason: {
+      en: improved ? `in recognition of the greatest improvement in safe driving in ${monthName.en}` : `in recognition of safe and responsible driving in ${monthName.en}`,
+      ar: improved ? `تقديراً لأكبر تحسّن في القيادة الآمنة خلال شهر ${monthName.ar}` : `تقديراً للقيادة الآمنة والمسؤولة خلال شهر ${monthName.ar}`,
+    },
+    score: {
+      en: lower ? `Score: ${score} (lower is better)` : `Score: ${score} out of 100`,
+      ar: lower ? `الدرجة: ${score} (الأقل أفضل)` : `الدرجة: ${score} من 100`,
+    },
+    nameSize: nameFontPx(award.name),
+    number: award.certificate_no || '',
+  };
+}
