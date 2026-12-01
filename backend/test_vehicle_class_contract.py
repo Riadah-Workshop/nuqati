@@ -60,6 +60,13 @@ def test_the_web_screens_offer_the_class():
     assert ".nq-vclass-hv" in (WEB / "vehicle-editor.css").read_text(encoding="utf-8")
 
 
+def test_the_startup_backfill_reads_only_the_vehicle_columns_it_needs():
+    # CI starts the API with migrations switched off on a database that is behind; a start must not need a newer vehicle column.
+    source = (APP / "features" / "maintenance.py").read_text(encoding="utf-8")
+    assert "q = select(Vehicle.id, Vehicle.company_id, Vehicle.odometer_km)" in source
+    assert "list(db.execute(q).all())" in source
+
+
 def test_ci_expects_the_new_head_and_runs_the_postgres_test():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert 'test "$(version_of fresh)" = "0006"' in ci and 'test "$(version_of existing)" = "0006"' in ci

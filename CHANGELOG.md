@@ -18,6 +18,10 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - Tests: `backend/test_vehicle_class_postgres.py` (default, choosing HV, changing, bad values, roles and company separation, the database rule, audit, live snapshot; CI "Backend tests" job,
   Postgres files) and `backend/test_vehicle_class_contract.py` (source: model, schema, migration and web agree). The CI migration jobs now expect head `0006` and probe revisions start at `0007`.
 
+#### Changed
+- The startup backfill of missing tyre schedules reads only the three vehicle columns it needs (id, company, odometer) instead of whole vehicle rows, so an application start never depends on a newer
+  vehicle column. (CI starts the API with migrations switched off on a database that is behind; reading the new class column there failed.)
+
 This only adds the field. Applying different event values to LV and HV (speeding limit, harsh braking and so on) is the next step.
 
 ### Phase 8.1: live-location sharing removed
