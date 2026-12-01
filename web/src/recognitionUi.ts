@@ -199,7 +199,7 @@ const HEADING: Record<CertificateTone, Bilingual> = {
 };
 
 /** Everything the printed certificate says, in both languages at once (the sheet shows Arabic and English together). */
-export function certificateText(award: CertificateAward, month: string, direction: string) {
+export function certificateText(award: CertificateAward, month: string, direction: string, issuedAt?: string | null) {
   const tone = certificateTone(award);
   const monthName: Bilingual = { en: monthTitle(month, 'en'), ar: monthTitle(month, 'ar') };
   const improved = tone === 'improved';
@@ -219,5 +219,78 @@ export function certificateText(award: CertificateAward, month: string, directio
     },
     nameSize: nameFontPx(award.name),
     number: award.certificate_no || '',
+    // the day the month was published (Saudi time); empty when the server did not send it
+    issued: issuedAt ? { en: `Issued on ${issueDateText(issuedAt, 'en')}`, ar: `تاريخ الإصدار ${issueDateText(issuedAt, 'ar')}` } : null,
+    scan: { en: 'Scan to check this certificate', ar: 'امسح الرمز للتحقق من الشهادة' },
   };
 }
+
+// ---------------------------------------------------------------- issue date, QR code and the public check page
+
+/** The day of an ISO timestamp in Saudi time, written out ("1 December 2026" / "1 ديسمبر 2026", Gregorian, Western digits). */
+export function issueDateText(iso: string | null | undefined, lang: Lang): string {
+  if (!iso) return '';
+  const time = new Date(iso);
+  if (Number.isNaN(time.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(time);
+  const pick = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  const month = Number(pick('month'));
+  return `${Number(pick('day'))} ${MONTHS[lang][month - 1]} ${pick('year')}`;
+}
+
+/** The letters and digits of a certificate number: no 0 O 1 I L U, so a number read aloud or typed from paper cannot be mistaken.
+ *  The same alphabet as backend/app/recognition_logic.py (a contract test keeps them equal). */
+export const CERTIFICATE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** NQ-XXXX-XXXX-XXXX from whatever was typed or scanned (any case, spaces, the NQ- prefix optional), or null. Same rule as the server. */
+export function normaliseCertificateNumber(text: unknown): string | null {
+  if (typeof text !== 'string') return null;
+  const cleaned = text.normalize('NFKC').trim().toUpperCase().replace(/\s+/g, '');
+  const body = (cleaned.startsWith('NQ-') ? cleaned.slice(3) : cleaned).replace(/-/g, '');
+  if (body.length !== 12 || Array.from(body).some((ch) => !CERTIFICATE_ALPHABET.includes(ch))) return null;
+  return `NQ-${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8)}`;
+}
+
+/** The address the QR code on a certificate opens: the dashboard's own address and the public check page (App.tsx reads `?certificate=`). */
+export function verifyUrl(origin: string, number: string): string {
+  return `${origin.replace(/\/+$/, '')}/?certificate=${number}`;
+}
+
+/** The certificate number asked for in a page address (`?certificate=NQ-...`), normalised; null when absent or not a number. */
+export function certificateNumberFromSearch(search: string): string | null {
+  const found = /[?&]certificate=([^&#]*)/.exec(search);
+  if (!found) return null;
+  let value = found[1];
+  try { value = decodeURIComponent(value.replace(/\+/g, ' ')); } catch { return null; }
+  return normaliseCertificateNumber(value);
+}
+
+/** What the server says about a number (GET /api/v1/public/certificates/{number}); never the driver's name. */
+export type CertificateCheck = { status: 'valid' | 'revoked'; kind: 'rank' | 'most_improved'; rank: number | null; month: string };
+
+/** The award a checked certificate stands for, in both languages ("Best Driver", "Second Place Driver", ...). */
+export function checkedAward(check: Pick<CertificateCheck, 'kind' | 'rank'>): Bilingual {
+  return HEADING[certificateTone(check)];
+}
+
+export function checkedStatus(status: string): Bilingual & { tone: 'valid' | 'revoked' } {
+  return status === 'valid'
+    ? { tone: 'valid', en: 'Valid certificate', ar: 'شهادة صحيحة' }
+    : { tone: 'revoked', en: 'This certificate has been revoked', ar: 'تم إلغاء هذه الشهادة' };
+}
+
+/** What the public check page says when there is no result to show (both languages at once, the page is for anyone who scans a certificate). */
+export function checkFailure(kind: 'invalid' | 'missing' | 'busy' | 'error'): Bilingual {
+  switch (kind) {
+    case 'invalid': return { en: 'This is not a certificate number. A number looks like NQ-XXXX-XXXX-XXXX.', ar: 'هذا ليس رقم شهادة. يبدو الرقم هكذا: NQ-XXXX-XXXX-XXXX' };
+    case 'missing': return { en: 'No certificate with this number was found. Check the number on the paper; if it is right, the certificate is not genuine.', ar: 'لم يتم العثور على شهادة بهذا الرقم. تأكد من الرقم المطبوع؛ وإن كان صحيحاً فالشهادة غير أصلية.' };
+    case 'busy': return { en: 'Too many checks from this connection. Please try again in a few minutes.', ar: 'عدد كبير من محاولات التحقق من هذا الاتصال. حاول مجدداً بعد دقائق.' };
+    default: return { en: 'The check could not be completed. Please try again.', ar: 'تعذّر إكمال التحقق. حاول مرة أخرى.' };
+  }
+}
+
+/** The one sentence under every result: what the page proves and what it does not say. */
+export const CHECK_NOTE: Bilingual = {
+  en: 'This page confirms that the number exists and what it was awarded for. It does not show who received it: compare the award and the month with the certificate in your hands.',
+  ar: 'تؤكد هذه الصفحة أن الرقم موجود وما مُنحت عنه الشهادة، ولا تعرض اسم صاحبها: قارن الجائزة والشهر مع الشهادة التي بين يديك.',
+};

@@ -56,6 +56,7 @@ PUBLIC_ROUTES = {
     ("features/health.py", "GET", "/api/v1/health"),
     ("features/health.py", "GET", "/api/v1/ready"),
     ("features/invitations.py", "POST", "/api/v1/invitations/accept"),
+    ("features/recognition.py", "GET", "/api/v1/public/certificates/{number}"),  # the QR code on a printed certificate: valid or revoked, award, month
     ("whatsapp.py", "GET", "/webhook"),
     ("whatsapp.py", "POST", "/webhook"),
 }
@@ -63,7 +64,7 @@ PUBLIC_ROUTES = {
 # Public routes that take a secret or an identifier must be throttled.
 THROTTLED_PUBLIC_HANDLERS = {
     "login", "request_dashboard_password_reset", "confirm_dashboard_password_reset", "confirm_dashboard_email_change",
-    "driver_phone_login", "driver_iqama_login", "login_mfa",
+    "driver_phone_login", "driver_iqama_login", "login_mfa", "check_certificate",
 }
 
 

@@ -26,7 +26,7 @@ if (process.env.NQ_CHECK_BUNDLER === 'esbuild') {
   writeFileSync(stub, "export const Printer = () => null; export const X = () => null;");
   await build({
     entryPoints: [entry], bundle: true, format: 'iife', outfile: join(out, 'harness.js'), jsx: 'automatic', loader: { '.tsx': 'tsx', '.ts': 'ts', '.jsx': 'jsx' },
-    nodePaths: [base], alias: { 'lucide-react': stub }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning',
+    nodePaths: [base], alias: { 'lucide-react': stub }, define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.VITE_API_BASE_URL': 'undefined' }, logLevel: 'warning',
   });
 } else {
   const { build } = await import('vite');
@@ -98,6 +98,15 @@ for (const [label, size] of [['desktop', '1400,1000'], ['phone', '480,900']]) {
   expect(`[${label}] at least 7 checks ran`, result.results.length >= 7, `${result.results.length} checks`);
 }
 
+for (const [label, size] of [['desktop', '1400,1000'], ['phone', '480,900']]) {
+  console.log(`\n== the public check page (what the QR code opens), ${label} ==`);
+  const result = measure(`check page ${label}`, 'check-page', size);
+  if (!result) { failures += 1; continue; }
+  if (label === 'phone') expect('the window is narrow (phone)', result.width < 720, `${result.width} px`);
+  for (const item of result.results) expect(`[${label}] ${item.name}`, item.ok, item.ok ? '' : item.detail);
+  expect(`[${label}] at least 15 checks ran`, result.results.length >= 15, `${result.results.length} checks`);
+}
+
 console.log('\n== printing to PDF ==');
 const a4 = (pdf) => Math.abs(pdf.width - 841.89) < 3 && Math.abs(pdf.height - 595.28) < 3;
 const english = printed('English certificate', 'print');
@@ -111,7 +120,7 @@ if (english.text === null) {
   else console.log('skip print: text checks (pdftotext is not installed here; CI installs it)');
 } else {
   const collapse = english.text.replace(/\s+/g, ' ');
-  expect('print: the driver, the number and the title are on the page', ['Ahmed Ali', 'NQ-7KQ2-M9XD-R4TN', 'Certificate of Appreciation', 'Best Driver', 'Al-Riadah Transport Company'].every((word) => collapse.includes(word)));
+  expect('print: the driver, the number and the title are on the page', ['Ahmed Ali', 'NQ-7KQ2-M9XD-R4TN', 'Certificate of Appreciation', 'Best Driver', 'Al-Riadah Transport Company', 'Issued on 2 December 2026', 'Scan to check this certificate'].every((word) => collapse.includes(word)));
   expect('print: the toolbar is not printed', !/Print \/ Save as PDF|Close/.test(collapse));
   expect('print: the page behind the dialog is not printed', !/Open/.test(collapse));
 }
@@ -121,6 +130,7 @@ const controlSheets = measure('sheets control', 'sheets-control', '1400,1000');
 if (!controlSheets) failures += 1;
 else {
   const failed = new Set(controlSheets.results.filter((item) => !item.ok).map((item) => item.name));
+  expect('control catches: a QR code that is the wrong size', [...failed].some((name) => name.includes('the QR code is about 25 mm square')));
   expect('control catches: a name that sticks out of the sheet', [...failed].some((name) => name.endsWith('nothing sticks out of the sheet')));
   expect('control catches: a name that is cut off or too long', [...failed].some((name) => name.endsWith("the driver's name is not cut off")));
   expect('control catches: a name on more than two lines or one line too long', [...failed].some((name) => name.includes('the driver\'s name')));

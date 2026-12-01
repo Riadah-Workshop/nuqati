@@ -11,7 +11,7 @@ import json
 from datetime import date
 from typing import Literal
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -21,6 +21,7 @@ from ..announcement_logic import Audience, MessageError, clean_text
 from ..api_app import app
 from ..audit import audit
 from ..auth import allow, current_user, scope
+from ..auth_limits import enforce_auth_limit
 from ..db import get_db
 from ..models import User
 from ..rate_limits import limit
@@ -441,3 +442,31 @@ def mobile_recognition_month(month: str, db: Session = Depends(get_db), user: Us
     if period is None:
         raise HTTPException(404, 'No honour roll for this month')
     return _roll_for_driver(db, period, driver.id)
+
+
+# ---- the public check behind the QR code on a printed certificate ------------------------------------------------------------------
+
+def _not_found() -> HTTPException:
+    return HTTPException(404, 'Certificate not found', headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/api/v1/public/certificates/{number}')
+def check_certificate(number: str, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Public, no sign-in: is there a certificate with this number, and is it still valid?
+
+    Answers only what the printed page already says to whoever holds it: valid or revoked, the award (kind and rank) and the month.
+    Never the driver, the company, the score or the reason for a revoke. The number is 12 random characters (about 58 bits), the
+    attempts per connection and per number are throttled like a password, and nothing is cached (a revoke must show at once)."""
+    clean = logic.normalise_certificate_number(number)
+    enforce_auth_limit(db, request, 'certificate-check', clean or number[:40])
+    response.headers['Cache-Control'] = 'no-store'
+    if clean is None:
+        raise _not_found()
+    row = db.execute(text("""
+        SELECT a.kind, a.rank, a.revoked_at, to_char(p.month, 'YYYY-MM') AS month
+          FROM recognition_awards a
+          JOIN recognition_periods p ON p.id = a.period_id
+         WHERE a.certificate_no = :n"""), {'n': clean}).mappings().first()
+    if row is None:
+        raise _not_found()
+    return {'status': 'revoked' if row['revoked_at'] else 'valid', 'kind': row['kind'], 'rank': row['rank'], 'month': row['month']}
