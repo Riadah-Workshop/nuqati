@@ -60,6 +60,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 #### Not changed
 - Everything an account owns (vehicles, drivers, trips, scores, reports, logos, settings) works the same for both types. There is no self-sign-up: accounts are still created by a super administrator.
 
+### Phase 8.8: one page to add and to edit a user
+
+#### Changed
+- **"+ Add user and send invitation" opens the same page as editing a user.** Before, adding was a small form inside the Users list (three boxes, its own state) and editing was a second page with its own boxes and
+  rules. Now there is **one** page (`UserEditPage`) and one set of rules (`web/src/userFormUi.ts`).
+  - *Adding*: the page says "Add a user", the company the top bar has selected is shown and cannot be changed here, the name and the e-mail start empty (company admin or fleet manager, as before), and
+    **Create user + Send invitation** stays closed until something is entered. The name (2 to 160 characters) and the e-mail are checked in words before anything is sent, a refusal from the server (for example
+    "Email already exists") is shown on the page and what was typed stays, and **Cancel** asks before typing is thrown away ("Discard this new user?"). A new user has no status box and no two-step section, because
+    nothing exists yet.
+  - *Editing*: as before (same boxes, same rules, same words); a platform administrator is still sent with no company.
+  - *Both*: English and Arabic (right-to-left); "Resend invitation" for a pending user is unchanged.
+- **Dead code removed from the dashboard:** a second, older "create user" form and "send invitation" form that no screen used any more (their state and handlers in `App.tsx`).
+- Nothing changes in the API or the database: the page sends exactly the fields `POST /api/v1/invitations` and `PATCH /api/v1/users/{id}` already accept.
+
+#### Tests
+- `web/tests/user_form.test.ts` (11 tests, plain Node): the roles, the company rule, the e-mail check, what counts as a change, every refusal in English and Arabic, what is sent when adding and when editing, the wording.
+- `backend/test_user_one_form_contract.py` (source): what adding sends equals the server's `InvitationIn`, what editing sends equals `UserEdit` (never an e-mail), the limits and roles equal the server's, the old inline form and
+  its dead helpers are gone, only a super administrator (the only one who sees the Users tab and may invite) gets the button, and the browser workflow runs the check below.
+- `web/scripts/check-user-form.mjs` (workflow "Web UI in a real browser"): the real page in headless Chrome on a desktop and a phone; two deliberately broken runs (a box far too wide, the wrong company handed to the page) must fail their own checks.
+
 ### Phase 8.4: one trip dialog for Historical tracking
 
 #### Changed

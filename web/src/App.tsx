@@ -2,7 +2,7 @@ import VehicleHandover from './VehicleHandover';
 import VehicleEditPage, { type VehicleUpdate } from './VehicleEditPage';
 import CompanyEditPage, { type CompanyUpdate } from './CompanyEditPage';
 import DriverEditPage, { type DriverDeviceSession, type DriverUpdate } from './DriverEditPage';
-import UserEditPage, { type UserUpdate } from './UserEditPage';
+import UserEditPage, { type NewUser, type UserUpdate } from './UserEditPage';
 import GuidedTour, { markTourSeen, tourSeen } from './GuidedTour';
 import RowMenu from './RowMenu';
 import { TwoStepPanel, TwoStepSignIn } from './TwoStep';
@@ -152,14 +152,12 @@ export default function App() {
   const [inviteToken]=useState(()=>new URLSearchParams(window.location.search).get('invite')||'');
   const [invitePassword,setInvitePassword]=useState('');
   const [inviteStatus,setInviteStatus]=useState('');
-  const [invite,setInvite]=useState({email:'',full_name:'',role:'company_admin',company_id:''});
   const label=(key:string,en:string,ar:string)=>(lang==='en'?((branding.labels[key]?.en && !/[\u0600-\u06FF]/.test(branding.labels[key].en))?branding.labels[key].en:en):(branding.labels[key]?.ar||defaults[key]?.ar||ar));
   const logo=branding.logo_data||'/solutions-logo.png';
   useEffect(()=>{fetch(`${API}/api/v1/public/branding`).then(r=>r.json()).then(setBranding).catch(()=>{});fetch(`${API}/api/v1/public/label-defaults`).then(r=>r.json()).then(setDefaults).catch(()=>{});},[]);
   useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';},[lang]);
   function switchLang(next:'en'|'ar'){setLang(next);localStorage.setItem('nuqati_lang',next);document.documentElement.lang=next;document.documentElement.dir=next==='ar'?'rtl':'ltr';}
   async function acceptInvite(e:React.FormEvent){e.preventDefault();try{const r=await fetch(`${API}/api/v1/invitations/accept`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:inviteToken,password:invitePassword})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Activation failed');setInviteStatus('Account activated. Return to the login page.');setInvitePassword('');}catch(err){setInviteStatus(String(err));}}
-  async function sendInvite(e:React.FormEvent){e.preventDefault();try{await request('/api/v1/invitations',{method:'POST',body:JSON.stringify({...invite,company_id:invite.role==='workshop_staff'?null:Number(invite.company_id)})});setMessage('Invitation sent.');setInvite({...invite,email:'',full_name:''});await loadUsers();}catch(err){setMessage(String(err));}}
   async function resendInvite(id:number){try{await request(`/api/v1/invitations/${id}/resend`,{method:'POST'});setMessage('Invitation resent.');}catch(err){setMessage(String(err));}}
   async function saveBranding(){try{await request('/api/v1/admin/branding',{method:'PUT',body:JSON.stringify(branding)});setMessage('Branding saved.');}catch(err){setMessage(String(err));}}
   async function chooseLogo(file:File|undefined){if(!file)return;if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>220000){setMessage('Choose PNG, JPEG or WebP under 220 KB');return;}const reader=new FileReader();reader.onload=()=>setBranding(b=>({...b,logo_data:String(reader.result)}));reader.readAsDataURL(file);}
@@ -220,11 +218,10 @@ export default function App() {
       setAccountEmailPassword('');setAccountStatus(lang==='en'?'Confirmation link sent to the new email address.':'تم إرسال رابط التأكيد إلى البريد الجديد.');
     }catch(e){setAccountStatus(String(e));}}
 
-  const [newUser,setNewUser]=useState({email:'',full_name:'',password:'',role:'company_admin',company_id:''});
   const [users,setUsers]=useState<(Me&{is_active:boolean})[]>([]);
   const [selectedInviteUserId,setSelectedInviteUserId]=useState('');
-  const [accountForm,setAccountForm]=useState({full_name:'',email:'',role:'company_admin',password:''});
   const [editingUserId,setEditingUserId]=useState<number|null>(null);
+  const [creatingUser,setCreatingUser]=useState(false);
 
   const [activeCompany,setActiveCompany]=useState('');
   const activeCompanyId=me?.role==='super_admin'?activeCompany:String(me?.company_id||'');
@@ -900,17 +897,6 @@ export default function App() {
     try{await request(`/api/v1/drivers/${driverId}/account-link`,{method:'PUT',body:JSON.stringify({user_id:Number(selection.user_id),vehicle_id:selection.vehicle_id?Number(selection.vehicle_id):null})});await load();await loadDriverLinks();setMessage('Driver login linked. Reopen the Android app.');}catch(err){setMessage(String(err));}
   }
 
-  async function submitAccount(e:React.FormEvent){
-    e.preventDefault();
-    try{
-      if(!activeCompanyId)throw Error(lang==='en'?'Select a company in the top bar first.':'اختر الشركة من الشريط العلوي أولاً.');
-      const data={full_name:accountForm.full_name.trim(),email:accountForm.email.trim(),role:accountForm.role,company_id:Number(activeCompanyId)};
-      await request('/api/v1/invitations',{method:'POST',body:JSON.stringify(data)});
-      setAccountForm({full_name:'',email:'',role:'company_admin',password:''});
-      await loadUsers();
-      setMessage('User created and invitation email sent. The user must set a password to activate the account.');
-    }catch(err){setMessage(String(err));}
-  }
   async function sendSelectedUserEmail(){
     if(!selectedInviteUserId){setMessage('Choose a user first.');return;}
     try{
@@ -920,7 +906,17 @@ export default function App() {
     }catch(err){setMessage(String(err));}
   }
   function beginUserEdit(u:Me&{is_active:boolean}){
-    setTab('users');setEditingUserId(u.id);setMessage('');
+    setCreatingUser(false);setTab('users');setEditingUserId(u.id);setMessage('');
+  }
+  // Adding a user opens the same page that edits one, with nothing filled in (src/UserEditPage.tsx, rules in src/userFormUi.ts).
+  function beginUserCreate(){
+    if(!activeCompanyId){setMessage(lang==='en'?'Select a company in the top bar first.':'اختر الشركة من الشريط العلوي أولاً.');return;}
+    setEditingUserId(null);setCreatingUser(true);setTab('users');setMessage('');
+  }
+  async function createUserFromEditor(user:NewUser){
+    await request('/api/v1/invitations',{method:'POST',body:JSON.stringify(user)});
+    setCreatingUser(false);await loadUsers();
+    setMessage(lang==='en'?'User created and invitation email sent. The user must set a password to activate the account.':'تم إنشاء المستخدم وإرسال دعوة التفعيل بالبريد الإلكتروني. على المستخدم تعيين كلمة مرور لتفعيل الحساب.');
   }
   async function saveUserEdit(changes:UserUpdate){
     if(editingUserId===null)throw Error('No user selected');
@@ -928,7 +924,6 @@ export default function App() {
     setEditingUserId(null);await loadUsers();
     setMessage(lang==='en'?'All user changes saved successfully.':'تم حفظ جميع تعديلات المستخدم بنجاح.');
   }
-  async function addUser(e:React.FormEvent){e.preventDefault();try{await request('/api/v1/users',{method:'POST',body:JSON.stringify({...newUser,company_id:Number(newUser.company_id)||null})});await loadUsers();setMessage(lang==='en'?'User created':'تم إنشاء المستخدم');setNewUser({...newUser,email:'',full_name:'',password:''});}catch(err){setMessage(String(err));}}
   async function deactivate(id:number){if(!window.confirm('Deactivate this user?'))return;try{await request(`/api/v1/users/${id}/deactivate`,{method:'PATCH'});await loadUsers();}catch(err){setMessage(String(err));}}
   function adminEdit(kind:'users'|'companies'|'drivers'|'vehicles',id:number,field:string,current:string|number|null){
     setInlineEdit({kind,id,field,value:String(current??'')});
@@ -1179,7 +1174,10 @@ export default function App() {
           {expandedCompany===c.id&&<tr><td colSpan={7}><div className="nq-entity-related"><h3>{lang==='en'?'Company records':'سجلات الشركة'} — {c.name}</h3><div><h4>{lang==='en'?'Drivers':'السائقون'} ({drivers.filter(d=>d.company_id===c.id).length})</h4>{drivers.filter(d=>d.company_id===c.id).map(d=><div key={d.id}>{d.full_name} — {d.phone} — {lang==='en'?d.status:({active:'نشط',inactive:'غير نشط',archived:'مؤرشف'} as Record<string,string>)[d.status]||d.status} <button type="button" className="refresh" onClick={()=>void beginDriverEdit(d)}>{lang==='en'?'Open driver editor':'فتح تعديل السائق'}</button></div>)}{!drivers.some(d=>d.company_id===c.id)&&<p>{lang==='en'?'No drivers':'لا يوجد سائقون'}</p>}</div><div><h4>{lang==='en'?'Vehicles':'المركبات'} ({vehicles.filter(v=>v.company_id===c.id).length})</h4>{vehicles.filter(v=>v.company_id===c.id).map(v=><div key={v.id}>{v.plate_number} — {v.make_model}{v.door_number?` · ${lang==='en'?'Door':'باب'} ${v.door_number}`:''} <button type="button" className="refresh" onClick={()=>beginVehicleEdit(v)}>{lang==='en'?'Open vehicle editor':'فتح تعديل المركبة'}</button></div>)}{!vehicles.some(v=>v.company_id===c.id)&&<p>{lang==='en'?'No vehicles':'لا توجد مركبات'}</p>}</div><div><h4>{lang==='en'?'Users':'المستخدمون'} ({users.filter(u=>u.company_id===c.id).length})</h4>{users.filter(u=>u.company_id===c.id).map(u=><div key={u.id}>{u.full_name} — {lang==='en'?u.role:({super_admin:'المدير العام',company_admin:'مدير الشركة',fleet_manager:'مدير الأسطول',driver:'سائق',representative:'ممثل',workshop_staff:'موظف الورشة'} as Record<string,string>)[u.role]||u.role} — {u.email} <button type="button" className="refresh" onClick={()=>{beginUserEdit(u);setTab('users');}}>{lang==='en'?'Edit user fields':'تعديل بيانات المستخدم'}</button></div>)}{!users.some(u=>u.company_id===c.id)&&<p>{lang==='en'?'No users':'لا يوجد مستخدمون'}</p>}</div></div></td></tr>}</Fragment>)}
           </tbody></table>{!companies.length&&<div className="empty">{lang==='en'?'No companies registered.':'لا توجد شركات مسجلة.'}</div>}</div>:<div className="nq-selection-empty">{lang==='en'?'Select a company above to display its information.':'اختر شركة من الأعلى لعرض بياناتها.'}</div>}</section>)}
       {tab==='companies'&&me.role!=='super_admin'&&me.company_id&&<section className="panel"><h3>{lang==='en'?'Company logo for Android driver app':'شعار الشركة لتطبيق السائق'}</h3><div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',padding:12}}><strong>{companies.find(c=>c.id===me.company_id)?.name||''}</strong><button type="button" className="refresh" onClick={()=>loadCompanyLogo(me.company_id!)}>{lang==='en'?'View logo':'عرض الشعار'}</button>{companyLogos[me.company_id]&&<img src={companyLogos[me.company_id]} alt="Company logo" style={{width:90,height:90,objectFit:'contain'}}/>}{me.role==='company_admin'&&<input aria-label="Upload company logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadCompanyLogo(me.company_id!,e.target.files?.[0])}/>}</div></section>}
-      {tab==='users' && canCreateUsers && (editingUserId!==null
+      {tab==='users' && canCreateUsers && (creatingUser
+        ? <UserEditPage key="new-user" user={null} companyId={Number(activeCompanyId)} companies={companies} currentUserId={me.id} lang={lang}
+            onClose={()=>setCreatingUser(false)} onSave={async()=>{}} onCreate={createUserFromEditor}/>
+        : editingUserId!==null
         ? (()=>{const u=users.find(item=>item.id===editingUserId);
             return u?<UserEditPage key={u.id} user={u} companies={companies} currentUserId={me.id} lang={lang} api={API} token={token}
               onClose={()=>setEditingUserId(null)} onSave={saveUserEdit}/>
@@ -1188,14 +1186,7 @@ export default function App() {
         :<section className="panel">
         <div className="panel-heading"><div><h3>{lang==='en'?'Users & Access':'المستخدمون والصلاحيات'}</h3><p>{lang==='en'?'Click any account to edit all supported fields together.':'اضغط على المستخدم لفتح صفحة واحدة لتعديل الحقول المسموح بها.'}</p></div></div>
         <details className="nuqati-help" style={{margin:"8px 0 14px"}}><summary style={{cursor:"pointer",color:"#b5d86c",fontWeight:600}}>★ {lang==='en'?'More details':'المزيد من التفاصيل'}</summary><p style={{marginTop:8}}>{lang==='en'?'Create a user and automatically send an activation invitation. Select any existing user below to resend an invitation or send a sign-in reminder. Select a user to open the complete editor and save all changes once.':'إنشاء مستخدم وإرسال دعوة تفعيل تلقائيًا. يمكنك اختيار مستخدم مسجل لإعادة إرسال الدعوة أو تذكير الدخول. اضغط على المستخدم لفتح صفحة تعديل كاملة وحفظ التغييرات مرة واحدة.'}</p></details>
-        <details className="nq-ve-add-form" style={{marginBottom:20}}><summary>{lang==='en'?'+ Add user and send invitation':'+ إضافة مستخدم وإرسال دعوة'}</summary>
-        <form className="entry-form" onSubmit={submitAccount}>
-          <label>{lang==='en'?'Full name':'الاسم الكامل'}<input required minLength={2} value={accountForm.full_name} onChange={e=>setAccountForm({...accountForm,full_name:e.target.value})}/></label>
-          <label>{lang==='en'?'Email':'البريد الإلكتروني'}<input type="email" required value={accountForm.email} onChange={e=>setAccountForm({...accountForm,email:e.target.value})}/></label>
-          <label>{lang==='en'?'Role':'الدور'}<select value={accountForm.role} onChange={e=>setAccountForm({...accountForm,role:e.target.value})}>{(me.role==='super_admin'?['company_admin','fleet_manager']:['fleet_manager']).map(r=><option key={r} value={r}>{lang==='en'?r:({company_admin:'مدير الشركة',fleet_manager:'مدير الأسطول'} as Record<string,string>)[r]||r}</option>)}</select></label>
-          <button className="primary" disabled={!activeCompanyId}>{lang==='en'?'Create user + Send invitation':'إنشاء مستخدم وإرسال الدعوة'}</button>
-        </form>
-        </details>
+        <button type="button" className="primary" style={{marginBottom:20}} onClick={beginUserCreate}><Plus size={16}/> {lang==='en'?'Add a user':'إضافة مستخدم'}</button>
         <div className="nq-selection-toolbar"><div className="nq-selection-heading"><strong>{lang==='en'?'Registered users':'المستخدمون المسجلون'}</strong><small>{lang==='en'?'Only the company selected in the top bar is displayed.':'تُعرض فقط حسابات الشركة المحددة في الشريط العلوي.'}</small></div><div className="nq-selection-controls"><button type="button" className="refresh" onClick={()=>setSelectedInviteUserId('')}>{lang==='en'?'Clear':'مسح'}</button></div></div>
         {usersViewCompany?<><h3>{lang==='en'?'Registered users':'المستخدمون المسجلون'} · {visibleUserRows.length}</h3>
         <div className="entry-form">

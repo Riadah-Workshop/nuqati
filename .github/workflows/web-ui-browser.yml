@@ -9,6 +9,11 @@ name: Web UI in a real browser
 # opens the Invoices and warranty section of Maintenance (web/scripts/check-service-records.mjs): list and filters, the form and
 # its refusals, a big phone photo made smaller before it is sent, viewing a file, adding an invoice later, voiding with a reason,
 # Arabic, and nothing sticking out on a phone; three deliberately broken runs must fail their own checks.
+# Then the ONE user page that adds a user (and sends the invitation) and edits a user (web/scripts/check-user-form.mjs): blank boxes and the
+# add wording, the two roles on offer, the company of the top bar being the one sent, the page's refusals in words (name, e-mail, company), one
+# press sending one request, the server's refusal shown on the page, Cancel asking before typing is thrown away, editing sending only what
+# changed (a platform administrator never gets a company), no status or two-step section on a new user, Arabic and a phone-sized window; two
+# deliberately broken runs must fail their checks.
 # Then the trips table and the trip dialog of Historical tracking (web/scripts/check-trip-dialog.mjs): sorting, search, the three-dot
 # menu, the trip's facts and timeline beside the map (stacked on a phone), moving between trips, loading / failed / no-GPS states,
 # comparing trips, replay, permissions, Esc / Tab / click-outside, focus going back, Arabic (right-to-left) and nothing sticking out;
@@ -59,6 +64,9 @@ jobs:
 
       - name: Invoices and warranty screen works in a real browser
         run: node scripts/check-service-records.mjs
+
+      - name: User add and edit page works in a real browser
+        run: node scripts/check-user-form.mjs
 
       - name: Trips table and trip dialog work in a real browser
         run: node scripts/check-trip-dialog.mjs
