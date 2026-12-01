@@ -533,8 +533,9 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
                     ),
                   if (others > 0)
                     Text(
-                        t('$others other file(s) (PDF) can be opened by the manager.', 'يمكن للمدير فتح $others ملف آخر (PDF).',
-                            '$others دیگر فائل (PDF) مینیجر کھول سکتا ہے۔'),
+                        t('$others PDF file(s) cannot be shown in the app. Your fleet manager can open them in the dashboard.',
+                            'لا يمكن عرض $others ملف PDF داخل التطبيق. يمكن لمدير الأسطول فتحها من لوحة التحكم.',
+                            '$others PDF فائل ایپ میں نہیں دکھائی جا سکتی۔ فلیٹ مینیجر اسے ڈیش بورڈ میں کھول سکتا ہے۔'),
                         style: const TextStyle(color: Colors.white70)),
                 ],
               ),
@@ -687,12 +688,14 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
             onPressed: busy ? null : () => addInvoiceLater(record),
           ),
         ],
-        if (mine && files > 0) ...[
+        // The papers belong to the vehicle: the driver who has it now opens the invoices and warranty cards of every record,
+        // whoever made it. Only his own records can get new files (the server enforces both).
+        if (files > 0) ...[
           const SizedBox(height: 6),
           _rowButton(
             key: Key('view-files-${record['id']}'),
             icon: Icons.photo_library_outlined,
-            label: t('View my files', 'عرض ملفاتي', 'میری فائلیں دیکھیں'),
+            label: t('View invoice and warranty files', 'عرض ملفات الفاتورة والضمان', 'انوائس اور وارنٹی فائلیں دیکھیں'),
             onPressed: busy ? null : () => viewFiles(record),
           ),
         ],

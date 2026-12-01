@@ -177,6 +177,12 @@ def db_value(sql, **params):
         return db.execute(text(sql), params).scalar_one_or_none()
 
 
+def db_execute(sql, **params):
+    with SessionLocal() as db:
+        db.execute(text(sql), params)
+        db.commit()
+
+
 # ---- the driver ------------------------------------------------------------------------------------------------------
 
 def test_driver_adds_a_battery_with_invoice_and_warranty_and_the_odometer_moves(world):
@@ -251,7 +257,7 @@ def test_the_driver_cannot_enter_a_lower_odometer_a_future_date_another_kind_or_
     assert db_value('SELECT odometer_km FROM vehicles WHERE id=:v', v=world['veh_1']) == 90000, 'a refused record changes nothing'
 
 
-def test_a_driver_sees_only_his_own_vehicle_and_only_his_own_files(world):
+def test_a_driver_sees_only_his_own_vehicle_and_cannot_touch_the_files_of_another_vehicle(world):
     with TestClient(app) as client:
         h1, h2 = driver_login(client, world, 'd1'), driver_login(client, world, 'd2')
         made = client.post('/api/v1/mobile/service-records', json=battery(), headers=h1).json()
@@ -266,6 +272,59 @@ def test_a_driver_sees_only_his_own_vehicle_and_only_his_own_files(world):
         free = driver_login(client, world, 'free')
         assert client.get('/api/v1/mobile/service-history', headers=free).status_code == 404
         assert client.post('/api/v1/mobile/service-records', json=battery(), headers=free).status_code == 404
+
+
+def test_the_papers_stay_with_the_vehicle_when_the_next_driver_receives_it(world):
+    """The user's rule: whatever a driver recorded (battery, tyres, oil) belongs to the VEHICLE. When he returns the car and somebody
+    else receives it, the new driver sees every record and opens every invoice and warranty card; the earlier driver sees nothing."""
+    with TestClient(app) as client:
+        first, manager = driver_login(client, world, 'd1'), staff(client, world['manager_a'])
+        mine = client.post('/api/v1/mobile/service-records', json=battery(), headers=first).json()['id']
+        by_manager = client.post('/api/v1/service-records', headers=manager, json={
+            'vehicle_id': world['veh_1'], 'kind': 'TYRES', 'odometer_km': 88000, 'serviced_on': (today() - timedelta(days=90)).isoformat(),
+            'warranty_months': 36, 'detail': 'workshop', 'attachments': [file_of(PDF, 'application/pdf')]}).json()['id']
+
+        # d1 returns the vehicle and `free` receives it: what the hand-over does is change who the vehicle is assigned to
+        db_execute('UPDATE vehicles SET assigned_driver_id = :d WHERE id = :v', d=world['free']['id'], v=world['veh_1'])
+        second = driver_login(client, world, 'free')
+
+        shown = history(client, second)
+        assert shown['vehicle']['id'] == world['veh_1'] and shown['vehicle']['odometer_km'] == 90500
+        assert {r['id'] for r in shown['records']} == {mine, by_manager}, 'every record of the vehicle'
+        assert not any(r['mine'] for r in shown['records']), 'none was made by the new driver'
+        assert all('driver_name' not in r and 'driver_id' not in r for r in shown['records']), 'the earlier driver is not named'
+        assert {w['kind'] for w in shown['warranties']} == {'BATTERY', 'TYRES'}
+        assert any(s['service_type'] == 'ENGINE_OIL' for s in shown['schedules']), 'the reminders belong to the vehicle too'
+
+        # he opens the earlier driver's invoice and the manager's PDF
+        listing = client.get(f'/api/v1/mobile/service-records/{mine}/attachments', headers=second)
+        assert listing.status_code == 200 and [f['category'] for f in listing.json()['items']] == ['invoice', 'warranty']
+        invoice = client.get(f'/api/v1/mobile/service-records/{mine}/attachments/{listing.json()["items"][0]["id"]}', headers=second)
+        assert invoice.status_code == 200 and invoice.content == JPEG
+        pdf_list = client.get(f'/api/v1/mobile/service-records/{by_manager}/attachments', headers=second).json()['items']
+        pdf = client.get(f'/api/v1/mobile/service-records/{by_manager}/attachments/{pdf_list[0]["id"]}', headers=second)
+        assert pdf.status_code == 200 and pdf.content == PDF and pdf.headers['content-type'] == 'application/pdf'
+
+        # reading is open, writing is not: he cannot attach to a record that is not his
+        assert client.post(f'/api/v1/mobile/service-records/{mine}/attachments',
+                           json={'attachments': [file_of(JPEG, 'image/jpeg')]}, headers=second).status_code == 404
+        # and what he adds from now on is his, on the same vehicle
+        own = client.post('/api/v1/mobile/service-records', json=battery(odometer_km=91000, attachments=[]), headers=second).json()['id']
+        assert [r['id'] for r in history(client, second)['records'] if r['mine']] == [own]
+
+        # the earlier driver is no longer linked to anything: no history, no files
+        assert client.get('/api/v1/mobile/service-history', headers=first).status_code == 404
+        assert client.get(f'/api/v1/mobile/service-records/{mine}/attachments', headers=first).status_code == 404
+
+        # a manager voids a wrong record: it leaves the new driver's history and its files close
+        assert client.post(f'/api/v1/service-records/{by_manager}/void', json={'reason': 'entered on the wrong vehicle'},
+                           headers=manager).status_code == 200
+        assert by_manager not in {r['id'] for r in history(client, second)['records']}
+        assert client.get(f'/api/v1/mobile/service-records/{by_manager}/attachments', headers=second).status_code == 404
+        # a driver of another vehicle still has no way in (the same answer as "does not exist")
+        third = driver_login(client, world, 'd2')
+        assert client.get(f'/api/v1/mobile/service-records/{mine}/attachments', headers=third).status_code == 404
+    assert db_value('SELECT count(*) FROM vehicle_service_records WHERE vehicle_id=:v', v=world['veh_1']) == 3, 'nothing was deleted'
 
 
 def test_the_existing_confirm_service_flow_adds_to_the_history(world):

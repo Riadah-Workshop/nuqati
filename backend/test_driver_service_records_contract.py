@@ -108,8 +108,14 @@ def test_a_record_without_an_invoice_is_allowed_but_asked_about_and_can_be_compl
     assert "addInvoiceLater" in PAGE and "'add-invoice-${record['id']}'" in PAGE
     # Only his own records get the buttons; the server enforces it too.
     assert "final mine = record['mine'] == true;" in PAGE and "if (mine && files < " in PAGE
-    assert "head['recorded_by'] != user.id" in BACKEND, "the server only lets the driver touch records he made himself"
-    assert BACKEND.count("_own_record(db, user, record_id)") >= 3, "adding, listing and reading files all check ownership"
+    assert "head['recorded_by'] != user.id" in BACKEND, "the server only lets the driver add to records he made himself"
+    assert BACKEND.count("_own_record(db, user, record_id)") == 1, "adding files is the only thing that checks the maker"
+    # The papers belong to the vehicle: whoever has the vehicle now opens the files of every record on it.
+    assert BACKEND.count("_vehicle_record(db, user, record_id)") == 2, "listing and reading files follow the vehicle"
+    vehicle_check = BACKEND[BACKEND.index("def _vehicle_record"): BACKEND.index("@app.post('/api/v1/mobile/service-records/{record_id}/attachments'")]
+    assert "head['vehicle_id'] != vehicle.id" in vehicle_check and "head['voided_at'] is not None" in vehicle_check
+    assert "recorded_by" not in vehicle_check, "any record of the vehicle, not only his own"
+    assert "if (files > 0) ...[" in PAGE and "'view-files-${record['id']}'" in PAGE, "every record with papers can be opened"
 
 
 def test_the_page_follows_the_other_driver_screens_for_layout_and_languages():
