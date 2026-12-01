@@ -59,18 +59,9 @@ export function accountAddedMessage(type: AccountType, lang: Lang): string {
 }
 
 // The server asks for a site / department of every driver of a company (2 or more characters) and of no driver of an individual.
+// What the driver page does with that (the 2 characters, what is sent) lives in driverFormUi.ts, so there is one rule, not two.
 export function siteRequired(account: { account_type?: string | null } | null | undefined): boolean {
   return !isIndividual(account);
-}
-
-// What the driver form sends as the site: nothing for an individual, the typed text (trimmed) for a company.
-export function siteToSend(account: { account_type?: string | null } | null | undefined, typed: string): string {
-  return isIndividual(account) ? '' : typed.trim();
-}
-
-// True when the driver form may be submitted as far as the site goes.
-export function siteIsValid(account: { account_type?: string | null } | null | undefined, typed: string): boolean {
-  return !siteRequired(account) || typed.trim().length >= 2;
 }
 
 // The body of POST /api/v1/companies and, for an edit, of PATCH /api/v1/companies/{id}.

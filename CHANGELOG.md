@@ -35,6 +35,32 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - The code holds the dashboard's own address (`window.location.origin` of the page where the manager prints), so print from the address your drivers' paper should point to.
 - A certificate printed before this change has no code; opening it again shows the new layout.
 
+### Phase 8.7: one page to add and to edit a driver
+
+#### Changed
+- **"+ Add driver" opens the same page as editing a driver.** Before, adding was a small form inside the drivers list and editing was a second page with its own boxes and its own rules. Now there is **one**
+  page (`DriverEditPage`) and one set of rules (`web/src/driverFormUi.ts`).
+  - *Adding*: the page says "Add a driver", the company is shown and cannot be changed, every box starts **empty** (the old form came with a test name already typed in), and **Create driver & enable login**
+    stays closed until something is entered. The mobile number must be international (`+9665…`, the same rule the server applies), the ID 4 to 40 characters, the site (company accounts only) 2 or more,
+    and the private temporary password 12 to 128 characters, each refused in words before anything is sent. Only free vehicles of the company can be chosen (the old list could offer a vehicle the server then refused).
+    There is no status box, last-login box or phone sign-in section on a new driver, because nothing exists yet.
+  - *Editing*: as before, plus the same refusals in words; only what changed is sent; the phone sign-in and password section is unchanged.
+  - *Both*: the server's refusal (for example "Phone number already registered in this company") is shown on the page and what was typed stays; **Cancel** asks before typing is thrown away
+    ("Discard this new driver?" / "Discard unsaved driver changes?") and closes at once when nothing was typed; English and Arabic (right-to-left). The "+ Add driver" button is shown to the three roles the server
+    lets onboard a driver (super administrator, company administrator, fleet manager).
+- The site rule now lives in one place. `siteToSend` and `siteIsValid` were removed from `accountTypeUi.ts`; the driver page gets `needsSite` from the account type (`siteRequired`) and `driverFormUi.ts` does the rest.
+- Nothing changes in the API or the database: the page sends exactly the fields `POST /api/v1/drivers/onboard` and `PATCH /api/v1/drivers/{id}` already accept.
+
+#### Fixed
+- **An individual's driver can now have the ID changed.** The old editor insisted on a site as well, and an individual's driver has none, so the change was always refused. The editor now hides the site box for an
+  individual (as the add form already did) and never sends one.
+
+#### Tests
+- `web/tests/driver_form.test.ts` (11 tests, plain Node): the phone rule and its normalisation, what counts as a change, every refusal in English and Arabic, what is sent when adding and when editing, the free-vehicle list, the wording.
+- `backend/test_driver_one_form_contract.py` (source): what adding sends equals the server's `DriverOnboarding`, what editing sends equals `DriverEdit` (no company transfer), every limit equals the server's, the phone rule is the
+  server's, the old inline form and its states are gone, the password is only typed into a password box and kept nowhere, and the browser workflow runs the check below. `test_account_type_contract.py` follows the site rule into the new module.
+- `web/scripts/check-driver-form.mjs` (workflow "Web UI in a real browser"): the real page in headless Chrome on a desktop and a phone; two deliberately broken runs (a box far too wide, the free-vehicle rule ignored) must fail their own checks.
+
 ### Secret scan: one false alarm silenced
 
 #### Fixed

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ACCOUNT_TYPES, accountAddedMessage, accountNameLabel, accountTypeHint, accountTypeLabel, accountTypeOf, addAccountLabel,
-  countByType, countsText, createBody, isIndividual, siteIsValid, siteRequired, siteToSend,
+  countByType, countsText, createBody, isIndividual, siteRequired,
 } from '../src/accountTypeUi.ts';
 
 const company = { account_type: 'company' };
@@ -49,24 +49,10 @@ test('the name field asks for a company name or a full name', () => {
   assert.equal(accountAddedMessage('company', 'en'), 'Company added.');
 });
 
-test('a driver of an individual needs no site; a driver of a company needs one of two or more characters', () => {
+test('a driver of an individual needs no site; a driver of a company needs one (the rest of the rule is in driver_form.test.ts)', () => {
   assert.equal(siteRequired(person), false);
   assert.equal(siteRequired(company), true);
   assert.equal(siteRequired(undefined), true);
-  assert.equal(siteIsValid(person, ''), true);
-  assert.equal(siteIsValid(person, 'North'), true);
-  assert.equal(siteIsValid(company, ''), false);
-  assert.equal(siteIsValid(company, ' '), false);
-  assert.equal(siteIsValid(company, 'A'), false);
-  assert.equal(siteIsValid(company, ' AB '), true);
-  assert.equal(siteIsValid(company, 'North'), true);
-});
-
-test('what the driver form sends as the site', () => {
-  assert.equal(siteToSend(person, ''), '');
-  assert.equal(siteToSend(person, 'left over from a company'), '', 'a person never sends a site');
-  assert.equal(siteToSend(company, '  North '), 'North');
-  assert.equal(siteToSend(company, ''), '');
 });
 
 test('the body of the create request carries the trimmed name and a valid type', () => {

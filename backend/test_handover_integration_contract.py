@@ -27,6 +27,10 @@ def test_online_return_clears_native_recording_owner():
 
 def test_driver_can_be_registered_without_preassigning_vehicle():
     backend=read_backend_source()
-    web=(ROOT/'web/src/App.tsx').read_text()
+    form=(ROOT/'web/src/driverFormUi.ts').read_text()
+    page=(ROOT/'web/src/DriverEditPage.tsx').read_text()
     assert 'vehicle_id: int | None = None' in backend
-    assert 'vehicle_id:driverVehicle?Number(driverVehicle):null' in web
+    # the dashboard's ONE driver page: no vehicle chosen is sent as null, and "no vehicle" is the first, default choice
+    assert "return form.vehicle === '' ? null : Number(form.vehicle);" in form
+    assert 'vehicle_id: parsedVehicle(form),' in form
+    assert '<option value="">{words.noVehicle}</option>' in page
