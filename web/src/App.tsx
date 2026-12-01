@@ -13,6 +13,9 @@ import GeofenceReport from './GeofenceReport';
 import ReportSubscriptions from './ReportSubscriptions';
 import Messages from './Messages';
 import Recognition from './Recognition';
+import Billing from './Billing';
+import BillingBanner from './BillingBanner';
+import { lockedMessage } from './billingUi';
 import ReportSuite, {type ReportId} from './ReportSuite';
 import ConceptFleetReports, {type ConceptReportKind} from './ConceptFleetReports';
 import HardwareDevices from './HardwareDevices';
@@ -252,8 +255,10 @@ export default function App() {
   // Log out button: clear the local session first, then tell the server so the token stops working (best effort).
   function logout(){const t=token;signOut();if(t){fetch(`${API}/api/v1/auth/logout`,{method:'POST',headers:{Authorization:`Bearer ${t}`}}).catch(()=>{/* the local session is already cleared */});}}
 
-  const [tab,setTab] = useState<'overview'|'vehicles'|'drivers'|'maintenance'|'mobile-diagnostics'|'companies'|'users'|'reports'|'settings'|'privacy-audit'|'safety'|'configuration'|'assistance'|'trips'|'live-tracking'|'historical-tracking'|'my-account'|'handover'|'messages'|'recognition'>('overview');
+  const [tab,setTab] = useState<'overview'|'vehicles'|'drivers'|'maintenance'|'mobile-diagnostics'|'companies'|'users'|'reports'|'settings'|'privacy-audit'|'safety'|'configuration'|'assistance'|'trips'|'live-tracking'|'historical-tracking'|'my-account'|'handover'|'messages'|'recognition'|'billing'>('overview');
   const [companies,setCompanies] = useState<Company[]>([]);
+  // bumped when the server says a company's changes are paused (402) or the Subscription page changed something, so the banner asks again
+  const [billingTick,setBillingTick] = useState(0);
   // The account the screens are about (a person has no sites or departments, so some fields are left out for them).
   const activeAccount=companies.find(c=>String(c.id)===activeCompanyId);
   useEffect(()=>{
@@ -899,6 +904,7 @@ export default function App() {
   const [warningBefore,setWarningBefore] = useState('500');
   async function request(path:string, options?:RequestInit) {
     const r = await fetch(`${API}${path}`, {headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`} : {}),...(options?.headers||{})},...options});
+    if(r.status===402){setBillingTick(t=>t+1);throw new Error(lockedMessage(lang));}
     if(!r.ok) { const body = await r.json().catch(()=>({})); throw new Error(body.detail || `HTTP ${r.status}`); }
     return r.json();
   }
@@ -1096,7 +1102,7 @@ export default function App() {
     const v=vehicles.find(vehicle=>vehicle.id===m.vehicle_id);
     return !maintenanceSearch.trim()||[v?.plate_number,v?.make_model,m.service_type,m.status].some(value=>String(value||'').toLowerCase().includes(maintenanceSearch.trim().toLowerCase()));
   });
-  const nav = [{id:'overview',emoji:'📊',label:label('overview','Overview','نظرة عامة'),icon:Activity},{id:'companies',emoji:'🏢',label:label('companies','Companies','الشركات'),icon:Building2},{id:'users',emoji:'🔑',label:label('users','Users & Access','المستخدمون والصلاحيات'),icon:UserCog},{id:'vehicles',emoji:'🚙',label:label('vehicles','Vehicles','السيارات'),icon:CarFront},{id:'drivers',emoji:'👥',label:label('drivers','Drivers','السائقون'),icon:Users},{id:'handover',emoji:'🔄',label:lang==='en'?'Vehicle Handover':'استلام وتسليم المركبات',icon:ShieldCheck},{id:'messages',emoji:'📣',label:label('messages','Messages','الرسائل'),icon:Users},{id:'recognition',emoji:'🏆',label:label('recognition','Driver Recognition','تكريم السائقين'),icon:ShieldCheck},{id:'live-tracking',emoji:'📍',label:label('live-tracking','Live Tracking','التتبع المباشر'),icon:CarFront},{id:'historical-tracking',emoji:'🗺️',label:label('historical-tracking','Historical Tracking','التتبع التاريخي'),icon:Route},{id:'assistance',emoji:'🛠️',label:label('assistance','Workshop Requests','طلبات الورشة'),icon:Wrench},{id:'maintenance',emoji:'🔧',label:label('maintenance','Maintenance Alerts','تنبيهات الصيانة'),icon:Wrench},{id:'mobile-diagnostics',emoji:'📱',label:lang==='en'?'App Diagnostics':'تشخيص التطبيق',icon:Activity},{id:'safety',emoji:'🛡️',label:label('safety','Geofence Location','مواقع المناطق الجغرافية'),icon:ShieldCheck},{id:'configuration',emoji:'⚙️',label:label('configuration','Configuration','الإعدادات'),icon:ShieldCheck},{id:'privacy-audit',emoji:'🔒',label:label('privacy-audit','Privacy Audit','سجل وضع الخصوصية'),icon:Shield},{id:'reports',emoji:'📈',label:label('reports','Fleet Reports','تقارير الأسطول'),icon:Route},{id:'settings',emoji:'🎨',label:label('settings','Branding & Language','الهوية واللغة'),icon:UserCog},{id:'my-account',emoji:'👤',label:lang==='en'?'My Account':'حسابي',icon:UserCog}] as const;
+  const nav = [{id:'overview',emoji:'📊',label:label('overview','Overview','نظرة عامة'),icon:Activity},{id:'companies',emoji:'🏢',label:label('companies','Companies','الشركات'),icon:Building2},{id:'users',emoji:'🔑',label:label('users','Users & Access','المستخدمون والصلاحيات'),icon:UserCog},{id:'vehicles',emoji:'🚙',label:label('vehicles','Vehicles','السيارات'),icon:CarFront},{id:'drivers',emoji:'👥',label:label('drivers','Drivers','السائقون'),icon:Users},{id:'handover',emoji:'🔄',label:lang==='en'?'Vehicle Handover':'استلام وتسليم المركبات',icon:ShieldCheck},{id:'messages',emoji:'📣',label:label('messages','Messages','الرسائل'),icon:Users},{id:'recognition',emoji:'🏆',label:label('recognition','Driver Recognition','تكريم السائقين'),icon:ShieldCheck},{id:'live-tracking',emoji:'📍',label:label('live-tracking','Live Tracking','التتبع المباشر'),icon:CarFront},{id:'historical-tracking',emoji:'🗺️',label:label('historical-tracking','Historical Tracking','التتبع التاريخي'),icon:Route},{id:'assistance',emoji:'🛠️',label:label('assistance','Workshop Requests','طلبات الورشة'),icon:Wrench},{id:'maintenance',emoji:'🔧',label:label('maintenance','Maintenance Alerts','تنبيهات الصيانة'),icon:Wrench},{id:'mobile-diagnostics',emoji:'📱',label:lang==='en'?'App Diagnostics':'تشخيص التطبيق',icon:Activity},{id:'safety',emoji:'🛡️',label:label('safety','Geofence Location','مواقع المناطق الجغرافية'),icon:ShieldCheck},{id:'configuration',emoji:'⚙️',label:label('configuration','Configuration','الإعدادات'),icon:ShieldCheck},{id:'privacy-audit',emoji:'🔒',label:label('privacy-audit','Privacy Audit','سجل وضع الخصوصية'),icon:Shield},{id:'reports',emoji:'📈',label:label('reports','Fleet Reports','تقارير الأسطول'),icon:Route},{id:'settings',emoji:'🎨',label:label('settings','Branding & Language','الهوية واللغة'),icon:UserCog},{id:'billing',emoji:'💳',label:lang==='en'?'Subscription':'الاشتراك',icon:ShieldCheck},{id:'my-account',emoji:'👤',label:lang==='en'?'My Account':'حسابي',icon:UserCog}] as const;
   if(resetToken) return <div className="login-screen"><form className="login-card" onSubmit={completeRecovery}><h2>{lang==='en'?'Reset password':'إعادة تعيين كلمة المرور'}</h2><label>{lang==='en'?'New password (12+ characters)':'كلمة المرور الجديدة (12 حرفًا على الأقل)'}<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={recoveryPassword} onChange={e=>setRecoveryPassword(e.target.value)}/></label><label>{lang==='en'?'Confirm new password':'تأكيد كلمة المرور'}<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={recoveryConfirm} onChange={e=>setRecoveryConfirm(e.target.value)}/></label><button className="primary">{lang==='en'?'Change password':'تغيير كلمة المرور'}</button><div className="notice" role="status">{recoveryStatus}</div><a href="/">{lang==='en'?'Back to login':'العودة لتسجيل الدخول'}</a></form></div>;
   if(verifyEmailToken) return <div className="login-screen"><div className="login-card"><h2>{lang==='en'?'Confirm new email':'تأكيد البريد الإلكتروني الجديد'}</h2><p>{lang==='en'?'Confirm that this email belongs to you.':'أكد أن هذا البريد الإلكتروني يخصك.'}</p><button className="primary" onClick={completeEmailVerification}>{lang==='en'?'Confirm email':'تأكيد البريد'}</button><div className="notice" role="status">{recoveryStatus}</div><a href="/">{lang==='en'?'Back to login':'العودة لتسجيل الدخول'}</a></div></div>;
   if(inviteToken) return <div className="login-screen"><form className="login-card" onSubmit={acceptInvite}><img src={logo} alt="Nuqati"/><h2>Nuqati by Al-Riadah Workshop</h2><p>{lang==='en'?'Activate account':'تفعيل الحساب'}</p><label>New password (12+ characters)<input type="password" minLength={12} required value={invitePassword} onChange={e=>setInvitePassword(e.target.value)}/></label><button className="primary">Activate account</button><div className="notice">{inviteStatus}</div>{inviteStatus.startsWith('Account activated')&&<a href="/">Go to login</a>}</form></div>;
@@ -1108,15 +1114,18 @@ export default function App() {
   // invoices and warranties: the three dashboard roles the server lets in (company staff see only their own company)
   const canService=['super_admin','company_admin','fleet_manager'].includes(me.role);
   const canCreateUsers=me.role==='super_admin';
+  // the Subscription page: the super administrator and the three manager roles (the banner is for the managers; the super administrator is never paused)
+  const canSeeBilling=['super_admin','company_admin','fleet_manager','representative'].includes(me.role);
+  const isCompanyManager=['company_admin','fleet_manager','representative'].includes(me.role);
   return <div className="app-shell nuqati-design-2026 nq-reference-layout" data-page={tab} dir={lang==='ar'?'rtl':'ltr'}>
     <GuidedTour open={tourOpen} role={me.role} lang={lang} onClose={closeTour} onSwitchLang={switchLang}/>
     <aside className="sidebar" data-tour="sidebar"><div className="brand"><img className="brand-logo" src={logo} alt="Solutions Workshop"/><div><strong>{lang==='en'?'Nuqati':'نقاطي | Nuqati'}</strong><small>Al-Riadah Workshop</small></div></div>
       <nav className="nuqati-nav" aria-label={lang==='en'?'Main navigation':'القائمة الرئيسية'}>
-      {([['overview'],['companies','vehicles','drivers','messages','handover','live-tracking','historical-tracking'],['safety','configuration','privacy-audit','recognition'],['maintenance','mobile-diagnostics','assistance'],['reports'],['users','settings','my-account']] as const).map((ids,index)=>{
+      {([['overview'],['companies','vehicles','drivers','messages','handover','live-tracking','historical-tracking'],['safety','configuration','privacy-audit','recognition'],['maintenance','mobile-diagnostics','assistance'],['reports'],['users','billing','settings','my-account']] as const).map((ids,index)=>{
         const groupNames=[lang==='en'?'Home':'الرئيسية',lang==='en'?'Fleet':'الأسطول',lang==='en'?'Safety':'السلامة',lang==='en'?'Maintenance':'الصيانة',lang==='en'?'Reports':'التقارير',lang==='en'?'Administration':'الإدارة'];
         const groupIcons=[Activity,CarFront,Shield,Wrench,Route,UserCog];
         const GroupIcon=groupIcons[index];
-        const allowed=nav.filter(n=>ids.some(id=>id===n.id)&&(n.id!=='companies'||me.role==='super_admin')&&(n.id!=='users'||canCreateUsers)&&(n.id!=='settings'||canCreateUsers)&&((n.id!=='messages'&&n.id!=='recognition')||['super_admin','company_admin','fleet_manager'].includes(me.role)));
+        const allowed=nav.filter(n=>ids.some(id=>id===n.id)&&(n.id!=='companies'||me.role==='super_admin')&&(n.id!=='users'||canCreateUsers)&&(n.id!=='settings'||canCreateUsers)&&(n.id!=='billing'||canSeeBilling)&&((n.id!=='messages'&&n.id!=='recognition')||['super_admin','company_admin','fleet_manager'].includes(me.role)));
         if(!allowed.length)return null;
         return <details key={index} open={ids.some(id=>id===tab)} className="nuqati-nav-group" data-tour={TOUR_NAV_GROUPS[index]}><summary><span className="nuqati-nav-group-label"><GroupIcon size={16} aria-hidden="true"/>{groupNames[index]}</span><ChevronDown size={15} className="nuqati-nav-chevron" aria-hidden="true"/></summary>{allowed.map(n=><button type="button" key={n.id} aria-current={tab===n.id?'page':undefined} className={`nav-item ${tab===n.id?'active':''}`} onClick={()=>setTab(n.id)}><span className="nq-nav-emoji" aria-hidden="true">{n.emoji}</span><span className="nq-nav-label">{n.label}</span></button>)}</details>;
       })}
@@ -1133,7 +1142,9 @@ export default function App() {
         <p style={{margin:'8px 0 0'}}>{connectionAlerts.slice(0,5).map(a=>`${a.driver_name}${a.plate_number?` (${a.plate_number})`:''} · ${lang==='en'?'last contact':'آخر اتصال'} ${new Date(a.last_contact_at).toLocaleString(lang==='en'?'en-GB':'ar-SA')}`).join('  |  ')}</p>
         <small>{lang==='en'?'No server heartbeat for 15+ minutes; the VPN is only one possible cause. Trip GPS may still be recorded locally.':'لم يصل نبض اتصال للخادم منذ 15 دقيقة أو أكثر؛ قد يكون VPN أحد الأسباب فقط، وقد يستمر تسجيل GPS محلياً.'}</small>
       </section>}
+      {isCompanyManager&&<BillingBanner request={request} lang={lang} refreshKey={billingTick} onOpen={()=>setTab('billing')}/>}
       {message && <div className="notice" role="status">{message}</div>}
+      {tab==='billing'&&canSeeBilling&&<Billing request={request} lang={lang} role={me.role} onChanged={()=>setBillingTick(t=>t+1)}/>}
       {tab==='messages'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Messages key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId}/>}
       {tab==='recognition'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Recognition key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId} companyName={companies.find(c=>String(c.id)===activeCompanyId)?.name||''}/>}
       {tab==='handover'&&<VehicleHandover key={activeCompanyId} token={token} lang={lang} api={API} companyId={Number(activeCompanyId)||null} isSuperAdmin={me.role==='super_admin'} companies={companies}/>}
