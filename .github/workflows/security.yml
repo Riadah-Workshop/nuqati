@@ -15,6 +15,7 @@ on:
       - "backend/requirements.txt"
       - "backend/requirements-test.txt"
       - "web/package.json"
+      - ".gitleaks.toml"
       - ".github/workflows/security.yml"
   workflow_dispatch:
 
