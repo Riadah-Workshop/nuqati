@@ -153,6 +153,8 @@ def test_the_apps_draw_the_logo_with_code_on_their_sign_in_screens():
     assert manager.count("const NuqatiMark(size:90,color:lime)") == 2
     assert "class NuqatiMark extends StatelessWidget" in _text(ROOT / "driver_app" / "nuqati_adaptive.dart")
     assert "class NuqatiMark extends StatelessWidget" in manager
+    # latlong2 exports a class called Path; without `hide Path` the painter's Path() is that one and the manager app does not compile.
+    assert "import 'package:latlong2/latlong.dart' hide Path;" in manager
 
 
 def test_the_browser_tab_uses_the_same_mark_as_a_vector():

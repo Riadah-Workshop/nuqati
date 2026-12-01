@@ -6,7 +6,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+// latlong2 has its own class named Path; the logo painter below needs Flutter's.
+import 'package:latlong2/latlong.dart' hide Path;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 
