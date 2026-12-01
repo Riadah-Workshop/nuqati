@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -407,7 +408,7 @@ class _ManagerHomeState extends State<ManagerHome> {
   Widget searchField(String hint) => TextField(onChanged:(v)=>setState(()=>search=v),style:const TextStyle(color:white),decoration:InputDecoration(prefixIcon:const Icon(Icons.search,color:lime),hintText:tr(hint),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(15),borderSide:BorderSide.none),contentPadding:const EdgeInsets.symmetric(vertical:12)));
   Widget mfaView() => Center(child:SingleChildScrollView(padding:const EdgeInsets.all(22),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:440),child:Column(children:[
     Align(alignment:AlignmentDirectional.centerEnd,child:languageButton()),
-    Image.asset('assets/nuqati_icon.png',height:90,width:90),const SizedBox(height:15),title('NUQATI MANAGER',size:28,color:lime),const SizedBox(height:25),
+    const NuqatiMark(size:90,color:lime),const SizedBox(height:15),title('NUQATI MANAGER',size:28,color:lime),const SizedBox(height:25),
     panel(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[title('Two-step sign-in',size:19),const SizedBox(height:7),const LText('Enter the 6-digit code from your authenticator app, or a recovery code.',style:TextStyle(color:dim,fontSize:12)),const SizedBox(height:20),
     TextField(controller:mfaCode,autocorrect:false,autofocus:true,onSubmitted:(_)=>completeMfa(),decoration:InputDecoration(labelText:tr('Code'),prefixIcon:const Icon(Icons.verified_user_outlined))),const SizedBox(height:16),
     FilledButton(onPressed:busy?null:completeMfa,style:FilledButton.styleFrom(backgroundColor:lime,foregroundColor:navy,minimumSize:const Size.fromHeight(50)),child:LText(busy?'Signing in…':'Sign in',style:const TextStyle(fontWeight:FontWeight.bold))),
@@ -416,7 +417,7 @@ class _ManagerHomeState extends State<ManagerHome> {
   ]))));
   Widget loginView() => Center(child:SingleChildScrollView(padding:const EdgeInsets.all(22),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:440),child:Column(children:[
     Align(alignment:AlignmentDirectional.centerEnd,child:languageButton()),
-    Image.asset('assets/nuqati_icon.png',height:90,width:90),const SizedBox(height:15),title('NUQATI MANAGER',size:28,color:lime),
+    const NuqatiMark(size:90,color:lime),const SizedBox(height:15),title('NUQATI MANAGER',size:28,color:lime),
     const LText('By Al-Riadah Workshop',style:TextStyle(color:dim)),const SizedBox(height:25),
     panel(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[title('Company Admin Sign In',size:19),const SizedBox(height:7),const LText('Use the same email and password as the web dashboard.',style:TextStyle(color:dim,fontSize:12)),const SizedBox(height:20),
     TextField(controller:email,keyboardType:TextInputType.emailAddress,autocorrect:false,decoration:InputDecoration(labelText:tr('Email address'),prefixIcon:Icon(Icons.email_outlined))),const SizedBox(height:10),
@@ -664,4 +665,60 @@ class _ManagerHomeState extends State<ManagerHome> {
       ]),
     ),
   );
+}
+
+/// The Nuqati mark drawn with code: a route line that turns twice and ends in two rings.
+///
+/// It is not a picture, so it has no box, no edge and no blur at any size, and the ring holes show whatever is behind it. The numbers are
+/// the measurements in ops/brand/make_app_icons.py (a 1024 px canvas); backend/test_app_icon_contract.py checks they still agree.
+class NuqatiMark extends StatelessWidget {
+  const NuqatiMark({super.key, required this.size, this.color = lime});
+
+  /// Width and height of the square the mark is centred in.
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Nuqati',
+        image: true,
+        child: ExcludeSemantics(child: SizedBox(width: size, height: size, child: CustomPaint(painter: NuqatiMarkPainter(color)))),
+      );
+}
+
+class NuqatiMarkPainter extends CustomPainter {
+  const NuqatiMarkPainter(this.color);
+
+  final Color color;
+
+  // The tight box around the mark on the 1024 px canvas.
+  static const double boxLeft = 265, boxTop = 232, boxRight = 766, boxBottom = 785;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const width = boxRight - boxLeft, height = boxBottom - boxTop;
+    final scale = math.min(size.width / width, size.height / height);
+    canvas.translate((size.width - width * scale) / 2, (size.height - height * scale) / 2);
+    canvas.scale(scale);
+    canvas.translate(-boxLeft, -boxTop);
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 46
+      ..isAntiAlias = true;
+    const turn = Radius.circular(89.25);
+    final route = Path()
+      ..moveTo(590, 330)
+      ..lineTo(380, 330)
+      ..arcToPoint(const Offset(380, 508.5), radius: turn, clockwise: false)
+      ..lineTo(640, 508.5)
+      ..arcToPoint(const Offset(640, 687), radius: turn)
+      ..lineTo(441, 687);
+    canvas.drawPath(route, stroke);
+    canvas.drawCircle(const Offset(668, 330), 75, stroke);
+    canvas.drawCircle(const Offset(363, 687), 75, stroke);
+  }
+
+  @override
+  bool shouldRepaint(NuqatiMarkPainter old) => old.color != color;
 }

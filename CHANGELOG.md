@@ -5,6 +5,25 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 10.1: the logo is built into the apps
+
+#### Changed
+- **The app icon has no box or edge any more.** The Android launcher icon used to be made from a 110 x 95 pixel picture with transparent rounded corners, so it looked like a small photo with an edge and blurred on large screens. It is now an **adaptive icon**: the navy of the app fills the whole icon and the Nuqati mark sits on it, so every phone shape (circle, rounded square, squircle) is filled edge to edge. Old Androids use the full-size square. Both apps (driver and manager).
+- **The logo inside the apps is drawn by code, not loaded as a picture.** The sign-in screens of the driver app and the manager app showed the small picture in a tinted tile; they now paint the mark itself (`NuqatiMark`), which has no tile, no edge and stays sharp at any size.
+- The browser tab shows the Nuqati mark (`web/public/favicon.svg`, a vector). The dashboard had no tab icon before.
+
+#### Removed
+- `assets/nuqati_icon.png` (the 110 x 95 picture) from both apps. Nothing used it any more.
+
+#### Tests
+- `backend/test_app_icon_contract.py` (9 tests): the icon files, the adaptive-icon settings in both apps and every workflow, the mark staying inside the circle every Android phone shows, the same mark as the iOS icon, the Dart painter using the generator's measurements. Each check fails when its target is broken.
+- `driver_app/test/nuqati_mark_test.dart`: paints the widget and compares it with the iOS icon, checks the ring holes stay open and the size is kept. The Android build workflows now fail if the adaptive icon was not generated.
+
+#### Not done / to know
+- Needs a new driver release and a new manager build to reach phones. Nobody has looked at the icon on a real phone yet.
+- Phones on Android 11 and older still show a plain screen for a moment while the app starts, before the app draws its own screen (Android 12 and newer show the new icon there). A start screen with the logo for those phones is not built.
+- The winged "Solutions" logo on the dashboard's sign-in and side menu is a picture with a dark background. It cannot be blended into the page without the original artwork (a vector or a picture with a transparent background); send it and I will swap it in.
+
 ### Phase 6.5b: "My awards" in the driver app
 
 #### Added
