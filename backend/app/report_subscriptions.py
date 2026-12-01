@@ -149,7 +149,7 @@ def add_months(d,n):
     return date(y,m,min(d.day,monthrange(y,m)[1]))
 
 def generate_csv(db,p,send_at):
-    from .main import calculate_safety_score, score_policy, thresholds, flexible_rag_policy
+    from .main import calculate_safety_score, score_policy, speed_limits_for_trips, flexible_rag_policy
     start,end=report_window(p,send_at)
     cid=p['company_id']
     drivers=db.scalars(select(Driver).where(Driver.company_id==cid)).all()
@@ -171,7 +171,7 @@ def generate_csv(db,p,send_at):
         trip_rows=db.scalars(select(Trip).where(Trip.company_id==cid,Trip.status=='completed',Trip.started_at>=start,Trip.started_at<end,Trip.driver_id.in_([d.id for d in matched_drivers]))).all() if matched_drivers else []
         trip_ids=[t.id for t in trip_rows]
         ev=db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.recorded_at>=start,DrivingEvent.recorded_at<end,DrivingEvent.trip_id.in_(trip_ids))).all() if trip_ids else []
-        pol=score_policy(db,cid);flex_policy=flexible_rag_policy(db,cid);speed=thresholds(db,cid).speeding_kmh
+        pol=score_policy(db,cid);flex_policy=flexible_rag_policy(db,cid);speed=speed_limits_for_trips(db,cid,trip_rows)
         if p['kind']=='driver_violations':headers=['Driver','Department / site','Speeding','Harsh braking','Harsh acceleration','Harsh cornering','Total confirmed violations','From UTC','To UTC']
         elif p['kind']=='driver_scores':headers=['Driver','Department / site','Distance km','Official score','Scoring model','RAG','Legacy points deducted','From UTC','To UTC']
         else:headers=['Driver','Department / site','Official score','Scoring model','RAG','Distance km','Trips','From UTC','To UTC']

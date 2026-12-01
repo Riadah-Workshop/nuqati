@@ -5,6 +5,106 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 8.5: individual and company accounts
+
+#### Added
+- **Every account is a company or an individual.** A company is a business: its drivers belong to a site or department and several managers can work in it. An individual is a person with their own vehicles and drivers:
+  nothing about sites or departments is asked. Only a super administrator creates an account and chooses the type; every account that exists today stays a **company**.
+  - **Add account** (Companies tab): choose *Company* or *Individual* (one sentence under the choice says what differs); the name field reads *Company name* or *Full name*. The accounts list has a **Type** column
+    with a badge and a count in its heading ("3 companies · 2 individuals").
+  - **Edit account**: the editor has an **Account type** field (super administrator). It is sent only when it was changed, and the change is recorded in the audit trail (`company.update`, detail `account_type`);
+    creating records `account_type` in `company.create`.
+  - **Drivers.** Adding a driver to an individual's account no longer asks for a *Site / Branch* (the server stores it empty); a company's driver still needs one of 2 or more characters. Historical tracking leaves
+    out its *Site / department* filter for an individual.
+- **Database.** Migration `0008` adds `companies.account_type` (`'company'` or `'individual'`, never empty, default `'company'`, checked by the database).
+- **API.** `POST /api/v1/companies` takes `account_type` (default `company`); `GET /api/v1/companies` and `PATCH /api/v1/companies/{id}` carry it; `POST /api/v1/drivers/onboard` makes `site_name` optional for an individual.
+- Tests: `backend/test_account_type_postgres.py` (CI, real PostgreSQL), `backend/test_account_type_contract.py` (source: model, migration, schemas, the site rule on both sides, web screens, CI pins) and
+  `web/tests/account_type.test.ts` (the helper behind the screens). CI migration jobs expect head `0008`; probe revisions start at `0009`.
+
+#### Not changed
+- Everything an account owns (vehicles, drivers, trips, scores, reports, logos, settings) works the same for both types. There is no self-sign-up: accounts are still created by a super administrator.
+
+### Phase 8.4: one trip dialog for Historical tracking
+
+#### Changed
+- **Historical tracking has one list and one window instead of three blocks.** The *Recorded journeys* list with its map, the *Journey playback* bar and the *Detailed trip register* table are gone. In their place:
+  - **One trips table** (a card per trip on a phone). Columns: trip, driver, vehicle (with LV/HV), start, stop (Saudi time), duration, distance, max speed, events, status. Press a column title to sort (press again to flip);
+    the search box moved into it; **Play filtered trips** is in its header. A click on a row, Enter on the trip number or **Open details and route** in the three-dot menu opens the trip; the menu also has **Delete trip**
+    (administrators, finished trips only). The filters, the report period and the custom date range above it are unchanged.
+  - **One trip dialog** with the trip's facts on one side and the map on the other (the map on top on a phone, the whole window full screen). Facts: start, stop, duration, distance, max and average speed, safety events, GPS points.
+    A **timeline** lists the start, every safety event in time order (with its value and Saudi clock time) and the stop. Also in the dialog: previous / next trip (follows the table's order), **Export KML**, map layers,
+    **compare with other trips** (up to eight, as before), **Play all N trips** (the filtered trips one after another, oldest first, with "Stop" and how far it is), delete an event and delete the trip (same typed trip number and reason as before).
+    The map keeps its own play / restart / speed controls for the trip on screen.
+  - It says what is happening: a loading note while a slow route arrives (the facts already known stay on screen), "The route could not be loaded", "No GPS readings were recorded for this trip", and a trip still running shows "In progress" and cannot be deleted.
+  - It behaves like a proper window: Esc closes it, Tab stays inside it, the page behind is inert and does not scroll, focus goes back to the trip that was opened, a press on the dark area closes it, Arabic is right to left.
+- **Values are read the way the configuration screen shows them.** Harsh acceleration, braking and cornering are shown in km/h/s (the server keeps m/s²; the screen and the old map popup already used km/h/s), speeding in km/h,
+  and the length of a speeding session in minutes and seconds. Event names are readable in English and Arabic for every kind the server stores (the two "speeding session" kinds were unnamed before).
+- The old note "Route limited to the last 10,000 points" said *last*; the server returns the **first** 10,000 points, and the dialog now says so.
+- `TripLiveMap` can draw just the map (`fill`) for the dialog; the stacked block is still there for any other use. The map frame is still a sandbox that can run scripts and nothing else.
+
+#### Removed
+- About 12 KB of CSS that styled the three old blocks (and some classes that were already unused).
+
+#### Tests and checks
+- `web/src/tripDialogUi.ts` (no imports, tested in plain Node) with `web/tests/trip_dialog.test.ts`: event names and units, durations, Saudi time, timeline order, next / previous, the play-all order, sorting, the comparison limit.
+- `backend/test_web_trip_dialog_contract.py` (source contract, mutation-checked): the dialog names exactly the event kinds the server can store; harsh values use the same factor as the configuration screen; the three old blocks do not come back;
+  the dialog and table never fetch; the routes the screen calls exist; deleting keeps its safeguards (typed number, reason, never an active trip, role from the sign-in); modal behaviour; the same comparison limit; the CI step exists.
+- `web/scripts/check-trip-dialog.mjs` in the "Web UI in a real browser" workflow: the real table and dialog in headless Chrome against eleven made-up trips, at desktop and at phone size, in English and Arabic, and as a person who may not delete
+  (about 70 checks per run), plus three deliberately broken runs (Esc swallowed, the map under the details, a tile too wide) that must fail their own checks. `NQ_SCREENSHOT_DIR=/folder node scripts/check-trip-dialog.mjs` takes pictures instead.
+- CI: the rclone version in the backup drill is no longer piped into `head` (a "broken pipe" made that step fail by chance under `pipefail`).
+
+### Phase 8.3: event values per vehicle class (LV light, HV heavy)
+
+#### Added
+- **Apply event values to light vehicles, heavy vehicles, or both.** In *Safety & Event Configuration* > *Driving event thresholds* a new **Apply these values to** choice (All vehicles /
+  LV / HV) decides who the saved values are for: the speeding limit, harsh acceleration, harsh braking and the two severe ("aggressive") values. The screen lists the values in
+  use for LV and HV and whether each has values of its own or follows the company-wide ones.
+  - **All vehicles**: sets the company-wide values and makes both classes follow them again (any LV/HV values are removed). This is also what an old client that sends no choice does.
+  - **LV only / HV only**: writes the values of that class only. The company-wide values and the other class stay as they are.
+- **Where the values are used.** Everywhere a limit or a harsh value is applied, the class of the vehicle decides:
+  - the phone's driving policy (`/api/v1/mobile/driving-policy`) carries the values of the class of the vehicle the driver holds; a driver without a vehicle gets the company-wide values.
+    A hand-over to a vehicle of the other class changes the values and so the policy version; the phone applies it at its next policy check. Drivers whose values do not change keep their version;
+  - the server's check of every GPS sample and of events sent by the phone, per the trip's vehicle;
+  - speeding "excessive" classification and speeding duration in every score and report (driver score, risk list, monthly report, daily RAG and the other concept reports, scheduled CSV reports),
+    per trip: one report can hold light and heavy trips, and each is judged by its own limit.
+- **API.** `GET /api/v1/fleet/settings` adds `classes` (`LV` and `HV`: the values in use and `own`); `PUT /api/v1/fleet/settings` takes `apply_to` (`all` by default, `LV` or `HV`) and the audit row
+  records it. `GET /api/v1/fleet/driving-policy/ack` adds each driver's `vehicle_class`.
+- **Database.** Migration `0007` adds `company_class_thresholds` (one row per company and class, with value checks, removed with the company). A company without LV/HV values behaves exactly as before.
+- Tests: `backend/test_class_thresholds_postgres.py` (CI, real PostgreSQL), `backend/test_class_thresholds_contract.py` (source, including a guard that nothing reads the single company-wide
+  speeding limit any more) and `backend/test_speed_limits_units.py` (the per-trip limit helper). CI migration jobs expect head `0007`; probe revisions start at `0008`.
+
+#### Not changed
+- The excessive-speed margin, the score weights, the event on/off switches and the GPS quality conditions stay company-wide. Geofence speed zones keep their own limits.
+
+### Phase 8.2: vehicle class, LV (light) or HV (heavy)
+
+#### Added
+- **A class on every vehicle.** The Add vehicle form and the vehicle editor have a **Vehicle class** choice: **LV** (light vehicle) or **HV** (heavy vehicle). The vehicle list shows it
+  as a badge and can be filtered by it; the Live Tracking card shows the badge next to the plate; the live snapshot carries `vehicle_class`.
+  Every vehicle that exists today becomes **LV**; change the heavy ones in the editor. A new vehicle is LV unless HV is chosen.
+- **API.** `POST /api/v1/vehicles` takes `vehicle_class` (default `LV`); `PATCH /api/v1/vehicles/{id}` can change it (company admin and super admin, as for the other fields); any other value,
+  and an empty value on edit, is refused with 422. Creating a vehicle and changing its class are written to the audit trail with the class (it decides which event values apply to the vehicle).
+- **Database.** Migration `0006` adds `vehicles.vehicle_class` (`NOT NULL`, default `LV`, with a check that only `LV` or `HV` is stored) and deletes the stored live-share rows left by the feature
+  removed in Phase 8.1 (R10).
+- Tests: `backend/test_vehicle_class_postgres.py` (default, choosing HV, changing, bad values, roles and company separation, the database rule, audit, live snapshot; CI "Backend tests" job,
+  Postgres files) and `backend/test_vehicle_class_contract.py` (source: model, schema, migration and web agree). The CI migration jobs now expect head `0006` and probe revisions start at `0007`.
+
+#### Changed
+- The startup backfill of missing tyre schedules reads only the three vehicle columns it needs (id, company, odometer) instead of whole vehicle rows, so an application start never depends on a newer
+  vehicle column. (CI starts the API with migrations switched off on a database that is behind; reading the new class column there failed.)
+
+This only adds the field. Applying different event values to LV and HV (speeding limit, harsh braking and so on) is the next step.
+
+### Phase 8.1: live-location sharing removed
+
+#### Removed
+- **"Share link" in Live Tracking.** A manager could create a link that showed one vehicle's position to anyone who held it, for up to 60 minutes. The feature is gone:
+  the create, list and revoke routes, the public no-login route `/api/v1/public/live-share/{token}`, the public page opened by `?live_share=`, the "My active sharing links" list and the
+  expiry choice. The vehicle card now has one button, **Request position** (ask the driver's phone for a fresh position), which is unchanged. The public route is gone, so the
+  public surface is smaller. Links already created stop working immediately; their stored rows are deleted by the next database migration (see docs/compliance/RETENTION_SCHEDULE.md, R10).
+- Tests: `backend/test_live_share_removed.py` (source-level: no live-share code in the backend or web, no public route in live tracking, the Request position button is still there);
+  `test_security_guards.py` no longer lists the public route or the two audited handlers.
+
 ### Phase 7.4: the vehicle's papers stay with the vehicle
 
 #### Changed
