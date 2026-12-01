@@ -5,6 +5,34 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 6.5b: "My awards" in the driver app
+
+#### Added
+- **A "My awards" button under "Messages" on the driver's home screen** (English, Arabic, Urdu). It opens one page with three parts:
+  - **My awards**: a card for every award the driver won, newest first. Gold, silver and bronze for the three best drivers of a month, teal for *Most Improved*, a plain card for a
+    place from 4 to 10 on the honour roll. Each card shows the award, the month, the score (with "lower is better" where the company uses Flexible RAG), the company and,
+    where there is a certificate, its number (the number a fleet manager prints on the paper certificate and anyone can check with the QR code). A revoked award is not shown.
+    No awards yet says what will appear here and nothing else: no rank, no comparison.
+  - **Honour roll**: the top drivers of the company for the latest published month, and a month chooser for the earlier ones. A driver who hid their name appears as
+    "A driver (name hidden)"; the driver's own line is marked **You** and always shows their own name. Drivers never see a full ranking, only the honour roll, as before.
+  - **Hide my name from other drivers**: a switch, saved at once on the server; if the server refuses, the switch goes back and says why. The fleet manager still sees the name.
+- The page is online only and keeps nothing on the phone (no cache, no log); it asks for `GET /api/v1/mobile/recognition`, `GET /api/v1/mobile/recognition/{month}` and
+  `PUT /api/v1/mobile/recognition/preferences`, all of which already existed.
+- `driver_app/nuqati_network.dart` gained `nuqatiHttpPut` (a PUT sets a value, so it may use the backup host like a GET; an arbitrary POST still may not).
+- Tests: `driver_app/test/driver_awards_test.dart` (CI "Driver app analyze": words and month names in three languages, awards and honour roll as the server sends them, a hidden
+  name stays hidden, certificate numbers only where there is a certificate, the switch saved / refused / undone, month choice, no internet, and the layout at five widths x four font
+  sizes x three languages) and `backend/test_driver_awards_contract.py` (source: the routes and methods, the exact fields read, nothing written but `hide_name`, nothing stored on the
+  phone, the score model and the names equal the server's and the dashboard's, the button, every build copies and analyzes the file).
+- The new Dart file is copied and analyzed by every build that already did so for the inbox (Android debug and release builds, iOS project, "Driver app analyze").
+
+#### Needs a release
+- This reaches phones only with the next **driver app release**, together with the message inbox (#46) and the earlier driver changes. Nothing on the server changed.
+
+#### Not included
+- A shareable card (an image for WhatsApp): it needs a sharing package and a decision on what leaves the phone. The certificate number and the public check page (Phase 6.6) are the way
+  to prove an award today.
+- A notification when a month is published (it needs a real push service, see Phase 6.5a); the fleet manager can still send the "best driver" announcement to the inbox.
+
 ### Phase 6.6: certificate QR code, issue date and public check page
 
 #### Added

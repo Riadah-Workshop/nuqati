@@ -48,6 +48,9 @@ jobs:
           test -s driver_inbox.dart || (echo 'ERROR: driver_app/driver_inbox.dart missing; the message inbox cannot compile' && exit 1)
           cp driver_inbox.dart lib/driver_inbox.dart
           test -s lib/driver_inbox.dart || (echo 'ERROR: message inbox screen missing from lib/' && exit 1)
+          test -s driver_awards.dart || (echo 'ERROR: driver_app/driver_awards.dart missing; the My awards page cannot compile' && exit 1)
+          cp driver_awards.dart lib/driver_awards.dart
+          test -s lib/driver_awards.dart || (echo 'ERROR: My awards screen missing from lib/' && exit 1)
           # The home simulator is a separate Dart library, not part of main.dart.
           test -s nuqati_home_test.dart || (echo 'ERROR: driver_app/nuqati_home_test.dart missing; upload both files from the home-test patch' && exit 1)
           cp nuqati_home_test.dart lib/nuqati_home_test.dart
@@ -210,6 +213,12 @@ jobs:
           test -s lib/driver_inbox.dart || (echo 'Missing message inbox screen in lib/' && exit 1)
           dart format --output=none lib/driver_inbox.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/driver_inbox.dart
+
+      - name: Analyze My awards Dart source
+        run: |
+          test -s lib/driver_awards.dart || (echo 'Missing My awards screen in lib/' && exit 1)
+          dart format --output=none lib/driver_awards.dart
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/driver_awards.dart
 
       - name: Generate Nuqati launcher icon
         run: |

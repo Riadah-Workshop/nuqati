@@ -67,6 +67,7 @@ What the backend test files cover:
 | `test_web_service_records_contract.py` | source contract | the Invoices and warranty section of Maintenance (`web/src/ServiceRecords.tsx`, `serviceRecordsUi.ts`): every API path it calls is a manager route that exists (never the driver's, never a delete), its limits (950 KB, 3 and 6 files, 240 and 300 characters, 120 months, the five services) equal the server's, it is offered to the three dashboard roles only and remounts per company and vehicle, files are fetched with the login token and never kept or linked, voiding needs a reason, an old answer cannot replace the current list, Arabic uses logical CSS properties, and the browser workflow runs its check |
 | `test_driver_service_records_contract.py` | source contract | the driver app's Periodic maintenance page (`driver_app/vehicle_maintenance.dart`): it calls only routes the server has, its limits and kinds equal the server's, nothing is stored on the phone, the button sits next to the handover button, every build copies and analyzes the file |
 | `test_driver_inbox_contract.py` | source contract | the driver app's message inbox (`driver_app/driver_inbox.dart`): routes and query parameters equal the server's, the screen and the tracking service both check for messages, both login paths start the polling, one notice per message and per driver, notification ids do not collide, every build copies and analyzes the file |
+| `test_driver_awards_contract.py` | source contract | the driver app's My awards page (`driver_app/driver_awards.dart`): the routes and methods equal the server's, the page reads exactly the fields the server sends and writes only `hide_name`, a colleague's certificate number and private fields are never part of the honour roll, nothing is stored or logged on the phone, the score model and the names equal the server's and the dashboard's, the button, and every build copies and analyzes the file |
 | `test_vehicle_class_contract.py` | source contract | the vehicle class (LV/HV): the model column and its check, the API schemas, migration `0006` and the web screens (add form, editor, list filter, live card) agree |
 | `test_account_type_contract.py` | source contract | the account type (company or individual): model, migration `0008`, API schemas, the one rule that differs (a driver of an individual needs no site), the web screens and the CI pins agree |
 | `test_certificate_check_contract.py` | source contract | the QR code, the issue date and the public check page: the route the page calls exists and answers only four fields, it is on the reviewed public and throttled lists, the certificate alphabet is the same on the server and in the web, the QR encoder makes no network call, the files and the CI steps are in place |
@@ -195,11 +196,12 @@ needs. To work on them locally, generate a project the way CI does:
 ```bash
 cd driver_app
 flutter create --platforms=android --project-name nuqati_driver .
-mkdir -p lib && cp main.dart nuqati_network.dart nuqati_adaptive.dart vehicle_handover.dart vehicle_maintenance.dart driver_inbox.dart nuqati_home_test.dart lib/
+mkdir -p lib && cp main.dart nuqati_network.dart nuqati_adaptive.dart vehicle_handover.dart vehicle_maintenance.dart driver_inbox.dart driver_awards.dart nuqati_home_test.dart lib/
 flutter pub get && flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/main.dart
 rm -f test/widget_test.dart && flutter test --no-pub test/adaptive_layout_test.dart   # layouts on many screen and font sizes
 flutter test --no-pub test/vehicle_maintenance_test.dart                              # Periodic maintenance page and form
 flutter test --no-pub test/driver_inbox_test.dart                                      # Message inbox: notices, page, layout
+flutter test --no-pub test/driver_awards_test.dart                                     # My awards: awards, honour roll, hide-my-name switch, layout
 ```
 
 Do not commit the generated `android/`, `ios/` and `lib/` folders from that run (and do not
