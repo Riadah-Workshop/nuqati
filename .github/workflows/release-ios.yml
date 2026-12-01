@@ -110,13 +110,23 @@ jobs:
         run: |
           set -euo pipefail
           KEY_ID="${KEY_ID//[[:space:]]/}"; ISSUER_ID="${ISSUER_ID//[[:space:]]/}"; TEAM_ID="${TEAM_ID//[[:space:]]/}"
+          log="$RUNNER_TEMP/archive.log"   # stays on the runner (never uploaded); read below only to explain a known refusal
+          set +e
           xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8" \
             -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
-            archive
+            archive 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            if grep -q "has no devices from which to generate a provisioning profile" "$log"; then
+              echo "::error::Apple will not create the signing profile because the Apple Developer account has no registered iPhone. The Push Notifications capability makes Xcode need a development profile, and a profile needs one device. Register your own iPhone once at developer.apple.com > Certificates, Identifiers & Profiles > Devices (docs/IOS.md section 2, step 4b), then run this workflow again."
+            fi
+            exit "$status"
+          fi
 
       - name: Upload to App Store Connect (TestFlight)
         shell: bash

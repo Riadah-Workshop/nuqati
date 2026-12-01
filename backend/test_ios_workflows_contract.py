@@ -106,6 +106,11 @@ def test_release_needs_the_apple_account_and_keeps_nothing_in_the_public_repo():
     assert "<key>destination</key><string>upload</string>" in text
     assert "<key>method</key><string>app-store-connect</string>" in text
     assert text.count("-allowProvisioningUpdates") == 2 and text.count("-authenticationKeyIssuerID") == 2
+    # The refusal seen on 2026-12-01 once the app asked for push (the team had no registered iPhone) is explained in the log, and the
+    # archive log never leaves the runner.
+    assert 'has no devices from which to generate a provisioning profile' in text and "docs/IOS.md section 2, step 4b" in text
+    assert 'status=${PIPESTATUS[0]}' in text and 'exit "$status"' in text and '| tee "$log"' in text
+    assert "4b. **Register one iPhone**" in (ROOT / "docs" / "IOS.md").read_text(encoding="utf-8")
     assert "permissions:\n      contents: read" in text
 
 

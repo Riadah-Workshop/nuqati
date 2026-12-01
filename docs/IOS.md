@@ -34,6 +34,14 @@ Nothing here can be done by me: it needs your Apple account.
    Name: *GitHub Actions*. Access: **Admin** (Xcode needs it to create the signing certificate and profile for you). Download the
    `AuthKey_XXXX.p8` file **now** (Apple shows it once) and note the **Key ID** (shown in the table) and the **Issuer ID** (shown above it).
 4. **Find your Team ID:** developer.apple.com > Membership details > Team ID (10 characters).
+4b. **Register one iPhone** (needed once the app has push notifications). The Push Notifications capability makes Xcode create a development
+   profile for the app when it archives, and Apple refuses to make one for a team that has no registered device: the run stops at *Archive and
+   sign* with *"Your team has no devices from which to generate a provisioning profile"* (the log then says what to do). Register your own
+   iPhone, once: developer.apple.com > Certificates, Identifiers & Profiles > **Devices** > **+** > platform *iOS*, any name (for example
+   *My iPhone*), and the phone's **UDID**. To read the UDID on Windows: install *Apple Devices* from the Microsoft Store (or iTunes), connect the
+   iPhone with its cable, select it, and click the line with the serial number until it shows the **UDID**; right-click it to copy (wording differs
+   a little between versions). On a Mac: Finder > the iPhone > click the line under its name until the UDID shows. The UDID is not a secret, but
+   it is not needed anywhere else. A registered device counts toward Apple's limit of 100 iPhones per year; one is plenty.
 5. **Give GitHub the four values:** repository > Settings > Secrets and variables > Actions > New repository secret:
 
    | Secret | Value |
