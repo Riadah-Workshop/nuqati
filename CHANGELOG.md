@@ -5,6 +5,10 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: the TestFlight run stopped at signing once the app asked for push ("Your team has no devices")
+
+- The Push Notifications entitlement makes Xcode create a development provisioning profile when it archives, and Apple will not create one for an Apple Developer account without a registered device. The *Archive and sign* step now says so in the log (a one-sentence error that names the step) instead of leaving only Xcode's text, and `docs/IOS.md` section 2 has a new step 4b: register your own iPhone once (Devices > + > its UDID, how to read it on Windows and on a Mac). No code change to the app or the server is needed. The archive log is kept only on the runner, as before nothing leaves it.
+
 ### iPhone: a notification when a manager sends a message, also with the app closed
 
 #### Added
