@@ -74,6 +74,7 @@ jobs:
           --ignore=backend/test_service_records_postgres.py
           --ignore=backend/test_photos_postgres.py
           --ignore=backend/test_billing_postgres.py
+          --ignore=backend/test_push_postgres.py
           --ignore=backend/test_concept_reports.py
           backend
 
@@ -91,7 +92,7 @@ jobs:
         env:
           PYTHONPATH: backend
           NUQATI_TEST_DATABASE_URL: postgresql+psycopg2://nuqati_ci:ci-only-not-a-secret@localhost:5432/nuqati_test
-        run: python -m pytest -q backend/test_auth_runtime_postgres.py backend/test_security_audit_postgres.py backend/test_mfa_postgres.py backend/test_announcements_postgres.py backend/test_recognition_postgres.py backend/test_service_records_postgres.py backend/test_vehicle_class_postgres.py backend/test_class_thresholds_postgres.py backend/test_account_type_postgres.py backend/test_certificate_check_postgres.py backend/test_photos_postgres.py backend/test_billing_postgres.py
+        run: python -m pytest -q backend/test_auth_runtime_postgres.py backend/test_security_audit_postgres.py backend/test_mfa_postgres.py backend/test_announcements_postgres.py backend/test_recognition_postgres.py backend/test_service_records_postgres.py backend/test_vehicle_class_postgres.py backend/test_class_thresholds_postgres.py backend/test_account_type_postgres.py backend/test_certificate_check_postgres.py backend/test_photos_postgres.py backend/test_billing_postgres.py backend/test_push_postgres.py
 
   web:
     name: Web build

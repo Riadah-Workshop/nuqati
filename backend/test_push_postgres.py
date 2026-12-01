@@ -33,9 +33,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from app import migrate  # noqa: E402
 assert migrate.main(['upgrade']) == 0, 'migrations failed on the test database'
+from app.main import app  # noqa: E402
 from app import push_logic  # noqa: E402
 from app.features import push  # noqa: E402
-from app.main import app  # noqa: E402
 from app.auth import hash_password  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
 from app.models import Company, Driver, DriverAccount, DriverDeviceSession, DriverMetadata, User  # noqa: E402

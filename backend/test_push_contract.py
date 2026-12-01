@@ -34,6 +34,7 @@ def test_ci_pins_the_newest_revision_and_builds_its_probe_revisions_on_top_of_it
     assert newest == "0011", "a new revision was added: move the pins in ci.yml and the expectations of this test"
     assert ci.count(f'= "{newest}"') >= 3
     assert "|push_devices' added.txt" in ci, "the table must be on the list of objects an adopted database may gain"
+    assert "--ignore=backend/test_push_postgres.py" in ci and ci.count("backend/test_push_postgres.py") == 2, "the database tests must run in the PostgreSQL step"
     probe = f"{int(newest) + 1:04d}"
     assert f'down_revision = "{newest}"' in ci and f'revision = "{probe}"' in ci
 
