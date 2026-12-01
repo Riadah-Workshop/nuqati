@@ -64,14 +64,6 @@ function OverviewMotionDonut({moving,stationary,unknown,asOf,lang,error}:{moving
   </article>;
 }
 
-function PublicLiveShare({shareToken}:{shareToken:string}){
- const [data,setData]=useState<any>(null);const [error,setError]=useState('');
- useEffect(()=>{let active=true;async function update(){try{const r=await fetch(`${API}/api/v1/public/live-share/${encodeURIComponent(shareToken)}`,{cache:'no-store'});const json=await r.json();if(!r.ok)throw Error(json.detail||'Link expired');if(active){setData(json);setError('');}}catch(e){if(active){setError(String(e));setData(null);}}}
- void update();const timer=window.setInterval(()=>void update(),30000);return ()=>{active=false;window.clearInterval(timer)};
- },[shareToken]);
- return <main className="nuqati-public-live"><h2>Nuqati · Shared vehicle location</h2><p>Limited live-sharing link — refreshes every 30 seconds.</p>{error?<p role="alert">{error}</p>:data?.status==='available'?<div className="panel"><h3>{data.plate}</h3><p>Last GPS: {new Date(data.recorded_at).toLocaleString()} · Speed: {data.speed_kmh} km/h</p><iframe title="Shared vehicle location" src={`https://www.openstreetmap.org/export/embed.html?bbox=${data.longitude-0.01}%2C${data.latitude-0.01}%2C${data.longitude+0.01}%2C${data.latitude+0.01}&layer=mapnik&marker=${data.latitude}%2C${data.longitude}`} style={{width:'100%',height:400,border:0}}/></div>:<div className="panel">{data?'No recent GPS location available.':'Loading location…'}</div>}<small>Only recent GPS locations are shared. Expiry: {data?.expires_at?new Date(data.expires_at).toLocaleString():'—'}</small></main>;
-}
-
 
 type OrganizedPageSection={id:string;en:string;ar:string};
 function OrganizedPageHeader({lang,eyebrow,titleEn,titleAr,descriptionEn,descriptionAr,sections,active,onChange}:{
@@ -149,7 +141,6 @@ function MobileDiagnostics({token,lang}:{token:string;lang:'en'|'ar'}){
 }
 
 export default function App() {
-  const publicShareToken=new URLSearchParams(window.location.search).get('live_share')||'';
   const [lang,setLang]=useState<'en'|'ar'>(()=>localStorage.getItem('nuqati_lang')==='en'?'en':'ar');
   const [branding,setBranding]=useState<{logo_data:string;labels:Record<string,Record<string,string>>}>({logo_data:'',labels:{}});
   const [defaults,setDefaults]=useState<Record<string,Record<string,string>>>({});
@@ -584,9 +575,6 @@ export default function App() {
   const [liveShowZones,setLiveShowZones]=useState(true);
   const [liveShowActive,setLiveShowActive]=useState(true);
   const [liveShowPassive,setLiveShowPassive]=useState(false);
-  const [liveShareLinks,setLiveShareLinks]=useState<any[]>([]);
-  const [liveShareMinutes,setLiveShareMinutes]=useState('15');
-  const [liveShareUrl,setLiveShareUrl]=useState('');
   const [liveRequestMessage,setLiveRequestMessage]=useState('');
   const [liveActiveKinds,setLiveActiveKinds]=useState<string[]>([]);
   const [zoneForm,setZoneForm]=useState({name:'',latitude:'',longitude:'',radius_m:'200',mode:'restricted',speed_limit_kmh:'',shape:'circle' as 'circle'|'rectangle'|'polygon'});
@@ -604,7 +592,7 @@ export default function App() {
     setCameraFilter({company:cid,driver:'',action:'all'});
     setPrivacyApplied(null);setNotificationApplied(null);setCameraApplied(null);
     setReport(null);setMonthlyReport(null);setReportDriver('');
-    setLiveSnapshot(null);setLiveVehicleId(null);setLiveShareUrl('');
+    setLiveSnapshot(null);setLiveVehicleId(null);
     setSelectedTripId(null);setSelectedRoute(null);setPreciseTrips(null);
     setHistoryDriverId('');setHistoryVehicleId('');setHistoryRoutes({});
     setConfigSection('');setScorePolicy(null);setEventConditions([]);
@@ -1012,17 +1000,6 @@ export default function App() {
   }catch(err){setMessage(String(err));}}
   async function addReading(e:React.FormEvent) { e.preventDefault(); if(!readingVehicle || !vehicles.length) {setMessage(lang==='en'?'Add a vehicle first.':'أضف سيارة أولًا.'); return;} const v=vehicles.find(x=>x.id===Number(readingVehicle)); if(!v) return; try { await request('/api/v1/odometer-readings',{method:'POST',body:JSON.stringify({company_id:v.company_id,vehicle_id:v.id,reading_km:Number(reading),source,note:'Entered from Nuqati dashboard'})}); await load(); clearOdometerSearch(); setMessage(lang==='en'?'Odometer reading saved.':'تم حفظ قراءة العداد.'); setReading(''); } catch(err) {setMessage(String(err));} }
   async function saveSchedule(e:React.FormEvent) { e.preventDefault(); const v=vehicles.find(x=>x.id===Number(maintenanceVehicle)); if(!v) {setMessage(lang==='en'?'Choose a vehicle first.':'اختر سيارة أولًا.');return;} try {await request('/api/v1/maintenance-schedules',{method:'PUT',body:JSON.stringify({company_id:v.company_id,vehicle_id:v.id,service_type:serviceType,interval_km:Number(interval),last_service_km:Number(lastService),warning_before_km:Number(warningBefore)})});await load();setMessage(lang==='en'?'Maintenance schedule saved.':'تم حفظ جدول الصيانة.');}catch(err){setMessage(String(err));}}
-  async function refreshLiveShares(){
-    try{setLiveShareLinks(await request('/api/v1/fleet/live-shares'));}catch(_){setLiveShareLinks([]);}
-  }
-  async function makeLiveShare(vehicleId:number|null=liveVehicleId){
-    if(!vehicleId)return;
-    try{const result=await request('/api/v1/fleet/live-shares',{method:'POST',body:JSON.stringify({vehicle_id:vehicleId,expiry_minutes:Number(liveShareMinutes)})});
-      const url=`${window.location.origin}/?live_share=${encodeURIComponent(result.token)}`;
-      setLiveShareUrl(url);await refreshLiveShares();
-    }catch(e){setLiveRequestMessage(String(e));}
-  }
-  async function revokeLiveShare(shareId:string){try{await request(`/api/v1/fleet/live-shares/${shareId}`,{method:'DELETE'});await refreshLiveShares();}catch(e){setLiveRequestMessage(String(e));}}
   async function requestNewLivePosition(vehicleId:number|null=liveVehicleId){
     if(!vehicleId)return;
     try{const result=await request(`/api/v1/fleet/live-position-request/${vehicleId}`,{method:'POST'});
@@ -1043,7 +1020,7 @@ export default function App() {
   }
   useEffect(()=>{
     if(tab!=='live-tracking'||!me||(me.role==='super_admin'&&!reportCompany)){setLiveSnapshot(null);return;}
-    void fetchLiveSnapshot();void refreshLiveShares();
+    void fetchLiveSnapshot();
     const tick=window.setInterval(()=>{void fetchLiveSnapshot();},30000);
     return ()=>window.clearInterval(tick);
   },[tab,me?.id,reportCompany]);
@@ -1080,7 +1057,6 @@ export default function App() {
     return !maintenanceSearch.trim()||[v?.plate_number,v?.make_model,m.service_type,m.status].some(value=>String(value||'').toLowerCase().includes(maintenanceSearch.trim().toLowerCase()));
   });
   const nav = [{id:'overview',emoji:'📊',label:label('overview','Overview','نظرة عامة'),icon:Activity},{id:'companies',emoji:'🏢',label:label('companies','Companies','الشركات'),icon:Building2},{id:'users',emoji:'🔑',label:label('users','Users & Access','المستخدمون والصلاحيات'),icon:UserCog},{id:'vehicles',emoji:'🚙',label:label('vehicles','Vehicles','السيارات'),icon:CarFront},{id:'drivers',emoji:'👥',label:label('drivers','Drivers','السائقون'),icon:Users},{id:'handover',emoji:'🔄',label:lang==='en'?'Vehicle Handover':'استلام وتسليم المركبات',icon:ShieldCheck},{id:'messages',emoji:'📣',label:label('messages','Messages','الرسائل'),icon:Users},{id:'recognition',emoji:'🏆',label:label('recognition','Driver Recognition','تكريم السائقين'),icon:ShieldCheck},{id:'live-tracking',emoji:'📍',label:label('live-tracking','Live Tracking','التتبع المباشر'),icon:CarFront},{id:'historical-tracking',emoji:'🗺️',label:label('historical-tracking','Historical Tracking','التتبع التاريخي'),icon:Route},{id:'assistance',emoji:'🛠️',label:label('assistance','Workshop Requests','طلبات الورشة'),icon:Wrench},{id:'maintenance',emoji:'🔧',label:label('maintenance','Maintenance Alerts','تنبيهات الصيانة'),icon:Wrench},{id:'mobile-diagnostics',emoji:'📱',label:lang==='en'?'App Diagnostics':'تشخيص التطبيق',icon:Activity},{id:'safety',emoji:'🛡️',label:label('safety','Geofence Location','مواقع المناطق الجغرافية'),icon:ShieldCheck},{id:'configuration',emoji:'⚙️',label:label('configuration','Configuration','الإعدادات'),icon:ShieldCheck},{id:'privacy-audit',emoji:'🔒',label:label('privacy-audit','Privacy Audit','سجل وضع الخصوصية'),icon:Shield},{id:'reports',emoji:'📈',label:label('reports','Fleet Reports','تقارير الأسطول'),icon:Route},{id:'settings',emoji:'🎨',label:label('settings','Branding & Language','الهوية واللغة'),icon:UserCog},{id:'my-account',emoji:'👤',label:lang==='en'?'My Account':'حسابي',icon:UserCog}] as const;
-  if(publicShareToken)return <PublicLiveShare shareToken={publicShareToken}/>;
   if(resetToken) return <div className="login-screen"><form className="login-card" onSubmit={completeRecovery}><h2>{lang==='en'?'Reset password':'إعادة تعيين كلمة المرور'}</h2><label>{lang==='en'?'New password (12+ characters)':'كلمة المرور الجديدة (12 حرفًا على الأقل)'}<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={recoveryPassword} onChange={e=>setRecoveryPassword(e.target.value)}/></label><label>{lang==='en'?'Confirm new password':'تأكيد كلمة المرور'}<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={recoveryConfirm} onChange={e=>setRecoveryConfirm(e.target.value)}/></label><button className="primary">{lang==='en'?'Change password':'تغيير كلمة المرور'}</button><div className="notice" role="status">{recoveryStatus}</div><a href="/">{lang==='en'?'Back to login':'العودة لتسجيل الدخول'}</a></form></div>;
   if(verifyEmailToken) return <div className="login-screen"><div className="login-card"><h2>{lang==='en'?'Confirm new email':'تأكيد البريد الإلكتروني الجديد'}</h2><p>{lang==='en'?'Confirm that this email belongs to you.':'أكد أن هذا البريد الإلكتروني يخصك.'}</p><button className="primary" onClick={completeEmailVerification}>{lang==='en'?'Confirm email':'تأكيد البريد'}</button><div className="notice" role="status">{recoveryStatus}</div><a href="/">{lang==='en'?'Back to login':'العودة لتسجيل الدخول'}</a></div></div>;
   if(inviteToken) return <div className="login-screen"><form className="login-card" onSubmit={acceptInvite}><img src={logo} alt="Nuqati"/><h2>Nuqati by Al-Riadah Workshop</h2><p>{lang==='en'?'Activate account':'تفعيل الحساب'}</p><label>New password (12+ characters)<input type="password" minLength={12} required value={invitePassword} onChange={e=>setInvitePassword(e.target.value)}/></label><button className="primary">Activate account</button><div className="notice">{inviteStatus}</div>{inviteStatus.startsWith('Account activated')&&<a href="/">Go to login</a>}</form></div>;
@@ -1455,7 +1431,7 @@ export default function App() {
                 <div className="nuqati-live-card-metrics"><span><Gauge size={14}/><b>{p.speed_kmh==null?'—':Number(p.speed_kmh).toFixed(1)}</b> {lang==='en'?'km/h':'كم/س'}</span><span className="nq-last-position"><Clock3 size={14}/><span><b>{lang==='en'?'Last GPS':'آخر موقع'}</b> {p.recorded_at?new Date(p.recorded_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh',year:'numeric',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):(lang==='en'?'Not reported':'غير متوفر')}</span></span></div>
                 {(p.geofences||[]).some(z=>z.status==='inside')&&<span className="nuqati-live-card-geofence"><MapPin size={12}/>{p.geofences.filter(z=>z.status==='inside').map(z=>z.name).join(', ')}</span>}
               </button>
-               {['super_admin','company_admin','fleet_manager'].includes(me.role)&&<details className="nq-live-card-actions"><summary><MapPin size={13}/>{lang==='en'?'Position & share':'الموقع والمشاركة'}<ChevronDown size={13}/></summary><div className="nq-live-card-action-row"><button type="button" onClick={()=>void requestNewLivePosition(p.vehicle_id)}><RefreshCw size={13}/>{lang==='en'?'Request position':'طلب الموقع'}</button><button type="button" onClick={()=>void makeLiveShare(p.vehicle_id)}><Route size={13}/>{lang==='en'?'Share link':'مشاركة'}</button><label>{lang==='en'?'Expiry':'المدة'}<select aria-label={lang==='en'?'Share expiry for vehicle':'مدة مشاركة الموقع'} value={liveShareMinutes} onChange={e=>setLiveShareMinutes(e.target.value)}><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label></div></details>}
+               {['super_admin','company_admin','fleet_manager'].includes(me.role)&&<div className="nq-live-card-actions"><div className="nq-live-card-action-row"><button type="button" onClick={()=>void requestNewLivePosition(p.vehicle_id)}><RefreshCw size={13}/>{lang==='en'?'Request position':'طلب الموقع'}</button></div></div>}
               </div>)}
               {visibleLivePositions.length===0&&<div className="nuqati-live-no-results"><Search size={24}/><strong>{lang==='en'?'No matching vehicles':'لا توجد مركبات مطابقة'}</strong><p>{lang==='en'?'Try another motion status or clear your search.':'اختر حالة حركة أخرى أو امسح البحث.'}</p><button type="button" className="refresh" onClick={clearLiveFilters}>{lang==='en'?'Show all vehicles':'عرض جميع المركبات'}</button></div>}
             </div>
@@ -1466,8 +1442,7 @@ export default function App() {
             <small>{lang==='en'?'Locations reflect the last reported GPS fix, not guaranteed current positions. Grey status means stale, private or uncertain GPS.':'المواقع هي آخر قراءات GPS وليست بالضرورة المواقع الحالية. الحالة الرمادية تعني معلومات قديمة أو خاصة أو غير مؤكدة.'}</small>
           </div>
         </div>:<div className="empty">{lang==='en'?'Choose a company to load vehicle positions.':'اختر شركة لعرض مواقع المركبات.'}</div>}
-         {(liveShareUrl||liveRequestMessage)&&<div className="nq-live-action-feedback" role="status">{liveRequestMessage&&<p>{liveRequestMessage}</p>}{liveShareUrl&&<div className="nuqati-live-generated"><input readOnly aria-label="Live share link" value={liveShareUrl}/><button type="button" className="refresh" onClick={()=>void navigator.clipboard.writeText(liveShareUrl)}>{lang==='en'?'Copy link':'نسخ الرابط'}</button></div>}</div>}
-        {liveShareLinks.filter((link:any)=>!link.revoked&&new Date(link.expires_at)>new Date()&&livePositions.some(p=>p.vehicle_id===link.vehicle_id)).length>0&&<details className="nuqati-live-shares"><summary>{lang==='en'?'My active sharing links':'روابط المشاركة الخاصة بي'}</summary>{liveShareLinks.filter((link:any)=>!link.revoked&&new Date(link.expires_at)>new Date()&&livePositions.some(p=>p.vehicle_id===link.vehicle_id)).map((link:any)=><div key={link.share_id}>{livePositions.find(p=>p.vehicle_id===link.vehicle_id)?.plate||link.vehicle_id} · {new Date(link.expires_at).toLocaleString()} <button type="button" className="refresh" onClick={()=>void revokeLiveShare(link.share_id)}>{lang==='en'?'Revoke':'إلغاء'}</button></div>)}</details>}
+         {liveRequestMessage&&<div className="nq-live-action-feedback" role="status"><p>{liveRequestMessage}</p></div>}
         {['super_admin','company_admin'].includes(me.role)&&<details className="nuqati-live-active-settings"><summary>{lang==='en'?'Configure active event types':'إعداد الأحداث النشطة'}</summary><div>{eventKinds.map(kind=><label key={kind}><input type="checkbox" checked={liveActiveKinds.includes(kind)} onChange={e=>setLiveActiveKinds(prev=>e.target.checked?[...prev,kind]:prev.filter(k=>k!==kind))}/>{kind.replaceAll('_',' ')}</label>)}</div><button type="button" className="primary" onClick={()=>void saveLiveEventKinds()}>{lang==='en'?'Save active events':'حفظ الأحداث النشطة'}</button></details>}
         <div className="nuqati-tracking-disclaimer">{lang==='en'?'Vehicle status uses valid GPS from the last 5 minutes: moving ≥5 km/h, stationary ≤2 km/h. Other readings are uncertain or offline. Active event layers can be configured independently of historical records.':'تعتمد حالة المركبة على GPS صالح خلال آخر ٥ دقائق: متحركة بسرعة ٥ كم/س فأكثر ومتوقفة بسرعة ٢ كم/س فأقل. القراءات الأخرى غير مؤكدة أو غير متصلة. يمكن ضبط طبقات الأحداث بمعزل عن السجل التاريخي.'}</div>
       </section>}

@@ -1,6 +1,5 @@
-"""Live fleet snapshot, active-event settings, live position requests and public live shares."""
+"""Live fleet snapshot, active-event settings and live position requests."""
 
-import hashlib
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -11,7 +10,6 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..audit import audit
 from ..auth import allow, current_user, scope
 from ..db import get_db
 from ..models import AppSetting, Driver, DriverLocation, DrivingEvent, Trip, User, Vehicle
@@ -222,78 +220,3 @@ def live_position_request_status(vehicle_id:int,db:Session=Depends(get_db),user:
     status=data.get('status','none')
     if data.get('expires_at') and datetime.fromisoformat(data['expires_at'])<datetime.now(timezone.utc) and status=='pending':status='expired'
     return {'status':status,'requested_at':data.get('requested_at'),'result':data.get('result') if status=='completed' else None}
-
-# Private per-creator links. Public route only exposes a fresh position of
-# one explicitly selected vehicle; never shares historical trails or identities.
-class LiveShareCreate(BaseModel):
-    vehicle_id: int
-    expiry_minutes: int = Field(default=15,ge=1,le=60)
-
-@app.post('/api/v1/fleet/live-shares')
-def create_live_share(payload:LiveShareCreate,db:Session=Depends(get_db),user:User=Depends(current_user)):
-    allow(user,'super_admin','company_admin','fleet_manager')
-    v=db.get(Vehicle,payload.vehicle_id)
-    if not v:raise HTTPException(404,'Vehicle not found')
-    scope(user,v.company_id)
-    token=secrets.token_urlsafe(32)
-    digest=hashlib.sha256(token.encode()).hexdigest()
-    record={'creator_id':user.id,'vehicle_id':v.id,'company_id':v.company_id,
-            'created_at':datetime.now(timezone.utc).isoformat(),
-            'expires_at':(datetime.now(timezone.utc)+timedelta(minutes=payload.expiry_minutes)).isoformat(),
-            'revoked':False}
-    db.add(AppSetting(key=f'live_share:{digest}',value=json.dumps(record)))
-    audit(db,'live_share.create',actor=user,target_type='vehicle',target_id=v.id,company_id=v.company_id,detail={'expiry_minutes':payload.expiry_minutes})
-    db.commit()
-    return {'share_id':digest,'token':token,'expires_at':record['expires_at']}
-
-@app.get('/api/v1/fleet/live-shares')
-def list_live_shares(db:Session=Depends(get_db),user:User=Depends(current_user)):
-    allow(user,'super_admin','company_admin','fleet_manager')
-    rows=db.scalars(select(AppSetting).where(AppSetting.key.like('live_share:%'))).all()
-    items=[]
-    for row in rows:
-        try:data=json.loads(row.value)
-        except (TypeError,ValueError):continue
-        if data.get('creator_id')==user.id:
-            items.append({'share_id':row.key.split(':',1)[1],**data})
-    return items
-
-@app.delete('/api/v1/fleet/live-shares/{share_id}')
-def revoke_live_share(share_id:str,db:Session=Depends(get_db),user:User=Depends(current_user)):
-    allow(user,'super_admin','company_admin','fleet_manager')
-    if len(share_id)!=64 or any(c not in '0123456789abcdef' for c in share_id):raise HTTPException(404,'Not found')
-    row=db.get(AppSetting,f'live_share:{share_id}')
-    if not row:raise HTTPException(404,'Not found')
-    data=json.loads(row.value)
-    if data.get('creator_id')!=user.id:raise HTTPException(404,'Not found')
-    data['revoked']=True;row.value=json.dumps(data)
-    audit(db,'live_share.revoke',actor=user,target_type='vehicle',target_id=data.get('vehicle_id'),company_id=data.get('company_id'))
-    db.commit()
-    return {'revoked':True}
-
-@app.get('/api/v1/public/live-share/{token}')
-def read_live_share(token:str,db:Session=Depends(get_db)):
-    if len(token)<32 or len(token)>120:raise HTTPException(404,'Link unavailable')
-    row=db.get(AppSetting,'live_share:'+hashlib.sha256(token.encode()).hexdigest())
-    if not row:raise HTTPException(404,'Link unavailable')
-    data=json.loads(row.value)
-    if data.get('revoked') or datetime.fromisoformat(data['expires_at'])<datetime.now(timezone.utc):
-        raise HTTPException(410,'Link expired')
-    v=db.get(Vehicle,data['vehicle_id'])
-    if not v or v.company_id!=data['company_id'] or not v.assigned_driver_id:
-        raise HTTPException(404,'Vehicle unavailable')
-    loc=db.scalar(select(DriverLocation).where(DriverLocation.company_id==v.company_id,
-        DriverLocation.driver_id==v.assigned_driver_id,
-        DriverLocation.trip_id.in_(select(Trip.id).where(Trip.vehicle_id==v.id)))
-        .order_by(DriverLocation.recorded_at.desc()).limit(1))
-    if not loc:return {'status':'unavailable','expires_at':data['expires_at']}
-    at=loc.recorded_at.replace(tzinfo=timezone.utc) if loc.recorded_at.tzinfo is None else loc.recorded_at
-    age=(datetime.now(timezone.utc)-at).total_seconds()
-    privacy=db.execute(text('''SELECT privacy_enabled,selected_at FROM mobile_privacy_audit
-      WHERE driver_id=:did ORDER BY selected_at DESC LIMIT 1'''),{'did':v.assigned_driver_id}).first()
-    if privacy and privacy[0]:return {'status':'unavailable','expires_at':data['expires_at']}
-    trip=db.get(Trip,loc.trip_id)
-    if not trip or trip.status!='active' or age<0 or age>120 or loc.accuracy_m is None or loc.accuracy_m>100:
-        return {'status':'unavailable','expires_at':data['expires_at']}
-    return {'status':'available','plate':v.plate_number,'latitude':loc.latitude,'longitude':loc.longitude,
-            'speed_kmh':loc.speed_kmh,'recorded_at':at.isoformat(),'expires_at':data['expires_at']}

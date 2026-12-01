@@ -127,7 +127,7 @@ What the server does with each sample (`submit_sample` in `features/trips.py`):
   (best effort) after clearing its own session.
 - **Audit trail:** `audit.py` writes one row per security-relevant event to `security_audit`:
   sign-in successes and failures, password and e-mail changes, user, driver, vehicle and company
-  changes, device releases, invitations, live-share links, settings, report exports and scheduled
+  changes, device releases, invitations, settings, report exports and scheduled
   reports. Rows hold the actor, company, target, outcome, client IP (authentication events only)
   and a small `detail` object; passwords, tokens and coordinates are filtered out. The insert runs
   in a connection-level savepoint and never raises, so a failure to audit cannot fail a request.
@@ -153,9 +153,8 @@ What the server does with each sample (`submit_sample` in `features/trips.py`):
   runs it before the API starts (`NUQATI_RUN_MIGRATIONS=0` skips it). The application code creates no table, column or index:
   a test fails if it tries, and CI checks that the ORM models match the migrated schema. The SQL uses PostgreSQL features
   (`BIGSERIAL`, `ON CONFLICT`), so SQLite works only for a subset of tests.
-- **Settings as JSON:** per-company policies and live-share tokens live in `app_settings` under
-  keys such as `safety_score_policy:{company_id}`, `flexible_rag_policy:{company_id}` and
-  `live_share:{sha256(token)}`.
+- **Settings as JSON:** per-company policies live in `app_settings` under keys such as
+  `safety_score_policy:{company_id}` and `flexible_rag_policy:{company_id}`.
 
 ## 5. Scoring
 

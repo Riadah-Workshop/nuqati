@@ -5,6 +5,16 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 8.1: live-location sharing removed
+
+#### Removed
+- **"Share link" in Live Tracking.** A manager could create a link that showed one vehicle's position to anyone who held it, for up to 60 minutes. The feature is gone:
+  the create, list and revoke routes, the public no-login route `/api/v1/public/live-share/{token}`, the public page opened by `?live_share=`, the "My active sharing links" list and the
+  expiry choice. The vehicle card now has one button, **Request position** (ask the driver's phone for a fresh position), which is unchanged. The public route is gone, so the
+  public surface is smaller. Links already created stop working immediately; their stored rows are deleted by the next database migration (see docs/compliance/RETENTION_SCHEDULE.md, R10).
+- Tests: `backend/test_live_share_removed.py` (source-level: no live-share code in the backend or web, no public route in live tracking, the Request position button is still there);
+  `test_security_guards.py` no longer lists the public route or the two audited handlers.
+
 ### Phase 6.5a: message inbox and phone notification in the driver app
 
 #### Fixed

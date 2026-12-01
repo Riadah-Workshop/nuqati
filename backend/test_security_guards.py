@@ -41,7 +41,7 @@ def _routes():
 
 # Reviewed in Phase 2 (docs/compliance and the Phase 2 findings). Each of these is meant to work without a login:
 # sign-in and recovery, the link-token flows, health checks, branding for the login page, the WhatsApp webhook
-# (verified by its own signature) and the read-only live-share link (a random, expiring, revocable token).
+# (verified by its own signature).
 PUBLIC_ROUTES = {
     ("features/auth_accounts.py", "POST", "/api/v1/auth/login"),
     ("features/mfa_accounts.py", "POST", "/api/v1/auth/login/mfa"),  # second step: needs the token of the password step
@@ -56,7 +56,6 @@ PUBLIC_ROUTES = {
     ("features/health.py", "GET", "/api/v1/health"),
     ("features/health.py", "GET", "/api/v1/ready"),
     ("features/invitations.py", "POST", "/api/v1/invitations/accept"),
-    ("features/live_tracking.py", "GET", "/api/v1/public/live-share/{token}"),
     ("whatsapp.py", "GET", "/webhook"),
     ("whatsapp.py", "POST", "/webhook"),
 }
@@ -190,8 +189,6 @@ AUDITED_HANDLERS = {
     "invite_user": "invitation.send",
     "resend_invitation": "invitation.resend",
     "accept_invitation": "invitation.accept",
-    "create_live_share": "live_share.create",
-    "revoke_live_share": "live_share.revoke",
     "save_fleet_settings": "settings.thresholds_update",
     "put_event_policy": "settings.event_policy_update",
     "put_phase4_settings": "geofence.settings_update",
