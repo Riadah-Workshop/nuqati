@@ -61,6 +61,7 @@ RULES: dict[str, Rule] = {
     'announce':     Rule(capacity=10,  refill_per_second=0.05, group='reports'),   # one message can reach thousands of phones
     'service_upload': Rule(capacity=10, refill_per_second=0.05, group='reports'),  # a record can carry up to three files of about 1 MB
     'photo_upload': Rule(capacity=20, refill_per_second=0.1, group='reports'),     # a driver or vehicle photo, at most 600 KB, added or removed
+    'push_test':    Rule(capacity=5, refill_per_second=0.02, group='reports'),     # the test button: a real notification through Apple, so a few a minute is plenty
 }
 
 

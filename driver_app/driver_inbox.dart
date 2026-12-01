@@ -7,8 +7,9 @@
 //    the background (a timer in the service), so a message is announced once however it was found.
 //
 // Messages are plain text: nothing here interprets HTML or links, and nothing is stored on the phone except the number of the newest
-// message already announced (kept by main.dart per driver). Without a push service (Firebase / Apple push) a phone that is switched
-// off, offline, or whose app was closed by the system cannot be reached; the dashboard shows each manager which phones fetched and
+// message already announced (kept by main.dart per driver). An iPhone is also told by the server through Apple's push service
+// (driver_push.dart), so it hears of a message with the app closed. Without a push service (Android, which has no Firebase here) a phone that is
+// switched off, offline, or whose app was closed by the system cannot be reached; the dashboard shows each manager which phones fetched and
 // opened each message.
 import 'dart:async';
 import 'dart:convert';

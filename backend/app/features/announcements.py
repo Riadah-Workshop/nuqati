@@ -20,6 +20,7 @@ from ..auth import allow, current_user, scope
 from ..db import get_db
 from ..models import User
 from ..rate_limits import limit
+from .push import notify_drivers
 from .shared import own_driver
 
 MANAGER_ROLES = ('super_admin', 'company_admin', 'fleet_manager')
@@ -74,6 +75,7 @@ def create_announcement(db: Session, *, company_id: int, sender: User, category:
     audit(db, 'announcement.send', actor=sender, target_type='announcement', target_id=announcement_id, company_id=company_id,
           request=request, detail={'category': category, 'audience': audience.kind, 'recipients': len(recipients)})
     db.commit()
+    notify_drivers(recipients)   # the iPhones of the drivers addressed are told there is a new message; never blocks and never fails the send
     return {'id': announcement_id, 'recipients': len(recipients)}
 
 

@@ -5,6 +5,7 @@ import 'driver_awards.dart';
 import 'nuqati_network.dart';
 import 'nuqati_adaptive.dart';
 import 'nuqati_driver_help.dart';
+import 'driver_push.dart';
 import 'package:geolocator_android/geolocator_android.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -645,8 +646,9 @@ Future<void> showViolationAlert(String message,int notificationId) async {
 }
 // Messages from the fleet manager. The newest message already announced on this phone is remembered per driver (a second driver on the
 // same phone must not inherit the first one's position). The same function runs from the screen (every minute) and from the tracking
-// service (every two minutes), so the phone shows a notice even when the app is closed, as long as the service is alive; there is no push
-// service behind it yet. Returns the number of unread messages, or null when the check could not be made.
+// service (every two minutes), so an Android phone shows a notice even when the app is closed, as long as the service is alive (Android has
+// no push service behind it yet). An iPhone is told by the server through Apple instead (driver_push.dart, backend/app/features/push.py).
+// Returns the number of unread messages, or null when the check could not be made.
 Future<int?> nuqatiCheckInbox(String api) async {
  try {
   final access=await nuqatiValidDriverToken(api);
@@ -1749,6 +1751,10 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  Map<String,bool> enabledEvents={'speeding':true,'harsh_acceleration':true,'harsh_braking':true,'harsh_cornering':true};
  Timer? policyTimer;
  Timer? inboxTimer; int inboxUnread=0;
+ // iPhone: gives the server the address Apple issued for this phone, so a message reaches it with the app closed (driver_push.dart).
+ late final NuqatiPushRegistrar pushRegistrar=NuqatiPushRegistrar(
+  readToken:()async{if(!Platform.isIOS)return null;final answer=await nuqatiNative.invokeMapMethod<String,dynamic>('pushToken');final value=answer?['token'];return value is String?value:null;},
+  send:(addressOfPhone,lang)async{try{await call('/api/v1/mobile/push/register',method:'POST',body:{'token':addressOfPhone,'language':lang});return true;}catch(e){await nuqatiLog('PUSH_REGISTER_FAILED',e);return false;}});
  Timer? livePositionRequestTimer;
  String? _lastPositionRequestId;
  Future<void> pollLivePositionRequest() async {
@@ -2938,6 +2944,7 @@ Future<void> checkTrackingRequirements() async {
   if(busy)return;
   setState(()=>busy=true);
   try{
+   await unregisterPush();
    await call('/api/v1/auth/driver-logout',method:'POST');
   }catch(e){
    await nuqatiLog('ONLINE_LOGOUT_FAILED',e);
@@ -3141,6 +3148,33 @@ Future<void> checkTrackingRequirements() async {
   if(token.isEmpty)return;
   final unread=await nuqatiCheckInbox(api);
   if(unread!=null&&mounted&&unread!=inboxUnread)setState(()=>inboxUnread=unread);
+  if(Platform.isIOS)unawaited(pushRegistrar.ensure(language));
+ }
+ // Sign-out on an iPhone: this phone stops receiving this driver's notifications. Best effort and before the server ends the session.
+ Future<void> unregisterPush() async {
+  if(!Platform.isIOS)return;
+  try{
+   final answer=await nuqatiNative.invokeMapMethod<String,dynamic>('pushToken');final value=answer?['token'];
+   if(value is String&&value.isNotEmpty)await call('/api/v1/mobile/push/unregister',method:'POST',body:{'token':value});
+  }catch(e){await nuqatiLog('PUSH_UNREGISTER_FAILED',e);}
+  pushRegistrar.forget();
+ }
+ // Settings > Send test notification (iPhone): makes sure the server has this phone's address, asks it to send one notification through
+ // Apple, and says in words what happened.
+ Future<void> sendTestNotification() async {
+  if(busy)return;
+  setState(()=>busy=true);
+  Map<String,dynamic>? answer;var allowed=true;
+  try{
+   allowed=(await ph.Permission.notification.status).isGranted;
+   if(allowed){await pushRegistrar.ensure(language,force:true);answer=await call('/api/v1/mobile/push/test',method:'POST');}
+  }catch(e){await nuqatiLog('PUSH_TEST_FAILED',e);answer=null;}
+  if(mounted)setState(()=>busy=false);
+  if(!mounted)return;
+  await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+   content:Text(nuqatiPushTestMessage(language,answer,allowed:allowed)),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(localizedAlert(language,'Close','إغلاق','بند کریں'))),
+    if(!allowed)TextButton(onPressed:(){Navigator.pop(ctx);Geolocator.openAppSettings();},child:Text(localizedAlert(language,'App settings','إعدادات التطبيق','ایپ سیٹنگز')))]));
  }
  void startInboxPolling(){
   inboxTimer?.cancel();
@@ -3190,6 +3224,7 @@ Future<void> checkTrackingRequirements() async {
    title:Text(tr('Driving safety notifications','إشعارات سلامة القيادة'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
    subtitle:Text(tr('Mute driving warnings only. Trips, scores and GPS continue.','إيقاف تنبيهات القيادة فقط. يستمر تسجيل الرحلات والنقاط وGPS.'),style:const TextStyle(color:Colors.white70,fontSize:11)),
    value:notificationsEnabled,onChanged:(value)=>setNotificationPreference(value))),
+  if(Platform.isIOS)action(localizedAlert(language,'Send test notification','إرسال إشعار تجريبي','ٹیسٹ اطلاع بھیجیں'),sendTestNotification,secondary:true),
   panel(child:SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,activeColor:lime,
    title:Text(tr('Camera activity safety warning','تنبيه سلامة استخدام الكاميرا'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
    subtitle:Text(tr('Optional: while Nuqati is open, warn above 30 km/h if another app may be using a camera. No photos, calls or audio are accessed. Camera use is not proof of a video call.','اختياري: أثناء فتح نقاطي، التنبيه عند سرعة تتجاوز 30 كم/س مع احتمال استخدام تطبيق آخر للكاميرا. لا يتم الوصول إلى الصور أو المكالمات أو الصوت.'),style:const TextStyle(color:Colors.white70,fontSize:11)),

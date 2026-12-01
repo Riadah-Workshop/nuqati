@@ -4,6 +4,7 @@
 // iOS cannot relaunch a force-quit application after reboot; app relaunch and
 // operating-system background-location delivery are controlled by iOS.
 import Foundation
+import UIKit
 import Flutter
 import CoreLocation
 import UserNotifications
@@ -55,6 +56,20 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    // Notifications from the server (APNs). AppDelegate passes on what iOS answers when the app asks for this phone's address.
+    private var pushToken: String?
+    private var pushError: String?
+
+    func pushRegistered(_ deviceToken: Data) {
+        pushToken = deviceToken.map { String(format: "%02x", $0) }.joined()
+        pushError = nil
+    }
+
+    func pushFailed(_ error: Error) {
+        pushToken = nil
+        pushError = "\((error as NSError).domain) \((error as NSError).code)"
+    }
+
     func install(messenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(name: "nuqati/native_tracking", binaryMessenger: messenger)
         channel?.setMethodCallHandler { [weak self] call, reply in
@@ -101,6 +116,13 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         case "setAlertsEnabled": prefs.set(args["enabled"] as? Bool ?? true, forKey: "nuqati_alerts"); reply(true)
         case "setLanguage": prefs.set(args["language"] as? String ?? "en", forKey: "nuqati_language"); reply(true)
         case "isPowerSaveMode": reply(ProcessInfo.processInfo.isLowPowerModeEnabled)
+        case "pushToken":
+            // The address Apple gave this phone for notifications (hexadecimal), or nothing yet: iOS delivers it a moment after launch.
+            // Asking again here is harmless, and gives a phone that failed once (no network at launch) another try.
+            if pushToken == nil { UIApplication.shared.registerForRemoteNotifications() }
+            let token: Any = pushToken.map { $0 as Any } ?? NSNull()   // nothing is sent to Dart as null, not as a missing key
+            let problem: Any = pushError.map { $0 as Any } ?? NSNull()
+            reply(["token": token, "error": problem])
         case "openPowerSaveSettings": reply(false) // iOS has no app-accessible Low Power Mode settings deep link (Dart opens the Nuqati page of Settings instead).
         case "start":
             guard !privacy, driverId > 0, vehicleId > 0 else {

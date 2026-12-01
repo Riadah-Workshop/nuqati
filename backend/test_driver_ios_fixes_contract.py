@@ -36,7 +36,7 @@ def test_the_new_library_is_copied_and_analysed_by_every_build_and_tested_in_ci(
     ios = (ROOT / ".github" / "actions" / "ios-project" / "action.yml").read_text(encoding="utf-8")
     assert "driver_inbox.dart driver_awards.dart nuqati_driver_help.dart" in ios
     ci = (WORKFLOWS / "ci-flutter.yml").read_text(encoding="utf-8")
-    assert "nuqati_driver_help.dart nuqati_home_test.dart; do" in ci
+    assert "nuqati_driver_help.dart driver_push.dart nuqati_home_test.dart; do" in ci
     assert "flutter test --no-pub test/driver_help_test.dart" in ci
     assert "lib/nuqati_driver_help.dart test/driver_help_test.dart" in ci
     # Generating the project creates test/widget_test.dart, which must be removed before any test runs.

@@ -110,6 +110,7 @@ looser. A restart resets all counters.
 | Sending a message to drivers (`POST /announcements`) | 10, then 0.05 (3 per minute) | same | `enforce` |
 | Saving a service record or adding invoice files (`POST /service-records`, `/mobile/service-records`) | 10, then 0.05 (3 per minute) | same | `enforce` |
 | Adding, replacing or removing the photo of a driver or a vehicle (`PUT` and `DELETE` on `/drivers/{id}/photo`, `/vehicles/{id}/photo`) | 20, then 0.1 (6 per minute) | same | `enforce` |
+| The test notification button in the iPhone app (`POST /mobile/push/test`) | 5, then 0.02 (1 per minute) | same | `enforce` |
 
 Values: `off` (no counting), `log` (log a line, let the request through), `enforce` (answer HTTP 429 with `Retry-After`).
 An unknown value is ignored and the default applies, so a typo cannot switch protection off.
@@ -320,3 +321,34 @@ Subscriptions are **off** until a super administrator switches them on, so nothi
 **Switching billing off** lifts every pause at once. The stored trial and invoice dates keep running, and switching it on again gives no new trial.
 
 **Good to know.** The price is for the vehicles a company has when the invoice is issued (no proration; the next invoice counts a vehicle added mid-period). The invoices are payment requests, not tax invoices. Billing is not rate limited, so a paused manager can always open it. There is no card gateway yet: when one is added it will call the same *record payment* step, with its keys kept on the server only. In the security audit (`security_audit`) every change appears as `billing.*` with who, which company and what changed, never the reference text.
+
+
+## 14. Notifications on the iPhone (push)
+
+A driver with the iPhone app gets a notification when a manager sends a message, also when the app is closed. The notification only says
+that there is a new message (in the language the app was set to); the message itself is read in the app. Nothing is sent until you do the
+steps below, and nothing breaks without them: messages still reach the app's inbox when the driver opens it.
+
+**Set up (once).**
+1. At developer.apple.com, *Certificates, Identifiers & Profiles*, *Keys*, press **+**, name it *Nuqati push*, tick **Apple Push Notifications
+   service (APNs)**, continue, register, and **download** the `AuthKey_XXXXXXXXXX.p8` file (Apple lets you download it once). Write down the
+   **Key ID** (10 characters, also in the file name). This is not the App Store Connect key used for TestFlight; that one cannot send notifications.
+2. Your **Team ID** (10 characters) is under *Membership details*.
+3. In Coolify, for the `api` service, set `NUQATI_APNS_KEY` (the file as one line of base64: `base64 -w0 AuthKey_XXXXXXXXXX.p8` on Linux,
+   `base64 -i AuthKey_XXXXXXXXXX.p8` on a Mac; pasting the whole file also works), `NUQATI_APNS_KEY_ID` and `NUQATI_APNS_TEAM_ID`. Two more
+   settings exist and normally stay empty: `NUQATI_APNS_TOPIC` (default `sa.alriadah.nuqati.driver`, the app's bundle identifier) and
+   `NUQATI_APNS_ENVIRONMENT` (default `production`, which is right for TestFlight and the App Store; `sandbox` only for an app run from Xcode).
+4. Redeploy `api`. A wrong or half-filled setting does not stop the API: the `api` log says `push is switched off: ...` once, with what to fix.
+5. On an iPhone with a build that has push (the TestFlight build made after this change), sign in, allow notifications when iOS asks, open
+   *Settings* in the app and press **Send test notification**. It answers in words: sent, or why not.
+
+**If the test does not arrive.** *Not set up on the server*: step 3 or 4. *This phone has not registered*: notifications are switched off for
+Nuqati in the iPhone's Settings, or the build has no push (the App ID needs the *Push Notifications* capability, which Xcode adds when the
+build is signed; if the TestFlight run stops at signing with a message about push, enable it under Identifiers). *Apple refused* with
+`InvalidProviderToken`, `ExpiredProviderToken` or `TopicDisallowed`: the key, Key ID, Team ID or topic do not belong together.
+`BadDeviceToken`: the environment is wrong (a TestFlight build is `production`). The log lines start with `push:` and never contain a
+key, a phone's address or a message.
+
+**What is kept.** One row per phone (`push_devices`): the address Apple gave it, the driver, the app language, when it registered and when
+it was last used. It is deleted when the driver signs out of the app, when Apple says the app was removed, when the driver is deleted, and when
+the phone has not registered for 180 days. Rotating the key: [compliance/SECRET_ROTATION.md](compliance/SECRET_ROTATION.md).
