@@ -550,6 +550,17 @@ export default function App() {
   const [aggressiveAccel,setAggressiveAccel]=useState('16.2');
   const [aggressiveBrake,setAggressiveBrake]=useState('16.2');
   const [brakeThreshold,setBrakeThreshold]=useState('3');
+  // Which vehicles the event values are for: all, only light vehicles (LV) or only heavy vehicles (HV).
+  const [thresholdScope,setThresholdScope]=useState<'all'|'LV'|'HV'>('all');
+  const [thresholdSettings,setThresholdSettings]=useState<any>(null);
+  function fillThresholds(s:any,scope:'all'|'LV'|'HV'){
+    const v=scope==='all'?s:(s?.classes?.[scope]||s);if(!v)return;
+    setSpeedThreshold(String(v.speeding_kmh));
+    setAccelThreshold(String(Number((Number(v.harsh_accel_ms2)*3.6).toFixed(2))));
+    setBrakeThreshold(String(Number((Number(v.harsh_brake_ms2)*3.6).toFixed(2))));
+    setAggressiveAccel(String(Number((Number(v.aggressive_accel_ms2)*3.6).toFixed(2))));
+    setAggressiveBrake(String(Number((Number(v.aggressive_brake_ms2)*3.6).toFixed(2))));
+  }
   type EventCondition = {event_type:string;max_gps_age_seconds:number;max_hdop:number|null;min_satellites:number|null;max_accuracy_m:number;gps_age_operator?:string;hdop_operator?:string;satellites_operator?:string;accuracy_operator?:string};
   const eventKinds=['speeding','excessive_speeding','harsh_acceleration','excessive_harsh_acceleration','harsh_braking','excessive_harsh_braking','harsh_cornering','geofence_entry','geofence_exit','geofence_restricted'];
   const [eventConditions,setEventConditions]=useState<EventCondition[]>([]);
@@ -559,7 +570,7 @@ export default function App() {
   type RiskDriver = {driver_id:number;driver_name:string;distance_km:number;score:number|null;risk:string;event_count:number};
   const [phase4Zones,setPhase4Zones]=useState<GeoZone[]>([]);
   const [phase4Risk,setPhase4Risk]=useState<RiskDriver[]>([]);
-  const [policyAcks,setPolicyAcks]=useState<{driver_id:number;driver_name:string;status:string;received_at:string|null}[]>([]);
+  const [policyAcks,setPolicyAcks]=useState<{driver_id:number;driver_name:string;vehicle_class?:'LV'|'HV'|null;status:string;received_at:string|null}[]>([]);
   const [scorePolicy,setScorePolicy]=useState<any>(null);
   const [scorePolicyCompany,setScorePolicyCompany]=useState('');
   const [phase4Settings,setPhase4Settings]=useState({cornering_ms2:3.5,min_cornering_speed_kmh:20,risk_medium_below:85,risk_high_below:70,risk_critical_below:50});
@@ -632,9 +643,7 @@ export default function App() {
         request('/api/v1/fleet/settings?company_id='+configCid),
         request('/api/v1/fleet/driving-policy/ack?company_id='+configCid),
         request('/api/v1/fleet/phase4?company_id='+configCid)]);
-      setSpeedThreshold(String(settings.speeding_kmh));
-      setAccelThreshold(String(Number((Number(settings.harsh_accel_ms2)*3.6).toFixed(2))));
-      setBrakeThreshold(String(Number((Number(settings.harsh_brake_ms2)*3.6).toFixed(2))));setAggressiveAccel(String(Number((Number(settings.aggressive_accel_ms2)*3.6).toFixed(2))));setAggressiveBrake(String(Number((Number(settings.aggressive_brake_ms2)*3.6).toFixed(2))));
+      setThresholdSettings(settings);fillThresholds(settings,thresholdScope);
       setPolicyAcks(policyAck.drivers||[]);
       setPhase4Settings(phase.settings);
       await Promise.all([loadEventPolicy(configCid),loadScorePolicy(configCid),loadEventConditions(configCid)]);
@@ -671,7 +680,7 @@ export default function App() {
       if(!cid)throw new Error('Select a company');
       const qs=new URLSearchParams({period,company_id:String(cid)});if(driver)qs.set('driver_id',driver);
       const data=await request('/api/v1/fleet/report?'+qs);setReport(data);await loadEventPolicy(cid);setMessage('');
-      const settings=await request('/api/v1/fleet/settings?company_id='+cid);setSpeedThreshold(String(settings.speeding_kmh));setAccelThreshold(String(Number((Number(settings.harsh_accel_ms2)*3.6).toFixed(2))));setBrakeThreshold(String(Number((Number(settings.harsh_brake_ms2)*3.6).toFixed(2))));setAggressiveAccel(String(Number((Number(settings.aggressive_accel_ms2)*3.6).toFixed(2))));setAggressiveBrake(String(Number((Number(settings.aggressive_brake_ms2)*3.6).toFixed(2))));
+      const settings=await request('/api/v1/fleet/settings?company_id='+cid);setThresholdSettings(settings);fillThresholds(settings,thresholdScope);
     }catch(err){setMessage(String(err));}finally{setReportLoading(false);}
   }
   useEffect(()=>{if((tab==='live-tracking'||tab==='historical-tracking')&&me&&(me.role!=='super_admin'||reportCompany))void fetchReport(tab==='live-tracking'?'daily':reportPeriod,'',reportCompany);},[tab,reportCompany,me?.id]);
@@ -704,7 +713,7 @@ export default function App() {
     await request('/api/v1/driver-accounts',{method:'POST',body:JSON.stringify({...driverAccount,driver_id:Number(driverAccount.driver_id)})});
     setDriverAccount({driver_id:'',email:'',full_name:'',password:''});setMessage('Driver app account created. Give credentials to the driver securely.');
   }catch(err){setMessage(String(err));}}
-  async function saveSpeed(){try{const cid=configCid;if(!cid)throw Error('Select company');const speed=Number(speedThreshold),accel=Number(accelThreshold),brake=Number(brakeThreshold);if(!Number.isFinite(speed)||speed<20||speed>200||!Number.isFinite(accel)||accel<3.6||accel>36||!Number.isFinite(brake)||brake<3.6||brake>36)throw Error('Speed: 20–200 km/h; acceleration and braking: 3.6–36 km/h/s');await request('/api/v1/fleet/settings?company_id='+cid,{method:'PUT',body:JSON.stringify({speeding_kmh:speed,harsh_accel_ms2:accel/3.6,harsh_brake_ms2:brake/3.6,aggressive_brake_ms2:Number(aggressiveBrake)/3.6,aggressive_accel_ms2:Number(aggressiveAccel)/3.6})});setMessage('Driving policy saved for selected company');}catch(err){setMessage(String(err));}}
+  async function saveSpeed(){try{const cid=configCid;if(!cid)throw Error('Select company');const speed=Number(speedThreshold),accel=Number(accelThreshold),brake=Number(brakeThreshold);if(!Number.isFinite(speed)||speed<20||speed>200||!Number.isFinite(accel)||accel<3.6||accel>36||!Number.isFinite(brake)||brake<3.6||brake>36)throw Error('Speed: 20–200 km/h; acceleration and braking: 3.6–36 km/h/s');await request('/api/v1/fleet/settings?company_id='+cid,{method:'PUT',body:JSON.stringify({speeding_kmh:speed,harsh_accel_ms2:accel/3.6,harsh_brake_ms2:brake/3.6,aggressive_brake_ms2:Number(aggressiveBrake)/3.6,aggressive_accel_ms2:Number(aggressiveAccel)/3.6,apply_to:thresholdScope})});await loadConfiguration();setMessage(thresholdScope==='all'?'Driving policy saved for all vehicles of the selected company':`Driving policy saved for ${thresholdScope==='LV'?'light vehicles (LV)':'heavy vehicles (HV)'} only`);}catch(err){setMessage(String(err));}}
   function exportReport(){if(!report)return;const lines=[['Driver','Trips','Score','Speeding','Harsh braking','Harsh acceleration','Harsh cornering'],...report.drivers.map((d:any)=>[d.driver_name,d.trips,d.score??'',d.violations.speeding,d.violations.harsh_braking,d.violations.harsh_acceleration,d.violations.harsh_cornering??0])];const csv=lines.map(r=>r.map((v:any)=>'"'+String(v).replace(/ /g,'_')+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=`nuqati-${report.period}-${report.company_id}.csv`;a.click();URL.revokeObjectURL(a.href);}
 
   const [companyName,setCompanyName] = useState('حلول الريادة - تجربة');
@@ -1286,7 +1295,14 @@ export default function App() {
         <div className="nq-config-company"><strong>{lang==='en'?'Your company settings':'إعدادات شركتك'}</strong><span>{lang==='en'?'Changes apply only to the selected company. Driver apps receive policies during synchronization.':'تُطبق التغييرات على الشركة المختارة فقط، وتصل لتطبيقات السائقين عند المزامنة.'}</span></div>
         {configCid?<><nav className="nq-config-nav" aria-label={lang==='en'?'Configuration sections':'أقسام الإعدادات'}>{([['cfg-thresholds','01',lang==='en'?'Event thresholds':'حدود الأحداث'],['cfg-scoring','02',lang==='en'?'Driver scoring':'تقييم السائقين'],['cfg-detection','03',lang==='en'?'Detection & GPS':'الاكتشاف وGPS'],['cfg-risk','04',lang==='en'?'Risk levels':'مستويات المخاطر'],['cfg-delivery','05',lang==='en'?'Delivery status':'حالة الاستلام']] as const).map(([id,n,title])=><button type="button" key={id} className={configSection===id?'nq-config-active':''} onClick={()=>setConfigSection(configSection===id?'':id)} aria-pressed={configSection===id}><span>{n}</span>{title}</button>)}</nav>
         {!configSection&&<div className="nq-selection-empty">{lang==='en'?'Choose a configuration category above. Only that section will open.':'اختر قسم الإعدادات من الأعلى، وسيُعرض القسم المختار فقط.'}</div>}
-        {configSection==='cfg-thresholds'&&(me.role==='super_admin'||me.role==='company_admin')&&<section id="cfg-thresholds" className="nq-config-section"><header><div><span className="nq-config-eyebrow">01 / EVENTS</span><h3>{lang==='en'?'Driving event thresholds':'حدود أحداث القيادة'}</h3><p>{lang==='en'?'Set the trigger for each event. Lower acceleration values detect gentler changes. All acceleration thresholds are in km/h per second.':'حدد مستوى اكتشاف كل حدث. القيم الأقل للتسارع ترصد تغيّرات أخف. جميع قيم التسارع بوحدة كم/ساعة لكل ثانية.'}</p></div></header><div className="nq-threshold-grid">{([
+        {configSection==='cfg-thresholds'&&(me.role==='super_admin'||me.role==='company_admin')&&<section id="cfg-thresholds" className="nq-config-section"><header><div><span className="nq-config-eyebrow">01 / EVENTS</span><h3>{lang==='en'?'Driving event thresholds':'حدود أحداث القيادة'}</h3><p>{lang==='en'?'Set the trigger for each event. Lower acceleration values detect gentler changes. All acceleration thresholds are in km/h per second.':'حدد مستوى اكتشاف كل حدث. القيم الأقل للتسارع ترصد تغيّرات أخف. جميع قيم التسارع بوحدة كم/ساعة لكل ثانية.'}</p></div></header>
+        <div className="nq-class-scope" role="group" aria-label={lang==='en'?'Apply the values to':'تطبيق القيم على'}>
+          <strong>{lang==='en'?'Apply these values to':'تطبيق هذه القيم على'}</strong>
+          <div>{([['all',lang==='en'?'All vehicles':'كل المركبات'],['LV',lang==='en'?'LV · light vehicles':'LV · المركبات الخفيفة'],['HV',lang==='en'?'HV · heavy vehicles':'HV · المركبات الثقيلة']] as const).map(([key,text])=><button key={key} type="button" className={thresholdScope===key?'is-active':''} aria-pressed={thresholdScope===key} onClick={()=>{setThresholdScope(key);if(thresholdSettings)fillThresholds(thresholdSettings,key);}}>{text}</button>)}</div>
+          <small>{thresholdScope==='all'?(lang==='en'?'Saving sets the company-wide values and makes both LV and HV follow them again.':'الحفظ يضبط قيم الشركة ويجعل المركبات الخفيفة والثقيلة تتبعها من جديد.'):(lang==='en'?`Saving changes ${thresholdScope==='LV'?'light':'heavy'} vehicles only; the other class keeps its values.`:`الحفظ يغيّر المركبات ${thresholdScope==='LV'?'الخفيفة':'الثقيلة'} فقط، وتحتفظ الفئة الأخرى بقيمها.`)}</small>
+          {thresholdSettings?.classes&&<table className="nq-class-values"><thead><tr><th>{lang==='en'?'In use':'القيم المعمول بها'}</th><th>{lang==='en'?'Speed limit':'حد السرعة'}</th><th>{lang==='en'?'Harsh acc.':'تسارع عنيف'}</th><th>{lang==='en'?'Harsh braking':'فرملة عنيفة'}</th><th>{lang==='en'?'Source':'المصدر'}</th></tr></thead><tbody>{(['LV','HV'] as const).map(cls=>{const v=thresholdSettings.classes[cls];return <tr key={cls}><td><span className={'nq-vclass nq-vclass-'+cls.toLowerCase()}>{cls}</span></td><td>{v.speeding_kmh} {lang==='en'?'km/h':'كم/س'}</td><td>{(v.harsh_accel_ms2*3.6).toFixed(1)}</td><td>{(v.harsh_brake_ms2*3.6).toFixed(1)}</td><td>{v.own?(lang==='en'?'Own values':'قيم خاصة'):(lang==='en'?'Company-wide':'قيم الشركة')}</td></tr>;})}</tbody></table>}
+        </div>
+        <div className="nq-threshold-grid">{([
           ['speed',lang==='en'?'Overspeeding':'تجاوز السرعة',lang==='en'?'Absolute speed limit':'الحد المطلق للسرعة',speedThreshold,setSpeedThreshold,'km/h',20,200,1],
           ['accel',lang==='en'?'Harsh acceleration':'التسارع العنيف',lang==='en'?'Rapid increase in speed':'زيادة سريعة في السرعة',accelThreshold,setAccelThreshold,'km/h/s',3.6,36,0.1],
           ['brake',lang==='en'?'Harsh braking':'الفرملة العنيفة',lang==='en'?'Rapid decrease in speed':'انخفاض سريع في السرعة',brakeThreshold,setBrakeThreshold,'km/h/s',3.6,36,0.1],
@@ -1342,7 +1358,7 @@ export default function App() {
         </section>}{configSection==='cfg-risk'&&<section id="cfg-risk" className="nq-config-section"><span className="nq-config-eyebrow">04 / RISK</span><h3>{lang==='en'?'Cornering and risk thresholds':'حدود الانعطاف والمخاطر'}</h3>
         <div className="entry-form">{(['cornering_ms2','min_cornering_speed_kmh','risk_medium_below','risk_high_below','risk_critical_below'] as const).map(k=><label key={k}>{({cornering_ms2:lang==='en'?'Harsh cornering (m/s²)':'الانعطاف الحاد (م/ث²)',min_cornering_speed_kmh:lang==='en'?'Minimum cornering speed (km/h)':'أدنى سرعة للانعطاف (كم/ساعة)',risk_medium_below:lang==='en'?'Medium risk below score':'مخاطر متوسطة تحت درجة',risk_high_below:lang==='en'?'High risk below score':'مخاطر عالية تحت درجة',risk_critical_below:lang==='en'?'Critical risk below score':'مخاطر حرجة تحت درجة'} as Record<string,string>)[k]}<input type="number" step="any" value={phase4Settings[k]} onChange={e=>setPhase4Settings(v=>({...v,[k]:Number(e.target.value)}))}/></label>)}<button className="primary" disabled={!phase4Cid} onClick={savePhase4Settings}>{lang==='en'?'Save policy':'حفظ السياسة'}</button></div>
         </section>}{configSection==='cfg-delivery'&&<section id="cfg-delivery" className="nq-config-section"><span className="nq-config-eyebrow">05 / DELIVERY</span><h3>{lang==='en'?'Policy delivery acknowledgment':'تأكيد استلام سياسة القيادة'}</h3>
-        <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Received at':'وقت الاستلام'}</th></tr></thead><tbody>{policyAcks.map(a=><tr key={a.driver_id}><td>{a.driver_name}</td><td>{a.status==='received'?(lang==='en'?'Received':'تم الاستلام'):(lang==='en'?'Pending':'معلق')}</td><td>{a.received_at?new Date(a.received_at).toLocaleString():'—'}</td></tr>)}</tbody></table></div></section>}
+        <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Vehicle class':'فئة المركبة'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Received at':'وقت الاستلام'}</th></tr></thead><tbody>{policyAcks.map(a=><tr key={a.driver_id}><td>{a.driver_name}</td><td>{a.vehicle_class?<span className={'nq-vclass nq-vclass-'+a.vehicle_class.toLowerCase()}>{a.vehicle_class}</span>:'—'}</td><td>{a.status==='received'?(lang==='en'?'Received':'تم الاستلام'):(lang==='en'?'Pending':'معلق')}</td><td>{a.received_at?new Date(a.received_at).toLocaleString():'—'}</td></tr>)}</tbody></table></div></section>}
       </>:<div className="nq-selection-empty">{lang==='en'?'Select a company to configure its driving policies.':'اختر شركة لضبط سياسات القيادة الخاصة بها.'}</div>}
       </section>}
       {tab==='reports'&&<ReportSuite lang={lang} role={me.role} userId={me.id} selected={reportSuiteSelected} onSelect={id=>{

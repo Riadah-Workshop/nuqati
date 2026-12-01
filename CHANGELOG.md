@@ -5,6 +5,29 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 8.3: event values per vehicle class (LV light, HV heavy)
+
+#### Added
+- **Apply event values to light vehicles, heavy vehicles, or both.** In *Safety & Event Configuration* > *Driving event thresholds* a new **Apply these values to** choice (All vehicles /
+  LV / HV) decides who the saved values are for: the speeding limit, harsh acceleration, harsh braking and the two severe ("aggressive") values. The screen lists the values in
+  use for LV and HV and whether each has values of its own or follows the company-wide ones.
+  - **All vehicles**: sets the company-wide values and makes both classes follow them again (any LV/HV values are removed). This is also what an old client that sends no choice does.
+  - **LV only / HV only**: writes the values of that class only. The company-wide values and the other class stay as they are.
+- **Where the values are used.** Everywhere a limit or a harsh value is applied, the class of the vehicle decides:
+  - the phone's driving policy (`/api/v1/mobile/driving-policy`) carries the values of the class of the vehicle the driver holds; a driver without a vehicle gets the company-wide values.
+    A hand-over to a vehicle of the other class changes the values and so the policy version; the phone applies it at its next policy check. Drivers whose values do not change keep their version;
+  - the server's check of every GPS sample and of events sent by the phone, per the trip's vehicle;
+  - speeding "excessive" classification and speeding duration in every score and report (driver score, risk list, monthly report, daily RAG and the other concept reports, scheduled CSV reports),
+    per trip: one report can hold light and heavy trips, and each is judged by its own limit.
+- **API.** `GET /api/v1/fleet/settings` adds `classes` (`LV` and `HV`: the values in use and `own`); `PUT /api/v1/fleet/settings` takes `apply_to` (`all` by default, `LV` or `HV`) and the audit row
+  records it. `GET /api/v1/fleet/driving-policy/ack` adds each driver's `vehicle_class`.
+- **Database.** Migration `0007` adds `company_class_thresholds` (one row per company and class, with value checks, removed with the company). A company without LV/HV values behaves exactly as before.
+- Tests: `backend/test_class_thresholds_postgres.py` (CI, real PostgreSQL), `backend/test_class_thresholds_contract.py` (source, including a guard that nothing reads the single company-wide
+  speeding limit any more) and `backend/test_speed_limits_units.py` (the per-trip limit helper). CI migration jobs expect head `0007`; probe revisions start at `0008`.
+
+#### Not changed
+- The excessive-speed margin, the score weights, the event on/off switches and the GPS quality conditions stay company-wide. Geofence speed zones keep their own limits.
+
 ### Phase 8.2: vehicle class, LV (light) or HV (heavy)
 
 #### Added

@@ -137,6 +137,21 @@ class CompanyDrivingSettings(Base):
     harsh_brake_ms2: Mapped[float] = mapped_column(Float, default=3)
 
 
+class CompanyClassThresholds(Base):
+    """Event values of one vehicle class (LV light, HV heavy) when they differ from the company-wide ones in CompanyDrivingSettings.
+
+    A class without a row follows the company-wide values. Removed together with the company (ON DELETE CASCADE)."""
+    __tablename__ = "company_class_thresholds"
+    __table_args__ = (CheckConstraint("vehicle_class IN ('LV','HV')", name="company_class_thresholds_class_check"),)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True)
+    vehicle_class: Mapped[str] = mapped_column(String(2), primary_key=True)
+    speeding_kmh: Mapped[float] = mapped_column(Float, nullable=False)
+    harsh_accel_ms2: Mapped[float] = mapped_column(Float, nullable=False)
+    harsh_brake_ms2: Mapped[float] = mapped_column(Float, nullable=False)
+    aggressive_accel_ms2: Mapped[float] = mapped_column(Float, nullable=False)
+    aggressive_brake_ms2: Mapped[float] = mapped_column(Float, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
 class CompanyEventCondition(Base):
     __tablename__ = "company_event_conditions"
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), primary_key=True)
