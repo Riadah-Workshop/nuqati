@@ -13,6 +13,10 @@ name: Web UI in a real browser
 # menu, the trip's facts and timeline beside the map (stacked on a phone), moving between trips, loading / failed / no-GPS states,
 # comparing trips, replay, permissions, Esc / Tab / click-outside, focus going back, Arabic (right-to-left) and nothing sticking out;
 # three deliberately broken runs must fail their own checks.
+# Last the ONE vehicle page that adds a vehicle and edits a vehicle (web/scripts/check-vehicle-form.mjs): blank boxes and the add wording,
+# who can be chosen as the driver, the browser's limits and the page's refusals, one press sending one request, the server's refusal shown
+# on the page, Cancel asking before typing is thrown away, editing sending only what changed (the odometer correction with its reason for a
+# super administrator only), Arabic (right-to-left) and nothing sticking out on a phone; two deliberately broken runs must fail their checks.
 # Nothing here deploys or publishes anything. It is a separate workflow so it never edits ci.yml.
 
 on:
@@ -62,3 +66,6 @@ jobs:
 
       - name: Trips table and trip dialog work in a real browser
         run: node scripts/check-trip-dialog.mjs
+
+      - name: Vehicle add and edit page works in a real browser
+        run: node scripts/check-vehicle-form.mjs
