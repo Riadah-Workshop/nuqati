@@ -252,7 +252,9 @@ jobs:
           offsite() { tool --entrypoint /usr/local/bin/offsite.sh nuqati-backup:ci "$@"; }
           stored() { docker run --rm -v nq-offsite:/offsite alpine sh -c "$1"; }
 
-          docker run --rm --entrypoint rclone nuqati-backup:ci version | head -n 1
+          # not piped into head: with pipefail, rclone can get "broken pipe" when head closes first and the step fails by chance
+          docker run --rm --entrypoint rclone nuqati-backup:ci version > rclone-version.txt
+          head -n 1 rclone-version.txt
 
           # 1. the health signal is red while the copy is switched on but nothing has been copied yet; local dumps are fine
           if tool nuqati-backup:ci health; then echo "health must fail until the first off-server copy exists"; exit 1; fi
