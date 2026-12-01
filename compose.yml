@@ -48,6 +48,12 @@ services:
       NUQATI_DB_POOL_SIZE: ${NUQATI_DB_POOL_SIZE:-}
       NUQATI_DB_MAX_OVERFLOW: ${NUQATI_DB_MAX_OVERFLOW:-}
       NUQATI_DB_REQUEST_SLOTS: ${NUQATI_DB_REQUEST_SLOTS:-}
+      # Notifications for the iPhone driver app (docs/OPERATIONS.md section 14). Nothing is sent while NUQATI_APNS_KEY is empty.
+      NUQATI_APNS_KEY: ${NUQATI_APNS_KEY:-}
+      NUQATI_APNS_KEY_ID: ${NUQATI_APNS_KEY_ID:-}
+      NUQATI_APNS_TEAM_ID: ${NUQATI_APNS_TEAM_ID:-}
+      NUQATI_APNS_TOPIC: ${NUQATI_APNS_TOPIC:-}
+      NUQATI_APNS_ENVIRONMENT: ${NUQATI_APNS_ENVIRONMENT:-}
     depends_on:
       db:
         condition: service_healthy
