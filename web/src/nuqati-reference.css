@@ -168,13 +168,7 @@
 .nq-reference-layout .nuqati-account-button {background:#1b3036;border-color:#406053;color:#c4eca9}
 
 /* Cards on all dashboard pages retain their contents, controls and order. */
-.nq-reference-layout :is(
-  .panel,.stat-card,.nuqati-overview-dashboard,.nuqati-chart-card,
-  .nuqati-trip-table-card,.nuqati-trip-kpi,.nuqati-report-section,
-  .nuqati-rag-settings,.nuqati-rag-report,.nuqati-scheduled-reports,
-  .nq-config-section,.nuqati-map-side,.nuqati-fleet-map-center,
-  .nuqati-tracking-page,.nuqati-history-page
-) {
+.nq-reference-layout :is(.panel,.stat-card,.nuqati-overview-dashboard,.nuqati-chart-card,.nuqati-report-section,.nuqati-rag-settings,.nuqati-rag-report,.nuqati-scheduled-reports,.nq-config-section,.nuqati-map-side,.nuqati-fleet-map-center,.nuqati-tracking-page,.nuqati-history-page) {
   background:#19242f;
   border:1px solid #2e4150;
   border-radius:19px;
@@ -196,13 +190,13 @@
   font:17px/1 system-ui,'Segoe UI Emoji',sans-serif;
 }
 .nq-reference-layout :is(.panel,.nuqati-chart-card,.nuqati-scheduled-reports) p {line-height:1.75}
-.nq-reference-layout :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-trip-kpi,.nuqati-live-stats article,.nuqati-history-kpis article,.nuqati-handover .handover-kpis>div) {
+.nq-reference-layout :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-live-stats article,.nuqati-history-kpis article,.nuqati-handover .handover-kpis>div) {
   background:#20313d;
   border-color:#334958;
   box-shadow:none;
   border-radius:13px;
 }
-.nq-reference-layout :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-trip-kpi,.nuqati-live-stats article,.nuqati-history-kpis article):hover {
+.nq-reference-layout :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-live-stats article,.nuqati-history-kpis article):hover {
   border-color:#739b62;
   transform:translateY(-1px);
   box-shadow:0 4px 13px #0002;
@@ -261,7 +255,7 @@
 .nq-reference-layout input[type='radio'] {accent-color:#a5d84c}
 
 /* Screenshot-style action chips: lime primary, pale neutral edit, amber delete. */
-.nq-reference-layout :is(button.primary,button.refresh,.nuqati-map-button,.nuqati-history-plot-button) {
+.nq-reference-layout :is(button.primary,button.refresh) {
   display:inline-flex;
   justify-content:center;
   align-items:center;
@@ -378,12 +372,12 @@
 .nq-reference-layout :is(.notice,.tip) {border-radius:12px}
 
 /* Specialized modules share the same layout without changing their controls. */
-.nq-reference-layout :is(.nuqati-history-filters,.nuqati-history-map-panel,.nuqati-history-sidebar,.nuqati-history-playbar,.nuqati-history-register,.nuqati-geo-map,.nuqati-geo-sidebar,.nuqati-geo-form,.nuqati-handover .handover-details,.nuqati-handover .handover-review) {
+.nq-reference-layout :is(.nuqati-history-filters,.nuqati-geo-map,.nuqati-geo-sidebar,.nuqati-geo-form,.nuqati-handover .handover-details,.nuqati-handover .handover-review) {
   background:#192a36;
   border-color:#344b59;
   border-radius:15px;
 }
-.nq-reference-layout :is(.nuqati-side-item,.nuqati-history-trip-card,.nuqati-live-vehicle,.nuqati-geo-list-item,.handover-inspection,.handover-photo,.nq-threshold-card,.nq-event-switches,.nq-event-condition,.nq-switch-item,.nuqati-scheduled-choices) {
+.nq-reference-layout :is(.nuqati-side-item,.nuqati-live-vehicle,.nuqati-geo-list-item,.handover-inspection,.handover-photo,.nq-threshold-card,.nq-event-switches,.nq-event-condition,.nq-switch-item,.nuqati-scheduled-choices) {
   background:#1c303c;
   border-color:#37505d;
   border-radius:11px;

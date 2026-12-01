@@ -5,6 +5,35 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 8.4: one trip dialog for Historical tracking
+
+#### Changed
+- **Historical tracking has one list and one window instead of three blocks.** The *Recorded journeys* list with its map, the *Journey playback* bar and the *Detailed trip register* table are gone. In their place:
+  - **One trips table** (a card per trip on a phone). Columns: trip, driver, vehicle (with LV/HV), start, stop (Saudi time), duration, distance, max speed, events, status. Press a column title to sort (press again to flip);
+    the search box moved into it; **Play filtered trips** is in its header. A click on a row, Enter on the trip number or **Open details and route** in the three-dot menu opens the trip; the menu also has **Delete trip**
+    (administrators, finished trips only). The filters, the report period and the custom date range above it are unchanged.
+  - **One trip dialog** with the trip's facts on one side and the map on the other (the map on top on a phone, the whole window full screen). Facts: start, stop, duration, distance, max and average speed, safety events, GPS points.
+    A **timeline** lists the start, every safety event in time order (with its value and Saudi clock time) and the stop. Also in the dialog: previous / next trip (follows the table's order), **Export KML**, map layers,
+    **compare with other trips** (up to eight, as before), **Play all N trips** (the filtered trips one after another, oldest first, with "Stop" and how far it is), delete an event and delete the trip (same typed trip number and reason as before).
+    The map keeps its own play / restart / speed controls for the trip on screen.
+  - It says what is happening: a loading note while a slow route arrives (the facts already known stay on screen), "The route could not be loaded", "No GPS readings were recorded for this trip", and a trip still running shows "In progress" and cannot be deleted.
+  - It behaves like a proper window: Esc closes it, Tab stays inside it, the page behind is inert and does not scroll, focus goes back to the trip that was opened, a press on the dark area closes it, Arabic is right to left.
+- **Values are read the way the configuration screen shows them.** Harsh acceleration, braking and cornering are shown in km/h/s (the server keeps m/s²; the screen and the old map popup already used km/h/s), speeding in km/h,
+  and the length of a speeding session in minutes and seconds. Event names are readable in English and Arabic for every kind the server stores (the two "speeding session" kinds were unnamed before).
+- The old note "Route limited to the last 10,000 points" said *last*; the server returns the **first** 10,000 points, and the dialog now says so.
+- `TripLiveMap` can draw just the map (`fill`) for the dialog; the stacked block is still there for any other use. The map frame is still a sandbox that can run scripts and nothing else.
+
+#### Removed
+- About 12 KB of CSS that styled the three old blocks (and some classes that were already unused).
+
+#### Tests and checks
+- `web/src/tripDialogUi.ts` (no imports, tested in plain Node) with `web/tests/trip_dialog.test.ts`: event names and units, durations, Saudi time, timeline order, next / previous, the play-all order, sorting, the comparison limit.
+- `backend/test_web_trip_dialog_contract.py` (source contract, mutation-checked): the dialog names exactly the event kinds the server can store; harsh values use the same factor as the configuration screen; the three old blocks do not come back;
+  the dialog and table never fetch; the routes the screen calls exist; deleting keeps its safeguards (typed number, reason, never an active trip, role from the sign-in); modal behaviour; the same comparison limit; the CI step exists.
+- `web/scripts/check-trip-dialog.mjs` in the "Web UI in a real browser" workflow: the real table and dialog in headless Chrome against eleven made-up trips, at desktop and at phone size, in English and Arabic, and as a person who may not delete
+  (about 70 checks per run), plus three deliberately broken runs (Esc swallowed, the map under the details, a tile too wide) that must fail their own checks. `NQ_SCREENSHOT_DIR=/folder node scripts/check-trip-dialog.mjs` takes pictures instead.
+- CI: the rclone version in the backup drill is no longer piped into `head` (a "broken pipe" made that step fail by chance under `pipefail`).
+
 ### Phase 8.3: event values per vehicle class (LV light, HV heavy)
 
 #### Added

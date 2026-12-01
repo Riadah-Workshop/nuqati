@@ -12,7 +12,7 @@
 .app-shell[dir="ltr"]{direction:ltr}.app-shell[dir="ltr"] .sidebar{border-left:0;border-right:1px solid #24313e}.app-shell[dir="ltr"] .nav-item,.app-shell[dir="ltr"] table{text-align:left}.app-shell[dir="ltr"] .main{text-align:left}
 
 /* Nuqati trip intelligence - responsive dark fleet dashboard */
-.nuqati-trips{margin-top:24px;display:grid;gap:18px}.nuqati-trip-heading,.nuqati-trip-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.nuqati-trip-heading h3,.nuqati-trip-toolbar h3{margin:0;color:#f1f7fa;font-size:19px}.nuqati-trip-heading p{margin:5px 0 0;color:#8fa8b8;font-size:12px}.nuqati-trip-count{padding:7px 12px;border-radius:99px;background:#263c35;color:#b5e96d;font-size:12px}.nuqati-trip-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.nuqati-trip-kpi{position:relative;min-height:110px;padding:16px;background:linear-gradient(150deg,#1b2b3b,#15222f);border:1px solid #314455;border-radius:15px;display:flex;flex-direction:column;gap:12px}.nuqati-trip-kpi small{font-size:12px;color:#9ab2c0}.nuqati-trip-kpi strong{font-size:21px;color:#f0f7fc;direction:ltr;text-align:start}.nuqati-kpi-icon{position:absolute;inset-inline-end:15px;top:12px;font-size:22px;color:#a5d84c;opacity:.9}.nuqati-trip-table-card{background:#172430;border:1px solid #324554;border-radius:16px;padding:18px;min-width:0}.nuqati-trip-filters{display:flex;gap:10px;flex-wrap:wrap}.nuqati-trip-filters input,.nuqati-trip-filters select{background:#111e29;color:#e5f0f5;border:1px solid #3a5263;border-radius:10px;padding:10px 12px;max-width:100%}.nuqati-trip-table-wrap{margin-top:16px}.nuqati-trip-table{width:100%;border-collapse:separate;border-spacing:0;text-align:start}.nuqati-trip-table th{background:#1f3141;color:#b4c7d3;font-size:11px}.nuqati-trip-table td{padding:15px 12px;font-size:12px;color:#e0edf3}.nuqati-trip-table tr:hover td,.nuqati-trip-table tr.nuqati-trip-selected td{background:#223846}.nuqati-trip-status{display:inline-flex;border-radius:20px;padding:6px 10px;font-size:11px;white-space:nowrap}.nuqati-trip-status.is-completed{background:#193f35;color:#a8efc0}.nuqati-trip-status.is-active{background:#173f67;color:#9bd1ff}.nuqati-violation-count{color:#9ce8ae}.nuqati-violation-count.is-alert{color:#ff9c73;font-weight:700}.nuqati-map-button{border:1px solid #3b6170;background:#203948;color:#b8e6ef;border-radius:9px;padding:8px 11px;white-space:nowrap}.nuqati-map-button:hover{border-color:#a5d84c;color:#c5f37d}.nuqati-trip-drawer{position:fixed;top:0;bottom:0;inset-inline-end:0;width:min(790px,96vw);background:#101d2b;border:1px solid #354b5d;z-index:1001;overflow-y:auto;padding:24px;box-shadow:0 0 50px #0009}.nuqati-trip-drawer h3{color:#f0f7fc}.nuqati-trip-drawer .nuqati-trip-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:1200px){.nuqati-trip-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.nuqati-trip-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.nuqati-trip-table-card{padding:10px}.nuqati-trip-kpi{padding:12px;min-height:95px}.nuqati-trip-kpi strong{font-size:17px}.nuqati-trip-drawer{width:100vw;padding:14px}}
+.nuqati-trips{margin-top:24px;display:grid;gap:18px}.nuqati-kpi-icon{position:absolute;inset-inline-end:15px;top:12px;font-size:22px;color:#a5d84c;opacity:.9}.nuqati-trip-status{display:inline-flex;border-radius:20px;padding:6px 10px;font-size:11px;white-space:nowrap}.nuqati-trip-status.is-completed{background:#193f35;color:#a8efc0}.nuqati-trip-status.is-active{background:#173f67;color:#9bd1ff}.nuqati-violation-count{color:#9ce8ae}.nuqati-violation-count.is-alert{color:#ff9c73;font-weight:700}
 
 /* Nuqati V2: driver-first fleet experience */
 .nuqati-mission{margin:18px 0 22px;padding:26px;border-radius:22px;border:1px solid #36515d;background:radial-gradient(ellipse at top right,#234d46 0%,#152937 42%,#121f2d 100%);box-shadow:0 14px 42px #0002}
@@ -35,7 +35,7 @@
 .nuqati-side-item small{opacity:.8;overflow-wrap:anywhere}
 .nuqati-fleet-map-center{display:flex;flex-direction:column;gap:8px}
 .nuqati-fleet-map-center>small{opacity:.75}
-.nuqati-trip-route-panel{margin-top:18px}
+
 @media(max-width:1050px){.nuqati-fleet-map-layout{grid-template-columns:1fr 1fr}.nuqati-fleet-map-center{grid-column:1 / -1;grid-row:1}.nuqati-side-scroll{max-height:270px}}
 @media(max-width:650px){.nuqati-fleet-map-layout{display:flex;flex-direction:column}.nuqati-fleet-map-center{order:-1}.nuqati-side-scroll{max-height:230px}.nuqati-top-company select{min-width:110px}}
 
@@ -74,7 +74,7 @@
 .topbar>div:first-child{min-width:0}.topbar h1{font-size:clamp(21px,1.65vw,27px);line-height:1.3;overflow-wrap:anywhere}
 .header-actions{gap:7px;justify-content:flex-end;flex-wrap:wrap;min-width:0}
 .user-chip{display:inline-block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.refresh,.primary,.nuqati-map-button{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:37px;line-height:1.3;font-size:12px;border-radius:9px}
+.refresh,.primary{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:37px;line-height:1.3;font-size:12px;border-radius:9px}
 .refresh{padding:8px 11px}.primary{padding:9px 13px}
 .panel{padding:clamp(15px,1.45vw,22px);margin-bottom:14px;border-radius:15px;min-width:0}
 .panel-heading{gap:12px;flex-wrap:wrap;margin-bottom:14px}
@@ -101,10 +101,10 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .nuqati-overview-kpis article,.nuqati-chart-card{padding:15px}
 .nuqati-overview-grid{gap:12px}
 .nuqati-chart-card h3{line-height:1.5;min-height:22px;margin-bottom:9px}
-.nuqati-trip-kpis{gap:10px}.nuqati-trip-kpi{padding:14px;min-height:99px;gap:9px}
-.nuqati-trips{gap:14px;margin-top:18px}.nuqati-trip-table-card{padding:15px}
+
+.nuqati-trips{gap:14px;margin-top:18px}
 .nuqati-fleet-map-layout{gap:10px;margin:13px 0}.nuqati-map-side,.nuqati-fleet-map-center{padding:11px}
-.nuqati-trip-filters input{min-width:180px}
+
 .hero{padding:22px 25px}.hero h2{font-size:clamp(21px,2vw,28px)}
 .driver-first-banner{padding:17px 22px;gap:14px;margin:12px 0 16px}
 .driver-first-copy h3{font-size:clamp(19px,2vw,25px)}
@@ -113,9 +113,9 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .driver-pulse-core{width:59px;height:59px;font-size:27px;border-radius:19px}
 .nuqati-help{background:#142531;border:1px solid #2d4858;border-radius:10px;padding:9px 11px}
 .nuqati-help summary{line-height:1.5}
-@media(max-width:1150px){.sidebar{width:208px}.topbar{align-items:flex-start;flex-direction:column}.header-actions{justify-content:flex-start}.nuqati-trip-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:760px){.app-shell{display:block}.sidebar{position:relative;top:auto;width:100%;height:auto;max-height:none;overflow:visible;padding:11px 12px}.sidebar .nav-item{width:auto;margin:2px;padding:8px 10px}.nuqati-nav-group{display:inline-block;vertical-align:top;max-width:100%;margin:2px}.nuqati-nav-group[open]{display:block}.nuqati-nav-group .nav-item{display:inline-flex;width:auto;margin:2px}.main{padding:15px 12px 28px}.topbar{min-height:0}.header-actions{width:100%}.user-chip{max-width:100%}.panel{padding:13px}.nuqati-overview-grid{grid-template-columns:1fr}.nuqati-trip-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.nuqati-filter-bar{gap:8px}.nuqati-filter-bar label{flex:1 1 145px}.hero{padding:17px}.hero-icon{display:none}.driver-first-banner{padding:16px}.driver-first-visual{align-self:center}.driver-first-bilingual{grid-template-columns:1fr}}
-@media(max-width:470px){.header-actions .refresh{flex:1 1 auto}.nuqati-overview-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.nuqati-overview-kpis article{padding:11px}.nuqati-overview-kpis strong{font-size:20px}.entry-form,.form-row{gap:9px}.nuqati-trip-kpi{min-height:90px;padding:11px}.nuqati-trip-kpi strong{font-size:17px}.nuqati-chart-card{padding:12px}.nuqati-trip-filters input{min-width:0;width:100%}}
+@media(max-width:1150px){.sidebar{width:208px}.topbar{align-items:flex-start;flex-direction:column}.header-actions{justify-content:flex-start}}
+@media(max-width:760px){.app-shell{display:block}.sidebar{position:relative;top:auto;width:100%;height:auto;max-height:none;overflow:visible;padding:11px 12px}.sidebar .nav-item{width:auto;margin:2px;padding:8px 10px}.nuqati-nav-group{display:inline-block;vertical-align:top;max-width:100%;margin:2px}.nuqati-nav-group[open]{display:block}.nuqati-nav-group .nav-item{display:inline-flex;width:auto;margin:2px}.main{padding:15px 12px 28px}.topbar{min-height:0}.header-actions{width:100%}.user-chip{max-width:100%}.panel{padding:13px}.nuqati-overview-grid{grid-template-columns:1fr}.nuqati-filter-bar{gap:8px}.nuqati-filter-bar label{flex:1 1 145px}.hero{padding:17px}.hero-icon{display:none}.driver-first-banner{padding:16px}.driver-first-visual{align-self:center}.driver-first-bilingual{grid-template-columns:1fr}}
+@media(max-width:470px){.header-actions .refresh{flex:1 1 auto}.nuqati-overview-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.nuqati-overview-kpis article{padding:11px}.nuqati-overview-kpis strong{font-size:20px}.entry-form,.form-row{gap:9px}.nuqati-chart-card{padding:12px}}
 @media(prefers-reduced-motion:reduce){.driver-pulse{animation:none;opacity:.15}}
 
 /* Map-first workspace in both directions: list starts left in English and right in Arabic. */
@@ -279,12 +279,12 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .nuqati-live-active-settings label{display:flex;align-items:center;gap:6px;font-size:12px}
 
 /* Historical tracking: grouped route controls and layers */
-.nuqati-history-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 14px;margin-bottom:12px;border:1px solid #355363;border-radius:12px;background:#152b38;color:#e1f0f2}
-.nuqati-history-toolbar label,.nuqati-history-layer-toggles{display:inline-flex;align-items:center;gap:8px;font-size:12px}
-.nuqati-history-layer-toggles{flex-wrap:wrap;gap:14px}.nuqati-history-toolbar input[type=checkbox]{accent-color:#a5d84c}
-.nuqati-history-trip-row{display:flex;gap:6px;align-items:stretch}.nuqati-history-trip-row .nuqati-side-item{flex:1;min-width:0}
-.nuqati-history-plot-button{background:#223b47;border:1px solid #42616d;color:#d8f3ba;border-radius:8px;padding:8px;font-size:12px;min-width:53px}
-.nuqati-historical-map-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.nuqati-history-map-actions{display:flex;gap:7px;flex-wrap:wrap}
+
+
+
+
+
+.nuqati-historical-map-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 
 /* Flexible RAG configuration and reporting, scoped to avoid affecting existing dashboard forms. */
 .nuqati-rag-settings,.nuqati-rag-report{border:1px solid #334b5c;border-radius:12px;padding:16px;margin:18px 0;background:#142638;color:#e6eff4}
@@ -337,7 +337,7 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 
 /* Administrative trip/event correction controls */
 .nuqati-geo-event-editor{padding:12px 16px;border-top:1px solid rgba(150,170,180,.2)}
-.nuqati-geo-event-editor .nuqati-history-map-actions{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+
 .nuqati-geo-event-list{max-height:250px;overflow:auto;margin-top:8px}
 .nuqati-geo-event-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 2px;border-bottom:1px solid rgba(150,170,180,.13);font-size:.85rem}
 .nuqati-geo-event-row span{overflow-wrap:anywhere}
@@ -476,90 +476,90 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .nuqati-history-range-body label{flex:1 1 170px}
 .nuqati-history-range-body button{min-height:41px}
 .nuqati-history-range>p{font-size:11px;color:#95aeba;line-height:1.6;margin:0;padding:0 14px 14px}
-.nuqati-history-workspace{display:grid;grid-template-columns:minmax(275px,33%) minmax(0,1fr);gap:13px;align-items:stretch;min-width:0}
-.nuqati-history-sidebar,.nuqati-history-map-panel{min-width:0;border:1px solid #355362;background:#182d3b;border-radius:14px;overflow:hidden}
-.nuqati-history-sidebar{display:flex;flex-direction:column;gap:12px;padding:13px;max-height:800px}
-.nuqati-history-sidebar-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.nuqati-history-sidebar-heading h3{font-size:17px;font-weight:800;color:#f1f9fb;margin:0 0 5px}
-.nuqati-history-sidebar-heading small{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#9ab6c1}
-.nuqati-history-match-count{white-space:nowrap;background:#294655;border:1px solid #466676;color:#e7f5f8;border-radius:9px;padding:6px 9px;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
-.nuqati-history-page .nuqati-history-search{min-height:44px}
-.nuqati-history-list-caption{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#a9c4cd;font-size:11px;flex-wrap:wrap}
-.nuqati-history-list-caption small{color:#8eaab7}
-.nuqati-history-scroll{display:flex;flex-direction:column;gap:9px;overflow:auto;flex:1;min-height:260px;padding:0 3px 3px 0;scrollbar-width:thin;scrollbar-color:#506d78 #19313f}
-.nuqati-history-trip-card{display:grid;overflow:hidden;border-radius:12px;border:1px solid #3a5869;background:#203847;transition:border-color .15s ease,background .15s ease}
-.nuqati-history-trip-card:hover{border-color:#85b67b;background:#264354}
-.nuqati-history-trip-card.selected{border-color:#a5d84c;background:#26473e;box-shadow:0 0 0 1px #a5d84c40 inset}
-.nuqati-history-trip-main{display:grid;width:100%;gap:10px;padding:12px 13px 10px;border:0;background:transparent;text-align:start;color:inherit}
-.nuqati-history-card-top{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
-.nuqati-history-card-top strong{font-size:15px;color:#f4fbfb;overflow-wrap:anywhere}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 .nuqati-history-state{display:inline-flex;align-items:center;gap:6px;border-radius:100px;padding:5px 9px;font-size:10px;font-weight:750;white-space:nowrap}
 .nuqati-history-state.active{color:#ddf6b7;background:#37573b}.nuqati-history-state.complete{color:#cbe8f5;background:#335264}
 .nuqati-history-state-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0;background:#a5d84c}
 .nuqati-history-state-dot.complete{background:#79b0c7}.nuqati-history-state-dot.active{box-shadow:0 0 0 3px #a5d84c20}
-.nuqati-history-driver{display:grid;gap:3px;color:#e2eef3;font-weight:700;font-size:12px;overflow-wrap:anywhere}
-.nuqati-history-driver small{font-size:11px;color:#a9c1cb;font-weight:450}
-.nuqati-history-start{display:inline-flex;align-items:center;gap:6px;color:#adc6d0;font-size:11px;direction:ltr;justify-content:flex-start}
-.nuqati-history-card-metrics{display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;border-top:1px solid #456072;padding-top:10px}
-.nuqati-history-card-metrics span{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:#b4cdd6}
-.nuqati-history-card-metrics b{color:#f0fafb;font-size:11px;font-variant-numeric:tabular-nums}
-.nuqati-history-card-metrics .has-events,.nuqati-history-card-metrics .has-events b{color:#ffd59d}
-.nuqati-history-card-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #345263;padding:8px 12px}
-.nuqati-history-card-actions>span{color:#9bb4bf;font-size:10px}
-.nuqati-history-card-actions button{background:#233e4c;color:#cce6ed;border:1px solid #4a6573;border-radius:8px;padding:7px 10px;font-size:11px;font-weight:750}
-.nuqati-history-card-actions button.is-plotted{color:#f1c28f;border-color:#a47e54;background:#504233}
-.nuqati-history-card-actions button:disabled{opacity:.5;cursor:wait}
-.nuqati-history-map-panel{padding:13px;display:flex;flex-direction:column;gap:10px}
-.nuqati-history-map-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:11px}
-.nuqati-history-map-heading>div:first-child{display:grid;gap:5px}
-.nuqati-history-map-heading strong{display:inline-flex;align-items:center;gap:7px;color:#f1f9fb;font-size:15px;font-weight:800}
-.nuqati-history-map-heading small{color:#9bb4c1;font-size:11px}
-.nuqati-history-map-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.nuqati-history-map-actions .refresh{font-size:11px;padding:8px 10px}
-.nuqati-history-map-panel iframe{height:540px!important;min-height:400px;border-color:#3e5969!important;border-radius:11px!important}
-.nuqati-history-map-panel>div>p{font-size:11px;color:#b2c7d2;line-height:1.6;margin:8px 3px}
-.nuqati-history-map-empty{min-height:490px;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:linear-gradient(145deg,#1b3544,#102532);color:#b4c8d1;border:1px dashed #4b6676;border-radius:11px;text-align:center;padding:25px}
-.nuqati-history-map-empty strong{color:#eaf5f9;font-size:15px}.nuqati-history-map-empty p{color:#a8bec9;line-height:1.7;max-width:410px;font-size:12px;margin:0}
-.nuqati-history-map-layers{display:grid;gap:9px;padding:12px;border:1px solid #3c5868;border-radius:11px;background:#193242}
-.nuqati-history-map-layers>span{font-size:11px;font-weight:800;color:#d5e7ed}
-.nuqati-history-map-layers>div{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-.nuqati-history-map-layers label{display:inline-flex;gap:6px;align-items:center;color:#becfda;font-size:11px;white-space:nowrap}
-.nuqati-history-map-layers input{accent-color:#a5d84c;width:15px;height:15px}
-.nuqati-history-overlays{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:3px 2px;color:#9fb6c2;font-size:11px}
-.nuqati-history-overlays button{font-size:11px;padding:8px 11px}
-.nuqati-history-events{border:1px solid #3f5a6b;background:#19303d;border-radius:12px;overflow:hidden}
-.nuqati-history-events summary{display:flex;align-items:center;gap:8px;cursor:pointer;padding:12px;font-size:12px;font-weight:800;color:#e8f2f6}
-.nuqati-history-events summary b{margin-inline-start:auto;padding:3px 7px;background:#405d69;border-radius:7px}
-.nuqati-history-event-list{display:grid;gap:0;border-top:1px solid #3a5664}
-.nuqati-history-event-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 13px;border-bottom:1px solid #334c5a}
-.nuqati-history-event-row span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
-.nuqati-history-event-row strong{font-size:11px;color:#e9f3f8}.nuqati-history-event-row small{font-size:10px;color:#a7bcca}
-.nuqati-history-event-list>p{padding:0 13px;color:#afc5ce;font-size:12px}
-.nuqati-history-danger{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;margin:9px 12px 12px;background:#4e2f31;border:1px solid #955659;border-radius:9px;color:#ffd9d9;font-size:11px;font-weight:800}
-.nuqati-history-playbar{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap;padding:15px 17px;border-radius:14px;border:1px solid #365263;background:#1b3040}
-.nuqati-history-playbar>div:first-child{display:grid;gap:6px}
-.nuqati-history-playbar strong{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#f0f7fa}
-.nuqati-history-playbar small{font-size:11px;line-height:1.6;color:#a3bbc5}
-.nuqati-history-playbar-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.nuqati-history-playbar-actions>span{font-variant-numeric:tabular-nums;font-size:12px;font-weight:800;color:#c7f2a9}
-.nuqati-history-stop{background:#59363c;border:1px solid #a16e75;color:#ffe5e5;padding:10px 15px;border-radius:9px;font-weight:800}
-.nuqati-history-register{border:1px solid #365263;border-radius:14px;background:#172b39;overflow:hidden}
-.nuqati-history-register>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;cursor:pointer;padding:15px 17px;list-style:none}
-.nuqati-history-register>summary::-webkit-details-marker{display:none}
-.nuqati-history-register>summary span{display:flex;gap:9px;align-items:center;font-size:14px;font-weight:800;color:#eef7fa}
-.nuqati-history-register>summary small{font-size:11px;color:#9db7c3}
-.nuqati-history-register .table-wrap{margin:0;padding:0 10px 12px}
-.nuqati-history-register .nuqati-trip-table th{position:sticky;top:0}
-.nuqati-history-register-actions{display:inline-flex;align-items:center;gap:6px}
-.nuqati-history-register-actions .refresh{padding:7px}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 .nuqati-history-footnote{font-size:11px;color:#9db5c1;line-height:1.7;padding:0 4px;margin:1px 0}
-.nuqati-history-no-results,.nuqati-history-no-company{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#b1c4cd;padding:28px 14px}
-.nuqati-history-no-results strong,.nuqati-history-no-company strong{color:#eaf3f8;font-size:14px}
-.nuqati-history-no-results p,.nuqati-history-no-company p{font-size:12px;line-height:1.6;margin:0}
-@media(max-width:1200px){.nuqati-history-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.nuqati-history-workspace{grid-template-columns:minmax(255px,35%) minmax(0,1fr)}}
-@media(max-width:960px){.nuqati-history-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nuqati-history-workspace{grid-template-columns:minmax(220px,35%) minmax(0,1fr)}.nuqati-history-sidebar{max-height:740px}}
-@media(max-width:760px){.nuqati-history-workspace{display:flex;flex-direction:column}.nuqati-history-map-panel{order:-1}.nuqati-history-sidebar{max-height:420px}.nuqati-history-scroll{min-height:0}.nuqati-history-map-panel iframe{height:380px!important;min-height:380px}.nuqati-history-map-empty{min-height:320px}.nuqati-history-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.nuqati-history-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:480px){.nuqati-history-page{padding:10px!important}.nuqati-history-hero{padding:15px}.nuqati-history-hero-actions{width:100%}.nuqati-history-hero-actions label{flex:1;min-width:0}.nuqati-history-hero-actions button{width:100%}.nuqati-history-kpis{gap:8px}.nuqati-history-kpis article{min-height:105px;padding:12px}.nuqati-history-kpis article strong{font-size:22px}.nuqati-history-filters{padding:12px}.nuqati-history-filter-grid{grid-template-columns:1fr}.nuqati-history-status-tabs button{flex:1 1 calc(50% - 8px)}.nuqati-history-range-body label{flex-basis:100%}.nuqati-history-playbar-actions{width:100%}.nuqati-history-playbar-actions button{width:100%}.nuqati-history-map-panel{padding:10px}}
+.nuqati-history-no-company{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#b1c4cd;padding:28px 14px}
+.nuqati-history-no-company strong{color:#eaf3f8;font-size:14px}
+.nuqati-history-no-company p{font-size:12px;line-height:1.6;margin:0}
+@media(max-width:1200px){.nuqati-history-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:960px){.nuqati-history-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.nuqati-history-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.nuqati-history-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.nuqati-history-page{padding:10px!important}.nuqati-history-hero{padding:15px}.nuqati-history-hero-actions{width:100%}.nuqati-history-hero-actions label{flex:1;min-width:0}.nuqati-history-hero-actions button{width:100%}.nuqati-history-kpis{gap:8px}.nuqati-history-kpis article{min-height:105px;padding:12px}.nuqati-history-kpis article strong{font-size:22px}.nuqati-history-filters{padding:12px}.nuqati-history-filter-grid{grid-template-columns:1fr}.nuqati-history-status-tabs button{flex:1 1 calc(50% - 8px)}.nuqati-history-range-body label{flex-basis:100%}}
 
 /* Vehicle Handover: self-contained and additive; no existing dashboard styles changed. */
 .nuqati-handover .handover-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px}

@@ -1,10 +1,11 @@
 import { useMemo, useEffect } from 'react';
 
-type Point = {latitude:number;longitude:number;recorded_at:string;speed_kmh?:number};
-type Violation = {id:number;type:string;value:number;latitude:number;longitude:number;recorded_at:string};
-type RouteData = {trip_id:number;status:string;started_at?:string;ended_at?:string|null;max_speed_kmh?:number|null;distance_km?:number;points:Point[];violations:Violation[];start:Point|null;end:Point|null;truncated?:boolean};
+export type Point = {latitude:number;longitude:number;recorded_at:string;speed_kmh?:number};
+export type Violation = {id:number;type:string;value:number;latitude:number;longitude:number;recorded_at:string};
+export type RouteData = {trip_id:number;status:string;started_at?:string;ended_at?:string|null;max_speed_kmh?:number|null;distance_km?:number;points:Point[];violations:Violation[];start:Point|null;end:Point|null;truncated?:boolean};
 
-export default function TripLiveMap({route,lang,autoPlay=false,onPlaybackEnded,overlayRoutes=[],layers={route:true,events:true,labels:true,direction:true}}:{route:RouteData;lang:'en'|'ar';autoPlay?:boolean;onPlaybackEnded?:()=>void;overlayRoutes?:RouteData[];layers?:{route:boolean;events:boolean;labels:boolean;direction:boolean}}) {
+// fill: the map only, as tall as the box it is in (the trip dialog shows the trip's facts beside it); without it the old stacked block is drawn.
+export default function TripLiveMap({route,lang,autoPlay=false,onPlaybackEnded,overlayRoutes=[],layers={route:true,events:true,labels:true,direction:true},fill=false}:{route:RouteData;lang:'en'|'ar';fill?:boolean;autoPlay?:boolean;onPlaybackEnded?:()=>void;overlayRoutes?:RouteData[];layers?:{route:boolean;events:boolean;labels:boolean;direction:boolean}}) {
   useEffect(()=>{if(!autoPlay||!onPlaybackEnded)return;
     const handler=(e:MessageEvent)=>{if(e.data?.nuqatiPlaybackEnded===route.trip_id)onPlaybackEnded();};
     window.addEventListener('message',handler);return()=>window.removeEventListener('message',handler);
@@ -96,6 +97,7 @@ if(data.layers.events)for(const e of data.violations){if(!Number.isFinite(e.lati
   const start=route.started_at?new Date(route.started_at):null;
   const end=route.ended_at?new Date(route.ended_at):null;
   const duration=start?Math.max(0,Math.floor(((end?.getTime()??Date.now())-start.getTime())/60000)):null;
+  if(fill)return <iframe key={route.trip_id+'-'+route.points.length} className="nq-trip-map-frame" title={isAr?'خريطة تتبع الرحلة':'Trip tracking map'} srcDoc={html} sandbox="allow-scripts" style={{display:'block',width:'100%',height:'100%',border:0,background:'#e5e7eb'}} />;
   return <div style={{marginTop:12}}>
     <p>{route.status==='active'?(isAr?'● رحلة نشطة — تحديث تلقائي كل 15 ثانية':'● Active trip — auto-refresh every 15 seconds'):(isAr?'رحلة مكتملة':'Completed trip')} · {route.points.length} {isAr?'نقطة GPS':'GPS points'} · {route.violations.length} {isAr?'مخالفة':'violations'} · {overlayRoutes.length} {isAr?'مسارات إضافية':'additional routes'}</p>
     <p>{isAr?'البداية':'Start'}: {start?start.toLocaleString(isAr?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh'}):'—'} · {isAr?'النهاية':'Stop'}: {end?end.toLocaleString(isAr?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh'}):(isAr?'جارية':'In progress')} · {isAr?'المدة':'Duration'}: {duration??'—'} {isAr?'دقيقة':'min'} · {isAr?'السرعة القصوى':'Max speed'}: {route.max_speed_kmh==null?'—':`${route.max_speed_kmh.toFixed(1)} km/h`} · {isAr?'المسافة':'Distance'}: {Number(route.distance_km||0).toFixed(2)} km</p>

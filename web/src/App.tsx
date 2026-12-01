@@ -19,9 +19,11 @@ import SmartOilEstimator from './SmartOilEstimator';
 import ServiceRecords from './ServiceRecords';
 import FleetPositionMap from './FleetPositionMap';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import TripLiveMap from './TripLiveMap';
+import TripDialog from './TripDialog';
+import TripsTable from './TripsTable';
+import { DEFAULT_SORT, canAddCompare, chronologicalIds, eventCountOf, neighbour, riyadhDate, sortTrips, type SortKey } from './tripDialogUi';
 import GeofenceLocationsMap from './GeofenceLocationsMap';
-import { Activity, CarFront, Users, Route, Gauge, Wrench, Plus, Search, RefreshCw, ShieldCheck, LogOut, Building2, UserCog, Trash2, Shield, MapPin, Clock3, ArrowUpDown, X, ChevronDown, Globe2, Compass, Pencil, Eye, Mail, UserX } from 'lucide-react';
+import { Activity, CarFront, Users, Route, Gauge, Wrench, Plus, Search, RefreshCw, ShieldCheck, LogOut, Building2, UserCog, Trash2, Shield, MapPin, Clock3, ArrowUpDown, X, ChevronDown, Globe2, Compass, Pencil, Eye, Mail, UserX, Play } from 'lucide-react';
 
 const API = import.meta.env.VITE_API_BASE_URL ?? '';
 type Vehicle = {id:number; company_id:number; plate_number:string; make_model:string; year:number|null; door_number:string|null; odometer_km:number|null; assigned_driver_id?:number|null; vehicle_class:'LV'|'HV'};
@@ -421,6 +423,7 @@ export default function App() {
   const [fleetDriverFocus,setFleetDriverFocus]=useState('');
   const [tripStatusFilter,setTripStatusFilter]=useState('all');
   const [historyEventsOnly,setHistoryEventsOnly]=useState(false);
+  const [tripSort,setTripSort]=useState<{key:SortKey;dir:'asc'|'desc'}>(DEFAULT_SORT);
   const [historyLayers,setHistoryLayers]=useState({route:true,events:true,labels:true,direction:true});
   const [historyRoutes,setHistoryRoutes]=useState<Record<number,any>>({});
   const [historyBusy,setHistoryBusy]=useState<number[]>([]);
@@ -1484,23 +1487,20 @@ export default function App() {
         </header>
         {(report||preciseTrips)?(()=>{
           const trips:any[]=preciseTrips??(report?.drivers||[]).flatMap((d:any)=>(d.trip_details||[]).map((t:any)=>({...t,driver_name:d.driver_name,driver_id:d.driver_id})));
-          const eventCount=(t:any):number=>Array.isArray(t.violations)?t.violations.length:Number(t.event_count||0);
+          const eventCount=(t:any):number=>eventCountOf(t);
           const vehicleFor=(t:any)=>vehicles.find(v=>v.id===t.vehicle_id);
           const baseTrips=trips.filter((t:any)=>(!historyDriverId||String(t.driver_id)===historyDriverId)&&(!historyVehicleId||String(t.vehicle_id)===historyVehicleId)&&(!historySite||driverDetails[String(t.driver_id)]?.site_name===historySite)&&(!tripSearch||`${t.id} ${t.driver_name||''} ${vehicleFor(t)?.plate_number||''} ${vehicleFor(t)?.make_model||''}`.toLowerCase().includes(tripSearch.trim().toLowerCase())));
-          const shown=baseTrips.filter((t:any)=>(tripStatusFilter==='all'||t.status===tripStatusFilter)&&(!historyEventsOnly||eventCount(t)>0)).sort((a:any,b:any)=>(Date.parse(b.started_at)||0)-(Date.parse(a.started_at)||0)||b.id-a.id);
+          const filteredTrips=baseTrips.filter((t:any)=>(tripStatusFilter==='all'||t.status===tripStatusFilter)&&(!historyEventsOnly||eventCount(t)>0));
+          const shown:any[]=sortTrips(filteredTrips,tripSort.key,tripSort.dir,(t:any)=>vehicleFor(t)?.plate_number||'',Date.now());
           const totalKm=shown.reduce((sum:number,t:any)=>sum+Number(t.distance_km||0),0);
           const totalMinutes=shown.reduce((sum:number,t:any)=>sum+Math.max(0,(new Date(t.ended_at||Date.now()).getTime()-new Date(t.started_at).getTime())/60000),0);
           const violations=shown.reduce((sum:number,t:any)=>sum+eventCount(t),0);
           const activeCount=baseTrips.filter((t:any)=>t.status==='active').length;
           const completedCount=baseTrips.filter((t:any)=>t.status==='completed').length;
           const eventsCount=baseTrips.filter((t:any)=>eventCount(t)>0).length;
-          const saDate=(v:string)=>{const date=new Date(v);return Number.isFinite(date.getTime())?date.toLocaleString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh',year:'numeric',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';};
-          const duration=(t:any)=>{const min=Math.max(0,Math.floor((new Date(t.ended_at||Date.now()).getTime()-new Date(t.started_at).getTime())/60000));return `${Math.floor(min/60)}${lang==='en'?'h':'س'} ${min%60}${lang==='en'?'m':'د'}`;};
-          const overlayCount=Object.keys(historyRoutes).length;
           const hasCompany=me.role!=='super_admin'||Boolean(reportCompany);
-          const resetHistoryFilters=()=>{setHistoryDriverId('');setHistoryVehicleId('');setHistorySite('');setTripFrom('');setTripTo('');setPreciseTrips(null);setTripSearch('');setTripStatusFilter('all');setHistoryEventsOnly(false);setSelectedTripId(null);setSelectedRoute(null);setHistoryRoutes({});stopRangePlayback();};
+          const resetHistoryFilters=()=>{setHistoryDriverId('');setHistoryVehicleId('');setHistorySite('');setTripFrom('');setTripTo('');setPreciseTrips(null);setTripSearch('');setTripStatusFilter('all');setHistoryEventsOnly(false);setTripSort(DEFAULT_SORT);setSelectedTripId(null);setSelectedRoute(null);setHistoryRoutes({});stopRangePlayback();};
           const visibleSelectedTripId=shown.some((t:any)=>t.id===selectedTripId)?selectedTripId:null;
-          const activeRoute=selectedRoute&&selectedRoute.trip_id===visibleSelectedTripId?selectedRoute:Object.values(historyRoutes)[0];
           return <div className="nuqati-history-content">
             <div className="nuqati-history-kpis" aria-label={lang==='en'?'Filtered trip statistics':'إحصائيات الرحلات بعد التصفية'}>
               <article><span><Route size={16}/>{lang==='en'?'Matching trips':'الرحلات المطابقة'}</span><strong>{shown.length.toLocaleString('en-US')}</strong><small>{lang==='en'?'of '+trips.length+' loaded trips':'من أصل '+trips.length+' رحلة محمّلة'}</small></article>
@@ -1531,46 +1531,26 @@ export default function App() {
                 </div><p>{lang==='en'?'Exact-time search retrieves up to 1,000 trips. Apply the range again after changing a driver or vehicle to search on the server.':'يعرض البحث الدقيق حتى ١٠٠٠ رحلة. أعد تطبيق النطاق بعد تغيير السائق أو المركبة ليُعاد البحث على الخادم.'}</p>
               </details>
             </div>
-            <div className="nuqati-history-workspace" dir={lang==='ar'?'rtl':'ltr'}>
-              <aside className="nuqati-history-sidebar" aria-label={lang==='en'?'Recorded trip list':'قائمة الرحلات المسجلة'}>
-                <div className="nuqati-history-sidebar-heading"><div><h3>{lang==='en'?'Recorded journeys':'الرحلات المسجلة'}</h3><small><ArrowUpDown size={13}/>{lang==='en'?'Latest trip first':'أحدث رحلة أولًا'}</small></div><span className="nuqati-history-match-count">{shown.length} / {trips.length}</span></div>
-                <div className="nuqati-live-search nuqati-history-search"><Search size={17}/><input aria-label={lang==='en'?'Search history by trip, plate or driver':'البحث برقم الرحلة أو اللوحة أو السائق'} placeholder={lang==='en'?'Search trip, plate or driver…':'ابحث عن رحلة أو لوحة أو سائق…'} value={tripSearch} onChange={e=>setTripSearch(e.target.value)}/>{tripSearch&&<button type="button" aria-label={lang==='en'?'Clear history search':'مسح البحث'} onClick={()=>setTripSearch('')}><X size={15}/></button>}</div>
-                <div className="nuqati-history-list-caption"><span>{lang==='en'?`${shown.length} matching journeys`:`${shown.length} رحلة مطابقة`}</span><small>{lang==='en'?'Select a card to inspect its route':'اختر بطاقة لعرض المسار'}</small></div>
-                <div className="nuqati-history-scroll">
-                  {shown.map((t:any)=>{
-                    const vehicle=vehicleFor(t);const selected=visibleSelectedTripId===t.id;const plotted=Boolean(historyRoutes[t.id]);const events=eventCount(t);
-                    return <article key={t.id} className={'nuqati-history-trip-card '+(selected?'selected':'')}>
-                      <button type="button" className="nuqati-history-trip-main" aria-pressed={selected} onClick={()=>void viewTripRoute(t.id)}>
-                        <span className="nuqati-history-card-top"><strong dir="auto">{vehicle?.plate_number||`#${t.vehicle_id||'—'}`}</strong><span className={'nuqati-history-state '+(t.status==='active'?'active':'complete')}><i className={'nuqati-history-state-dot '+(t.status==='active'?'active':'complete')}/>{t.status==='active'?(lang==='en'?'Active':'جارية'):(lang==='en'?'Completed':'مكتملة')}</span></span>
-                        <span className="nuqati-history-driver" dir="auto">{t.driver_name||(lang==='en'?'Unknown driver':'سائق غير معروف')}<small>#{t.id}{vehicle?.make_model?` · ${vehicle.make_model}`:''}</small></span>
-                        <span className="nuqati-history-start"><Clock3 size={13}/>{saDate(t.started_at)}</span>
-                        <span className="nuqati-history-card-metrics"><span><Route size={14}/><b>{Number(t.distance_km||0).toFixed(2)}</b> {lang==='en'?'km':'كم'}</span><span><Clock3 size={14}/>{duration(t)}</span><span className={events>0?'has-events':''}><Shield size={14}/><b>{events}</b> {lang==='en'?'events':'أحداث'}</span></span>
-                      </button>
-                      <div className="nuqati-history-card-actions"><span>{lang==='en'?'Trip':'رحلة'} #{t.id}</span><button type="button" className={plotted?'is-plotted':''} disabled={historyBusy.includes(t.id)} aria-pressed={plotted} onClick={()=>void toggleHistoryTrip(t.id)}>{historyBusy.includes(t.id)?'…':plotted?(lang==='en'?'Remove overlay':'إزالة المسار'):(lang==='en'?'Compare on map':'قارن على الخريطة')}</button></div>
-                    </article>;
-                  })}
-                  {shown.length===0&&<div className="nuqati-history-no-results"><Search size={24}/><strong>{lang==='en'?'No matching journeys':'لا توجد رحلات مطابقة'}</strong><p>{lang==='en'?'Try another status, clear your search or broaden the date range.':'غيّر الحالة أو امسح البحث أو وسّع النطاق الزمني.'}</p><button type="button" className="refresh" onClick={resetHistoryFilters}>{lang==='en'?'Show available trips':'عرض الرحلات المتاحة'}</button></div>}
-                </div>
-              </aside>
-              <div className="nuqati-history-map-panel">
-                <div className="nuqati-history-map-heading"><div><strong><MapPin size={17}/>{visibleSelectedTripId?(lang==='en'?`Trip #${visibleSelectedTripId} route`:`مسار الرحلة #${visibleSelectedTripId}`):(lang==='en'?'Historical route map':'خريطة المسارات التاريخية')}</strong><small>{visibleSelectedTripId?(lang==='en'?'Actual recorded GPS points and events':'نقاط GPS والأحداث المسجلة فعليًا'):(lang==='en'?'Select a trip to display its recorded route':'اختر رحلة لعرض مسارها المسجل')}</small></div><div className="nuqati-history-map-actions">
-                  {selectedRoute?.points?.length>0&&selectedRoute.trip_id===visibleSelectedTripId&&<button type="button" className="refresh" onClick={()=>exportHistoryKml(selectedRoute)}>{lang==='en'?'Export KML':'تصدير KML'}</button>}
-                  {visibleSelectedTripId&&<button type="button" className="refresh" onClick={()=>{historyRouteRequestRef.current++;setSelectedTripId(null);setSelectedRoute(null);setRouteLoading(false);stopRangePlayback();}}><X size={14}/>{lang==='en'?'Deselect':'إلغاء التحديد'}</button>}
-                </div></div>
-                {routeLoading?<div className="nuqati-history-map-empty" role="status"><RefreshCw size={27}/><strong>{lang==='en'?'Loading recorded route…':'جار تحميل المسار المسجل…'}</strong></div>:activeRoute?<TripLiveMap route={activeRoute} lang={lang} autoPlay={rangePlaying} onPlaybackEnded={nextRangeTrip} layers={historyLayers} overlayRoutes={Object.values(historyRoutes).filter((r:any)=>r.trip_id!==activeRoute.trip_id)}/>:<div className="nuqati-history-map-empty"><Route size={44}/><strong>{lang==='en'?'Select a journey to view its route':'اختر رحلة لعرض مسارها'}</strong><p>{lang==='en'?'Choose a card from the list. You can also compare routes and replay trips using recorded GPS data.':'اختر بطاقة من القائمة، ويمكنك مقارنة المسارات أو إعادة تشغيل الرحلات وفق بيانات GPS المسجلة.'}</p></div>}
-                <div className="nuqati-history-map-layers"><span>{lang==='en'?'Map layers':'طبقات الخريطة'}</span><div>{([['route','Route','المسار'],['events','Events','الأحداث'],['labels','Labels','التسميات'],['direction','Direction','الاتجاه']] as const).map(([key,en,ar])=><label key={key}><input type="checkbox" checked={historyLayers[key]} onChange={e=>setHistoryLayers(old=>({...old,[key]:e.target.checked}))}/>{lang==='en'?en:ar}</label>)}</div></div>
-                <div className="nuqati-history-overlays"><span>{lang==='en'?`${overlayCount} comparison routes plotted (maximum 8)`:`${overlayCount} مسارات للمقارنة (الحد الأقصى ٨)`}</span>{overlayCount>0&&<button type="button" className="refresh" onClick={()=>setHistoryRoutes({})}>{lang==='en'?'Clear comparisons':'مسح المقارنات'}</button>}</div>
-                {selectedRoute&&selectedRoute.trip_id===visibleSelectedTripId&&<details className="nuqati-history-events"><summary><Shield size={15}/>{lang==='en'?'Trip safety events':'أحداث سلامة الرحلة'} <b>{selectedRoute.violations?.length||0}</b></summary>
-                  <div className="nuqati-history-event-list">{(selectedRoute.violations||[]).map((ev:any)=><div key={ev.id} className="nuqati-history-event-row"><span><strong>#{ev.id} · {String(ev.type).replaceAll('_',' ')}</strong><small>{saDate(ev.recorded_at)} · {Number(ev.value||0).toFixed(1)}</small></span>{canDeleteTrip&&selectedRoute.status!=='active'&&<button type="button" className="refresh" onClick={()=>void deleteTripEvent(selectedRoute.trip_id,ev.id)}>{lang==='en'?'Delete event':'حذف الحدث'}</button>}</div>)}{!selectedRoute.violations?.length&&<p>{lang==='en'?'No safety events recorded for this trip.':'لم تُسجّل أحداث سلامة لهذه الرحلة.'}</p>}</div>
-                  {canDeleteTrip&&selectedRoute.status!=='active'&&<button type="button" className="nuqati-history-danger" onClick={()=>void deleteTripFromWeb(selectedRoute.trip_id,selectedRoute.status)}><Trash2 size={15}/>{lang==='en'?'Permanently delete this trip':'حذف هذه الرحلة نهائيًا'}</button>}
-                </details>}
-              </div>
-            </div>
-            <div className="nuqati-history-playbar"><div><strong><Route size={16}/>{lang==='en'?'Journey playback':'إعادة تشغيل الرحلات'}</strong><small>{lang==='en'?'Replay the filtered trips in chronological order. The map contains actual recorded GPS samples.':'شغّل الرحلات المطابقة حسب ترتيبها الزمني. تعرض الخريطة نقاط GPS المسجلة فعليًا.'}</small></div><div className="nuqati-history-playbar-actions"><button type="button" className={rangePlaying?'nuqati-history-stop':'primary'} disabled={!rangePlaying&&(!shown.length||routeLoading)} onClick={()=>rangePlaying?stopRangePlayback():void startRangePlayback([...shown].sort((a:any,b:any)=>(Date.parse(a.started_at)||0)-(Date.parse(b.started_at)||0)||a.id-b.id).map((t:any)=>t.id))}>{rangePlaying?(lang==='en'?'■ Stop playback':'■ إيقاف التشغيل'):(lang==='en'?'▶ Play filtered trips':'▶ تشغيل الرحلات المطابقة')}</button>{rangePlaying&&<span role="status">{rangeCursor+1} / {rangeQueue.length}</span>}</div></div>
-            <details className="nuqati-history-register"><summary><span><ArrowUpDown size={17}/>{lang==='en'?'Detailed trip register':'جدول الرحلات التفصيلي'}</span><small>{lang==='en'?`${shown.length} matching records · click to expand`:`${shown.length} سجل مطابق · اضغط للتوسيع`}</small></summary>
-              <div className="table-wrap nuqati-trip-table-wrap"><table className="nuqati-trip-table"><thead><tr><th>#</th><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Vehicle':'المركبة'}</th><th>{lang==='en'?'Start · Saudi time':'البداية · السعودية'}</th><th>{lang==='en'?'Stop · Saudi time':'النهاية · السعودية'}</th><th>{lang==='en'?'Duration':'المدة'}</th><th>{lang==='en'?'Distance':'المسافة'}</th><th>{lang==='en'?'Max speed':'السرعة القصوى'}</th><th>{lang==='en'?'Events':'الأحداث'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Actions':'الإجراءات'}</th></tr></thead>
-                <tbody>{shown.map((t:any)=><tr key={t.id} className={visibleSelectedTripId===t.id?'nuqati-trip-selected':''}><td><strong>#{t.id}</strong></td><td>{t.driver_name||'—'}</td><td dir="auto">{vehicleFor(t)?.plate_number||'—'}</td><td>{saDate(t.started_at)}</td><td>{t.ended_at?saDate(t.ended_at):(lang==='en'?'In progress':'جارية')}</td><td>{duration(t)}</td><td>{Number(t.distance_km||0).toFixed(2)} {lang==='en'?'km':'كم'}</td><td>{t.max_speed_kmh==null?'—':Number(t.max_speed_kmh).toFixed(1)+' km/h'}</td><td><span className={eventCount(t)>0?'nuqati-violation-count is-alert':'nuqati-violation-count'}>{eventCount(t)}</span></td><td><span className={'nuqati-trip-status '+(t.status==='active'?'is-active':'is-completed')}>{t.status==='active'?(lang==='en'?'Active':'جارية'):(lang==='en'?'Completed':'مكتملة')}</span></td><td><div className="nuqati-history-register-actions"><button type="button" className="nuqati-map-button" onClick={()=>void viewTripRoute(t.id)}>{lang==='en'?'View route':'عرض المسار'}</button>{canDeleteTrip&&t.status!=='active'&&<button type="button" className="refresh" onClick={()=>void deleteTripFromWeb(t.id,t.status)} aria-label={lang==='en'?`Delete trip ${t.id}`:`حذف الرحلة ${t.id}`}><Trash2 size={15}/></button>}</div></td></tr>)}</tbody></table>{shown.length===0&&<div className="empty">{lang==='en'?'No matching trips':'لا توجد رحلات مطابقة'}</div>}</div>
-            </details>
+            <TripsTable lang={lang} trips={shown} loaded={trips.length} vehicleFor={vehicleFor} search={tripSearch} onSearch={setTripSearch} sort={tripSort} onSort={setTripSort}
+              onOpen={id=>void viewTripRoute(id)} onPlay={()=>void startRangePlayback(chronologicalIds(shown))} playDisabled={!shown.length||routeLoading}
+              onDelete={canDeleteTrip?(id,status)=>void deleteTripFromWeb(id,status):null} onResetFilters={resetHistoryFilters}/>
+            {visibleSelectedTripId!==null&&(()=>{
+              const open=shown.find((t:any)=>t.id===visibleSelectedTripId);if(!open)return null;
+              const ids=shown.map((t:any)=>t.id);
+              const move=(id:number|null)=>()=>{if(id===null)return;stopRangePlayback();void viewTripRoute(id);};
+              const prevId=neighbour(ids,open.id,-1),nextId=neighbour(ids,open.id,1);
+              const plotted=Object.keys(historyRoutes).map(Number);
+              return <TripDialog lang={lang} trip={open} vehicle={vehicleFor(open)} route={selectedRoute&&selectedRoute.trip_id===open.id?selectedRoute:null} loading={routeLoading}
+                position={ids.indexOf(open.id)+1} total={ids.length} onPrev={prevId===null?null:move(prevId)} onNext={nextId===null?null:move(nextId)}
+                layers={historyLayers} onLayers={setHistoryLayers}
+                compareRoutes={Object.values(historyRoutes)} compareBusy={historyBusy} onToggleCompare={id=>void toggleHistoryTrip(id)}
+                compareOptions={shown.filter((t:any)=>canAddCompare(plotted,t.id,open.id)).map((t:any)=>({id:t.id,label:`#${t.id} · ${vehicleFor(t)?.plate_number||'—'} · ${riyadhDate(t.started_at,lang)}`}))}
+                queue={{playing:rangePlaying,position:rangeCursor+1,length:rangePlaying?rangeQueue.length:shown.length,canStart:shown.length>0}}
+                onPlayQueue={()=>void startRangePlayback(chronologicalIds(shown))} onStopQueue={stopRangePlayback} onPlaybackEnded={nextRangeTrip}
+                canDelete={canDeleteTrip} onDeleteTrip={()=>void deleteTripFromWeb(open.id,open.status)} onDeleteEvent={eventId=>void deleteTripEvent(open.id,eventId)}
+                onExportKml={()=>exportHistoryKml(selectedRoute)}
+                onClose={()=>{historyRouteRequestRef.current++;setSelectedTripId(null);setSelectedRoute(null);setRouteLoading(false);setHistoryRoutes({});stopRangePlayback();}}/>;
+            })()}
             <p className="nuqati-history-footnote">{lang==='en'?'GPS paths and safety events reflect uploaded records. Custom date searches may be limited to the first 1,000 results; narrow the range for complete results. Times are displayed in Saudi Arabia time.':'تعرض مسارات GPS وأحداث السلامة البيانات التي رُفعت إلى الخادم. قد يقتصر البحث الزمني المخصص على أول ١٠٠٠ نتيجة؛ قلّص النطاق للحصول على نتائج كاملة. تُعرض الأوقات بتوقيت السعودية.'}</p>
           </div>;
         })():<div className="nuqati-history-no-company"><Route size={32}/><strong>{lang==='en'?'No trip records loaded yet':'لم تُحمّل سجلات الرحلات بعد'}</strong><p>{lang==='en'?'Select a company above and refresh to view its trips.':'اختر شركة من الأعلى ثم حدّث لعرض رحلاتها.'}</p></div>}
