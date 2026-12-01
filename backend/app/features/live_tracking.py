@@ -93,7 +93,7 @@ def fleet_live_snapshot(company_id: int | None = None, minutes: int = 30,
                     membership = 'inside' if _zone_contains(zone, loc.latitude, loc.longitude) else 'outside'
                 memberships.append({'id':zone['id'],'name':zone['name'],'status':membership,
                                     'speed_limit_kmh':zone.get('speed_limit_kmh')})
-        positions.append({'vehicle_id':vehicle.id,'plate':vehicle.plate_number,'make_model':vehicle.make_model,
+        positions.append({'vehicle_id':vehicle.id,'plate':vehicle.plate_number,'make_model':vehicle.make_model,'vehicle_class':vehicle.vehicle_class,
                           'driver_id':driver.id if driver else None,'driver_name':driver.full_name if driver else None,
                           'latitude':loc.latitude if loc and accurate else None,
                           'longitude':loc.longitude if loc and accurate else None,
