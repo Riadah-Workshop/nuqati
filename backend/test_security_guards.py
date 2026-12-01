@@ -210,6 +210,10 @@ AUDITED_HANDLERS = {
     "recognition_announce": "recognition.announce",
     "mobile_recognition_set_preferences": "recognition.name_preference",
     "void_service_record": "service_record.void",
+    "put_driver_photo": "driver.photo_set",
+    "delete_driver_photo": "driver.photo_remove",
+    "put_vehicle_photo": "vehicle.photo_set",
+    "delete_vehicle_photo": "vehicle.photo_remove",
 }
 
 # Functions that are not routes but write audit rows for the routes that call them (two-step sign-in, reviewed).

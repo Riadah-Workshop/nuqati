@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { classOf, createBody, eligibleDrivers, formChanged, formFromVehicle, formProblem, modeText, readingChanged, updateBody, type VehicleCreateBody, type VehicleForm } from './vehicleFormUi';
 import { ArrowLeft, ArrowRight, BadgeCheck, CarFront, ClipboardList, Gauge, Save, UserRound, Wrench } from 'lucide-react';
+import ProfilePhoto from './ProfilePhoto';
 
 export type EditableVehicle = {
   id:number;
@@ -39,11 +40,14 @@ type Props = {
   lang:'en'|'ar';
   onClose:()=>void;
   onSave:(changes:VehicleUpdate)=>Promise<void>;
-  onCreate?:(vehicle:NewVehicle)=>Promise<void>;
+  /** Adding: the page hands up the vehicle and the photo that was chosen (if any); the owner sends the photo once the vehicle exists. */
+  onCreate?:(vehicle:NewVehicle,photo?:Blob|null)=>Promise<void>;
+  /** Where and as whom the photo is fetched and sent; without it the page has no photo block. */
+  photo?:{api:string;token:string};
 };
 
 /** One edit surface; all vehicle edits are submitted through a single Save action. With no vehicle it is the page that adds one. */
-export default function VehicleEditPage({vehicle,companyId,companyName,drivers,vehicles,canEdit,canCorrectOdometer,lang,onClose,onSave,onCreate}:Props){
+export default function VehicleEditPage({vehicle,companyId,companyName,drivers,vehicles,canEdit,canCorrectOdometer,lang,onClose,onSave,onCreate,photo}:Props){
   const ar=lang==='ar';
   const creating=vehicle===null;
   const editable=creating||canEdit;
@@ -51,6 +55,7 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
   const [form,setForm]=useState<VehicleForm>(()=>formFromVehicle(vehicle));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [pendingPhoto,setPendingPhoto]=useState<Blob|null>(null);
   const set=<K extends keyof VehicleForm>(key:K,value:VehicleForm[K])=>setForm(current=>({...current,[key]:value}));
 
   const hasChanges=formChanged(vehicle,form,mayCorrect);
@@ -77,7 +82,7 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
     setBusy(true);
     try{
       if(vehicle)await onSave(updateBody(vehicle,form,mayCorrect));
-      else if(onCreate)await onCreate(createBody(companyId,form));
+      else if(onCreate)await onCreate(createBody(companyId,form),pendingPhoto);
     }catch(err){setError(err instanceof Error?err.message:String(err));}
     finally{setBusy(false);}
   }
@@ -110,6 +115,9 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
           <section id="nq-vehicle-assignment" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><UserRound size={19}/></span><div><h3>{t('Driver assignment','تعيين السائق')}</h3><p>{t('Assign an available driver from this company','تحديد سائق متاح من نفس الشركة')}</p></div></div>
             <div className="nq-ve-fields"><label>{t('Assigned driver','السائق المعيّن')}<select value={form.driver} onChange={e=>set('driver',e.target.value)} disabled={!editable}><option value="">{t('Unassigned — no driver','غير معيّن — بدون سائق')}</option>{choices.map(d=><option key={d.id} value={d.id}>{d.full_name} (#{d.id})</option>)}{form.driver!==''&&!choices.some(d=>String(d.id)===form.driver)&&<option value={form.driver}>{assigned?.full_name||`#${form.driver}`}</option>}</select></label><div className="nq-ve-info"><BadgeCheck size={17}/>{t('Existing vehicle / driver assignment rules remain enforced by Nuqati.','تبقى قواعد الربط والتسليم بين المركبة والسائق مفعّلة في نقاطي.')}</div></div>
           </section>
+          {photo&&<section id="nq-vehicle-photo" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><CarFront size={19}/></span><div><h3>{t('Vehicle photo','صورة المركبة')}</h3><p>{t('A picture of the vehicle for managers to recognise it','صورة للمركبة تساعد المديرين على التعرف عليها')}</p></div></div>
+            <ProfilePhoto kind="vehicles" ownerId={vehicle?vehicle.id:null} api={photo.api} token={photo.token} lang={lang} canEdit={editable} subject={shownPlate} onPending={creating?setPendingPhoto:undefined}/>
+          </section>}
           <section id="nq-vehicle-odometer" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><Gauge size={19}/></span><div><h3>{t('Meter readings','قراءة العداد')}</h3><p>{words.meterSub}</p></div></div>
             <div className="nq-ve-fields"><label>{words.odometerLabel}<input type="number" step="0.1" min="0" value={form.odometer} onChange={e=>set('odometer',e.target.value)} disabled={!editable||(!creating&&!canCorrectOdometer)} placeholder={creating?'85000':t('Not recorded','غير مسجّل')}/></label><div className="nq-ve-info"><Gauge size={17}/>{creating?words.odometerNote:canCorrectOdometer?t('Changing this value creates a dated correction in odometer history.','تغيير هذا الرقم يسجل تصحيحاً مؤرخاً في سجل العداد.'):t('Only the Super Admin may correct the odometer. Record normal readings on the Odometer page.','تصحيح العداد للمدير العام فقط. يمكن تسجيل القراءات العادية من صفحة العداد.')}</div>
               {correcting&&<label className="nq-ve-wide">{t('Reason for odometer correction','سبب تصحيح العداد')} <span className="nq-ve-required">*</span><textarea required minLength={5} maxLength={500} rows={3} value={form.reason} onChange={e=>set('reason',e.target.value)} placeholder={t('Explain why the reading is being corrected','اشرح سبب تصحيح قراءة العداد')}/></label>}

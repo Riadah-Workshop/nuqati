@@ -262,6 +262,14 @@ EXPECTED = {
     ('POST', '/api/v1/service-records/{record_id}/attachments'): 'service_upload',
     ('GET', '/api/v1/service-records/{record_id}/attachments'): 'report',
     ('GET', '/api/v1/service-records/{record_id}/attachments/{attachment_id}'): 'report',
+    ('GET', '/api/v1/drivers/{driver_id}/photo/info'): 'report',
+    ('GET', '/api/v1/drivers/{driver_id}/photo'): 'report',
+    ('PUT', '/api/v1/drivers/{driver_id}/photo'): 'photo_upload',
+    ('DELETE', '/api/v1/drivers/{driver_id}/photo'): 'photo_upload',
+    ('GET', '/api/v1/vehicles/{vehicle_id}/photo/info'): 'report',
+    ('GET', '/api/v1/vehicles/{vehicle_id}/photo'): 'report',
+    ('PUT', '/api/v1/vehicles/{vehicle_id}/photo'): 'photo_upload',
+    ('DELETE', '/api/v1/vehicles/{vehicle_id}/photo'): 'photo_upload',
 }
 
 
