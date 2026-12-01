@@ -494,20 +494,32 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
     );
   }
 
-  Widget privacyPanel() => panel(
-        child: SwitchListTile.adaptive(
-          key: const Key('awards-hide-name'),
-          contentPadding: EdgeInsets.zero,
-          activeColor: _lime,
-          title: Text(t('Hide my name from other drivers', 'إخفاء اسمي عن السائقين الآخرين', 'میرا نام دوسرے ڈرائیورز سے چھپائیں'),
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          subtitle: Text(
-              t('On the honour roll other drivers will see "A driver" instead of your name. Your fleet manager still sees your name.',
-                  'في لوحة الشرف سيرى السائقون الآخرون «سائق» بدل اسمك. يبقى اسمك ظاهرًا لمدير الأسطول.',
-                  'اعزازی فہرست میں دوسرے ڈرائیورز کو آپ کے نام کی جگہ "ایک ڈرائیور" نظر آئے گا۔ فلیٹ مینیجر کو آپ کا نام پھر بھی نظر آئے گا۔'),
-              style: const TextStyle(color: Colors.white70, fontSize: 13)),
-          value: hideName,
-          onChanged: savingName ? null : changeHideName,
+  // A switch row paints its touch feedback on the nearest Material, so this card is a Material itself (a coloured box around it would
+  // hide the feedback, and Flutter refuses that in debug builds).
+  Widget privacyPanel() => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
+        child: Material(
+          color: _blue,
+          borderRadius: BorderRadius.circular(15),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(15),
+            child: SwitchListTile.adaptive(
+              key: const Key('awards-hide-name'),
+              contentPadding: EdgeInsets.zero,
+              activeColor: _lime,
+              title: Text(t('Hide my name from other drivers', 'إخفاء اسمي عن السائقين الآخرين', 'میرا نام دوسرے ڈرائیورز سے چھپائیں'),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              subtitle: Text(
+                  t('On the honour roll other drivers will see "A driver" instead of your name. Your fleet manager still sees your name.',
+                      'في لوحة الشرف سيرى السائقون الآخرون «سائق» بدل اسمك. يبقى اسمك ظاهرًا لمدير الأسطول.',
+                      'اعزازی فہرست میں دوسرے ڈرائیورز کو آپ کے نام کی جگہ "ایک ڈرائیور" نظر آئے گا۔ فلیٹ مینیجر کو آپ کا نام پھر بھی نظر آئے گا۔'),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13)),
+              value: hideName,
+              onChanged: savingName ? null : changeHideName,
+            ),
+          ),
         ),
       );
 
