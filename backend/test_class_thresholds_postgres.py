@@ -1,0 +1,383 @@
+"""Live checks of event values per vehicle class (LV light, HV heavy) on a real PostgreSQL database: applying values to all vehicles,
+to LV only or to HV only, bad values, roles, the database rules, the row going with its company, what the driver's phone is
+told, how the server judges speed on a trip, and how scores classify excessive speeding for each class.
+Requires a *dedicated* PostgreSQL test database (same rules as test_auth_runtime_postgres.py):
+
+    NUQATI_TEST_DATABASE_URL=postgresql+psycopg2://.../nuqati_test \
+    PYTHONPATH=backend pytest -q backend/test_class_thresholds_postgres.py
+
+Skipped when the variable is not set.
+"""
+import json
+import os
+import secrets
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
+
+import pytest
+
+URL = os.getenv('NUQATI_TEST_DATABASE_URL', '')
+if not URL:
+    pytest.skip('Set NUQATI_TEST_DATABASE_URL to a disposable PostgreSQL test database', allow_module_level=True)
+if not URL.startswith('postgresql+') or 'test' not in urlsplit(URL).path.lower():
+    raise RuntimeError('Refusing to run against a URL that is not a PostgreSQL TEST database')
+
+os.environ['DATABASE_URL'] = URL
+os.environ.setdefault('NUQATI_AUTH_SECRET', 'security-runtime-test-secret-only-2026-rotate')
+for _name in ('NUQATI_MFA_KEY', 'NUQATI_MFA_KEY_PREVIOUS', 'NUQATI_MFA_REQUIRED_ROLES'):
+    os.environ.pop(_name, None)
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+from sqlalchemy.exc import IntegrityError  # noqa: E402
+from app import migrate  # noqa: E402
+assert migrate.main(['upgrade']) == 0, 'migrations failed on the test database'
+from app.main import app  # noqa: E402
+from app.auth import hash_password  # noqa: E402
+from app.db import SessionLocal  # noqa: E402
+from app.models import (Company, Driver, DriverAccount, DriverDeviceSession, DriverMetadata, DrivingEvent, Trip, User,  # noqa: E402
+                        Vehicle)
+
+PASSWORD = 'ClassThresholdTestPassword2026'
+
+
+def digits(count):
+    return ''.join(str(secrets.randbelow(10)) for _ in range(count))
+
+
+@pytest.fixture
+def world():
+    """Company A: a company admin, a fleet manager, driver `lv` holding an LV vehicle, driver `hv` holding an HV vehicle and driver
+    `none` with no vehicle. Company B: a company admin. The company-wide values are the defaults (100 km/h, 3 and 3 m/s2)."""
+    suffix = secrets.token_hex(5)
+    out = {'suffix': suffix, 'user_ids': [], 'driver_ids': [], 'vehicles': []}
+    with SessionLocal() as db:
+        company_a, company_b = Company(name='Thr A ' + suffix), Company(name='Thr B ' + suffix)
+        db.add_all([company_a, company_b])
+        db.flush()
+        out['company_a'], out['company_b'] = company_a.id, company_b.id
+
+        def person(company, role, tag):
+            user = User(company_id=company.id, role=role, full_name=f'{tag} {suffix}', email=f'{tag}-{suffix}@test.invalid',
+                        password_hash=hash_password(PASSWORD), is_active=True)
+            db.add(user)
+            db.flush()
+            out['user_ids'].append(user.id)
+            out[tag] = {'id': user.id, 'email': user.email}
+
+        person(company_a, 'company_admin', 'admin_a')
+        person(company_a, 'fleet_manager', 'manager_a')
+        person(company_b, 'company_admin', 'admin_b')
+
+        def driver(tag):
+            row = Driver(company_id=company_a.id, full_name=f'{tag} {suffix}', phone='+9665' + digits(8), status='active')
+            db.add(row)
+            db.flush()
+            out['driver_ids'].append(row.id)
+            iqama = '1' + digits(9)
+            db.add(DriverMetadata(driver_id=row.id, id_number=iqama, site_name='North'))
+            user = User(company_id=company_a.id, role='driver', full_name=row.full_name, email=f'{tag}-{suffix}@test.invalid',
+                        password_hash=hash_password(PASSWORD), is_active=True)
+            db.add(user)
+            db.flush()
+            db.add(DriverAccount(driver_id=row.id, user_id=user.id))
+            out['user_ids'].append(user.id)
+            out[tag] = {'id': row.id, 'iqama': iqama}
+
+        for tag in ('lv', 'hv', 'none'):
+            driver(tag)
+
+        def vehicle(tag, cls, driver_tag):
+            row = Vehicle(company_id=company_a.id, plate_number=f'THR-{tag}-{suffix}', make_model='Test', odometer_km=1000.0,
+                          vehicle_class=cls, assigned_driver_id=out[driver_tag]['id'] if driver_tag else None)
+            db.add(row)
+            db.flush()
+            out['vehicles'].append(row.id)
+            out['veh_' + tag] = row.id
+
+        vehicle('lv', 'LV', 'lv')
+        vehicle('hv', 'HV', 'hv')
+        vehicle('spare', 'HV', None)
+        db.commit()
+    yield out
+    with SessionLocal() as db:
+        for company_id in (out['company_a'], out['company_b']):
+            db.execute(text('DELETE FROM driving_events WHERE company_id=:c'), {'c': company_id})
+            db.execute(text('DELETE FROM driver_locations WHERE company_id=:c'), {'c': company_id})
+        trip_ids = [row[0] for row in db.execute(text('SELECT id FROM trips WHERE company_id=:c'), {'c': out['company_a']})]
+        if trip_ids:
+            db.execute(text('DELETE FROM mobile_gps_sample_receipts WHERE trip_id = ANY(:t)'), {'t': trip_ids})
+            db.execute(text('DELETE FROM mobile_trip_client_ids WHERE trip_id = ANY(:t)'), {'t': trip_ids})
+            db.execute(text('DELETE FROM trips WHERE id = ANY(:t)'), {'t': trip_ids})
+        db.execute(text("DELETE FROM app_settings WHERE key ~ :rx"), {'rx': f':{out["company_a"]}(:|$)'})  # this company's settings only
+        db.execute(text('DELETE FROM vehicles WHERE id = ANY(:v)'), {'v': out['vehicles']})
+        for driver_id in out['driver_ids']:
+            db.execute(text('DELETE FROM driver_accounts WHERE driver_id=:d'), {'d': driver_id})
+            db.execute(text('DELETE FROM driver_metadata WHERE driver_id=:d'), {'d': driver_id})
+        for user_id in out['user_ids']:
+            session = db.get(DriverDeviceSession, user_id)
+            if session:
+                db.delete(session)
+        db.flush()
+        for user_id in out['user_ids']:
+            db.delete(db.get(User, user_id))
+        db.flush()
+        for driver_id in out['driver_ids']:
+            db.delete(db.get(Driver, driver_id))
+        db.flush()
+        for company_id in (out['company_a'], out['company_b']):
+            db.delete(db.get(Company, company_id))  # the LV/HV rows go with the company (ON DELETE CASCADE)
+        db.commit()
+
+
+@pytest.fixture(autouse=True)
+def fresh_throttle():
+    with SessionLocal() as db:
+        db.execute(text('DELETE FROM auth_attempt_buckets'))
+        db.commit()
+
+
+def staff(client, who):
+    reply = client.post('/api/v1/auth/login', json={'email': who['email'], 'password': PASSWORD})
+    assert reply.status_code == 200, reply.text
+    return {'Authorization': 'Bearer ' + reply.json()['access_token']}
+
+
+def driver_login(client, world, tag):
+    reply = client.post('/api/v1/auth/driver-iqama-login',
+                        json={'iqama': world[tag]['iqama'], 'password': PASSWORD, 'device_id': f'thr-test-phone-{tag}-{world["suffix"]}-2026'})
+    assert reply.status_code == 200, reply.text
+    return {'Authorization': 'Bearer ' + reply.json()['access_token']}
+
+
+def values(speed, accel=3.0, brake=3.0, aggressive_accel=None, aggressive_brake=None, **extra):
+    body = {'speeding_kmh': speed, 'harsh_accel_ms2': accel, 'harsh_brake_ms2': brake}
+    if aggressive_accel is not None:
+        body['aggressive_accel_ms2'] = aggressive_accel
+    if aggressive_brake is not None:
+        body['aggressive_brake_ms2'] = aggressive_brake
+    body.update(extra)
+    return body
+
+
+def settings(client, headers):
+    reply = client.get('/api/v1/fleet/settings', headers=headers)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+def audit_detail(company_id):
+    with SessionLocal() as db:
+        raw = db.execute(text("SELECT detail FROM security_audit WHERE action='settings.thresholds_update' AND company_id=:c ORDER BY id DESC LIMIT 1"),
+                         {'c': company_id}).scalar_one_or_none()
+    return json.loads(raw) if raw else None
+
+
+def class_rows(company_id):
+    with SessionLocal() as db:
+        return db.execute(text('SELECT vehicle_class FROM company_class_thresholds WHERE company_id=:c ORDER BY vehicle_class'), {'c': company_id}).scalars().all()
+
+
+# ---- applying values ---------------------------------------------------------------------------------------------------
+
+def test_both_classes_follow_the_company_values_until_one_is_set(world):
+    with TestClient(app) as client:
+        data = settings(client, staff(client, world['admin_a']))
+        assert (data['speeding_kmh'], data['harsh_accel_ms2'], data['harsh_brake_ms2']) == (100, 3, 3)
+        for cls in ('LV', 'HV'):
+            assert data['classes'][cls]['speeding_kmh'] == 100 and data['classes'][cls]['own'] is False
+    assert class_rows(world['company_a']) == []
+
+
+def test_values_can_be_applied_to_heavy_vehicles_alone(world):
+    with TestClient(app) as client:
+        headers = staff(client, world['admin_a'])
+        reply = client.put('/api/v1/fleet/settings', json=values(80, 2.5, 2.5, 4, 4, apply_to='HV'), headers=headers)
+        assert reply.status_code == 200, reply.text
+        data = settings(client, headers)
+        assert data['speeding_kmh'] == 100, 'the company-wide values did not change'
+        assert data['classes']['HV'] == {'speeding_kmh': 80, 'harsh_accel_ms2': 2.5, 'harsh_brake_ms2': 2.5,
+                                         'aggressive_accel_ms2': 4, 'aggressive_brake_ms2': 4, 'own': True}
+        assert data['classes']['LV']['speeding_kmh'] == 100 and data['classes']['LV']['own'] is False
+        assert audit_detail(world['company_a'])['apply_to'] == 'HV'
+    assert class_rows(world['company_a']) == ['HV']
+
+
+def test_light_and_heavy_are_independent_and_all_resets_both(world):
+    with TestClient(app) as client:
+        headers = staff(client, world['admin_a'])
+        assert client.put('/api/v1/fleet/settings', json=values(90, apply_to='LV'), headers=headers).status_code == 200
+        assert client.put('/api/v1/fleet/settings', json=values(70, apply_to='HV'), headers=headers).status_code == 200
+        data = settings(client, headers)
+        assert (data['classes']['LV']['speeding_kmh'], data['classes']['HV']['speeding_kmh'], data['speeding_kmh']) == (90, 70, 100)
+        assert client.put('/api/v1/fleet/settings', json=values(90, apply_to='LV'), headers=headers).status_code == 200
+        assert settings(client, headers)['classes']['HV']['speeding_kmh'] == 70, 'changing LV leaves HV alone'
+        everything = client.put('/api/v1/fleet/settings', json=values(95, 3.5, 3.5, 6, 6), headers=headers)  # apply_to defaults to all
+        assert everything.status_code == 200, everything.text
+        data = settings(client, headers)
+        assert data['speeding_kmh'] == 95 and data['harsh_accel_ms2'] == 3.5
+        for cls in ('LV', 'HV'):
+            assert data['classes'][cls]['speeding_kmh'] == 95 and data['classes'][cls]['own'] is False
+        assert audit_detail(world['company_a'])['apply_to'] == 'all'
+    assert class_rows(world['company_a']) == [], 'applying to all vehicles removes the LV and HV values'
+
+
+@pytest.mark.parametrize('body', [
+    values(80, 3, 3, 2, 5, apply_to='HV'),          # severe acceleration not above harsh
+    values(80, 3, 3, 5, 3, apply_to='LV'),          # severe braking not above harsh
+    values(10, apply_to='HV'),                       # speed below the allowed range
+    values(80, apply_to='XL'),                       # not a class
+    values(80, apply_to='hv'),                       # classes are upper case
+])
+def test_bad_values_are_refused_and_nothing_changes(world, body):
+    with TestClient(app) as client:
+        headers = staff(client, world['admin_a'])
+        reply = client.put('/api/v1/fleet/settings', json=body, headers=headers)
+        assert reply.status_code == 422, reply.text
+        data = settings(client, headers)
+        assert data['speeding_kmh'] == 100 and all(not data['classes'][c]['own'] for c in ('LV', 'HV'))
+    assert class_rows(world['company_a']) == []
+
+
+def test_only_company_admins_may_apply_values(world):
+    with TestClient(app) as client:
+        reply = client.put('/api/v1/fleet/settings', json=values(80, apply_to='HV'), headers=staff(client, world['manager_a']))
+        assert reply.status_code == 403, reply.text
+        # a company admin of another company changes only their own company
+        assert client.put('/api/v1/fleet/settings', json=values(60, apply_to='HV'), headers=staff(client, world['admin_b'])).status_code == 200
+        assert settings(client, staff(client, world['admin_a']))['classes']['HV']['own'] is False
+    assert class_rows(world['company_a']) == [] and class_rows(world['company_b']) == ['HV']
+
+
+# ---- the database itself -----------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize('sql', [
+    "INSERT INTO company_class_thresholds (company_id, vehicle_class, speeding_kmh, harsh_accel_ms2, harsh_brake_ms2, aggressive_accel_ms2, aggressive_brake_ms2) VALUES (:c, 'XL', 80, 3, 3, 5, 5)",
+    "INSERT INTO company_class_thresholds (company_id, vehicle_class, speeding_kmh, harsh_accel_ms2, harsh_brake_ms2, aggressive_accel_ms2, aggressive_brake_ms2) VALUES (:c, 'HV', 500, 3, 3, 5, 5)",
+    "INSERT INTO company_class_thresholds (company_id, vehicle_class, speeding_kmh, harsh_accel_ms2, harsh_brake_ms2, aggressive_accel_ms2, aggressive_brake_ms2) VALUES (:c, 'HV', 80, 3, 3, 3, 5)",
+    "INSERT INTO company_class_thresholds (company_id, vehicle_class, speeding_kmh, harsh_accel_ms2, harsh_brake_ms2, aggressive_accel_ms2, aggressive_brake_ms2) VALUES (:c, 'HV', 80, 3, 3, 5, 25)",
+    "INSERT INTO company_class_thresholds (company_id, vehicle_class, speeding_kmh, harsh_accel_ms2, harsh_brake_ms2, aggressive_accel_ms2, aggressive_brake_ms2) VALUES (999999999, 'HV', 80, 3, 3, 5, 5)",
+])
+def test_the_database_refuses_wrong_rows(world, sql):
+    with SessionLocal() as db:
+        with pytest.raises(IntegrityError):
+            db.execute(text(sql), {'c': world['company_a']})
+        db.rollback()
+
+
+def test_a_second_row_for_the_same_class_is_refused(world):
+    row = "INSERT INTO company_class_thresholds (company_id, vehicle_class, speeding_kmh, harsh_accel_ms2, harsh_brake_ms2, aggressive_accel_ms2, aggressive_brake_ms2) VALUES (:c, 'HV', 80, 3, 3, 5, 5)"
+    with SessionLocal() as db:
+        db.execute(text(row), {'c': world['company_a']})
+        db.commit()
+        with pytest.raises(IntegrityError):
+            db.execute(text(row), {'c': world['company_a']})
+        db.rollback()
+
+
+def test_the_rows_go_with_their_company():
+    suffix = secrets.token_hex(5)
+    with SessionLocal() as db:
+        company = Company(name='Thr gone ' + suffix)
+        db.add(company)
+        db.flush()
+        company_id = company.id
+        db.execute(text("INSERT INTO company_class_thresholds (company_id, vehicle_class, speeding_kmh, harsh_accel_ms2, harsh_brake_ms2, aggressive_accel_ms2, aggressive_brake_ms2) VALUES (:c, 'LV', 80, 3, 3, 5, 5), (:c, 'HV', 70, 3, 3, 5, 5)"), {'c': company_id})
+        db.commit()
+        db.delete(db.get(Company, company_id))
+        db.commit()
+        assert db.execute(text('SELECT count(*) FROM company_class_thresholds WHERE company_id=:c'), {'c': company_id}).scalar_one() == 0
+
+
+# ---- what the phone is told ----------------------------------------------------------------------------------------------
+
+def policy(client, headers):
+    reply = client.get('/api/v1/mobile/driving-policy', headers=headers)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+def test_the_phone_gets_the_values_of_the_class_of_the_vehicle_it_holds(world):
+    with TestClient(app) as client:
+        admin = staff(client, world['admin_a'])
+        lv, hv, none = (driver_login(client, world, tag) for tag in ('lv', 'hv', 'none'))
+        before = {tag: policy(client, h) for tag, h in (('lv', lv), ('hv', hv), ('none', none))}
+        assert len({p['policy_version'] for p in before.values()}) == 1, 'no class values yet: every driver gets the same policy'
+        assert client.put('/api/v1/fleet/settings', json=values(80, 2.5, 2.5, 4, 4, apply_to='HV'), headers=admin).status_code == 200
+        after = {tag: policy(client, h) for tag, h in (('lv', lv), ('hv', hv), ('none', none))}
+        assert after['lv']['speeding_kmh'] == 100 and after['lv']['policy_version'] == before['lv']['policy_version'], 'LV is untouched'
+        assert after['none']['speeding_kmh'] == 100 and after['none']['policy_version'] == before['none']['policy_version']
+        assert after['hv']['speeding_kmh'] == 80 and after['hv']['harsh_accel_ms2'] == 2.5 and after['hv']['aggressive_brake_ms2'] == 4
+        assert after['hv']['policy_version'] != before['hv']['policy_version'], 'the phone sees a new version and applies it'
+        # the fleet list shows each driver's class
+        acks = {row['driver_id']: row for row in client.get('/api/v1/fleet/driving-policy/ack', headers=admin).json()['drivers']}
+        assert acks[world['lv']['id']]['vehicle_class'] == 'LV' and acks[world['hv']['id']]['vehicle_class'] == 'HV'
+        assert acks[world['none']['id']]['vehicle_class'] is None
+        # a hand-over: the LV driver now holds the spare HV vehicle (and gives back the LV one)
+        with SessionLocal() as db:
+            db.execute(text('UPDATE vehicles SET assigned_driver_id=NULL WHERE id=:v'), {'v': world['veh_lv']})
+            db.execute(text('UPDATE vehicles SET assigned_driver_id=:d WHERE id=:v'), {'d': world['lv']['id'], 'v': world['veh_spare']})
+            db.commit()
+        moved = policy(client, lv)
+        assert moved['speeding_kmh'] == 80 and moved['policy_version'] == after['hv']['policy_version']
+
+
+# ---- how the server judges speed on a trip -------------------------------------------------------------------------------------
+
+def sample(client, headers, trip_id, speed, n):
+    """Sample number n of a trip, captured (3 - n) * 10 seconds ago: the samples are well apart and in order, so none is skipped as redundant."""
+    captured = datetime.now(timezone.utc) - timedelta(seconds=(3 - n) * 10)
+    return client.post(f'/api/v1/mobile/trips/{trip_id}/sample', headers=headers,
+                       json={'sample_id': f'thr-{secrets.token_hex(6)}-{n}', 'captured_at': captured.isoformat(), 'latitude': 24.7136,
+                             'longitude': 46.6753, 'accuracy_m': 5, 'speed_kmh': speed, 'acceleration_ms2': 0, 'gps_age_seconds': 0.5})
+
+
+def test_the_server_judges_speed_by_the_class_of_the_trips_vehicle(world):
+    with TestClient(app) as client:
+        admin = staff(client, world['admin_a'])
+        assert client.put('/api/v1/fleet/settings', json=values(80, apply_to='HV'), headers=admin).status_code == 200
+        lv, hv = driver_login(client, world, 'lv'), driver_login(client, world, 'hv')
+        lv_trip = client.post('/api/v1/mobile/trips/start', headers=lv).json()['trip_id']
+        hv_trip = client.post('/api/v1/mobile/trips/start', headers=hv).json()['trip_id']
+        light = sample(client, lv, lv_trip, 90, 1)
+        heavy = sample(client, hv, hv_trip, 90, 1)
+        assert light.status_code == 200 and heavy.status_code == 200, (light.text, heavy.text)
+        assert light.json()['events'] == [], '90 km/h is under the light limit (100)'
+        assert heavy.json()['events'] == ['speeding'], '90 km/h is over the heavy limit (80)'
+        assert 'excessive_speeding' in sample(client, hv, hv_trip, 130, 2).json()['events'], 'heavy: 130 is more than 80 + the margin'
+        assert 'excessive_speeding' not in sample(client, lv, lv_trip, 110, 2).json()['events'], 'light: 110 is over 100 but within the margin'
+    with SessionLocal() as db:
+        kinds = {row[0]: row[1] for row in db.execute(text('SELECT trip_id, string_agg(event_type, \',\' ORDER BY id) FROM driving_events WHERE company_id=:c GROUP BY trip_id'),
+                                                       {'c': world['company_a']})}
+    assert kinds.get(hv_trip) == 'speeding,excessive_speeding' and kinds.get(lv_trip) == 'speeding'
+
+
+# ---- how scores classify excessive speeding ------------------------------------------------------------------------------------
+
+def test_scores_use_the_limit_of_each_trips_vehicle(world):
+    """The same 105 km/h speeding event is 'excessive' for a heavy vehicle (limit 80 + margin 20 = 100) and not for a light one
+    (limit 100 + 20 = 120)."""
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        for tag in ('lv', 'hv'):
+            trip = Trip(company_id=world['company_a'], driver_id=world[tag]['id'], vehicle_id=world['veh_' + tag], status='completed',
+                        started_at=now - timedelta(hours=2), ended_at=now - timedelta(hours=1), distance_km=40)
+            db.add(trip)
+            db.flush()
+            db.add(DrivingEvent(company_id=world['company_a'], driver_id=world[tag]['id'], trip_id=trip.id, event_type='speeding',
+                                value=105, recorded_at=now - timedelta(minutes=90)))
+        db.commit()
+    with TestClient(app) as client:
+        admin = staff(client, world['admin_a'])
+
+        def excessive():
+            reply = client.get('/api/v1/fleet/phase4/risk?period=daily', headers=admin)
+            assert reply.status_code == 200, reply.text
+            return {row['driver_id']: row['score_breakdown']['categories']['excessive_speeding'] for row in reply.json()['drivers']}
+
+        before = excessive()
+        assert before[world['lv']['id']] == 0 and before[world['hv']['id']] == 0, 'one company-wide limit: 105 < 120 for both'
+        assert client.put('/api/v1/fleet/settings', json=values(80, apply_to='HV'), headers=admin).status_code == 200
+        after = excessive()
+        assert after[world['lv']['id']] == 0, 'the light vehicle still has limit 100'
+        assert after[world['hv']['id']] == 1, 'the heavy vehicle now has limit 80, so 105 is excessive'

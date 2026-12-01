@@ -22,7 +22,7 @@ from ..models import (
     User,
     Vehicle,
 )
-from .fleet_settings import EVENT_KINDS, event_policy, severity_settings, thresholds
+from .fleet_settings import EVENT_KINDS, event_policy, event_values
 from .geofence_zones import _company_for_policy, _zone_contains, phase4_settings, phase4_zones
 from .scoring import score_policy
 from .shared import own_driver
@@ -94,9 +94,14 @@ def driver_mobile_policy_payload(db: Session, driver: Driver):
     Company speed zones can differ by assigned vehicle, so there is no reliable
     single company-wide expected hash to compare every driver's receipt against.
     """
-    t=thresholds(db,driver.company_id)
+    # The event values are those of the class (LV light / HV heavy) of the vehicle the driver holds now; a driver without a vehicle,
+    # or a class without values of its own, gets the company-wide values. A hand-over to a vehicle of the other class changes the
+    # values and so the policy version, and the phone picks it up at its next policy check.
+    held=db.scalar(select(Vehicle.vehicle_class).where(Vehicle.company_id==driver.company_id,Vehicle.assigned_driver_id==driver.id))
+    t=event_values(db,driver.company_id,held)
     payload={'company_id':driver.company_id,'speeding_kmh':t.speeding_kmh,'harsh_accel_ms2':t.harsh_accel_ms2,
-            'harsh_brake_ms2':t.harsh_brake_ms2,'excessive_speed_margin_kmh':score_policy(db,driver.company_id)['excessive_speed_margin_kmh'],**severity_settings(db,driver.company_id),**event_policy(db,driver.company_id), 'phase4': phase4_settings(db,driver.company_id), 'geofence_speed_zones': _driver_geofence_rules(db,driver)}
+            'harsh_brake_ms2':t.harsh_brake_ms2,'excessive_speed_margin_kmh':score_policy(db,driver.company_id)['excessive_speed_margin_kmh'],
+            'aggressive_brake_ms2':t.aggressive_brake_ms2,'aggressive_accel_ms2':t.aggressive_accel_ms2,**event_policy(db,driver.company_id), 'phase4': phase4_settings(db,driver.company_id), 'geofence_speed_zones': _driver_geofence_rules(db,driver)}
     payload['policy_version']=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str,separators=(',',':')).encode()).hexdigest()[:20]
     return payload
 
@@ -129,13 +134,14 @@ def driving_policy_ack_status(company_id:int|None=None,db:Session=Depends(get_db
     scope(user,cid)
     rows=[]
     versions=set()
+    classes={v.assigned_driver_id:v.vehicle_class for v in db.scalars(select(Vehicle).where(Vehicle.company_id==cid,Vehicle.assigned_driver_id.is_not(None))).all()}
     for driver in db.scalars(select(Driver).where(Driver.company_id==cid)).all():
         expected_version=driver_mobile_policy_payload(db,driver)['policy_version']
         versions.add(expected_version)
         record=db.get(AppSetting,f'driving_policy_ack:{cid}:{driver.id}')
         try: ack=json.loads(record.value) if record else {}
         except (ValueError,TypeError):ack={}
-        rows.append({'driver_id':driver.id,'driver_name':driver.full_name,
+        rows.append({'driver_id':driver.id,'driver_name':driver.full_name,'vehicle_class':classes.get(driver.id),
                      'policy_version':expected_version,
                      'acknowledged_version':ack.get('version'), 'received_at':ack.get('received_at'),
                      'status':'received' if ack.get('version')==expected_version else 'pending'})

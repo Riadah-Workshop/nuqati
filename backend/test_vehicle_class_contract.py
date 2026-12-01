@@ -67,8 +67,8 @@ def test_the_startup_backfill_reads_only_the_vehicle_columns_it_needs():
     assert "list(db.execute(q).all())" in source
 
 
-def test_ci_expects_the_new_head_and_runs_the_postgres_test():
+def test_ci_runs_the_postgres_test_and_allows_the_added_column_in_the_upgrade_check():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert 'test "$(version_of fresh)" = "0006"' in ci and 'test "$(version_of existing)" = "0006"' in ci
     assert "backend/test_vehicle_class_postgres.py" in ci
     assert "vehicle_service|vehicle_class" in ci, "the added schema objects of 0006 are allowed in the upgrade check"
+    # the head revision itself is pinned in CI and checked by the newest revision's own contract test, not here

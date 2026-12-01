@@ -86,3 +86,14 @@
 /* Vehicle class badge (LV light, HV heavy), used in the vehicle list and the live-tracking card */
 .nq-vclass{display:inline-block;min-width:30px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;text-align:center;border:1px solid #4b6970;color:#d4e8ea;background:#16303b}
 .nq-vclass-hv{border-color:#d9a441;color:#ffe6ae;background:#3a2c10}
+
+/* Safety & Event Configuration: which vehicle class the event values are applied to */
+.nq-class-scope{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;padding:14px 16px;border:1px solid #3a5160;border-radius:14px;background:#172732}
+.nq-class-scope>strong{font-size:13px;color:#e5f1f5}
+.nq-class-scope>div{display:flex;flex-wrap:wrap;gap:8px}
+.nq-class-scope>div button{min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #4b6970;background:#10212b;color:#d4e8ea;font-weight:700;cursor:pointer}
+.nq-class-scope>div button.is-active{border-color:#b9eb61;background:#2b4a1f;color:#e9ffc6}
+.nq-class-scope>small{font-size:11px;color:#9fb7c1;line-height:1.55}
+.nq-class-values{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}
+.nq-class-values th,.nq-class-values td{padding:6px 8px;text-align:start;border-bottom:1px solid #2c4350;color:#cfe0e6}
+.nq-class-values th{font-size:11px;color:#9fb7c1;font-weight:700}
