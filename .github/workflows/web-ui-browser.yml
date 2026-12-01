@@ -30,6 +30,11 @@ name: Web UI in a real browser
 # seeing it, a big phone photo made smaller (and the hidden data dropped) before it is sent, a refused file said in words, the server's refusal
 # shown, Remove asking first, nothing sent for a viewer who may not edit, the add page keeping the picture until the record exists, Arabic
 # and a phone-sized window; two deliberately broken runs must fail their checks.
+# Last the Subscription pages (web/scripts/check-billing.mjs): the plans and what they cost with tax, choosing a plan, ending and continuing a
+# subscription (asking first), the invoices and who may pay or cancel one, the settings of the super administrator (a wrong number explained on
+# the page, only what changed sent, switching off or on asking first), the tools of one company, the banner for a trial that is ending / a late
+# payment / a paused company, the server's "paused" refusal shown in Arabic, Arabic and a phone-sized window; two deliberately broken runs must
+# fail their checks.
 # Nothing here deploys or publishes anything. It is a separate workflow so it never edits ci.yml.
 
 on:
@@ -91,3 +96,6 @@ jobs:
 
       - name: Driver and vehicle photo block works in a real browser
         run: node scripts/check-photo-field.mjs
+
+      - name: Subscription pages work in a real browser
+        run: node scripts/check-billing.mjs
