@@ -16,6 +16,8 @@ def test_android_builds_copy_handover_dart():
         assert 'test -s vehicle_maintenance.dart' in text
         assert 'cp driver_inbox.dart lib/driver_inbox.dart' in text
         assert 'test -s driver_inbox.dart' in text
+        assert 'cp driver_awards.dart lib/driver_awards.dart' in text
+        assert 'test -s driver_awards.dart' in text
 
 def test_online_return_clears_native_recording_owner():
     src=(ROOT/'driver_app/main.dart').read_text()

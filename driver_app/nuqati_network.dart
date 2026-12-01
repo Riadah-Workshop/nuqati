@@ -42,14 +42,20 @@ bool _canRetryPost(Uri uri) {
 }
 
 Future<http.Response> _send(
-  Uri uri, {required bool post, Map<String, String>? headers, Object? body,
+  Uri uri, {required String method, Map<String, String>? headers, Object? body,
   Duration timeout = const Duration(seconds: 10),
 }) async {
-  Future<http.Response> execute(Uri target) =>
-      (post ? http.post(target, headers: headers, body: body) :
-              http.get(target, headers: headers)).timeout(timeout);
+  Future<http.Response> execute(Uri target) {
+    final Future<http.Response> sent = method == 'POST'
+        ? http.post(target, headers: headers, body: body)
+        : (method == 'PUT'
+            ? http.put(target, headers: headers, body: body)
+            : http.get(target, headers: headers));
+    return sent.timeout(timeout);
+  }
   final backup = nuqatiBackupFor(uri);
-  final retryAllowed = !post || _canRetryPost(uri);
+  // A PUT stores a value, so repeating it after a lost response changes nothing: it may use the backup like a GET.
+  final retryAllowed = method != 'POST' || _canRetryPost(uri);
   if (backup == null || !retryAllowed) return execute(uri);
   final preferBackup = _preferBackupUntil?.isAfter(DateTime.now()) ?? false;
   final first = preferBackup ? backup : uri;
@@ -84,8 +90,12 @@ Future<http.Response> _send(
 
 Future<http.Response> nuqatiHttpGet(Uri uri, {Map<String, String>? headers,
   Duration timeout = const Duration(seconds: 10)}) =>
-    _send(uri, post: false, headers: headers, timeout: timeout);
+    _send(uri, method: 'GET', headers: headers, timeout: timeout);
 
 Future<http.Response> nuqatiHttpPost(Uri uri, {Map<String, String>? headers,
   Object? body, Duration timeout = const Duration(seconds: 10)}) =>
-    _send(uri, post: true, headers: headers, body: body, timeout: timeout);
+    _send(uri, method: 'POST', headers: headers, body: body, timeout: timeout);
+
+Future<http.Response> nuqatiHttpPut(Uri uri, {Map<String, String>? headers,
+  Object? body, Duration timeout = const Duration(seconds: 10)}) =>
+    _send(uri, method: 'PUT', headers: headers, body: body, timeout: timeout);
