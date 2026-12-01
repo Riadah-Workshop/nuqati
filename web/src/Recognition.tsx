@@ -3,7 +3,7 @@ import { Award, Ban, RotateCcw, Undo2 } from 'lucide-react';
 import RowMenu from './RowMenu';
 import CertificateDialog from './Certificate';
 import './messages-recognition.css';
-import { canIssueCertificate, directionNote, medalEmoji, monthTitle, publishBlocker, reasonText, recentMonths, scoreText, sortEntries, type Lang } from './recognitionUi';
+import { canIssueCertificate, directionNote, medalEmoji, monthTitle, publishBlocker, reasonText, recentMonths, scoreText, sortEntries, verifyUrl, type Lang } from './recognitionUi';
 
 type Request = (path: string, options?: RequestInit) => Promise<any>;
 type Props = { request: Request; lang: Lang; companyId: string; companyName: string };
@@ -163,7 +163,7 @@ export default function Recognition({ request, lang, companyId, companyName }: P
         </tbody>
       </table></div>
 
-      {cert && <CertificateDialog lang={lang} onClose={() => setCert(null)} award={cert.award} month={month} direction={result.score_direction} company={companyName} logo={cert.logo} />}
+      {cert && <CertificateDialog lang={lang} onClose={() => setCert(null)} award={cert.award} month={month} direction={result.score_direction} company={companyName} logo={cert.logo} issuedAt={result.published_at} verifyUrl={cert.award.certificate_no ? verifyUrl(window.location.origin, cert.award.certificate_no) : null} />}
 
       {text && <div className="nq-rec-announce">
         <h4>{ar ? 'إعلان أفضل سائق' : 'Announce the best driver'}</h4>

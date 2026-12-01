@@ -5,6 +5,36 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 6.6: certificate QR code, issue date and public check page
+
+#### Added
+- **The printed certificate now carries the date it was issued and a QR code.** The date is the day the month's recognition was published, written out in English and Arabic
+  ("Issued on 2 December 2026" / "تاريخ الإصدار 2 ديسمبر 2026"), Saudi time, Gregorian, Western digits. The QR code sits at the foot of the page (25 mm square, with its quiet
+  border) with a bilingual line "Scan to check this certificate". It is drawn on the page itself, so it prints crisply and nothing is fetched to make it.
+- **A public check page.** Scanning the code (or typing the address) opens `/?certificate=NQ-XXXX-XXXX-XXXX` on the dashboard **without signing in**. It says only whether the number is
+  **valid** or **revoked**, which award it was (Best Driver, Second or Third Place Driver, Most Improved Driver) and the month, in English and Arabic. It never shows the driver, the
+  company, the score or the reason for a revocation: whoever holds the paper compares the award and the month with it. An unknown or malformed number gets the same "not found"
+  answer, and a page that cannot be reached never says "valid". The page asks search engines not to index it.
+- **API.** `GET /api/v1/public/certificates/{number}` returns `{status, kind, rank, month}` and nothing else. The number is accepted however it was typed (lower case, spaces, no
+  dashes). It is throttled per address and per number (HTTP 429 with `Retry-After`) and is never cached (`Cache-Control: no-store`), so a revoked certificate shows as revoked at once.
+- `web/src/qrEncoder.ts`: a small QR encoder (byte mode, error-correction level M, versions 1 to 15, about 330 bytes) with no dependency and no import. A longer text is refused, not drawn
+  wrongly.
+
+#### Checked
+- `web/tests/qr_encoder.test.ts`: the Reed-Solomon bytes against the worked examples of the standard, capacities, finder / timing / format information, and three golden matrices that were
+  each decoded back to their text with an independent decoder (OpenCV) when they were made. `web/tests/certificate_check.test.ts`: the Saudi issue date, the number in any typing,
+  the address the QR code opens, the words of the check page.
+- `backend/test_certificate_check_postgres.py` (CI, real PostgreSQL): valid for each kind, exactly four fields and never a name, company, score or reason, revoked at once, loose typing,
+  unknown and malformed numbers all the same 404 without caching, no sign-in needed, throttle. `backend/test_certificate_check_contract.py` (source): the route the page calls is the
+  route that exists, the alphabet is the same on both sides, the route is on the reviewed public and throttled lists, nothing private is read, nothing leaves the page when the code is drawn.
+- `web/scripts/check-certificate.mjs` (real Chrome): the date and the QR code on every printed certificate, the printed PDF is still exactly one A4 landscape page, the public page on a
+  desktop and on a phone in every state (valid, revoked, not found, busy, error, malformed number). A control with an oversized QR code must fail. The QR code of the printed page was
+  also read back with an independent decoder to the exact address.
+
+#### Notes
+- The code holds the dashboard's own address (`window.location.origin` of the page where the manager prints), so print from the address your drivers' paper should point to.
+- A certificate printed before this change has no code; opening it again shows the new layout.
+
 ### Secret scan: one false alarm silenced
 
 #### Fixed

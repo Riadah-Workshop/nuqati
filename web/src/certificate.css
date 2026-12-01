@@ -34,7 +34,11 @@
 .nq-cert-line{display:block;width:62mm;border-top:.4mm solid #44525e}
 .nq-cert-number{display:grid;gap:1mm;justify-items:center}
 .nq-cert-number strong{font-family:'Courier New',monospace;font-size:17px;letter-spacing:.08em;color:#1c2630}
-.nq-cert-brand{display:grid;justify-items:center}
+.nq-cert-brand{margin-top:.5mm}
+.nq-cert-issued{display:grid;gap:0;font-weight:600;color:#33414d;line-height:1.5}
+.nq-cert-qr{display:grid;justify-items:center;gap:1mm}
+.nq-cert-qr-code{display:block;width:25mm;height:25mm;background:#fff}
+.nq-cert-qr small{display:grid;gap:0;font-size:10px;line-height:1.35}
 
 @media print{
   html,body{background:#fff !important;margin:0 !important;padding:0 !important;height:auto !important;overflow:visible !important}
