@@ -21,11 +21,26 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Vite 8 only works with @vitejs/plugin-react 6 (and plugin-react 4 stops at Vite 6), so each one alone fails the web build.
+    # Grouped, Dependabot sends both in ONE pull request with a lock file that matches, and CI shows whether the dashboard builds.
+    groups:
+      web-bundler:
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-react"
 
   - package-ecosystem: docker
     directory: "/backend"
     schedule:
       interval: weekly
+    # The backend lock file (requirements.txt, with hashes) is made for the Python of the image, and CI runs the same Python, so a new
+    # Python version is a deliberate step (docs/DEVELOPMENT.md, "Lock files"), never a base-image bump on its own: it fails
+    # test_lock_files.py by design. Patch updates of the same minor version still arrive (the 3.12-slim tag moves by itself).
+    ignore:
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
 
   - package-ecosystem: docker
     directory: "/web"
