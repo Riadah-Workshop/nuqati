@@ -215,17 +215,23 @@ jobs:
 
       - name: Generate Nuqati launcher icon
         run: |
-          test -s assets/nuqati_icon.png || (echo 'ERROR: driver_app/assets/nuqati_icon.png missing. Apply the Nuqati icon patch first.' && exit 1)
+          test -s assets/nuqati_icon_ios.png || (echo 'ERROR: driver_app/assets/nuqati_icon_ios.png missing (run ops/ios/make_ios_icon.py)' && exit 1)
+          test -s assets/nuqati_icon_foreground.png || (echo 'ERROR: driver_app/assets/nuqati_icon_foreground.png missing (run ops/brand/make_app_icons.py)' && exit 1)
           grep -q 'flutter_launcher_icons:' pubspec.yaml || (echo 'ERROR: flutter_launcher_icons configuration missing in driver_app/pubspec.yaml' && exit 1)
           # Generate Android icons only: this workflow does not create an iOS project.
           cat > flutter_launcher_icons_android.yaml <<'ICONCONFIG'
           flutter_launcher_icons:
             android: true
             ios: false
-            image_path: assets/nuqati_icon.png
+            image_path: assets/nuqati_icon_ios.png
+            adaptive_icon_background: "#0B1C30"
+            adaptive_icon_foreground: assets/nuqati_icon_foreground.png
+            min_sdk_android: 21
           ICONCONFIG
           dart run flutter_launcher_icons -f flutter_launcher_icons_android.yaml
           test -s android/app/src/main/res/mipmap-hdpi/ic_launcher.png || (echo 'ERROR: Android launcher icon generation failed' && exit 1)
+          # Android 8+ draws the icon from the navy colour plus the mark, so no phone shows a box or an edge around the logo.
+          grep -q 'ic_launcher_foreground' android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml || (echo 'ERROR: adaptive launcher icon was not generated' && exit 1)
           echo 'Nuqati launcher icons generated successfully.'
 
       - name: Remove generated example test

@@ -10,7 +10,7 @@ performance. It signs in with the **same email and password as the web dashboard
 |---|---|
 | `main.dart` | The whole app (UI, API client, Arabic/English labels, notifications) |
 | `pubspec.yaml` | Dependencies (`flutter_map`, `http`, `flutter_secure_storage`, local notifications) |
-| `assets/nuqati_icon.png` | Launcher icon |
+| `assets/nuqati_icon_foreground.png`, `assets/nuqati_icon_ios.png` | Launcher icon: the mark on a transparent square (Android puts it on the navy colour) and the full-size square. Made by `ops/brand/make_app_icons.py` and `ops/ios/make_ios_icon.py`. The logo inside the app is drawn by code (`NuqatiMark`), not a picture |
 
 As with the driver app, only source files are committed. CI runs
 `flutter create --platforms=android --project-name nuqati_manager --org sa.alriadah .`,

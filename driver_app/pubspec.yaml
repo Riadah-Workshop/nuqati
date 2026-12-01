@@ -31,10 +31,13 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: assets/nuqati_icon.png
+  # Full-bleed square for the icon on old Androids and for iOS (iOS adds its own corners).
+  image_path: assets/nuqati_icon_ios.png
+  # Android 8+: the navy colour fills the whole icon and the mark sits on it, so no phone shows a box or an edge around the logo.
+  adaptive_icon_background: "#0B1C30"
+  adaptive_icon_foreground: assets/nuqati_icon_foreground.png
+  remove_alpha_ios: true
   min_sdk_android: 21
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/nuqati_icon.png

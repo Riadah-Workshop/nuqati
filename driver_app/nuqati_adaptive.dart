@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 // Layout pieces that follow the phone they run on.
@@ -222,4 +224,60 @@ class NuqatiEqualGrid extends StatelessWidget {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
     });
   }
+}
+
+/// The Nuqati mark drawn with code: a route line that turns twice and ends in two rings.
+///
+/// It is not a picture, so it has no box, no edge and no blur at any size, and the ring holes show whatever is behind it. The numbers are
+/// the measurements in ops/brand/make_app_icons.py (a 1024 px canvas); backend/test_app_icon_contract.py checks they still agree.
+class NuqatiMark extends StatelessWidget {
+  const NuqatiMark({super.key, required this.size, this.color = const Color(0xffa8d941)});
+
+  /// Width and height of the square the mark is centred in.
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Nuqati',
+        image: true,
+        child: ExcludeSemantics(child: SizedBox(width: size, height: size, child: CustomPaint(painter: NuqatiMarkPainter(color)))),
+      );
+}
+
+class NuqatiMarkPainter extends CustomPainter {
+  const NuqatiMarkPainter(this.color);
+
+  final Color color;
+
+  // The tight box around the mark on the 1024 px canvas.
+  static const double boxLeft = 265, boxTop = 232, boxRight = 766, boxBottom = 785;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const width = boxRight - boxLeft, height = boxBottom - boxTop;
+    final scale = math.min(size.width / width, size.height / height);
+    canvas.translate((size.width - width * scale) / 2, (size.height - height * scale) / 2);
+    canvas.scale(scale);
+    canvas.translate(-boxLeft, -boxTop);
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 46
+      ..isAntiAlias = true;
+    const turn = Radius.circular(89.25);
+    final route = Path()
+      ..moveTo(590, 330)
+      ..lineTo(380, 330)
+      ..arcToPoint(const Offset(380, 508.5), radius: turn, clockwise: false)
+      ..lineTo(640, 508.5)
+      ..arcToPoint(const Offset(640, 687), radius: turn)
+      ..lineTo(441, 687);
+    canvas.drawPath(route, stroke);
+    canvas.drawCircle(const Offset(668, 330), 75, stroke);
+    canvas.drawCircle(const Offset(363, 687), 75, stroke);
+  }
+
+  @override
+  bool shouldRepaint(NuqatiMarkPainter old) => old.color != color;
 }

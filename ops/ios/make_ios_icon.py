@@ -1,7 +1,7 @@
 """Builds the 1024x1024 iOS app icon: the existing Nuqati mark redrawn at full size.
 
-Apple requires a square, fully opaque 1024x1024 PNG (no transparency, no rounded corners: iOS applies its own mask). The current icon
-(driver_app/assets/nuqati_icon.png) is 110x95 with transparency, so it cannot be used. The mark is simple geometry (a lime route line
+Apple requires a square, fully opaque 1024x1024 PNG (no transparency, no rounded corners: iOS applies its own mask). The first icon of the apps
+(a 110x95 picture with transparent rounded corners, since removed) could not be used. The mark is simple geometry (a lime route line
 ending in two rings, on the navy of the app); this redraws it from measurements of the existing icon, at 4x size and scaled down for
 smooth edges. Replace the result with a designer's artwork whenever one exists; then run nothing, just keep the PNG names.
     python3 ops/ios/make_ios_icon.py   # writes <app>/assets/nuqati_icon_ios.png for driver_app and manager_app

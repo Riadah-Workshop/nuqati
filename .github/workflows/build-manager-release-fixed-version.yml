@@ -53,7 +53,8 @@ jobs:
       - name: Install Nuqati Manager source
         run: |
           test -s main.dart
-          test -s assets/nuqati_icon.png
+          test -s assets/nuqati_icon_ios.png
+          test -s assets/nuqati_icon_foreground.png
           mkdir -p lib
           cp main.dart lib/main.dart
 
