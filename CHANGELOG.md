@@ -41,6 +41,24 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - The advisory **Secret scan (gitleaks)** reported `_TEMPORARY_PASSWORD_ALPHABET` in `backend/app/features/auth_accounts.py` as an API key. It is the set of letters and digits a temporary password is
   drawn from, not a credential. `.gitleaks.toml` now allows it, only when both that name and that file match, so the same text anywhere else is still reported. A change to `.gitleaks.toml` now runs the scan on its pull request.
 
+### Phase 8.6: one page to add and to edit a vehicle
+
+#### Changed
+- **"Add a new vehicle" opens the same page as editing a vehicle.** Before, adding was a small form inside the vehicles list (six boxes, its own rules) and editing was a second page with its own boxes
+  and its own rules: a field added to one was easily forgotten in the other. Now there is **one** page (`VehicleEditPage`) and one set of rules (`web/src/vehicleFormUi.ts`).
+  - *Adding*: the page says "Add a vehicle", the company is shown and cannot be changed, every box starts empty (class Light), there is no "Registered" badge or Vehicle ID yet, the odometer box is the first
+    reading (optional, not a correction), and **Add vehicle** stays closed until a plate number is entered. Only drivers of this company who are not yet on another vehicle can be chosen.
+  - *Editing*: unchanged for the manager. Only what changed is sent; the odometer correction (with its reason of 5 or more characters) is still for a super administrator only.
+  - *Both*: the model year is checked against 1900 to 2100 in the box and again in words before anything is sent; a refusal from the server (for example a plate that already exists) is shown on the page and
+    what was typed stays; **Cancel** asks before typing is thrown away ("Discard this new vehicle?" / "Discard unsaved vehicle changes?") and closes at once when nothing was typed; English and Arabic (right-to-left).
+- Nothing changes in the API or the database: the page sends exactly the fields `POST /api/v1/vehicles` and `PATCH /api/v1/vehicles/{id}` already accept.
+
+#### Tests
+- `web/tests/vehicle_form.test.ts` (14 tests, plain Node): the rules the page uses (year and odometer limits, which fields count as changed, what is sent when adding and when editing, the free-driver list, the wording).
+- `backend/test_vehicle_one_form_contract.py` (source): what adding sends equals the server's `VehicleCreate`, what editing sends equals `VehicleEdit`, the old inline add form and its six states are gone from `App.tsx`,
+  only the two allowed roles see the Add button, and the browser workflow runs the check below. `test_vehicle_class_contract.py` follows the class box into the shared form.
+- `web/scripts/check-vehicle-form.mjs` (workflow "Web UI in a real browser"): the real page in headless Chrome on a desktop and a phone, about 70 checks each; two deliberately broken runs (a box far too wide, the free-driver rule ignored) must fail their own checks.
+
 ### Phase 8.5: individual and company accounts
 
 #### Added

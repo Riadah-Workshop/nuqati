@@ -1,5 +1,5 @@
 import VehicleHandover from './VehicleHandover';
-import VehicleEditPage, { type VehicleUpdate } from './VehicleEditPage';
+import VehicleEditPage, { type NewVehicle, type VehicleUpdate } from './VehicleEditPage';
 import CompanyEditPage, { type CompanyUpdate } from './CompanyEditPage';
 import DriverEditPage, { type DriverDeviceSession, type DriverUpdate } from './DriverEditPage';
 import UserEditPage, { type UserUpdate } from './UserEditPage';
@@ -264,6 +264,7 @@ export default function App() {
   const [vehicles,setVehicles] = useState<Vehicle[]>([]);
   // Vehicle single-page editor state; retained alongside Company and Driver editors.
   const [editingVehicleId,setEditingVehicleId] = useState<number|null>(null);
+  const [creatingVehicle,setCreatingVehicle] = useState(false);
   const [vehicleSaving,setVehicleSaving] = useState(false);
   const [drivers,setDrivers] = useState<Driver[]>([]);
   const [editingDriver,setEditingDriver]=useState<number|null>(null);
@@ -469,7 +470,21 @@ export default function App() {
     setEditingCompany(null);await load();
     setMessage(lang==='en'?'All company changes saved successfully.':'تم حفظ جميع تعديلات الشركة بنجاح.');
   }
-  function beginVehicleEdit(v:Vehicle){setEditingVehicleId(v.id);setTab('vehicles');setMessage('');}
+  function beginVehicleEdit(v:Vehicle){setCreatingVehicle(false);setEditingVehicleId(v.id);setTab('vehicles');setMessage('');}
+  // Adding a vehicle opens the same page that edits one, with nothing filled in (src/VehicleEditPage.tsx, rules in src/vehicleFormUi.ts).
+  function beginVehicleCreate(){
+    if(!activeCompanyId){setMessage(lang==='en'?'Add a company first.':'أضف شركة أولًا.');return;}
+    setEditingVehicleId(null);setCreatingVehicle(true);setTab('vehicles');setMessage('');
+  }
+  async function createVehicleFromEditor(vehicle:NewVehicle){
+    if(vehicleSaving)return;
+    setVehicleSaving(true);
+    try{
+      await request('/api/v1/vehicles',{method:'POST',body:JSON.stringify(vehicle)});
+      await load();setCreatingVehicle(false);
+      setMessage(lang==='en'?'Vehicle added.':'تمت إضافة السيارة.');
+    }finally{setVehicleSaving(false);}
+  }
   async function saveVehicleEdit(changes:VehicleUpdate){
     if(editingVehicleId===null||vehicleSaving)return;
     setVehicleSaving(true);
@@ -725,12 +740,6 @@ export default function App() {
   function exportReport(){if(!report)return;const lines=[['Driver','Trips','Score','Speeding','Harsh braking','Harsh acceleration','Harsh cornering'],...report.drivers.map((d:any)=>[d.driver_name,d.trips,d.score??'',d.violations.speeding,d.violations.harsh_braking,d.violations.harsh_acceleration,d.violations.harsh_cornering??0])];const csv=lines.map(r=>r.map((v:any)=>'"'+String(v).replace(/ /g,'_')+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=`nuqati-${report.period}-${report.company_id}.csv`;a.click();URL.revokeObjectURL(a.href);}
 
   const [companyName,setCompanyName] = useState('حلول الريادة - تجربة');const [companyType,setCompanyType] = useState<AccountType>('company');
-  const [plate,setPlate] = useState('أ ب ج 1234');
-  const [model,setModel] = useState('Toyota Camry');
-  const [vehicleYear,setVehicleYear] = useState('');
-  const [vehicleDoorNumber,setVehicleDoorNumber] = useState('');
-  const [newVehicleClass,setNewVehicleClass] = useState<'LV'|'HV'>('LV');
-  const [vehicleOdometer,setVehicleOdometer] = useState('');
   const [driverName,setDriverName] = useState('سائق تجريبي');
   const [driverPhone,setDriverPhone] = useState('');
   const [driverIdNumber,setDriverIdNumber]=useState('');const [driverSite,setDriverSite]=useState('');const [driverVehicle,setDriverVehicle]=useState('');const [driverInitialPassword,setDriverInitialPassword]=useState('');
@@ -1011,7 +1020,6 @@ export default function App() {
   }catch(err){setMessage(String(err));}}
 
   async function addCompany(e:React.FormEvent) { e.preventDefault(); try { await request('/api/v1/companies',{method:'POST',body:JSON.stringify(createBody(companyName,companyType))}); await load(); setMessage(accountAddedMessage(companyType,lang)); } catch(err) {setMessage(String(err));} }
-  async function addVehicle(e:React.FormEvent) { e.preventDefault(); if(!activeCompanyId) {setMessage(lang==='en'?'Add a company first.':'أضف شركة أولًا.'); return;} try { await request('/api/v1/vehicles',{method:'POST',body:JSON.stringify({company_id:Number(activeCompanyId),plate_number:plate.trim(),make_model:model.trim(),year:vehicleYear?Number(vehicleYear):null,door_number:vehicleDoorNumber.trim()||null,odometer_km:vehicleOdometer?Number(vehicleOdometer):null,vehicle_class:newVehicleClass})}); await load(); setVehicleYear('');setVehicleDoorNumber('');setVehicleOdometer('');setNewVehicleClass('LV');setMessage(lang==='en'?'Vehicle added.':'تمت إضافة السيارة.'); } catch(err) {setMessage(String(err));} }
   useEffect(()=>{if(tab==='drivers'&&me)void loadDriverExtras();},[tab,me?.id]);
   async function addDriver(e:React.FormEvent){e.preventDefault();try{
     const companyId=Number(me?.role==='super_admin'?activeCompanyId:me?.company_id);if(!companyId)throw Error('Select a company in the top bar first');
@@ -1141,7 +1149,7 @@ export default function App() {
         {accountStatus&&<div className="notice nuqati-account-status" role="status">{accountStatus}</div>}
       </section>}
 
-      {tab==='vehicles'&&editingVehicleId===null&&<section className="nq-selection-toolbar" aria-label={lang==='en'?'Vehicle search':'البحث عن المركبات'}>
+      {tab==='vehicles'&&editingVehicleId===null&&!creatingVehicle&&<section className="nq-selection-toolbar" aria-label={lang==='en'?'Vehicle search':'البحث عن المركبات'}>
         <div className="nq-selection-heading"><strong>{lang==='en'?'Find vehicles':'البحث عن المركبات'}</strong><small>{lang==='en'?'Search by plate, vehicle or driver within the selected company.':'ابحث باللوحة أو المركبة أو السائق ضمن الشركة الحالية.'}</small></div>
         <div className="nq-selection-controls">
         <label>{lang==='en'?'Plate / vehicle / driver':'اللوحة / المركبة / السائق'}<input type="search" value={vehicleViewSearch} onChange={e=>setVehicleViewSearch(e.target.value)} placeholder={lang==='en'?'Search by plate number':'ابحث برقم اللوحة'}/></label>
@@ -1608,9 +1616,14 @@ export default function App() {
 
 
       </>}
-      {tab==='vehicles' && (editingVehicleId!==null
+      {tab==='vehicles' && (creatingVehicle
+        ? <VehicleEditPage key="new-vehicle" vehicle={null} companyId={Number(activeCompanyId)}
+            companyName={companies.find(c=>String(c.id)===activeCompanyId)?.name||`#${activeCompanyId}`}
+            drivers={drivers} vehicles={vehicles} lang={lang} canEdit canCorrectOdometer={false}
+            onClose={()=>setCreatingVehicle(false)} onSave={async()=>{}} onCreate={createVehicleFromEditor}/>
+        : editingVehicleId!==null
         ? (()=>{const target=vehicles.find(v=>v.id===editingVehicleId);
-          return target?<VehicleEditPage key={target.id} vehicle={target}
+          return target?<VehicleEditPage key={target.id} vehicle={target} companyId={target.company_id}
             companyName={companies.find(c=>c.id===target.company_id)?.name||`#${target.company_id}`}
             drivers={drivers} vehicles={vehicles} lang={lang}
             canEdit={me.role==='super_admin'||me.role==='company_admin'}
@@ -1619,17 +1632,7 @@ export default function App() {
            :<section className="panel"><p>{lang==='en'?'Vehicle not found.':'تعذر العثور على المركبة.'}</p><button type="button" className="refresh" onClick={()=>setEditingVehicleId(null)}>{lang==='en'?'Back to vehicles':'العودة للمركبات'}</button></section>;
         })()
         : <section className="panel"><div className="panel-heading"><div><h3>{lang==='en'?'Vehicle Management':'إدارة السيارات'}</h3><p>{lang==='en'?'Click a vehicle to open its complete editor. Changes are saved once.':'اضغط على المركبة لفتح صفحة تعديل جميع الحقول وحفظها مرة واحدة.'}</p></div></div>
-          {(me.role==='super_admin'||me.role==='company_admin')&&<details className="nq-ve-add-form" style={{marginBottom:20}}><summary>{lang==='en'?'+ Add a new vehicle':'+ إضافة مركبة جديدة'}</summary>
-          <form onSubmit={addVehicle} className="entry-form" style={{display:(me.role==='super_admin'||me.role==='company_admin')?undefined:'none'}}>
-            
-            <label>{lang==='en'?'Plate number':'رقم اللوحة'}<input value={plate} onChange={e=>setPlate(e.target.value)} required/></label>
-            <label>{lang==='en'?'Make and model':'الماركة والموديل'}<input value={model} onChange={e=>setModel(e.target.value)} maxLength={120} required placeholder="Toyota Camry"/></label>
-            <label>{lang==='en'?'Model year':'سنة الموديل'}<input type="number" min="1900" max="2100" step="1" value={vehicleYear} onChange={e=>setVehicleYear(e.target.value)} placeholder="2024"/></label>
-            <label>{lang==='en'?'Vehicle class':'فئة المركبة'}<select aria-label={lang==='en'?'Vehicle class':'فئة المركبة'} value={newVehicleClass} onChange={e=>setNewVehicleClass(e.target.value==='HV'?'HV':'LV')}><option value="LV">{lang==='en'?'LV — light vehicle':'LV — مركبة خفيفة'}</option><option value="HV">{lang==='en'?'HV — heavy vehicle':'HV — مركبة ثقيلة'}</option></select></label>
-            <label>{lang==='en'?'Door number (optional)':'رقم الباب (اختياري)'}<input value={vehicleDoorNumber} onChange={e=>setVehicleDoorNumber(e.target.value)} maxLength={40} placeholder="014"/></label>
-            <label>{lang==='en'?'Current odometer (km)':'قراءة العداد الحالية (كم)'}<input type="number" min="0" step="0.1" value={vehicleOdometer} onChange={e=>setVehicleOdometer(e.target.value)} placeholder="85000"/></label>
-            <button className="primary"><Plus size={16}/> {lang==='en'?'Add vehicle':'إضافة سيارة'}</button>
-          </form></details>}
+          {(me.role==='super_admin'||me.role==='company_admin')&&<button type="button" className="primary" style={{marginBottom:20}} onClick={beginVehicleCreate}><Plus size={16}/> {lang==='en'?'Add a new vehicle':'إضافة مركبة جديدة'}</button>}
           {(vehicleViewCompany||vehicleViewSearch.trim())&&<div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Plate / Open details':'اللوحة / فتح التفاصيل'}</th><th>{lang==='en'?'Vehicle':'المركبة'}</th><th>{lang==='en'?'Class':'الفئة'}</th><th>{lang==='en'?'Door number':'رقم الباب'}</th><th>{lang==='en'?'Odometer':'قراءة العداد'}</th><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Company':'الشركة'}</th>{(me.role==='super_admin'||me.role==='company_admin')&&<th>{lang==='en'?'Actions':'الإجراءات'}</th>}</tr></thead>
           <tbody>{visibleVehicleRows.map(v=><tr key={v.id} className="nq-ve-row-clickable" onClick={()=>beginVehicleEdit(v)}><td><button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();beginVehicleEdit(v);}}>{v.plate_number}</button></td><td>{v.make_model||'—'}{v.year?` (${v.year})`:''}</td><td><span className={'nq-vclass nq-vclass-'+(v.vehicle_class||'LV').toLowerCase()} title={v.vehicle_class==='HV'?(lang==='en'?'Heavy vehicle':'مركبة ثقيلة'):(lang==='en'?'Light vehicle':'مركبة خفيفة')}>{v.vehicle_class||'LV'}</span></td><td>{v.door_number||'—'}</td><td>{v.odometer_km==null?(lang==='en'?'Not recorded':'غير مسجل'):`${v.odometer_km.toLocaleString('en-US')} ${lang==='en'?'km':'كم'}`}</td><td>{drivers.find(d=>d.id===v.assigned_driver_id)?.full_name||(lang==='en'?'Unassigned':'غير معيّن')}</td><td>{companies.find(c=>c.id===v.company_id)?.name||`#${v.company_id}`}</td>{(me.role==='super_admin'||me.role==='company_admin')&&<td><RowMenu lang={lang} label={lang==='en'?`Actions for ${v.plate_number}`:`إجراءات ${v.plate_number}`} items={[
               {id:'edit',icon:<Pencil size={15}/>,label:lang==='en'?'Edit all fields':'تعديل جميع الحقول',onSelect:()=>beginVehicleEdit(v)},
