@@ -70,6 +70,8 @@ def _validate_company_driver_logo(value: str):
 class CompanyEdit(BaseModel):
     name: str = Field(min_length=2,max_length=160)
     logo_data: str | None = Field(default=None,max_length=300000)
+    # Left out = unchanged. Only a super administrator edits a company at all.
+    account_type: Literal['company','individual'] | None = None
 @app.patch('/api/v1/companies/{company_id}', response_model=CompanyOut)
 def edit_company(company_id:int,payload:CompanyEdit,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin')
@@ -84,7 +86,9 @@ def edit_company(company_id:int,payload:CompanyEdit,db:Session=Depends(get_db),u
         else:
             record.value = json.dumps({'logo_data': value})
     row.name=payload.name.strip()
-    audit(db,'company.update',actor=user,target_type='company',target_id=company_id,company_id=company_id,detail={'logo_updated':payload.logo_data is not None})
+    type_changed=payload.account_type is not None and payload.account_type!=row.account_type
+    if type_changed: row.account_type=payload.account_type
+    audit(db,'company.update',actor=user,target_type='company',target_id=company_id,company_id=company_id,detail={'logo_updated':payload.logo_data is not None,**({'account_type':row.account_type} if type_changed else {})})
     db.commit();db.refresh(row);return row
 _delete_audit_metadata = MetaData()
 company_delete_audit = Table('company_delete_audit', _delete_audit_metadata,

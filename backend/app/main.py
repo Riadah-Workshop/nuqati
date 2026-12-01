@@ -53,10 +53,10 @@ from .features import recognition  # noqa: F401  (monthly driver recognition: ra
 from .features import service_records  # noqa: F401  (battery and tyre invoices with warranty, vehicle service history)
 
 # Already imported above, so these lines do not change the registration order.
-from .features.fleet_settings import thresholds
+from .features.fleet_settings import speed_limits_for_trips, thresholds
 from .features.scoring import calculate_safety_score, flexible_rag_policy, score_policy
 
 # Additive reference-inspired daily reports (other reports are unchanged).
 from .concept_reports import register_concept_reports
 register_concept_reports(app,score_policy=score_policy,flexible_rag_policy=flexible_rag_policy,
-                         calculate_safety_score=calculate_safety_score,thresholds=thresholds)
+                         calculate_safety_score=calculate_safety_score,thresholds=thresholds,speed_limits=speed_limits_for_trips)

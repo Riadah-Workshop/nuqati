@@ -148,7 +148,7 @@ What the server does with each sample (`submit_sample` in `features/trips.py`):
   rate-limit table (`auth_limits.py`).
   `vehicle_handover.py` defines its own ORM tables, including photos stored as binary rows.
 - **Migrations (Alembic, since Phase 3.3; the only way the schema changes since Phase 3.4).** `backend/app/migrations/` holds
-  numbered revisions; `0001` is the baseline, the schema the application used to build by itself, `0002` adds the two-step sign-in tables, `0003` the driver announcements, `0004` the monthly driver recognition, `0005` the vehicle service records (battery and tyre invoices with warranty), `0006` the vehicle class (LV light / HV heavy) and the removal of stored live-share links. `python -m app.migrate`
+  numbered revisions; `0001` is the baseline, the schema the application used to build by itself, `0002` adds the two-step sign-in tables, `0003` the driver announcements, `0004` the monthly driver recognition, `0005` the vehicle service records (battery and tyre invoices with warranty), `0006` the vehicle class (LV light / HV heavy) and the removal of stored live-share links, `0007` the event values per vehicle class, `0008` the account type (company or individual). `python -m app.migrate`
   applies them and adopts an existing database without changing it (`docs/DEVELOPMENT.md` section 6). The `api` container
   runs it before the API starts (`NUQATI_RUN_MIGRATIONS=0` skips it). The application code creates no table, column or index:
   a test fails if it tries, and CI checks that the ORM models match the migrated schema. The SQL uses PostgreSQL features

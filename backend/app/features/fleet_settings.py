@@ -1,16 +1,22 @@
 """Per-company thresholds, severity settings and event policy."""
 
 import json
+from dataclasses import dataclass
+from typing import Literal
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..api_app import app
 from ..audit import audit
 from ..auth import allow, current_user, scope
 from ..db import get_db
-from ..models import AppSetting, Company, CompanyDrivingSettings, User
+from ..models import AppSetting, Company, CompanyClassThresholds, CompanyDrivingSettings, User, Vehicle
+from ..speed_limits import SpeedLimits
+
+VEHICLE_CLASSES = ('LV', 'HV')  # light vehicle, heavy vehicle
 
 class Thresholds(BaseModel):
     speeding_kmh: float = Field(ge=20,le=200)
@@ -18,6 +24,9 @@ class Thresholds(BaseModel):
     harsh_brake_ms2: float = Field(ge=1,le=10)
     aggressive_brake_ms2: float | None = Field(default=None,ge=1,le=20)
     aggressive_accel_ms2: float | None = Field(default=None,ge=1,le=20)
+    # Which vehicles the values are for: every vehicle (the company-wide values, and any LV/HV values are cleared),
+    # only light vehicles (LV) or only heavy vehicles (HV).
+    apply_to: Literal['all','LV','HV'] = 'all'
 
 def thresholds(db,cid):
     t=db.get(CompanyDrivingSettings,cid)
@@ -31,6 +40,58 @@ def severity_settings(db,cid):
     return {'aggressive_brake_ms2':saved.get('aggressive_brake_ms2',t.harsh_brake_ms2*1.5),
             'aggressive_accel_ms2':saved.get('aggressive_accel_ms2',t.harsh_accel_ms2*1.5)}
 
+@dataclass(frozen=True)
+class EventValues:
+    """The event values that apply to one vehicle: speeding limit, harsh and severe acceleration and braking (m/s2)."""
+    speeding_kmh: float
+    harsh_accel_ms2: float
+    harsh_brake_ms2: float
+    aggressive_accel_ms2: float
+    aggressive_brake_ms2: float
+    own: bool = False  # True when the class has values of its own; False when it follows the company-wide values
+
+def company_event_values(db,cid):
+    t=thresholds(db,cid);sev=severity_settings(db,cid)
+    return EventValues(t.speeding_kmh,t.harsh_accel_ms2,t.harsh_brake_ms2,sev['aggressive_accel_ms2'],sev['aggressive_brake_ms2'])
+
+def _class_rows(db,cid):
+    return {r.vehicle_class:r for r in db.scalars(select(CompanyClassThresholds).where(CompanyClassThresholds.company_id==cid)).all()}
+
+def _values_of(row):
+    return EventValues(row.speeding_kmh,row.harsh_accel_ms2,row.harsh_brake_ms2,row.aggressive_accel_ms2,row.aggressive_brake_ms2,own=True)
+
+def event_values(db,cid,vehicle_class=None):
+    """Values for a vehicle class; the company-wide values when the class has none of its own (or no class is known)."""
+    row=_class_rows(db,cid).get(vehicle_class) if vehicle_class in VEHICLE_CLASSES else None
+    return _values_of(row) if row is not None else company_event_values(db,cid)
+
+def event_values_for_vehicle(db,cid,vehicle_id):
+    """Values for the vehicle of a trip. A company without LV/HV values costs one small query and no vehicle lookup."""
+    rows=_class_rows(db,cid)
+    if not rows or vehicle_id is None:return company_event_values(db,cid)
+    cls=db.scalar(select(Vehicle.vehicle_class).where(Vehicle.id==vehicle_id,Vehicle.company_id==cid))
+    return _values_of(rows[cls]) if cls in rows else company_event_values(db,cid)
+
+def speed_limits_for_trips(db,cid,trips):
+    """The speeding limit of every trip in `trips` (one lookup for the whole list), for scoring and reports."""
+    base=thresholds(db,cid).speeding_kmh
+    rows=_class_rows(db,cid)
+    trips=list(trips or [])
+    if not rows or not trips:return SpeedLimits(base)
+    classes=dict(db.execute(select(Vehicle.id,Vehicle.vehicle_class).where(Vehicle.id.in_({t.vehicle_id for t in trips}))).all())
+    return SpeedLimits(base,{t.id:rows[classes[t.vehicle_id]].speeding_kmh for t in trips
+                             if classes.get(t.vehicle_id) in rows})
+
+def class_values_view(db,cid):
+    """What the settings screen shows: the values in use for each class and whether the class has values of its own."""
+    rows=_class_rows(db,cid)
+    out={}
+    for cls in VEHICLE_CLASSES:
+        v=_values_of(rows[cls]) if cls in rows else company_event_values(db,cid)
+        out[cls]={'speeding_kmh':v.speeding_kmh,'harsh_accel_ms2':v.harsh_accel_ms2,'harsh_brake_ms2':v.harsh_brake_ms2,
+                  'aggressive_accel_ms2':v.aggressive_accel_ms2,'aggressive_brake_ms2':v.aggressive_brake_ms2,'own':v.own}
+    return out
+
 @app.get('/api/v1/fleet/settings')
 def fleet_settings(company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
@@ -38,7 +99,8 @@ def fleet_settings(company_id:int|None=None,db:Session=Depends(get_db),user:User
     if cid is None: raise HTTPException(422,'Choose a company')
     scope(user,cid)
     t=thresholds(db,cid)
-    return {'company_id':cid,'speeding_kmh':t.speeding_kmh,'harsh_accel_ms2':t.harsh_accel_ms2,'harsh_brake_ms2':t.harsh_brake_ms2,**severity_settings(db,cid)}
+    return {'company_id':cid,'speeding_kmh':t.speeding_kmh,'harsh_accel_ms2':t.harsh_accel_ms2,'harsh_brake_ms2':t.harsh_brake_ms2,**severity_settings(db,cid),
+            'classes':class_values_view(db,cid)}
 
 @app.put('/api/v1/fleet/settings')
 def save_fleet_settings(data:Thresholds,company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
@@ -46,17 +108,28 @@ def save_fleet_settings(data:Thresholds,company_id:int|None=None,db:Session=Depe
     cid=company_id if user.role=='super_admin' else user.company_id
     if cid is None or not db.get(Company,cid): raise HTTPException(422,'Choose a valid company')
     scope(user,cid)
-    t=db.get(CompanyDrivingSettings,cid)
-    if not t: t=CompanyDrivingSettings(company_id=cid);db.add(t)
-    for k in ('speeding_kmh','harsh_accel_ms2','harsh_brake_ms2'):setattr(t,k,getattr(data,k))
     severity={'aggressive_brake_ms2':data.aggressive_brake_ms2 or data.harsh_brake_ms2*1.5,'aggressive_accel_ms2':data.aggressive_accel_ms2 or data.harsh_accel_ms2*1.5}
     if severity['aggressive_brake_ms2']<=data.harsh_brake_ms2 or severity['aggressive_accel_ms2']<=data.harsh_accel_ms2:raise HTTPException(422,'Aggressive thresholds must exceed harsh thresholds')
-    row=db.get(AppSetting,f'severity_policy:{cid}')
-    if row:row.value=json.dumps(severity)
-    else:db.add(AppSetting(key=f'severity_policy:{cid}',value=json.dumps(severity)))
-    audit(db,'settings.thresholds_update',actor=user,target_type='company',target_id=cid,company_id=cid,detail={'speeding_kmh':data.speeding_kmh,'harsh_accel_ms2':data.harsh_accel_ms2,'harsh_brake_ms2':data.harsh_brake_ms2})
+    if data.apply_to=='all':
+        # the company-wide values, and both classes follow them again (an LV/HV row of their own is removed)
+        t=db.get(CompanyDrivingSettings,cid)
+        if not t: t=CompanyDrivingSettings(company_id=cid);db.add(t)
+        for k in ('speeding_kmh','harsh_accel_ms2','harsh_brake_ms2'):setattr(t,k,getattr(data,k))
+        row=db.get(AppSetting,f'severity_policy:{cid}')
+        if row:row.value=json.dumps(severity)
+        else:db.add(AppSetting(key=f'severity_policy:{cid}',value=json.dumps(severity)))
+        db.execute(delete(CompanyClassThresholds).where(CompanyClassThresholds.company_id==cid))
+    else:
+        # only this class gets the values; the company-wide values and the other class stay as they are
+        row=db.get(CompanyClassThresholds,(cid,data.apply_to))
+        if row is None:
+            row=CompanyClassThresholds(company_id=cid,vehicle_class=data.apply_to);db.add(row)
+        row.speeding_kmh=data.speeding_kmh;row.harsh_accel_ms2=data.harsh_accel_ms2;row.harsh_brake_ms2=data.harsh_brake_ms2
+        row.aggressive_accel_ms2=severity['aggressive_accel_ms2'];row.aggressive_brake_ms2=severity['aggressive_brake_ms2']
+    audit(db,'settings.thresholds_update',actor=user,target_type='company',target_id=cid,company_id=cid,
+          detail={'apply_to':data.apply_to,'speeding_kmh':data.speeding_kmh,'harsh_accel_ms2':data.harsh_accel_ms2,'harsh_brake_ms2':data.harsh_brake_ms2})
     db.commit()
-    return {'company_id':cid,**data.model_dump(),**severity}
+    return {'company_id':cid,**data.model_dump(),**severity,'classes':class_values_view(db,cid)}
 
 EVENT_KINDS = ('speeding', 'excessive_speeding', 'harsh_acceleration', 'excessive_harsh_acceleration', 'harsh_braking', 'excessive_harsh_braking', 'harsh_cornering', 'geofence_entry', 'geofence_exit', 'geofence_restricted')
 
