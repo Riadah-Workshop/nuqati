@@ -402,7 +402,7 @@ jobs:
           LC_ALL=C comm -13 before.sorted after.sorted > added.txt
           sed 's/^/    + /' added.txt
           test -s added.txt
-          must_not grep -qvE 'user_mfa|announcement|recognition|vehicle_service|vehicle_class|class_thresholds|account_type|driver_photos|vehicle_photos|billing_|company_subscriptions' added.txt
+          must_not grep -qvE 'user_mfa|announcement|recognition|vehicle_service|vehicle_class|class_thresholds|account_type|driver_photos|vehicle_photos|billing_|company_subscriptions|push_devices' added.txt
           # and the adopted database ends up with exactly the schema of a new one
           diff -u fresh.txt after.txt
           test "$(sql existing "SELECT count(*) FROM pg_namespace WHERE nspname='nuqati_baseline_check'")" = "0"
