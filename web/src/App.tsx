@@ -18,6 +18,8 @@ import ConceptFleetReports, {type ConceptReportKind} from './ConceptFleetReports
 import HardwareDevices from './HardwareDevices';
 import SmartOilEstimator from './SmartOilEstimator';
 import ServiceRecords from './ServiceRecords';
+import { sendPhoto } from './photoApi';
+import { photoWords } from './photoUi';
 import FleetPositionMap from './FleetPositionMap';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import TripDialog from './TripDialog';
@@ -309,12 +311,20 @@ export default function App() {
     if(!Number(me?.role==='super_admin'?activeCompanyId:me?.company_id)){setMessage(lang==='en'?'Select a company in the top bar first':'اختر شركة من الشريط العلوي أولاً');return;}
     setEditingDriver(null);setCreatingDriver(true);setTab('drivers');setMessage('');
   }
-  async function createDriverFromEditor(driver:NewDriver){
-    await request('/api/v1/drivers/onboard',{method:'POST',body:JSON.stringify(driver)});
+  // The photo chosen on the add page is sent once the driver or vehicle exists. If it cannot be saved the record is still added and the
+  // message says so, because adding it again would create a second record.
+  async function sendNewPhoto(kind:'drivers'|'vehicles',ownerId:unknown,photo:Blob|null|undefined):Promise<string>{
+    if(!photo||!token||typeof ownerId!=='number')return '';
+    try{await sendPhoto(API,token,kind,ownerId,photo,photoWords(kind,lang,false).couldNotSave);return '';}
+    catch(err){return ' '+(lang==='en'?'The photo was NOT saved: ':'لم تُحفظ الصورة: ')+(err instanceof Error?err.message:'')+' '+(lang==='en'?'Open it and add the photo again.':'افتح السجل وأضف الصورة مرة أخرى.');}
+  }
+  async function createDriverFromEditor(driver:NewDriver,photo?:Blob|null){
+    const created=await request('/api/v1/drivers/onboard',{method:'POST',body:JSON.stringify(driver)});
+    const photoNote=await sendNewPhoto('drivers',created?.driver_id,photo);
     setCreatingDriver(false);await load();await loadDriverExtras();
-    setMessage(driver.vehicle_id!==null
+    setMessage((driver.vehicle_id!==null
       ?(lang==='en'?'Driver account and vehicle link created. Share the private temporary password securely.':'تم إنشاء حساب السائق وربطه بالمركبة. سلّم كلمة المرور المؤقتة الخاصة بشكل آمن.')
-      :(lang==='en'?'Driver account created without a vehicle. Driver will select a company plate in My Vehicle after login.':'تم إنشاء حساب السائق بدون مركبة. سيختار السائق لوحة الشركة من التطبيق بعد الدخول.'));
+      :(lang==='en'?'Driver account created without a vehicle. Driver will select a company plate in My Vehicle after login.':'تم إنشاء حساب السائق بدون مركبة. سيختار السائق لوحة الشركة من التطبيق بعد الدخول.'))+photoNote);
   }
 
   const [listSearch,setListSearch]=useState('');
@@ -487,13 +497,14 @@ export default function App() {
     if(!activeCompanyId){setMessage(lang==='en'?'Add a company first.':'أضف شركة أولًا.');return;}
     setEditingVehicleId(null);setCreatingVehicle(true);setTab('vehicles');setMessage('');
   }
-  async function createVehicleFromEditor(vehicle:NewVehicle){
+  async function createVehicleFromEditor(vehicle:NewVehicle,photo?:Blob|null){
     if(vehicleSaving)return;
     setVehicleSaving(true);
     try{
-      await request('/api/v1/vehicles',{method:'POST',body:JSON.stringify(vehicle)});
+      const created=await request('/api/v1/vehicles',{method:'POST',body:JSON.stringify(vehicle)});
+      const photoNote=await sendNewPhoto('vehicles',created?.id,photo);
       await load();setCreatingVehicle(false);
-      setMessage(lang==='en'?'Vehicle added.':'تمت إضافة السيارة.');
+      setMessage((lang==='en'?'Vehicle added.':'تمت إضافة السيارة.')+photoNote);
     }finally{setVehicleSaving(false);}
   }
   async function saveVehicleEdit(changes:VehicleUpdate){
@@ -1616,7 +1627,7 @@ export default function App() {
         ? <VehicleEditPage key="new-vehicle" vehicle={null} companyId={Number(activeCompanyId)}
             companyName={companies.find(c=>String(c.id)===activeCompanyId)?.name||`#${activeCompanyId}`}
             drivers={drivers} vehicles={vehicles} lang={lang} canEdit canCorrectOdometer={false}
-            onClose={()=>setCreatingVehicle(false)} onSave={async()=>{}} onCreate={createVehicleFromEditor}/>
+            onClose={()=>setCreatingVehicle(false)} onSave={async()=>{}} onCreate={createVehicleFromEditor} photo={token?{api:API,token}:undefined}/>
         : editingVehicleId!==null
         ? (()=>{const target=vehicles.find(v=>v.id===editingVehicleId);
           return target?<VehicleEditPage key={target.id} vehicle={target} companyId={target.company_id}
@@ -1624,7 +1635,7 @@ export default function App() {
             drivers={drivers} vehicles={vehicles} lang={lang}
             canEdit={me.role==='super_admin'||me.role==='company_admin'}
             canCorrectOdometer={me.role==='super_admin'}
-            onClose={()=>setEditingVehicleId(null)} onSave={saveVehicleEdit}/>
+            onClose={()=>setEditingVehicleId(null)} onSave={saveVehicleEdit} photo={token?{api:API,token}:undefined}/>
            :<section className="panel"><p>{lang==='en'?'Vehicle not found.':'تعذر العثور على المركبة.'}</p><button type="button" className="refresh" onClick={()=>setEditingVehicleId(null)}>{lang==='en'?'Back to vehicles':'العودة للمركبات'}</button></section>;
         })()
         : <section className="panel"><div className="panel-heading"><div><h3>{lang==='en'?'Vehicle Management':'إدارة السيارات'}</h3><p>{lang==='en'?'Click a vehicle to open its complete editor. Changes are saved once.':'اضغط على المركبة لفتح صفحة تعديل جميع الحقول وحفظها مرة واحدة.'}</p></div></div>
@@ -1638,7 +1649,7 @@ export default function App() {
           {!(vehicleViewCompany||vehicleViewSearch.trim())&&<div className="nq-selection-empty">{lang==='en'?'Choose a company or search a plate number to view vehicles.':'اختر شركة أو ابحث عن لوحة لعرض المركبات.'}</div>}
           <details className="nq-ve-add-form"><summary>{lang==='en'?'GPS hardware devices':'أجهزة تتبع GPS'}</summary><HardwareDevices key={activeCompanyId} vehicles={visibleVehicles} token={token} lang={lang}/></details>
         </section>)}
-      {tab==='drivers' && (creatingDriver ? <DriverEditPage key="new-driver" driver={null} details={null} lang={lang} companyId={Number(me.role==='super_admin'?activeCompanyId:me.company_id)} companyName={companies.find(c=>c.id===Number(me.role==='super_admin'?activeCompanyId:me.company_id))?.name||`#${me.role==='super_admin'?activeCompanyId:me.company_id}`} needsSite={siteRequired(activeAccount)} vehicles={vehicles} onClose={()=>setCreatingDriver(false)} onSave={async()=>{}} onCreate={createDriverFromEditor}/> : editingDriver!==null ? (()=>{const d=drivers.find(item=>item.id===editingDriver);const details=driverDetails[String(editingDriver)];return driverEditorLoading?<section className="panel"><p>{lang==='en'?'Loading driver details…':'جارٍ تحميل بيانات السائق…'}</p></section>:d&&details?<DriverEditPage key={d.id} driver={d} details={details} lang={lang} companyId={d.company_id} needsSite={siteRequired(companies.find(c=>c.id===d.company_id))} companyName={companies.find(c=>c.id===d.company_id)?.name||`#${d.company_id}`} vehicles={vehicles} lastLogin={driverLogins[String(d.id)]} onClose={()=>setEditingDriver(null)} onSave={saveDriverEdit} canManageAccess={me.role==='super_admin'||me.role==='company_admin'} deviceSession={driverSession} onReleaseDevice={releaseDriverDevice} onResetPassword={resetDriverPassword}/>:<section className="panel"><p>{lang==='en'?'Driver details unavailable.':'بيانات السائق غير متاحة.'}</p><button type="button" className="refresh" onClick={()=>setEditingDriver(null)}>{lang==='en'?'Back to drivers':'العودة للسائقين'}</button></section>;})() : <section className="panel"><div className="panel-heading"><div><h3>{lang==='en'?'Driver Management':'إدارة السائقين'}</h3><p>{lang==='en'?'Click any driver to open the unified editor. Edit the profile and assignment, then save once.':'اضغط على السائق لفتح صفحة تعديل البيانات والتعيين وحفظها مرة واحدة.'}</p></div></div>{(me.role==='super_admin'||me.role==='company_admin'||me.role==='fleet_manager')&&<button type="button" className="primary" style={{marginBottom:20}} onClick={beginDriverCreate}><Plus size={16}/> {lang==='en'?'Add a driver':'إضافة سائق'}</button>}<h3>{lang==='en'?'Registered drivers':'السائقون المسجلون'}</h3><button type="button" className="refresh" onClick={loadDriverExtras}>{lang==='en'?'Refresh app login acknowledgments':'تحديث سجلات دخول التطبيق'}</button>{(driverViewCompany||driverViewSearch.trim())?<div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Name':'الاسم'}</th><th>{lang==='en'?'Phone':'الهاتف'}</th><th>{lang==='en'?'Company':'الشركة'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Vehicle':'السيارة'}</th><th>{lang==='en'?'App login acknowledgment (UTC)':'تأكيد دخول التطبيق (بالتوقيت العالمي)'}</th>{me.role==='super_admin'&&<th>{lang==='en'?'Actions':'الإجراءات'}</th>}</tr></thead><tbody>{visibleDriverRows.map(d=><tr key={d.id} className={me.role==='super_admin'?'nq-ve-row-clickable':''} onClick={()=>{if(me.role==='super_admin')void beginDriverEdit(d);}}><td>{me.role==='super_admin'?<button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();void beginDriverEdit(d);}}>{d.full_name}</button>:d.full_name}</td><td>{d.phone}</td><td>{companies.find(c=>c.id===d.company_id)?.name}</td><td>{lang==='en'?d.status:({active:'نشط',inactive:'غير نشط',archived:'مؤرشف'} as Record<string,string>)[d.status]||d.status}</td><td>{vehicles.find(v=>v.assigned_driver_id===d.id)?.plate_number||(lang==='en'?'Not assigned':'غير معيّن')}</td><td>{driverLogins[String(d.id)]?new Date(driverLogins[String(d.id)]).toLocaleString(lang==='ar'?'ar-SA':'en-GB'):(lang==='en'?'Never acknowledged':'لم يتم تأكيد الدخول')}</td>{me.role==='super_admin'&&<td><RowMenu lang={lang} label={lang==='en'?`Actions for ${d.full_name}`:`إجراءات ${d.full_name}`} items={[
+      {tab==='drivers' && (creatingDriver ? <DriverEditPage key="new-driver" driver={null} details={null} lang={lang} companyId={Number(me.role==='super_admin'?activeCompanyId:me.company_id)} companyName={companies.find(c=>c.id===Number(me.role==='super_admin'?activeCompanyId:me.company_id))?.name||`#${me.role==='super_admin'?activeCompanyId:me.company_id}`} needsSite={siteRequired(activeAccount)} vehicles={vehicles} onClose={()=>setCreatingDriver(false)} onSave={async()=>{}} onCreate={createDriverFromEditor} photo={token?{api:API,token}:undefined}/> : editingDriver!==null ? (()=>{const d=drivers.find(item=>item.id===editingDriver);const details=driverDetails[String(editingDriver)];return driverEditorLoading?<section className="panel"><p>{lang==='en'?'Loading driver details…':'جارٍ تحميل بيانات السائق…'}</p></section>:d&&details?<DriverEditPage key={d.id} driver={d} details={details} lang={lang} companyId={d.company_id} needsSite={siteRequired(companies.find(c=>c.id===d.company_id))} companyName={companies.find(c=>c.id===d.company_id)?.name||`#${d.company_id}`} vehicles={vehicles} lastLogin={driverLogins[String(d.id)]} onClose={()=>setEditingDriver(null)} onSave={saveDriverEdit} photo={token?{api:API,token}:undefined} canManageAccess={me.role==='super_admin'||me.role==='company_admin'} deviceSession={driverSession} onReleaseDevice={releaseDriverDevice} onResetPassword={resetDriverPassword}/>:<section className="panel"><p>{lang==='en'?'Driver details unavailable.':'بيانات السائق غير متاحة.'}</p><button type="button" className="refresh" onClick={()=>setEditingDriver(null)}>{lang==='en'?'Back to drivers':'العودة للسائقين'}</button></section>;})() : <section className="panel"><div className="panel-heading"><div><h3>{lang==='en'?'Driver Management':'إدارة السائقين'}</h3><p>{lang==='en'?'Click any driver to open the unified editor. Edit the profile and assignment, then save once.':'اضغط على السائق لفتح صفحة تعديل البيانات والتعيين وحفظها مرة واحدة.'}</p></div></div>{(me.role==='super_admin'||me.role==='company_admin'||me.role==='fleet_manager')&&<button type="button" className="primary" style={{marginBottom:20}} onClick={beginDriverCreate}><Plus size={16}/> {lang==='en'?'Add a driver':'إضافة سائق'}</button>}<h3>{lang==='en'?'Registered drivers':'السائقون المسجلون'}</h3><button type="button" className="refresh" onClick={loadDriverExtras}>{lang==='en'?'Refresh app login acknowledgments':'تحديث سجلات دخول التطبيق'}</button>{(driverViewCompany||driverViewSearch.trim())?<div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Name':'الاسم'}</th><th>{lang==='en'?'Phone':'الهاتف'}</th><th>{lang==='en'?'Company':'الشركة'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Vehicle':'السيارة'}</th><th>{lang==='en'?'App login acknowledgment (UTC)':'تأكيد دخول التطبيق (بالتوقيت العالمي)'}</th>{me.role==='super_admin'&&<th>{lang==='en'?'Actions':'الإجراءات'}</th>}</tr></thead><tbody>{visibleDriverRows.map(d=><tr key={d.id} className={me.role==='super_admin'?'nq-ve-row-clickable':''} onClick={()=>{if(me.role==='super_admin')void beginDriverEdit(d);}}><td>{me.role==='super_admin'?<button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();void beginDriverEdit(d);}}>{d.full_name}</button>:d.full_name}</td><td>{d.phone}</td><td>{companies.find(c=>c.id===d.company_id)?.name}</td><td>{lang==='en'?d.status:({active:'نشط',inactive:'غير نشط',archived:'مؤرشف'} as Record<string,string>)[d.status]||d.status}</td><td>{vehicles.find(v=>v.assigned_driver_id===d.id)?.plate_number||(lang==='en'?'Not assigned':'غير معيّن')}</td><td>{driverLogins[String(d.id)]?new Date(driverLogins[String(d.id)]).toLocaleString(lang==='ar'?'ar-SA':'en-GB'):(lang==='en'?'Never acknowledged':'لم يتم تأكيد الدخول')}</td>{me.role==='super_admin'&&<td><RowMenu lang={lang} label={lang==='en'?`Actions for ${d.full_name}`:`إجراءات ${d.full_name}`} items={[
               {id:'edit',icon:<Pencil size={15}/>,label:lang==='en'?'Edit all fields':'تعديل جميع الحقول',onSelect:()=>{void beginDriverEdit(d);}},
               {id:'delete',danger:true,icon:<Trash2 size={15}/>,label:lang==='en'?'Delete':'حذف',onSelect:()=>{void adminDelete('drivers',d.id);}},
             ]}/></td>}</tr>)}</tbody></table>{!visibleDriverRows.length&&<div className="nq-selection-empty">{lang==='en'?'No matching drivers.':'لا يوجد سائقون مطابقون.'}</div>}</div>:<div className="nq-selection-empty">{lang==='en'?'Choose a company or search for a driver to display records.':'اختر الشركة أو ابحث عن سائق لعرض السجلات.'}</div>}</section>)}

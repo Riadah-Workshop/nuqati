@@ -55,7 +55,7 @@ const buttonWith = (start) => $$('.nq-vehicle-editor button').find((b) => text(b
 const root = createRoot(document.getElementById('root'));
 
 // every call the page makes to its owner, and every confirm() it raises
-const calls = { created: [], saved: [], closed: 0 };
+const calls = { created: [], photos: [], saved: [], closed: 0 };
 const confirms = [];
 let confirmAnswer = true;
 window.confirm = (message) => { confirms.push(message); return confirmAnswer; };
@@ -66,7 +66,7 @@ async function show(props) {
     needsSite vehicles={all} lang="en" lastLogin="2026-11-20T08:30:00Z"
     onClose={() => { calls.closed += 1; }}
     onSave={async (changes) => { await sleep(120); if (props.failSave) throw new Error(props.failSave); calls.saved.push(changes); }}
-    onCreate={async (driver) => { await sleep(120); if (props.failCreate) throw new Error(props.failCreate); calls.created.push(driver); }}
+    onCreate={async (driver, photo) => { await sleep(120); if (props.failCreate) throw new Error(props.failCreate); calls.created.push(driver); calls.photos.push(photo ?? null); }}
     {...props} /></div>);
   // React draws on its own schedule: wait until THIS scene is on the screen, not the one before it
   await waitFor(() => $(`#host[data-scene="${props.k}"] .nq-vehicle-editor`));
@@ -211,6 +211,39 @@ async function addingCancel() {
   check('add: "yes" closes it', calls.closed === closedBefore + 1);
 }
 
+// ---------------------------------------------------------------- scene 1b: the photo block of the add page
+
+async function addingWithAPhoto() {
+  await show({ k: 'add-no-access', driver: null, details: null });
+  check('photo (add): without the access given the page has no photo block', !$('#nq-driver-photo'));
+  window.fetch = async () => { throw new Error('the add page must not ask the server about a photo that cannot exist yet'); };
+  await show({ k: 'add-photo', driver: null, details: null, photo: { api: 'https://nuqati.test', token: 't' } });
+  const block = $('#nq-driver-photo');
+  check('photo (add): the block is there and says the photo is saved when the driver is added', Boolean(block) && /Driver photo/.test(text(block)) && /saved when you add the driver/.test(text(block)), text(block));
+  check('photo (add): the block is a section of the page, between the vehicle and the sign-in sections', Boolean(block) && block.classList.contains('nq-ve-section') && block.previousElementSibling && block.previousElementSibling.id === 'nq-driver-assignment' && block.nextElementSibling && block.nextElementSibling.id === 'nq-driver-signin');
+  setValue(box('Full name'), 'Omar Saleh'); setValue(box('Mobile number'), '0501112233'); setValue(box('ID / Iqama number'), '2345678901');
+  setValue(box('Site / Branch'), 'Jeddah'); setValue(box('Private temporary password'), 'a-long-private-one');
+  // a real picture is chosen in the photo block
+  const canvas = document.createElement('canvas'); canvas.width = 900; canvas.height = 600;
+  const g = canvas.getContext('2d'); g.fillStyle = '#3366aa'; g.fillRect(0, 0, 900, 600); g.fillStyle = '#ffcc00'; g.fillRect(200, 100, 300, 300);
+  const file = new File([await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))], 'me.jpg', { type: 'image/jpeg' });
+  const transfer = new DataTransfer(); transfer.items.add(file);
+  const input = $('input[type="file"]', block); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => $('img.nq-photo-img', block));
+  check('photo (add): the chosen picture is shown at once', Boolean($('img.nq-photo-img', block)));
+  const before = calls.created.length;
+  submit();
+  await waitFor(() => calls.created.length === before + 1);
+  check('photo (add): one press hands the driver AND the prepared photo to the page that sends them', calls.created.length === before + 1 && calls.photos[before] instanceof Blob && calls.photos[before].type === 'image/jpeg' && calls.photos[before].size > 500, String(calls.photos[before] && calls.photos[before].size));
+  // a second driver without a picture: nothing is handed up
+  await show({ k: 'add-photo-none', driver: null, details: null, photo: { api: 'https://nuqati.test', token: 't' } });
+  setValue(box('Full name'), 'Sami Nasser'); setValue(box('Mobile number'), '0507778899'); setValue(box('ID / Iqama number'), '2345678902');
+  setValue(box('Site / Branch'), 'Jeddah'); setValue(box('Private temporary password'), 'a-long-private-two');
+  submit();
+  await waitFor(() => calls.created.length === before + 2);
+  check('photo (add): without a picture none is handed up', calls.photos[before + 1] === null, String(calls.photos[before + 1]));
+}
+
 // ---------------------------------------------------------------- scene 2: editing a driver
 
 async function editing(canManageAccess, name) {
@@ -321,7 +354,7 @@ async function arabic() {
   await sleep(100);
   if (BREAK === 'wide') { const style = document.createElement('style'); style.textContent = '.nq-ve-fields input{min-width:1400px !important}'; document.head.appendChild(style); }
   for (const [name, run] of [
-    ['adding', adding], ['adding without a vehicle', addingWithoutVehicle], ['adding for an individual', addingForAnIndividual],
+    ['adding', adding], ['adding with a photo', addingWithAPhoto], ['adding without a vehicle', addingWithoutVehicle], ['adding for an individual', addingForAnIndividual],
     ['adding, refused', addingRefused], ['adding, nothing to save', addingNothingToSave], ['adding, cancel', addingCancel],
     ['editing with the sign-in controls', () => editing(true, 'administrator')], ['editing without them', () => editing(false, 'manager')],
     ['editing, refused', editingRefused], ['editing for an individual', editingForAnIndividual], ['Arabic', arabic],

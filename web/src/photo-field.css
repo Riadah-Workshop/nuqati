@@ -1,0 +1,26 @@
+/* The photo of a driver or of a vehicle on the page that edits it (src/ProfilePhoto.tsx). Every rule starts with .nq-photo so nothing else changes. */
+.nq-photo{display:flex;align-items:center;gap:18px;flex-wrap:wrap;min-width:0}
+.nq-photo-frame{flex:0 0 auto;display:grid;place-items:center;overflow:hidden;background:#1d3143;border:1px solid #405a6e;color:#8fb1c4;box-sizing:border-box}
+.nq-photo-drivers .nq-photo-frame{width:112px;height:112px;border-radius:50%}
+.nq-photo-vehicles .nq-photo-frame{width:224px;max-width:100%;aspect-ratio:16/10;border-radius:14px}
+.nq-photo-img{display:block;width:100%;height:100%;object-fit:cover}
+.nq-photo-empty{display:grid;place-items:center;width:100%;height:100%}
+.nq-photo-side{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.nq-photo-side strong{color:#f0f8fc;font-size:14px;font-weight:750}
+.nq-photo-state{color:#a6bac7;font-size:12px}
+.nq-photo-state:empty{display:none}
+.nq-photo-actions{display:flex;flex-wrap:wrap;gap:10px}
+.nq-photo-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border-radius:10px;font-size:12px;font-weight:750;border:1px solid #526479;background:#344657;color:#e5eff7;cursor:pointer;max-width:100%}
+.nq-photo-actions button:hover:not(:disabled){background:#40566d}
+.nq-photo-actions button:disabled{opacity:.53;cursor:not-allowed}
+.nq-photo-actions .nq-photo-choose{background:#b9eb61;border-color:transparent;color:#172b1d}
+.nq-photo-actions .nq-photo-choose:hover:not(:disabled){background:#d1f594}
+.nq-photo-actions .nq-photo-remove{border-color:#7a4650;color:#f3b8c0;background:#3a2530}
+.nq-photo-actions .nq-photo-remove:hover:not(:disabled){background:#4b2f3c}
+.nq-photo-actions button:focus-visible{outline:2px solid #b9eb61;outline-offset:2px}
+.nq-photo-hint{color:#9fb6c5;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.nq-photo-busy,.nq-photo-note,.nq-photo-problem{font-size:12px;line-height:1.5;overflow-wrap:anywhere;max-width:100%}
+.nq-photo-busy{color:#cfe3ee}
+.nq-photo-note{color:#b1ee90}
+.nq-photo-problem{color:#ffb4bd}
+@media(max-width:720px){.nq-photo{gap:12px}.nq-photo-drivers .nq-photo-frame{width:96px;height:96px}.nq-photo-vehicles .nq-photo-frame{width:100%}.nq-photo-side{flex-basis:100%}}

@@ -27,7 +27,7 @@ if (process.env.NQ_CHECK_BUNDLER === 'esbuild') {
   if (!base) throw new Error('NQ_NODE_PATH must point to a node_modules folder with react, react-dom and esbuild');
   const { build } = await import(pathToFileURL(join(base, 'esbuild', 'lib', 'main.js')).href);
   const stub = join(out, 'lucide-stub.js');
-  writeFileSync(stub, ['ArrowLeft', 'ArrowRight', 'BadgeCheck', 'CarFront', 'Check', 'ClipboardList', 'Copy', 'IdCard', 'KeyRound', 'LogOut', 'MapPin', 'Save', 'ShieldCheck', 'Smartphone', 'UserRound', 'Users'].map((name) => `export const ${name} = () => null;`).join(' '));
+  writeFileSync(stub, ['ArrowLeft', 'ArrowRight', 'BadgeCheck', 'Camera', 'CarFront', 'Check', 'ClipboardList', 'Copy', 'IdCard', 'KeyRound', 'LogOut', 'MapPin', 'Save', 'ShieldCheck', 'Smartphone', 'Trash2', 'UserRound', 'Users'].map((name) => `export const ${name} = () => null;`).join(' '));
   await build({
     entryPoints: [entry], bundle: true, format: 'iife', outfile: join(out, 'harness.js'), jsx: 'automatic', loader: { '.tsx': 'tsx', '.ts': 'ts', '.jsx': 'jsx' },
     nodePaths: [base], alias: { 'lucide-react': stub }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warning',

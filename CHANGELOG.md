@@ -82,6 +82,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - The code holds the dashboard's own address (`window.location.origin` of the page where the manager prints), so print from the address your drivers' paper should point to.
 - A certificate printed before this change has no code; opening it again shows the new layout.
 
+### Phase 10.3: a photo of the driver and of the vehicle (dashboard)
+
+#### Added
+- **A photo block on the driver page and on the vehicle page (add and edit).** A manager chooses a picture (JPEG or PNG, from the computer or the phone's camera or gallery) and sees it at once. *Change the photo* replaces it; *Remove the photo* asks first.
+  When editing, the photo is saved the moment it is chosen (it does not wait for Save). When adding, it is kept in the page and sent right after the driver or vehicle is created; if it cannot be sent the driver or vehicle is still added, and the message says the photo was **not** saved so it can be added from the record (adding the record again would make a second one).
+- **The browser makes the picture small before it is sent**: a driver's photo is cropped to the centred square and made at most 512 pixels a side, a vehicle's keeps its whole picture and is made at most 1280 pixels on the longest side (both are never enlarged and get smaller again if the file is still too big), and it is re-drawn as a new JPEG, which also drops the hidden data a phone puts in a photo (where it was taken, the camera). A file that is not a JPEG or PNG, is bigger than 30 MB or is smaller than 32 pixels is refused in words (English and Arabic).
+- **Who can do what.** Driver photo: super administrator, company administrator and fleet manager (set, see, remove). Vehicle photo: set and remove by super administrator and company administrator; seen also by fleet manager, representative and workshop staff. The driver and manager phone apps do not show or send photos in this phase. Another company's driver or vehicle, and one that does not exist, get the same "not found" answer.
+- **API** (all need sign-in; the token goes in a header, never in the address): `GET|PUT|DELETE /api/v1/drivers/{id}/photo`, `GET /api/v1/drivers/{id}/photo/info` and the same four for `/vehicles/{id}`. The picture is answered with `Cache-Control: private, no-store`. Replacing or removing is limited to 20 requests, then 0.1 a second (6 a minute), together with the other report calls.
+- **The server checks the picture again**: it must really be a JPEG or PNG (first and last bytes and a readable size), 32 to 4096 pixels a side, at most 600,000 bytes (the browser aims for 450,000); a too long request is stopped before it is decoded.
+- **Database**: migration `0009` adds `driver_photos` and `vehicle_photos` (one row per driver or vehicle; the picture is stored in the database like the handover photos and the service invoices). A photo goes when its driver or vehicle is deleted. No existing table is changed.
+- **Audit**: `driver.photo_set`, `driver.photo_remove`, `vehicle.photo_set`, `vehicle.photo_remove`, with only the size, the pixels and whether it replaced one. The picture is never in the audit log, the logs or any other answer.
+
+#### Good to know
+- A driver's photo is personal data. It stays when a driver is anonymised (the driver's row stays), so the erasure steps in `docs/compliance/DATA_SUBJECT_REQUESTS.md` now name `driver_photos`. There is no retention period for photos yet (a later change, with the other retention rules).
+- Pictures are not shown in the drivers and vehicles lists in this phase (thumbnails are a possible follow-up).
+- Photos are not in the repository: the tests make their own small synthetic pictures.
+
+#### Tests
+- `backend/test_photos_logic.py`, `test_photos_contract.py`, `test_photos_postgres.py` (see `docs/DEVELOPMENT.md`); `web/tests/photo_ui.test.ts` (the rules and words in English and Arabic); `web/scripts/check-photo-field.mjs` (workflow "Web UI in a real browser": the block alone and on both real pages in headless Chrome, a big phone picture made smaller, refusals, Remove asking first, nothing for a viewer who may not edit, Arabic, a phone-sized window; two broken runs must fail), and a new scene in the driver page check that the add page hands the chosen picture up with the driver.
+
 ### Phase 8.7: one page to add and to edit a driver
 
 #### Changed

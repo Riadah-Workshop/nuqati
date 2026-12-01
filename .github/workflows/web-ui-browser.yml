@@ -26,6 +26,10 @@ name: Web UI in a real browser
 # who can be chosen as the driver, the browser's limits and the page's refusals, one press sending one request, the server's refusal shown
 # on the page, Cancel asking before typing is thrown away, editing sending only what changed (the odometer correction with its reason for a
 # super administrator only), Arabic (right-to-left) and nothing sticking out on a phone; two deliberately broken runs must fail their checks.
+# After that the photo of a driver and of a vehicle (web/scripts/check-photo-field.mjs): the picture block on both pages, choosing a picture and
+# seeing it, a big phone photo made smaller (and the hidden data dropped) before it is sent, a refused file said in words, the server's refusal
+# shown, Remove asking first, nothing sent for a viewer who may not edit, the add page keeping the picture until the record exists, Arabic
+# and a phone-sized window; two deliberately broken runs must fail their checks.
 # Nothing here deploys or publishes anything. It is a separate workflow so it never edits ci.yml.
 
 on:
@@ -84,3 +88,6 @@ jobs:
 
       - name: Vehicle add and edit page works in a real browser
         run: node scripts/check-vehicle-form.mjs
+
+      - name: Driver and vehicle photo block works in a real browser
+        run: node scripts/check-photo-field.mjs
