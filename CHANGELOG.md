@@ -105,6 +105,20 @@ This only adds the field. Applying different event values to LV and HV (speeding
 - Tests: `backend/test_live_share_removed.py` (source-level: no live-share code in the backend or web, no public route in live tracking, the Request position button is still there);
   `test_security_guards.py` no longer lists the public route or the two audited handlers.
 
+### Phase 7.4: the vehicle's papers stay with the vehicle
+
+#### Changed
+- Everything recorded about a vehicle (battery, tyres, oil, spark plugs, with invoices and warranty cards) already belonged to the **vehicle**, not to the driver who recorded it: whoever
+  the vehicle is linked to sees the whole history, warranties and reminders. The **invoice and warranty photos** did not: only the driver who recorded a record could open its files, so a
+  driver who received the vehicle saw "Invoice attached" and could not open it. Now the driver linked to the vehicle **opens the files of every record on it**, including those
+  made by earlier drivers and by managers (`GET /mobile/service-records/{id}/attachments[/{file}]`); the driver app shows **View invoice and warranty files** on every record that has
+  files. A record voided by a manager closes its files to drivers too. A driver who returned the vehicle loses all access (the history follows the link, which the hand-over moves).
+- Unchanged on purpose: a driver **adds** files only to records he made himself (so nobody attaches papers to somebody else's record; a manager does that), and the earlier driver is
+  never named in the history the next driver sees.
+- A **PDF** (managers may upload PDFs) cannot be drawn in the driver app: it says so and points to the dashboard. Photos show in the app.
+- Tests: a PostgreSQL test simulates the hand-over (record by driver 1 and by the manager, the vehicle moves to another driver, he sees and opens everything, adds only his own, driver 1
+  has nothing, a void closes the files, another vehicle's driver still gets 404, nothing was deleted); Flutter tests for the button, the photo and the PDF notice; contract test updated.
+
 ### Phase 6.5a: message inbox and phone notification in the driver app
 
 #### Fixed
