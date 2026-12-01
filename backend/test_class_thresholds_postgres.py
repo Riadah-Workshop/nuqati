@@ -109,7 +109,10 @@ def world():
             db.execute(text('DELETE FROM mobile_gps_sample_receipts WHERE trip_id = ANY(:t)'), {'t': trip_ids})
             db.execute(text('DELETE FROM mobile_trip_client_ids WHERE trip_id = ANY(:t)'), {'t': trip_ids})
             db.execute(text('DELETE FROM trips WHERE id = ANY(:t)'), {'t': trip_ids})
-        db.execute(text("DELETE FROM app_settings WHERE key ~ :rx"), {'rx': f':{out["company_a"]}(:|$)'})  # this company's settings only
+        for company_id in (out['company_a'], out['company_b']):
+            db.execute(text("DELETE FROM app_settings WHERE key ~ :rx"), {'rx': f':{company_id}(:|$)'})  # these two companies' settings only
+            db.execute(text('DELETE FROM company_driving_settings WHERE company_id=:c'), {'c': company_id})  # written when values are applied
+            db.execute(text('DELETE FROM company_event_conditions WHERE company_id=:c'), {'c': company_id})
         db.execute(text('DELETE FROM maintenance_schedules WHERE vehicle_id = ANY(:v)'), {'v': out['vehicles']})  # each new vehicle gets tyre schedules
         db.execute(text('DELETE FROM odometer_readings WHERE vehicle_id = ANY(:v)'), {'v': out['vehicles']})
         db.execute(text('DELETE FROM vehicles WHERE id = ANY(:v)'), {'v': out['vehicles']})
