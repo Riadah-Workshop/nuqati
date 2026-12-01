@@ -43,7 +43,7 @@ jobs:
       - name: Install app sources into lib/
         run: |
           mkdir -p lib
-          for f in main.dart nuqati_network.dart nuqati_adaptive.dart vehicle_handover.dart vehicle_maintenance.dart driver_inbox.dart driver_awards.dart nuqati_home_test.dart; do
+          for f in main.dart nuqati_network.dart nuqati_adaptive.dart vehicle_handover.dart vehicle_maintenance.dart driver_inbox.dart driver_awards.dart nuqati_driver_help.dart nuqati_home_test.dart; do
             test -s "$f" || { echo "ERROR: driver_app/$f is missing"; exit 1; }
             cp "$f" "lib/$f"
           done
@@ -57,6 +57,7 @@ jobs:
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/main.dart lib/nuqati_network.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/vehicle_handover.dart lib/vehicle_maintenance.dart lib/driver_inbox.dart lib/driver_awards.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_adaptive.dart test/adaptive_layout_test.dart test/nuqati_mark_test.dart
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_driver_help.dart test/driver_help_test.dart
 
       # Renders the score ring and the tiles on 7 screen sizes x 6 system font sizes in English, Arabic and Urdu (about 550 cases) and
       # fails on any overflow, on text leaving the circle, or on tiles of one row with different heights.
@@ -83,6 +84,12 @@ jobs:
       # the layout on small phones, large fonts, Arabic and Urdu.
       - name: My awards tests
         run: flutter test --no-pub test/driver_awards_test.dart
+
+      # The iPhone home screen helpers: the pull-down shortcuts (opens and closes on a finger drag, never on a fling), the Low Power Mode banner
+      # and prompt, the page width on a phone held sideways, the position sent with a workshop request, and all of it on every iPhone screen
+      # size (SE to Pro Max, portrait and landscape) x three font sizes x English, Arabic and Urdu.
+      - name: Home screen helper tests (iPhone sizes)
+        run: flutter test --no-pub test/driver_help_test.dart
 
   manager:
     name: Manager app analyze

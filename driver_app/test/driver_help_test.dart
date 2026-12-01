@@ -1,0 +1,462 @@
+// The iPhone home screen helpers (nuqati_driver_help.dart): the pull-down shortcuts, the page width, the Low Power Mode banner and prompt, and
+// the position sent with a workshop request. Run by CI (ci-flutter.yml, job "Driver app analyze"): `flutter test test/driver_help_test.dart`.
+//
+// The test font in flutter_test (Ahem) draws every character as a full-size square, which is wider than any real font, so passing here is a
+// conservative result for layout.
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nuqati_driver/nuqati_adaptive.dart';
+import 'package:nuqati_driver/nuqati_driver_help.dart';
+
+const navy = Color(0xff0b1c30);
+
+/// Logical screen sizes of the iPhones a driver may have, from the smallest (and the "Zoomed" display of larger ones) to the largest,
+/// each in portrait and the wider ones sideways.
+const iphones = <String, Size>{
+  'iPhone SE 1st gen / Display Zoom portrait': Size(320, 568),
+  'iPhone SE 2nd, 3rd gen / 8 portrait': Size(375, 667),
+  'iPhone 12 mini, 13 mini portrait': Size(375, 812),
+  'iPhone 12, 13, 14 portrait': Size(390, 844),
+  'iPhone 14 Pro, 15, 16 portrait': Size(393, 852),
+  'iPhone 16 Pro portrait': Size(402, 874),
+  'iPhone Plus / Pro Max (older) portrait': Size(428, 926),
+  'iPhone 15 Plus, 15 Pro Max portrait': Size(430, 932),
+  'iPhone 16 Pro Max portrait': Size(440, 956),
+  'iPhone SE landscape': Size(667, 375),
+  'iPhone 14 landscape': Size(844, 390),
+  'iPhone 15 Pro Max landscape': Size(932, 430),
+  'iPhone 16 Pro Max landscape': Size(956, 440),
+};
+
+// System font scales a driver can choose; the app clamps them to 0.85 .. 1.35 (so 2.0 must look like 1.35).
+const fontScales = <double>[0.85, 1.0, 1.35, 2.0];
+const languages = <String>['en', 'ar', 'ur'];
+
+Future<void> pumpPhone(
+  WidgetTester tester, {
+  required Size size,
+  required double fontScale,
+  required String language,
+  required Widget Function() content,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      builder: (context, app) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(fontScale)),
+        child: Builder(builder: (inner) => nuqatiClampTextScale(inner, app)),
+      ),
+      home: Scaffold(
+        backgroundColor: navy,
+        // As in main.dart: safe area on the sides, and a page column that is never wider than 600.
+        body: SafeArea(
+          top: false,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final side = nuqatiPageSidePadding(box.maxWidth);
+              return ListView(padding: EdgeInsets.fromLTRB(side, 18, side, 18), children: [content()]);
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
+void expectNoException(WidgetTester tester, String where) {
+  final exception = tester.takeException();
+  expect(exception, isNull, reason: '$where raised: $exception');
+}
+
+/// Like the home screen's action(): a full-width button, at least 50 high.
+Widget actionButton(String label, {VoidCallback? onPressed}) => ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 50),
+      child: ElevatedButton(onPressed: onPressed ?? () {}, child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold))),
+    );
+
+Widget panelWith({required bool open, required String language, int unread = 0, VoidCallback? onToggle}) => NuqatiShortcutsPanel(
+      open: open,
+      language: language,
+      unread: unread,
+      onToggle: onToggle ?? () {},
+      children: [
+        actionButton(unread > 0 ? 'Messages ($unread new)' : 'Messages'),
+        actionButton('My awards'),
+        actionButton('My Vehicle · Receive / Return and a long second line for a large font'),
+      ],
+    );
+
+// A list with the shortcuts panel on top, wired to the pull-down logic like the home screen.
+class Harness extends StatefulWidget {
+  const Harness({super.key, required this.physics, this.enabled = true, this.unread = 0, this.controller});
+
+  final ScrollPhysics physics;
+  final bool enabled;
+  final int unread;
+  final ScrollController? controller;
+
+  @override
+  State<Harness> createState() => HarnessState();
+}
+
+class HarnessState extends State<Harness> {
+  bool open = false;
+  int changes = 0;
+  final reveal = NuqatiPullReveal();
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        body: NuqatiPullRevealHost(
+          reveal: reveal,
+          open: open,
+          enabled: widget.enabled,
+          onChanged: (value) => setState(() {
+            changes++;
+            open = value;
+          }),
+          child: ListView(
+            controller: widget.controller,
+            physics: widget.physics,
+            children: [
+              NuqatiShortcutsPanel(
+                open: open,
+                language: 'en',
+                unread: widget.unread,
+                onToggle: () => setState(() => open = !open),
+                children: const [Text('shortcut-one'), Text('shortcut-two')],
+              ),
+              for (var i = 0; i < 40; i++) SizedBox(height: 80, child: Text('row $i')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const bouncing = BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()); // iPhone
+const clamping = ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()); // Android
+
+void main() {
+  group('page width', () {
+    test('18 on a phone held upright, a centred column of at most 600 when the screen is wider', () {
+      expect(nuqatiPageSidePadding(320), 18);
+      expect(nuqatiPageSidePadding(430), 18);
+      expect(nuqatiPageSidePadding(600), 18);
+      expect(nuqatiPageSidePadding(636), 18);
+      expect(nuqatiPageSidePadding(844), 122);
+      expect(nuqatiPageSidePadding(956), 178);
+      expect(nuqatiPageSidePadding(1024), 212);
+      expect(844 - 2 * nuqatiPageSidePadding(844), 600);
+    });
+  });
+
+  group('pull down to show, swipe up to hide', () {
+    for (final entry in {'iPhone (bouncing list)': bouncing, 'Android (clamping list)': clamping}.entries) {
+      testWidgets('${entry.key}: hidden at first, a finger pull down opens it, a swipe up closes it', (tester) async {
+        await tester.pumpWidget(Harness(physics: entry.value));
+        expect(find.text('shortcut-one'), findsNothing, reason: 'hidden when the screen opens');
+
+        await tester.drag(find.byType(ListView), const Offset(0, 300));
+        await tester.pumpAndSettle();
+        expect(find.text('shortcut-one'), findsOneWidget, reason: 'a pull down from the top opens it');
+        expect(find.text('shortcut-two'), findsOneWidget);
+
+        await tester.drag(find.byType(ListView), const Offset(0, -200));
+        await tester.pumpAndSettle();
+        expect(find.text('shortcut-one'), findsNothing, reason: 'a swipe up closes it');
+      });
+
+      testWidgets('${entry.key}: a small touch or a short pull does not open it', (tester) async {
+        await tester.pumpWidget(Harness(physics: entry.value));
+        await tester.drag(find.byType(ListView), const Offset(0, 40));
+        await tester.pumpAndSettle();
+        expect(find.text('shortcut-one'), findsNothing);
+        await tester.drag(find.byType(ListView), const Offset(0, -100));
+        await tester.pumpAndSettle();
+        expect(find.text('shortcut-one'), findsNothing);
+      });
+
+      testWidgets('${entry.key}: a quick scroll back to the top (a fling) does not open it by accident', (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(Harness(physics: entry.value, controller: controller));
+        controller.jumpTo(1500);
+        await tester.pump();
+        await tester.fling(find.byType(ListView), const Offset(0, 300), 4000);
+        await tester.pumpAndSettle();
+        expect(controller.offset, lessThan(1500), reason: 'the list did scroll up');
+        expect(find.text('shortcut-one'), findsNothing);
+      });
+
+      testWidgets('${entry.key}: when it is switched off nothing opens', (tester) async {
+        await tester.pumpWidget(Harness(physics: entry.value, enabled: false));
+        await tester.drag(find.byType(ListView), const Offset(0, 300));
+        await tester.pumpAndSettle();
+        expect(find.text('shortcut-one'), findsNothing);
+      });
+    }
+
+    testWidgets('the handle opens and closes it with a tap, for a driver who prefers a tap', (tester) async {
+      await tester.pumpWidget(const Harness(physics: bouncing));
+      await tester.tap(find.byKey(const ValueKey('nuqati-shortcuts-handle')));
+      await tester.pumpAndSettle();
+      expect(find.text('shortcut-one'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('nuqati-shortcuts-handle')));
+      await tester.pumpAndSettle();
+      expect(find.text('shortcut-one'), findsNothing);
+    });
+
+    testWidgets('the handle shows the number of unread messages, so a new message is never hidden completely', (tester) async {
+      await tester.pumpWidget(const Harness(physics: bouncing, unread: 3));
+      expect(find.byKey(const ValueKey('nuqati-shortcuts-unread')), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      await tester.pumpWidget(const Harness(physics: bouncing, unread: 120));
+      await tester.pump();
+      expect(find.text('99+'), findsOneWidget);
+      await tester.pumpWidget(const Harness(physics: bouncing, unread: 0));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('nuqati-shortcuts-unread')), findsNothing);
+    });
+
+    testWidgets('the words follow the language', (tester) async {
+      for (final entry in {
+        'en': ['Messages · My vehicle · My awards', 'Pull down to show'],
+        'ar': ['الرسائل · مركبتي · جوائزي', 'اسحب للأسفل للإظهار'],
+        'ur': ['پیغامات · میری گاڑی · میرے اعزازات', 'دکھانے کے لیے نیچے کھینچیں'],
+      }.entries) {
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: panelWith(open: false, language: entry.key))));
+        for (final text in entry.value) {
+          expect(find.text(text), findsOneWidget, reason: '${entry.key}: $text');
+        }
+      }
+    });
+  });
+
+  group('Low Power Mode', () {
+    test('every text exists in English, Arabic and Urdu and says how to turn the mode off', () {
+      final seen = <String>{};
+      for (final language in languages) {
+        final words = nuqatiPowerSaveWords(language);
+        for (final text in [words.title, words.message, words.tip, words.openSettings, words.check, words.later]) {
+          expect(text.trim(), isNotEmpty, reason: language);
+        }
+        expect(seen.add(words.message), isTrue, reason: '$language must not repeat another language');
+      }
+      expect(nuqatiPowerSaveWords('en').title, 'Low Power Mode is on');
+      expect(nuqatiPowerSaveWords('en').message, contains('Settings > Battery > Low Power Mode'));
+      expect(nuqatiPowerSaveWords('en').tip, contains('Shortcuts'));
+      expect(nuqatiPowerSaveWords('xx').title, nuqatiPowerSaveWords('en').title, reason: 'an unknown language is English');
+    });
+
+    testWidgets('the banner shows the words, cannot be dismissed, and its two buttons work', (tester) async {
+      var opened = 0, checked = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: NuqatiPowerSaveBanner(language: 'en', onOpenSettings: () => opened++, onCheck: () => checked++)),
+      ));
+      expect(find.text('Low Power Mode is on'), findsOneWidget);
+      expect(find.byType(Dismissible), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('nuqati-power-save-open-settings')));
+      await tester.tap(find.byKey(const ValueKey('nuqati-power-save-check')));
+      expect(opened, 1);
+      expect(checked, 1);
+    });
+
+    testWidgets('the banner reads right to left in Arabic and Urdu', (tester) async {
+      for (final entry in {'en': TextDirection.ltr, 'ar': TextDirection.rtl, 'ur': TextDirection.rtl}.entries) {
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: NuqatiPowerSaveBanner(language: entry.key, onOpenSettings: () {}, onCheck: () {})),
+        ));
+        final context = tester.element(find.byKey(const ValueKey('nuqati-power-save-banner')));
+        expect(Directionality.of(context), entry.value, reason: entry.key);
+      }
+    });
+
+    Widget promptApp(void Function() onOpen, {String language = 'en'}) => MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => showNuqatiPowerSavePrompt(context, language: language, onOpenSettings: onOpen),
+                  child: const Text('go'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    testWidgets('the prompt cannot be closed by touching outside it; "Open Settings" opens the settings and closes it', (tester) async {
+      var opened = 0;
+      await tester.pumpWidget(promptApp(() => opened++));
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('nuqati-power-save-dialog')), findsOneWidget);
+      expect(find.textContaining('Shortcuts'), findsOneWidget, reason: 'the tip about the automation is in the prompt');
+
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('nuqati-power-save-dialog')), findsOneWidget, reason: 'a touch outside does not close it');
+
+      await tester.tap(find.text('Open Settings'));
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+      expect(find.byKey(const ValueKey('nuqati-power-save-dialog')), findsNothing);
+    });
+
+    testWidgets('"Later" closes the prompt and opens nothing', (tester) async {
+      var opened = 0;
+      await tester.pumpWidget(promptApp(() => opened++, language: 'ar'));
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('لاحقاً'));
+      await tester.pumpAndSettle();
+      expect(opened, 0);
+      expect(find.byKey(const ValueKey('nuqati-power-save-dialog')), findsNothing);
+    });
+  });
+
+  group('the position sent with a workshop request', () {
+    final now = DateTime(2026, 12, 1, 12, 0);
+    NuqatiPlace place(double lat, {DateTime? at}) => NuqatiPlace(lat, 46.7, 12, at);
+
+    test('a fresh fix is used, and the last known position is not even asked for', () async {
+      var asked = 0;
+      final found = await nuqatiAssistancePlace(
+        fresh: (wait) async => place(24.7, at: now),
+        lastKnown: () async {
+          asked++;
+          return place(1);
+        },
+        now: () => now,
+      );
+      expect(found?.latitude, 24.7);
+      expect(asked, 0);
+    });
+
+    test('the fix is waited for at most the given time (10 seconds by default)', () async {
+      Duration? given;
+      await nuqatiAssistancePlace(fresh: (wait) async { given = wait; return null; }, lastKnown: () async => null, now: () => now);
+      expect(given, const Duration(seconds: 10));
+    });
+
+    test('no fresh fix: the last known position is used when it is under 10 minutes old', () async {
+      final found = await nuqatiAssistancePlace(
+        fresh: (wait) async => null,
+        lastKnown: () async => place(24.6, at: now.subtract(const Duration(minutes: 9))),
+        now: () => now,
+      );
+      expect(found?.latitude, 24.6);
+    });
+
+    test('a last known position that is too old is not sent (a wrong place is worse than none)', () async {
+      final found = await nuqatiAssistancePlace(
+        fresh: (wait) async => null,
+        lastKnown: () async => place(24.6, at: now.subtract(const Duration(minutes: 11))),
+        now: () => now,
+      );
+      expect(found, isNull);
+    });
+
+    test('a last known position without a time, or from the future, is not trusted', () async {
+      expect(await nuqatiAssistancePlace(fresh: (wait) async => null, lastKnown: () async => place(1), now: () => now), isNull);
+      expect(
+        await nuqatiAssistancePlace(fresh: (wait) async => null, lastKnown: () async => place(1, at: now.add(const Duration(hours: 3))), now: () => now),
+        isNull,
+      );
+    });
+
+    test('whatever goes wrong, it never throws and the request goes without a position', () async {
+      expect(
+        await nuqatiAssistancePlace(fresh: (wait) async => throw Exception('no permission'), lastKnown: () async => throw Exception('off'), now: () => now),
+        isNull,
+      );
+      final recovered = await nuqatiAssistancePlace(
+        fresh: (wait) async => throw Exception('timeout'),
+        lastKnown: () async => place(24.5, at: now),
+        now: () => now,
+      );
+      expect(recovered?.latitude, 24.5, reason: 'a failed fix falls back to the last known position');
+    });
+  });
+
+  group('every iPhone screen', () {
+    for (final entry in iphones.entries) {
+      final size = entry.value;
+      for (final scale in fontScales) {
+        for (final language in languages) {
+          for (final open in [false, true]) {
+            testWidgets('shortcuts ${open ? 'open' : 'hidden'}: ${entry.key} ${size.width.toInt()}x${size.height.toInt()}, font ${scale}x, $language', (tester) async {
+              await pumpPhone(tester, size: size, fontScale: scale, language: language, content: () => panelWith(open: open, language: language, unread: 12));
+              expectNoException(tester, 'the shortcuts on ${entry.key}');
+              final rect = tester.getRect(find.byType(NuqatiShortcutsPanel));
+              expect(rect.left, greaterThanOrEqualTo(0));
+              expect(rect.right, lessThanOrEqualTo(size.width));
+              expect(rect.width, lessThanOrEqualTo(math.max(600.0, size.width - 36) + 0.01), reason: 'one readable column, not the whole width');
+              if (open) {
+                expect(find.byType(ElevatedButton), findsNWidgets(3));
+                for (final button in find.byType(ElevatedButton).evaluate()) {
+                  final r = tester.getRect(find.byWidget(button.widget));
+                  expect(r.left, greaterThanOrEqualTo(0));
+                  expect(r.right, lessThanOrEqualTo(size.width));
+                }
+              }
+            });
+          }
+
+          testWidgets('Low Power Mode banner: ${entry.key} ${size.width.toInt()}x${size.height.toInt()}, font ${scale}x, $language', (tester) async {
+            await pumpPhone(
+              tester,
+              size: size,
+              fontScale: scale,
+              language: language,
+              content: () => NuqatiPowerSaveBanner(language: language, onOpenSettings: () {}, onCheck: () {}),
+            );
+            expectNoException(tester, 'the banner on ${entry.key}');
+            final rect = tester.getRect(find.byType(NuqatiPowerSaveBanner));
+            expect(rect.left, greaterThanOrEqualTo(0));
+            expect(rect.right, lessThanOrEqualTo(size.width));
+            expect(rect.width, lessThanOrEqualTo(math.max(600.0, size.width - 36) + 0.01));
+          });
+        }
+      }
+
+      testWidgets('the score ring fits: ${entry.key} ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+        await pumpPhone(
+          tester,
+          size: size,
+          fontScale: 1.35,
+          language: 'en',
+          content: () => const NuqatiScoreRing(value: '100', label: 'GREEN', progress: 0.92, color: Color(0xffa8d941)),
+        );
+        expectNoException(tester, 'the ring on ${entry.key}');
+        final ring = tester.getRect(find.byType(CircularProgressIndicator));
+        expect(ring.left, greaterThanOrEqualTo(0));
+        expect(ring.right, lessThanOrEqualTo(size.width));
+        expect(ring.width, greaterThanOrEqualTo(100));
+      });
+    }
+
+    testWidgets('on a phone held sideways the page is a 600 wide column in the middle', (tester) async {
+      await pumpPhone(tester, size: const Size(844, 390), fontScale: 1.0, language: 'en', content: () => panelWith(open: true, language: 'en'));
+      final rect = tester.getRect(find.byType(NuqatiShortcutsPanel));
+      expect(rect.width, closeTo(600, 0.5));
+      expect(rect.center.dx, closeTo(422, 0.5));
+    });
+
+    testWidgets('control: without the page width the same panel spans the whole sideways screen (the check can fail)', (tester) async {
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(padding: const EdgeInsets.all(18), children: [panelWith(open: true, language: 'en')]))));
+      expect(tester.getRect(find.byType(NuqatiShortcutsPanel)).width, greaterThan(700));
+    });
+  });
+}

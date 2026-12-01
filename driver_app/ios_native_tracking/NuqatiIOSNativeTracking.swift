@@ -49,6 +49,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         location.distanceFilter = kCLDistanceFilterNone
         location.pausesLocationUpdatesAutomatically = false
         openStore()
+        NotificationCenter.default.addObserver(self, selector: #selector(powerStateChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         if activeTrip != 0 {
             distance = (query("SELECT distance_m FROM trips WHERE id=?", [activeTrip]).first?["distance_m"] as? Double) ?? 0
         }
@@ -100,7 +101,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         case "setAlertsEnabled": prefs.set(args["enabled"] as? Bool ?? true, forKey: "nuqati_alerts"); reply(true)
         case "setLanguage": prefs.set(args["language"] as? String ?? "en", forKey: "nuqati_language"); reply(true)
         case "isPowerSaveMode": reply(ProcessInfo.processInfo.isLowPowerModeEnabled)
-        case "openPowerSaveSettings": reply(false) // iOS has no app-accessible Low Power Mode settings deep link.
+        case "openPowerSaveSettings": reply(false) // iOS has no app-accessible Low Power Mode settings deep link (Dart opens the Nuqati page of Settings instead).
         case "start":
             guard !privacy, driverId > 0, vehicleId > 0 else {
                 reply(FlutterError(code: "TRACKING_UNAVAILABLE", message: "Sign in and disable Privacy Mode first", details: nil)); return
@@ -316,6 +317,24 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 emit("harsh_cornering",value:lateral,trip:trip,at:fix.timestamp)
             }
         }
+    }
+
+    // Low Power Mode makes iOS slow background work down. iOS has no call that turns it off for an app, so the recorder (which keeps running in
+    // the background through its location updates) tells the driver at once, even with the screen off. While the app is open, Flutter shows a
+    // banner and a prompt (nuqati_driver_help.dart). The identifier is fixed, so a second notice replaces the first instead of piling up.
+    @objc private func powerStateChanged() {
+        guard ProcessInfo.processInfo.isLowPowerModeEnabled, driverId > 0, !privacy else { return }
+        let texts: [String: String] = [
+            "en": "Low Power Mode is on. Turn it off so Nuqati can keep recording your trips: Settings > Battery > Low Power Mode.",
+            "ar": "وضع الطاقة المنخفضة مفعّل. أوقفه حتى تستمر نقاطي في تسجيل رحلاتك: الإعدادات > البطارية > وضع الطاقة المنخفضة.",
+            "ur": "لو پاور موڈ آن ہے۔ اسے بند کریں تاکہ نقاطی آپ کے سفر ریکارڈ کرتی رہے: سیٹنگز > بیٹری > لو پاور موڈ۔"
+        ]
+        let language = prefs.string(forKey: "nuqati_language") ?? "en"
+        let content = UNMutableNotificationContent()
+        content.title = "Nuqati"
+        content.body = texts[language] ?? texts["en"] ?? ""
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "nuqati-low-power-mode", content: content, trigger: nil))
     }
 
     private func emit(_ kind: String, value: Double, trip: Int, at: Date) {

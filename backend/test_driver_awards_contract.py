@@ -106,7 +106,9 @@ def test_the_score_model_and_the_wording_agree_with_the_server_and_the_dashboard
 
 def test_the_home_screen_has_the_button_in_three_languages_and_it_opens_the_page_online_only():
     assert "import 'driver_awards.dart';" in MAIN
-    assert "action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),openAwards,secondary:true)" in MAIN
+    # Since December 2026 the button is a method (awardsAction) shown inside the iPhone pull-down panel; choosing it closes the panel.
+    assert "Widget awardsAction()=>action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),()=>openAndCollapse(openAwards),secondary:true);" in MAIN
+    assert MAIN.count("awardsAction()") == 3, "defined once, shown once for the iPhone panel and once for Android"
     opener = MAIN[MAIN.index("Future<void> openAwards() async {"): MAIN.index("Future<void> openVehicleMaintenance() async {")]
     assert "if(token.isEmpty)return;" in opener
     assert "DriverAwardsPage(" in opener and "HttpDriverAwardsApi(api:api,accessToken:()=>nuqatiValidDriverToken(api))" in opener
@@ -125,7 +127,7 @@ def test_the_network_wrapper_can_put_and_still_refuses_to_replay_an_arbitrary_po
 
 def test_ci_runs_the_awards_tests_and_every_build_copies_and_analyzes_the_file():
     assert "flutter test --no-pub test/driver_awards_test.dart" in CI
-    assert "driver_awards.dart lib/driver_awards.dart" in CI or "driver_awards.dart nuqati_home_test.dart; do" in CI
+    assert "driver_awards.dart lib/driver_awards.dart" in CI or re.search(r"for f in [^;\n]*driver_awards\.dart [^;\n]*nuqati_home_test\.dart; do", CI)
     assert "lib/driver_awards.dart" in CI
     for name in ("build-android.yml", "build-driver-release.yml"):
         text = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")

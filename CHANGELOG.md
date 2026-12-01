@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Driver app (iPhone): shortcuts behind a pull-down, Low Power Mode, every screen size, workshop location by itself
+
+#### Changed
+- **iPhone home screen: Messages, My Vehicle (receive / return), Periodic maintenance and My awards are hidden until the driver pulls the list down.** What stays visible is a slim handle with the number of unread messages, so a new message is never hidden completely. Swipe up (or tap the handle) to hide them; choosing one hides them again on return. Only a finger drag counts (a quick scroll back to the top does not open it). Android is unchanged.
+- **Low Power Mode (iPhone).** iOS cannot switch it off for an app, so the app now (1) shows an orange banner on every screen while it is on, with *Open Settings* and *I turned it off*, (2) asks with a prompt that cannot be closed by touching outside it, when the driver is not on a trip and again every ten minutes while it stays on, with the way to turn it off (Settings > Battery > Low Power Mode, or Control Centre) and the Shortcuts automation tip, in English, Arabic and Urdu, and (3) the native recorder posts a notification the moment it is turned on while the app is closed. The old prompt said "Android settings" and its button did nothing on iPhone. Android keeps its own one-time Battery Saver prompt.
+- **Every iPhone screen.** The page keeps clear of the notch / Dynamic Island and the home indicator (safe area), and on a wide screen (a phone held sideways) it is one 600 wide column in the middle instead of stretching across. The driver iOS project is **iPhone only** (no iPad layout nobody designed, no iPad screenshots for the App Store; it still installs on an iPad in a phone-sized window). Both apply to Android as well where the screen is wider than 600 or has a cut-out.
+- **Workshop request: the location is found by itself, on Android and iPhone.** The question "Share current location?" is gone. A fresh position (up to 10 seconds) is sent with every request; if the phone cannot give one, its last known position is used when it is under 10 minutes old; otherwise the request goes without one (it is never held back). The dialog says "Your location is sent with the request so the workshop can find you." and the confirmation says whether it was sent. One position only: tracking and Privacy Mode are not touched, and no permission dialog is opened from here.
+
+#### Tests
+- `driver_app/test/driver_help_test.dart` (CI "Driver app analyze"): the pull-down on a bouncing (iPhone) and a clamping list (opens on a pull, closes on a swipe up, ignores a short pull and a fling, off when disabled, tap on the handle, unread badge), the Low Power Mode words and prompt, the position rules (fresh, recent, too old, no time, future, errors), and the shortcuts and banner on 13 iPhone screens (SE and Display Zoom to Pro Max, portrait and sideways) x 4 font sizes x English, Arabic and Urdu.
+- `backend/test_driver_ios_fixes_contract.py` (14 source tests, mutation-checked) and two in `backend/test_ios_prepare_project.py` (iPhone only for the driver, not the manager; a template without the setting is refused).
+
 ### Fixed: the first TestFlight run stopped at signing (the API key)
 
 #### Fixed
