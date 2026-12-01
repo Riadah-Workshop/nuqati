@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15-slim
 WORKDIR /app
 COPY backend/requirements.txt ./requirements.txt
 # requirements.txt is generated from requirements.in with exact versions and checksums; pip refuses anything else.
