@@ -173,8 +173,7 @@ body {background:var(--nq-bg);color:var(--nq-text);}
   transition:background-color .2s var(--nq-ease),border-color .2s var(--nq-ease),
              color .2s var(--nq-ease),transform .2s var(--nq-ease),box-shadow .2s var(--nq-ease);
 }
-.nuqati-design-2026 :is(.primary,.refresh,.nuqati-map-button),
-.login-screen :is(.primary,.refresh) {
+.nuqati-design-2026 :is(.primary,.refresh),.login-screen :is(.primary,.refresh) {
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
   min-height:40px;padding:9px 15px;border-radius:10px;
   font-size:12px;font-weight:720;line-height:1.4;
@@ -231,7 +230,7 @@ body {background:var(--nq-bg);color:var(--nq-text);}
 }
 
 /* A uniform card and widget surface language, retaining the existing grids. */
-.nuqati-design-2026 :is(.panel,.stat-card,.nuqati-overview-dashboard,.nuqati-chart-card,.nuqati-trip-table-card,.nuqati-trip-kpi,.nuqati-report-section,.nuqati-rag-settings,.nuqati-rag-report,.nuqati-scheduled-reports,.nq-config-section,.nuqati-map-side,.nuqati-fleet-map-center) {
+.nuqati-design-2026 :is(.panel,.stat-card,.nuqati-overview-dashboard,.nuqati-chart-card,.nuqati-report-section,.nuqati-rag-settings,.nuqati-rag-report,.nuqati-scheduled-reports,.nq-config-section,.nuqati-map-side,.nuqati-fleet-map-center) {
   background:linear-gradient(155deg,#192b3d 0%,#142436 100%);
   border:1px solid #30485c;
   border-radius:17px;
@@ -256,18 +255,13 @@ body {background:var(--nq-bg);color:var(--nq-text);}
 .nuqati-design-2026 .nuqati-filter-bar label {min-width:min(170px,100%)}
 .nuqati-design-2026 .nuqati-overview-dashboard {padding:clamp(16px,1.8vw,26px);margin-bottom:20px}
 .nuqati-design-2026 .nuqati-overview-kpis {gap:13px;margin:17px 0}
-.nuqati-design-2026 .nuqati-overview-kpis article,
-.nuqati-design-2026 .nuqati-overview-insights article,
-.nuqati-design-2026 .nuqati-trip-kpi,
-.nuqati-design-2026 .nuqati-live-stats article,
-.nuqati-design-2026 .nuqati-history-kpis article,
-.nuqati-design-2026 .nuqati-handover .handover-kpis>div {
+.nuqati-design-2026 .nuqati-overview-kpis article,.nuqati-design-2026 .nuqati-overview-insights article,.nuqati-design-2026 .nuqati-live-stats article,.nuqati-design-2026 .nuqati-history-kpis article,.nuqati-design-2026 .nuqati-handover .handover-kpis>div {
   background:linear-gradient(145deg,#21384b,#172a3b);
   border:1px solid #395368;border-radius:15px;
   box-shadow:inset 0 1px #ffffff09,0 8px 20px #00000010;
   transition:transform .2s,border-color .2s,box-shadow .2s;
 }
-.nuqati-design-2026 :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-trip-kpi,.nuqati-live-stats article,.nuqati-history-kpis article,.nuqati-handover .handover-kpis>div):hover {
+.nuqati-design-2026 :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-live-stats article,.nuqati-history-kpis article,.nuqati-handover .handover-kpis>div):hover {
   border-color:#64835b;transform:translateY(-2px);box-shadow:0 12px 26px #0000002a;
 }
 .nuqati-design-2026 :is(.nuqati-overview-kpis,.nuqati-overview-insights,.nuqati-handover .handover-kpis) strong {color:#c4f47e;font-variant-numeric:tabular-nums}
@@ -285,7 +279,7 @@ body {background:var(--nq-bg);color:var(--nq-text);}
 .nuqati-design-2026 .nuqati-intelligence-hero {padding:27px 30px}
 .nuqati-design-2026 .nuqati-intelligence-tags span {background:#1a3342;border-color:#456072}
 .nuqati-design-2026 .nuqati-intelligence-tags svg {color:var(--nq-lime-bright)}
-.nuqati-design-2026 .nuqati-trip-kpi strong {color:#f0f9fb}
+
 
 /* Tables: tighter header contrast, readable data and restrained hover states. */
 .nuqati-design-2026 .table-wrap {
@@ -299,7 +293,7 @@ body {background:var(--nq-bg);color:var(--nq-text);}
 }
 .nuqati-design-2026 .table-wrap td {color:#d5e5ee;border-bottom-color:#294256}
 .nuqati-design-2026 .table-wrap tbody tr:hover td {background:#264056}
-.nuqati-design-2026 .table-wrap .nuqati-trip-selected td {background:#274b42}
+
 .nuqati-design-2026 :is(.status,.nuqati-rag-pill.green) {background:#254633;color:#cbf59a;border:1px solid #436f48}
 .nuqati-design-2026 .empty {color:#aabfca;padding:35px 20px}
 .nuqati-design-2026 .notice {background:#3a3221;color:#f4db9d;border-color:#7b663a;border-radius:12px}
@@ -307,9 +301,7 @@ body {background:var(--nq-bg);color:var(--nq-text);}
 .nuqati-design-2026 footer {color:#90a9b8;border-top:1px solid #2a4052}
 
 /* Fleet selection cards, live tracking, historical journeys, geofences. */
-.nuqati-design-2026 .nuqati-side-item,
-.nuqati-design-2026 .nuqati-history-trip-card,
-.nuqati-design-2026 .nuqati-live-vehicle {
+.nuqati-design-2026 .nuqati-side-item,.nuqati-design-2026 .nuqati-live-vehicle {
   border-radius:12px;background:#1a3144;border:1px solid #395468;
 }
 .nuqati-design-2026 .nuqati-side-item:hover,
@@ -319,29 +311,22 @@ body {background:var(--nq-bg);color:var(--nq-text);}
   background:linear-gradient(155deg,#172a3b,#122334);
   border:1px solid #364e62;border-radius:19px;
 }
-.nuqati-design-2026 .nuqati-history-filters,
-.nuqati-design-2026 .nuqati-live-filterbar,
-.nuqati-design-2026 .nuqati-history-map-panel,
-.nuqati-design-2026 .nuqati-history-sidebar,
-.nuqati-design-2026 .nuqati-history-playbar,
-.nuqati-design-2026 .nuqati-history-register {
+.nuqati-design-2026 .nuqati-history-filters,.nuqati-design-2026 .nuqati-live-filterbar {
   background:#1a3042;border-color:#3b556a;border-radius:15px;
 }
-.nuqati-design-2026 :is(.nuqati-live-motion-btn,.nuqati-history-status-tabs button,.nuqati-overview-presets button,.nuqati-history-reset,.nuqati-history-plot-button) {
+.nuqati-design-2026 :is(.nuqati-live-motion-btn,.nuqati-history-status-tabs button,.nuqati-overview-presets button,.nuqati-history-reset) {
   background:#233b4d;color:#dcebf2;border:1px solid #496276;border-radius:10px;
   transition:background .2s,border-color .2s,transform .2s;
 }
-.nuqati-design-2026 :is(.nuqati-live-motion-btn,.nuqati-history-status-tabs button,.nuqati-overview-presets button,.nuqati-history-reset,.nuqati-history-plot-button):hover:not(:disabled) {
+.nuqati-design-2026 :is(.nuqati-live-motion-btn,.nuqati-history-status-tabs button,.nuqati-overview-presets button,.nuqati-history-reset):hover:not(:disabled) {
   background:#2b4b45;border-color:#99ce6b;transform:translateY(-1px);
 }
 .nuqati-design-2026 :is(.nuqati-live-motion-btn.active,.nuqati-live-motion-btn.is-active,.nuqati-history-status-tabs button.is-active) {
   background:#2a513b;border-color:#a4df72;color:#ebffd6;
   box-shadow:inset 0 0 0 1px #a4df722c;
 }
-.nuqati-design-2026 .nuqati-history-danger,
-.nuqati-design-2026 .nuqati-history-stop {background:#583238;border-color:#a36468;color:#ffe0e0}
-.nuqati-design-2026 .nuqati-history-danger:hover,
-.nuqati-design-2026 .nuqati-history-stop:hover {background:#743c40;border-color:#ea8587}
+
+
 .nuqati-design-2026 .nuqati-geo-modal {border-radius:20px;background:#142538;border-color:#516c7c;box-shadow:0 30px 80px #0009}
 .nuqati-design-2026 :is(.nuqati-geo-sidebar,.nuqati-geo-map,.nuqati-geo-form,.nuqati-handover .handover-details) {border-radius:15px}
 .nuqati-design-2026 :is(.nuqati-handover .handover-inspection,.nuqati-handover .handover-photo,.nuqati-scheduled-choices,.nq-threshold-card,.nq-event-switches,.nq-event-condition,.nq-switch-item) {

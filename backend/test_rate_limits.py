@@ -242,6 +242,26 @@ EXPECTED = {
     ('GET', '/api/v1/fleet/concept-reports/{kind}'): 'report',
     ('GET', '/api/v1/fleet/concept-reports/{kind}/export'): 'export',
     ('GET', '/assignments/{assignment_id}/report'): 'export',  # router prefix is added by vehicle_handover.py
+    ('POST', '/api/v1/announcements'): 'announce',
+    ('GET', '/api/v1/announcements'): 'report',
+    ('GET', '/api/v1/announcements/audience'): 'report',
+    ('GET', '/api/v1/announcements/{announcement_id}'): 'report',
+    ('GET', '/api/v1/mobile/inbox'): 'report',
+    ('GET', '/api/v1/recognition/preview'): 'report',
+    ('GET', '/api/v1/recognition/periods'): 'report',
+    ('POST', '/api/v1/recognition/{month}/announce'): 'announce',
+    ('GET', '/api/v1/mobile/recognition'): 'report',
+    ('GET', '/api/v1/mobile/recognition/{month}'): 'report',
+    ('GET', '/api/v1/mobile/service-history'): 'report',
+    ('POST', '/api/v1/mobile/service-records'): 'service_upload',
+    ('POST', '/api/v1/mobile/service-records/{record_id}/attachments'): 'service_upload',
+    ('GET', '/api/v1/mobile/service-records/{record_id}/attachments'): 'report',
+    ('GET', '/api/v1/mobile/service-records/{record_id}/attachments/{attachment_id}'): 'report',
+    ('GET', '/api/v1/service-records'): 'report',
+    ('POST', '/api/v1/service-records'): 'service_upload',
+    ('POST', '/api/v1/service-records/{record_id}/attachments'): 'service_upload',
+    ('GET', '/api/v1/service-records/{record_id}/attachments'): 'report',
+    ('GET', '/api/v1/service-records/{record_id}/attachments/{attachment_id}'): 'report',
 }
 
 

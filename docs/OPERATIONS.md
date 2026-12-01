@@ -107,6 +107,8 @@ looser. A restart resets all counters.
 | Tracking heartbeats | 20, then 0.5 | same | `log` |
 | Exports (xlsx, csv, pdf, handover PDF) | 10, then 0.2 (12 per minute) | `NUQATI_RATE_LIMIT_REPORTS` | `enforce` |
 | Report screens (fleet, monthly, concept reports) | 60, then 1 | same | `enforce` |
+| Sending a message to drivers (`POST /announcements`) | 10, then 0.05 (3 per minute) | same | `enforce` |
+| Saving a service record or adding invoice files (`POST /service-records`, `/mobile/service-records`) | 10, then 0.05 (3 per minute) | same | `enforce` |
 
 Values: `off` (no counting), `log` (log a line, let the request through), `enforce` (answer HTTP 429 with `Retry-After`).
 An unknown value is ignored and the default applies, so a typo cannot switch protection off.

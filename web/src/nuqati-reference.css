@@ -168,13 +168,7 @@
 .nq-reference-layout .nuqati-account-button {background:#1b3036;border-color:#406053;color:#c4eca9}
 
 /* Cards on all dashboard pages retain their contents, controls and order. */
-.nq-reference-layout :is(
-  .panel,.stat-card,.nuqati-overview-dashboard,.nuqati-chart-card,
-  .nuqati-trip-table-card,.nuqati-trip-kpi,.nuqati-report-section,
-  .nuqati-rag-settings,.nuqati-rag-report,.nuqati-scheduled-reports,
-  .nq-config-section,.nuqati-map-side,.nuqati-fleet-map-center,
-  .nuqati-tracking-page,.nuqati-history-page
-) {
+.nq-reference-layout :is(.panel,.stat-card,.nuqati-overview-dashboard,.nuqati-chart-card,.nuqati-report-section,.nuqati-rag-settings,.nuqati-rag-report,.nuqati-scheduled-reports,.nq-config-section,.nuqati-map-side,.nuqati-fleet-map-center,.nuqati-tracking-page,.nuqati-history-page) {
   background:#19242f;
   border:1px solid #2e4150;
   border-radius:19px;
@@ -196,13 +190,13 @@
   font:17px/1 system-ui,'Segoe UI Emoji',sans-serif;
 }
 .nq-reference-layout :is(.panel,.nuqati-chart-card,.nuqati-scheduled-reports) p {line-height:1.75}
-.nq-reference-layout :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-trip-kpi,.nuqati-live-stats article,.nuqati-history-kpis article,.nuqati-handover .handover-kpis>div) {
+.nq-reference-layout :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-live-stats article,.nuqati-history-kpis article,.nuqati-handover .handover-kpis>div) {
   background:#20313d;
   border-color:#334958;
   box-shadow:none;
   border-radius:13px;
 }
-.nq-reference-layout :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-trip-kpi,.nuqati-live-stats article,.nuqati-history-kpis article):hover {
+.nq-reference-layout :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-live-stats article,.nuqati-history-kpis article):hover {
   border-color:#739b62;
   transform:translateY(-1px);
   box-shadow:0 4px 13px #0002;
@@ -261,7 +255,7 @@
 .nq-reference-layout input[type='radio'] {accent-color:#a5d84c}
 
 /* Screenshot-style action chips: lime primary, pale neutral edit, amber delete. */
-.nq-reference-layout :is(button.primary,button.refresh,.nuqati-map-button,.nuqati-history-plot-button) {
+.nq-reference-layout :is(button.primary,button.refresh) {
   display:inline-flex;
   justify-content:center;
   align-items:center;
@@ -378,12 +372,12 @@
 .nq-reference-layout :is(.notice,.tip) {border-radius:12px}
 
 /* Specialized modules share the same layout without changing their controls. */
-.nq-reference-layout :is(.nuqati-history-filters,.nuqati-history-map-panel,.nuqati-history-sidebar,.nuqati-history-playbar,.nuqati-history-register,.nuqati-geo-map,.nuqati-geo-sidebar,.nuqati-geo-form,.nuqati-handover .handover-details,.nuqati-handover .handover-review) {
+.nq-reference-layout :is(.nuqati-history-filters,.nuqati-geo-map,.nuqati-geo-sidebar,.nuqati-geo-form,.nuqati-handover .handover-details,.nuqati-handover .handover-review) {
   background:#192a36;
   border-color:#344b59;
   border-radius:15px;
 }
-.nq-reference-layout :is(.nuqati-side-item,.nuqati-history-trip-card,.nuqati-live-vehicle,.nuqati-geo-list-item,.handover-inspection,.handover-photo,.nq-threshold-card,.nq-event-switches,.nq-event-condition,.nq-switch-item,.nuqati-scheduled-choices) {
+.nq-reference-layout :is(.nuqati-side-item,.nuqati-live-vehicle,.nuqati-geo-list-item,.handover-inspection,.handover-photo,.nq-threshold-card,.nq-event-switches,.nq-event-condition,.nq-switch-item,.nuqati-scheduled-choices) {
   background:#1c303c;
   border-color:#37505d;
   border-radius:11px;
@@ -460,21 +454,6 @@
 .login-screen .login-card .primary:hover {background:#c0e977}
 
 /* Read-only public vehicle share page, outside the signed-in dashboard wrapper. */
-.nuqati-public-live {
-  min-height:100vh;
-  padding:clamp(16px,3vw,40px);
-  background:#101923;
-  color:#eaf5fb;
-}
-.nuqati-public-live .panel {
-  background:#19242f;
-  border:1px solid #344b59;
-  border-radius:17px;
-}
-.nuqati-public-live p,.nuqati-public-live small {color:#a9bdca}
-.nuqati-public-live iframe {border-radius:12px}
-
-
 /* Nuqati 2026 Nov: unified company context and focused fleet workspaces */
 .nq-reference-layout .nq-global-company{display:flex;gap:8px;align-items:center;padding:7px 10px;border:1px solid #4a7158;background:linear-gradient(110deg,#142a31,#223e36);border-radius:12px;color:#d7f8a8;font-size:12px;font-weight:800;max-width:315px}
 .nq-reference-layout .nq-global-company svg{flex-shrink:0;color:#b5f276}
@@ -514,14 +493,9 @@
 .nq-live-card-select .nq-last-position{max-width:100%;color:#d1e6eb;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .nq-live-card-select .nq-last-position b{color:#c9f699;font-weight:900}
 .nq-live-card-actions{border-top:1px solid #405967;padding-top:6px;width:100%;margin-top:3px}
-.nq-live-card-actions summary{cursor:pointer;display:flex;align-items:center;gap:7px;color:#c5f297;font-weight:800;font-size:11px;list-style:none;min-height:27px}
-.nq-live-card-actions summary::-webkit-details-marker{display:none}
-.nq-live-card-actions summary svg:last-child{margin-inline-start:auto}
-.nq-live-card-action-row{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding-top:8px}
+.nq-live-card-action-row{display:grid;grid-template-columns:1fr;gap:7px;padding-top:8px}
 .nq-live-card-action-row button{display:flex;justify-content:center;align-items:center;gap:5px;font-size:11px;font-weight:750;color:#e1f4e2;border:1px solid #597468;background:#1b383d;border-radius:8px;padding:9px 5px;cursor:pointer}
 .nq-live-card-action-row button:hover{border-color:#b8e88b;background:#305345}
-.nq-live-card-action-row label{grid-column:1/-1;font-size:11px;display:flex;align-items:center;gap:10px;color:#bcd0d4}
-.nq-live-card-action-row select{flex:1;border-radius:7px;background:#0d2430;color:#e2f3f5;border:1px solid #4b6970;padding:5px}
 .nq-live-action-feedback{margin:12px 0;padding:12px;border:1px solid #4a6c56;border-radius:10px;background:#213a34;color:#e1f5db}
 .nq-live-action-feedback p{margin:3px 0 10px}
 @media(max-width:1160px){.nq-reference-layout .nq-overview-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}

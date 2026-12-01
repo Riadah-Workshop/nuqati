@@ -16,7 +16,7 @@ first, English supported.
 | For | Capabilities |
 |---|---|
 | **Drivers** (Android app) | Automatic trip recording with GPS and offline queue; speeding, harsh acceleration / braking / cornering detection; score; Privacy Mode with manager approval; vehicle receive / return inspection with photos; maintenance reminders; phone or Iqama sign-in |
-| **Managers** (web dashboard + Manager app) | Overview, live and historical tracking with maps, drivers, vehicles, companies, users, odometer and maintenance, safety scores and configurable policies (thresholds, weights, Flexible RAG), reports (monthly, report suite, scheduled email), handover review, privacy and connectivity audits, mobile diagnostics, live-share links |
+| **Managers** (web dashboard + Manager app) | Overview, live and historical tracking with maps, drivers, vehicles, companies, users, odometer and maintenance, safety scores and configurable policies (thresholds, weights, Flexible RAG), reports (monthly, report suite, scheduled email), handover review, privacy and connectivity audits, mobile diagnostics |
 | **Hardware** | Optional Teltonika FMC920 tracker receiver (Codec 8 / 8E) feeding the same database |
 | **Integrations** | Email (SMTP), WhatsApp webhook (Meta), MapTiler tiles |
 

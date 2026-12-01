@@ -16,7 +16,7 @@ from ..auth import allow, current_user, scope
 from ..db import get_db
 from ..models import Company, Driver, DrivingEvent, Trip, User, Vehicle
 from ..rate_limits import limit
-from .fleet_settings import thresholds
+from .fleet_settings import speed_limits_for_trips
 from .scoring import calculate_safety_score, flexible_rag_policy, score_policy
 
 def _monthly_fleet_data(db, cid, year, month, driver_id=None):
@@ -29,7 +29,7 @@ def _monthly_fleet_data(db, cid, year, month, driver_id=None):
     all_drivers={d.id:d for d in db.scalars(select(Driver).where(Driver.company_id==cid)).all()}
     trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.started_at>=start,Trip.started_at<end,Trip.status=='completed')).all())
     events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.recorded_at>=start,DrivingEvent.recorded_at<end,DrivingEvent.trip_id.in_(select(Trip.id).where(Trip.status=='completed')))).all())
-    policy=score_policy(db,cid);speed_limit=thresholds(db,cid).speeding_kmh
+    policy=score_policy(db,cid);speed_limit=speed_limits_for_trips(db,cid,trips)
     vehicle_rows=[]
     for v in vehicles:
         vt=[t for t in trips if t.vehicle_id==v.id]
