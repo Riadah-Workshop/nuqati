@@ -5,6 +5,12 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Secret scan: one false alarm silenced
+
+#### Fixed
+- The advisory **Secret scan (gitleaks)** reported `_TEMPORARY_PASSWORD_ALPHABET` in `backend/app/features/auth_accounts.py` as an API key. It is the set of letters and digits a temporary password is
+  drawn from, not a credential. `.gitleaks.toml` now allows it, only when both that name and that file match, so the same text anywhere else is still reported. A change to `.gitleaks.toml` now runs the scan on its pull request.
+
 ### Phase 8.5: individual and company accounts
 
 #### Added
