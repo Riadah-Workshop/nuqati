@@ -134,7 +134,7 @@ def test_ci_runs_the_awards_tests_and_every_build_copies_and_analyzes_the_file()
         assert "flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/driver_awards.dart" in text, name
     ios = (ROOT / ".github" / "actions" / "ios-project" / "action.yml").read_text(encoding="utf-8")
     assert "driver_inbox.dart driver_awards.dart" in ios
-    for needle in ("Size(280, 4000)", "const scales = <double>[0.85, 1.0, 1.35, 2.0];", "const languages = <String>['en', 'ar', 'ur'];"):
+    for needle in ("Size(280, 12000)", "const scales = <double>[0.85, 1.0, 1.35, 2.0];", "const languages = <String>['en', 'ar', 'ur'];"):
         assert needle in TEST, needle
 
 

@@ -139,7 +139,7 @@ Future<void> pumpAwards(
   Size size = const Size(400, 4000),
   double fontScale = 1.0,
 }) async {
-  // Tall on purpose: the list builds lazily, so a tall window builds (and measures) every card.
+  // Tall on purpose: the list builds lazily, so a tall window builds (and measures) every card, and the switch at the bottom is on screen.
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -422,7 +422,9 @@ void main() {
   });
 
   group('layout: small phones, large fonts, three languages', () {
-    const sizes = <Size>[Size(280, 4000), Size(320, 4000), Size(360, 4000), Size(411, 4000), Size(820, 4000)];
+    // Taller than the inbox test's window: this page has three award cards, up to ten honour roll lines, a row of month chips and the
+    // switch, and the test font is wider than any real one, so at 280 px and a large font the page is more than 4000 px tall.
+    const sizes = <Size>[Size(280, 12000), Size(320, 12000), Size(360, 12000), Size(411, 12000), Size(820, 12000)];
     const scales = <double>[0.85, 1.0, 1.35, 2.0];
     const languages = <String>['en', 'ar', 'ur'];
 
