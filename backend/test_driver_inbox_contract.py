@@ -97,8 +97,9 @@ def test_the_notice_is_raised_with_a_channel_and_an_id_of_its_own():
 
 def test_the_home_screen_shows_the_messages_button_with_the_unread_count_in_three_languages():
     assert "import 'driver_inbox.dart';" in MAIN
-    home = MAIN[MAIN.index("action(inboxUnread>0?"): MAIN.index("vehicleActions(),")]
-    assert "openInbox" in home and "secondary:inboxUnread==0" in home, "new messages turn the button to the highlighted style"
+    # Since December 2026 the button is a method (messagesAction) shown inside the iPhone pull-down panel; choosing it closes the panel.
+    home = MAIN[MAIN.index(" Widget messagesAction()=>"): MAIN.index(" Widget awardsAction()=>")]
+    assert "openAndCollapse(openInbox)" in home and "secondary:inboxUnread==0" in home, "new messages turn the button to the highlighted style"
     for needle in ("'Messages ($inboxUnread new)'", "'الرسائل ($inboxUnread جديدة)'", "'پیغامات ($inboxUnread نئے)'"):
         assert needle in home, needle
 

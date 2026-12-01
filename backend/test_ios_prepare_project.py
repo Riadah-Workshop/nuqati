@@ -161,6 +161,26 @@ def test_bundle_identifiers(project):
     assert "sa.alriadah.nuqati.driver" not in _read(project, "Runner.xcodeproj/project.pbxproj")
 
 
+def test_driver_is_iphone_only_and_the_manager_keeps_the_iphone_and_ipad_template(project, tmp_path):
+    """The driver app is a phone app: no stretched iPad layout, no iPad screenshots to give the App Store. The manager app is untouched."""
+    assert _read(project, "Runner.xcodeproj/project.pbxproj").count('TARGETED_DEVICE_FAMILY = "1,2";') == 3
+    prepare_ios.prepare("driver", project)
+    text = _read(project, "Runner.xcodeproj/project.pbxproj")
+    assert text.count("TARGETED_DEVICE_FAMILY = 1;") == 3 and 'TARGETED_DEVICE_FAMILY = "1,2"' not in text
+    parse_pbxproj(text)  # still a project file Xcode can read
+    other = tmp_path / "manager_project"
+    shutil.copytree(FIXTURE, other / "ios")
+    prepare_ios.prepare("manager", other)
+    assert _read(other, "Runner.xcodeproj/project.pbxproj").count('TARGETED_DEVICE_FAMILY = "1,2";') == 3
+
+
+def test_a_template_without_the_device_family_is_refused(project):
+    path = project / "ios" / "Runner.xcodeproj" / "project.pbxproj"
+    path.write_text(path.read_text(encoding="utf-8").replace('TARGETED_DEVICE_FAMILY = "1,2";', 'TARGETED_DEVICE_FAMILY = "1";'), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        prepare_ios.prepare("driver", project)
+
+
 def test_bad_bundle_identifier_is_refused(project):
     for bad in ("nodots", "has space.x", "a;b.c", "com..example"):
         with pytest.raises(SystemExit):

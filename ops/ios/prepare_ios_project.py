@@ -11,6 +11,7 @@ What it does, and why:
     background-service plugin registers (without it iOS 13+ crashes the app at start), and ITSAppUsesNonExemptEncryption=false (the apps
     use only standard HTTPS, which avoids an export-compliance question on every upload).
   * Bundle identifier of the app and its test target.
+  * Driver only: iPhone only (TARGETED_DEVICE_FAMILY = 1), see patch_device_family.
   * Podfile: the permission_handler macros. Without them every iOS permission check silently answers "denied".
   * Driver only: AppDelegate.swift = the CoreLocation recorder + the UIScene-style app delegate that installs it, and a privacy manifest
     (PrivacyInfo.xcprivacy) added to the Runner target (required by Apple for the UserDefaults use of the recorder).
@@ -95,6 +96,17 @@ def patch_bundle_id(pbxproj: str, bundle_id: str) -> str:
     patched, count = re.subn(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", swap, pbxproj)
     if count < 4:
         raise ProjectError(f"expected the bundle identifier of the app and its tests in the project, replaced only {count}")
+    return patched
+
+
+def patch_device_family(pbxproj: str) -> str:
+    """iPhone only. The Flutter template targets iPhone and iPad (TARGETED_DEVICE_FAMILY = "1,2"); the driver app is a phone app, so iPad
+    would only run a stretched layout nobody designed, and the App Store would ask for iPad screenshots. An iPhone-only app still installs
+    on an iPad (in a phone-sized window)."""
+    patched = pbxproj.replace('TARGETED_DEVICE_FAMILY = "1,2";', "TARGETED_DEVICE_FAMILY = 1;")  # a second run finds it already done
+    count = patched.count("TARGETED_DEVICE_FAMILY = 1;")
+    if count < 3:
+        raise ProjectError(f"expected the device family of the app in the Debug, Release and Profile builds, found it set {count} time(s)")
     return patched
 
 
@@ -189,7 +201,10 @@ def prepare(app: str, project_dir: Path, bundle_id: str | None = None) -> None:
     project = ios_dir / "Runner.xcodeproj" / "project.pbxproj"
     pbxproj = project.read_text(encoding="utf-8")
     target = deployment_target(pbxproj)
-    project.write_text(patch_bundle_id(pbxproj, bundle_id), encoding="utf-8")
+    patched = patch_bundle_id(pbxproj, bundle_id)
+    if app == "driver":
+        patched = patch_device_family(patched)
+    project.write_text(patched, encoding="utf-8")
     podfile = ios_dir / "Podfile"
     podfile.write_text(patch_podfile(podfile.read_text(encoding="utf-8"), app, target), encoding="utf-8")
     if app == "driver":

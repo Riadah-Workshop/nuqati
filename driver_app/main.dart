@@ -4,6 +4,7 @@ import 'driver_inbox.dart';
 import 'driver_awards.dart';
 import 'nuqati_network.dart';
 import 'nuqati_adaptive.dart';
+import 'nuqati_driver_help.dart';
 import 'package:geolocator_android/geolocator_android.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -1737,6 +1738,8 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  bool changePasswordExpanded=false; bool notificationsEnabled=true; bool notificationReminderShowing=false;
  Timer? scoreRefreshTimer; bool safetyCountsLoading=false; bool scoreRefreshing=false; bool officialScoreReady=false; Map<String,dynamic>? officialScoreBreakdown;
  Map<String,dynamic> assistContacts={}; bool assistanceBusy=false; String assistanceCategory='manager'; final assistanceDescription=TextEditingController();
+ // iPhone home screen: the shortcuts (messages, vehicle, awards) are hidden until the driver pulls the list down; Low Power Mode watch.
+ bool shortcutsOpen=false; final pullReveal=NuqatiPullReveal(); bool powerSaveOn=false; Timer? powerSaveTimer; DateTime? powerSavePromptedAt;
  String alert='Drive safely to keep your score green.';
  DateTime? lastAlertAt;
  DateTime? lastLocalViolationAt; double? lastLocalHeading; DateTime? lastLocalHeadingAt;
@@ -1824,7 +1827,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  String language='en';
  bool get english=>language=='en';
  Future<void> changeLanguage(String next) async {await _secureStore.write(key:nuqatiLanguageKey,value:next);try{await nuqatiNative.invokeMethod('setLanguage',{'language':next});}catch(_){ }if(mounted)setState((){language=next;refreshLocalTripFeedbackLanguage();});}
- Future<void> restoreLanguage() async {final next=await nuqatiLanguage();try{await nuqatiNative.invokeMethod('setLanguage',{'language':next});}catch(_){ }if(mounted)setState((){language=next;refreshLocalTripFeedbackLanguage();});await checkBatterySaverWarning();}
+ Future<void> restoreLanguage() async {final next=await nuqatiLanguage();try{await nuqatiNative.invokeMethod('setLanguage',{'language':next});}catch(_){ }if(mounted)setState((){language=next;refreshLocalTripFeedbackLanguage();});if(Platform.isIOS){startPowerSaveWatch();}else{await checkBatterySaverWarning();}}
  bool batterySaverDialogOpen=false;
  Future<void> checkBatterySaverWarning() async {
   if(!mounted||batterySaverDialogOpen)return;
@@ -1838,6 +1841,29 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
     actions:[TextButton(onPressed:()=>Navigator.pop(context),child:Text(localizedAlert(language,'Later','لاحقاً','بعد میں'))),TextButton(onPressed:(){nuqatiNative.invokeMethod('openPowerSaveSettings');Navigator.pop(context);},child:Text(localizedAlert(language,'Open settings','فتح الإعدادات','سیٹنگز کھولیں')))]));
   }catch(e){await nuqatiLog('POWER_SAVE_CHECK_FAILED',e);}finally{batterySaverDialogOpen=false;}
  }
+ // iPhone Low Power Mode: iOS cannot switch it off for the app, so the app shows a banner on every screen while it is on, asks once the driver
+ // is not on a trip (and again every ten minutes while it stays on), and the native recorder posts a notice if it is turned on while the app is closed.
+ void startPowerSaveWatch(){powerSaveTimer?.cancel();powerSaveTimer=Timer.periodic(const Duration(seconds:8),(_){unawaited(refreshPowerSave());});unawaited(refreshPowerSave());}
+ Future<void> refreshPowerSave() async {
+  if(!mounted)return;
+  bool on;
+  try{on=await nuqatiNative.invokeMethod<bool>('isPowerSaveMode')??false;}catch(e){await nuqatiLog('POWER_SAVE_CHECK_FAILED',e);return;}
+  if(!mounted)return;
+  if(on!=powerSaveOn)setState(()=>powerSaveOn=on);
+  if(!on){powerSavePromptedAt=null;return;}
+  final last=powerSavePromptedAt;
+  if(token.isNotEmpty&&tripId==null&&!batterySaverDialogOpen&&(last==null||DateTime.now().difference(last)>const Duration(minutes:10)))unawaited(showPowerSavePrompt());
+ }
+ Future<void> openPowerSaveSettings() async {
+  try{await Geolocator.openAppSettings();}catch(e){await nuqatiLog('POWER_SAVE_SETTINGS_FAILED',e);}
+ }
+ Future<void> showPowerSavePrompt() async {
+  if(!mounted||batterySaverDialogOpen)return;
+  batterySaverDialogOpen=true;powerSavePromptedAt=DateTime.now();
+  try{await showNuqatiPowerSavePrompt(context,language:language,onOpenSettings:openPowerSaveSettings);}
+  catch(e){await nuqatiLog('POWER_SAVE_PROMPT_FAILED',e);}finally{batterySaverDialogOpen=false;}
+ }
+ Widget powerSaveBanner()=>NuqatiPowerSaveBanner(language:language,onOpenSettings:openPowerSaveSettings,onCheck:refreshPowerSave);
  
  Future<void> requestTrackingConsentIfNeeded({bool force=false}) async {
   if(permissionPromptInProgress||!mounted)return;
@@ -2252,7 +2278,7 @@ Future<void> checkTrackingRequirements() async {
  @override void didChangeAppLifecycleState(AppLifecycleState state){
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  Future<void> checkGps({bool displayDialog=false}) async {
    if(gpsChecking)return;
    if(mounted)setState(()=>gpsChecking=true);
@@ -2950,9 +2976,9 @@ Future<void> checkTrackingRequirements() async {
    const SizedBox(height:12),
    action(tr('Restart to update','إعادة التشغيل للتحديث'),restartForUpdate),
   ])),
-  action(inboxUnread>0?localizedAlert(language,'Messages ($inboxUnread new)','الرسائل ($inboxUnread جديدة)','پیغامات ($inboxUnread نئے)'):localizedAlert(language,'Messages','الرسائل','پیغامات'),openInbox,secondary:inboxUnread==0),
-  action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),openAwards,secondary:true),
-  vehicleActions(),
+  // iPhone: hidden until the driver pulls the list down (nuqati_driver_help.dart); the handle shows the number of unread messages. Android shows them as before.
+  if(Platform.isIOS)NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:inboxUnread,onToggle:()=>setState(()=>shortcutsOpen=!shortcutsOpen),children:[messagesAction(),awardsAction(),vehicleActions()])
+  else ...[messagesAction(),awardsAction(),vehicleActions()],
   panel(child:Column(children:[
    Row(children:[const CircleAvatar(radius:18,backgroundColor:lime,child:Icon(Icons.person,color:navy,size:20)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:16)),if(company.isNotEmpty)Text('${tr('Company','الشركة')}: $company',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:12)),Text('${tr('Vehicle','المركبة')}: $plate',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:lime,fontSize:12)),if(vehicleModel.isNotEmpty||vehicleYear.isNotEmpty)Text('${tr('Model','الطراز')}: $vehicleModel${vehicleYear.isNotEmpty?' ($vehicleYear)':''}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11)),if(vehicleDoor.isNotEmpty)Text('${tr('Door number','رقم الباب')}: $vehicleDoor',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11)),Text("${tr('Odometer','عداد المركبة')}: ${displayedOdometer==null?'—':((pendingOdometerFloor!=null && pendingOdometerFloor!>displayedOdometer! ? pendingOdometerFloor! : displayedOdometer!)+(tripId!=null&&liveTripKmId==tripId?liveTripKm:0)).toStringAsFixed(1)} km${tripId!=null?' (${tr('live estimate','تقدير مباشر')})':''}",style:const TextStyle(color:Colors.white70,fontSize:11))])),Icon(gpsReady?Icons.gps_fixed:Icons.gps_off,color:gpsReady?lime:Colors.orangeAccent)]),
    const SizedBox(height:10),Row(children:[Icon(tripId!=null?Icons.directions_car:Icons.flag_outlined,color:lime,size:19),const SizedBox(width:7),Expanded(child:Text(tripId!=null&&displayedNumberForTrip==tripId&&displayedTripNumber!=null?'${tr('Trip','الرحلة')} #$displayedTripNumber · $tripStateLabel':tripStateLabel,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),if(tripId!=null&&tripEndRemaining!=null)Text('${tr('Trip ending in','تنتهي الرحلة خلال')} $tripEndRemaining s',style:const TextStyle(color:Colors.orangeAccent,fontSize:12,fontWeight:FontWeight.bold))]),
@@ -2990,20 +3016,24 @@ Future<void> checkTrackingRequirements() async {
   final uri=Uri(scheme:'tel',path:phone.replaceAll(RegExp(r'[^0-9+]'),''));
   if(!await launchUrl(uri,mode:LaunchMode.externalApplication) && mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Cannot open dialer')));}
  }
+ // A fresh fix (up to 10 seconds), else the last position the phone knows if it is under 10 minutes old, else none: the request is never held back.
+ Future<NuqatiPlace?> assistancePlace()=>nuqatiAssistancePlace(
+  fresh:(wait)async{try{final p=await Geolocator.getCurrentPosition(desiredAccuracy:LocationAccuracy.high).timeout(wait);return NuqatiPlace(p.latitude,p.longitude,p.accuracy,p.timestamp);}catch(_){return null;}},
+  lastKnown:()async{try{final p=await Geolocator.getLastKnownPosition();return p==null?null:NuqatiPlace(p.latitude,p.longitude,p.accuracy,p.timestamp);}catch(_){return null;}},
+  now:DateTime.now);
  Future<void> submitAssistance(StateSetter updateDialog) async {
   if(assistanceDescription.text.trim().length<3)return;
   updateDialog(()=>assistanceBusy=true);
   try {
-   // Single location snapshot only with explicit driver consent; never disable Privacy Mode.
-   double? lat,lon,acc;
-   final share=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr('Share current location?','هل تريد مشاركة موقعك الحالي؟')),content:Text(tr('Share one GPS point with the workshop for this request. Your Privacy Mode remains unchanged.','مشاركة نقطة موقع واحدة مع الورشة لهذا الطلب. لن يتغير وضع الخصوصية.')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr('No','لا'))),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr('Share','مشاركة')))]));
-   if(share==true){try{final p=await Geolocator.getCurrentPosition(desiredAccuracy:LocationAccuracy.high).timeout(const Duration(seconds:12));lat=p.latitude;lon=p.longitude;acc=p.accuracy;}catch(_){}}
+   // The phone's position goes with every request, found automatically (no question): one position only, tracking and Privacy Mode are not touched.
+   final place=await assistancePlace();
+   final lat=place?.latitude,lon=place?.longitude,acc=place?.accuracyM;
    final response=await call('/api/v1/mobile/assistance/requests',method:'POST',body:{'category':assistanceCategory,'description':assistanceDescription.text.trim(),'latitude':lat,'longitude':lon,'location_accuracy_m':acc});
    if(response['delivered']!=true || response['id']==null)throw Exception('Server did not confirm delivery');
    if(!mounted)return;
    updateDialog(()=>assistanceBusy=false);
    Navigator.of(context).pop();assistanceDescription.clear();
-   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('${tr('Request delivered','تم إرسال الطلب')} #${response['id']}')));
+   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('${tr('Request delivered','تم إرسال الطلب')} #${response['id']} · ${place!=null?localizedAlert(language,'your location was sent','تم إرسال موقعك','آپ کا مقام بھیج دیا گیا'):localizedAlert(language,'no location (turn on Location for Nuqati)','بدون موقع (فعّل الموقع لنقاطي)','مقام کے بغیر (نقاطی کے لیے لوکیشن آن کریں)')}')));
    } catch (e) {
     await nuqatiLog('ASSISTANCE_SUBMISSION_FAILED', e);
     if (mounted) {
@@ -3028,6 +3058,7 @@ Future<void> checkTrackingRequirements() async {
     for(final item in [('manager','Workshop manager / complaint','مدير الورشة / شكوى'),('mechanic','Mechanic','ميكانيكي'),('electrician','Electrician','كهربائي'),('towing','Towing','سطحة')])
      Padding(padding:const EdgeInsets.only(bottom:8),child:Row(children:[Expanded(child:RadioListTile<String>(dense:true,contentPadding:EdgeInsets.zero,title:Text(tr(item.$2,item.$3),style:const TextStyle(fontSize:13)),value:item.$1,groupValue:assistanceCategory,onChanged:(v)=>refresh(()=>assistanceCategory=v!))),IconButton(onPressed:()=>callWorkshop(item.$1),icon:const Icon(Icons.call,color:Colors.green))])),
     TextField(controller:assistanceDescription,minLines:2,maxLines:4,maxLength:2000,decoration:InputDecoration(labelText:tr('Describe the issue','اشرح المشكلة'))),
+    Padding(padding:const EdgeInsets.only(top:6,bottom:6),child:Text(localizedAlert(language,'Your location is sent with the request so the workshop can find you.','يُرسل موقعك مع الطلب ليتمكن فريق الورشة من الوصول إليك.','آپ کا مقام درخواست کے ساتھ بھیجا جاتا ہے تاکہ ورکشاپ آپ تک پہنچ سکے۔'),style:const TextStyle(fontSize:12))),
     Text(tr('For urgent danger, stop safely and call emergency services. Offline requests cannot be delivered; call directly.','عند الخطر توقف في مكان آمن واتصل بالطوارئ. الطلب دون إنترنت لا يصل؛ اتصل مباشرة.'),style:const TextStyle(fontSize:11))
    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr('Close','إغلاق'))),ElevatedButton(onPressed:assistanceBusy?null:()=>submitAssistance(refresh),child:Text(tr('Send request','إرسال الطلب')))])));
  }
@@ -3100,6 +3131,11 @@ Future<void> checkTrackingRequirements() async {
   // Supervisor might have approved the handover while the page was open.
   try{await refreshHandoverIdentity();}catch(_){}
  }
+// The home screen entries. Choosing one closes the iPhone shortcuts panel, so the home screen is clean when the driver comes back.
+ void collapseShortcuts(){if(shortcutsOpen)setState(()=>shortcutsOpen=false);}
+ Future<void> openAndCollapse(Future<void> Function() open){collapseShortcuts();return open();}
+ Widget messagesAction()=>action(inboxUnread>0?localizedAlert(language,'Messages ($inboxUnread new)','الرسائل ($inboxUnread جديدة)','پیغامات ($inboxUnread نئے)'):localizedAlert(language,'Messages','الرسائل','پیغامات'),()=>openAndCollapse(openInbox),secondary:inboxUnread==0);
+ Widget awardsAction()=>action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),()=>openAndCollapse(openAwards),secondary:true);
 // Messages from the fleet manager (driver_inbox.dart): checked every minute while the app is open and whenever it comes back to the front.
  Future<void> refreshInbox() async {
   if(token.isEmpty)return;
@@ -3133,8 +3169,8 @@ Future<void> checkTrackingRequirements() async {
  // Two buttons side by side: the vehicle handover and, next to it, the periodic maintenance page (history, reminders, warranties and
  // the battery / tyres invoice buttons). On a very narrow screen they stack so neither label is squeezed.
  Widget vehicleActions()=>LayoutBuilder(builder:(context,box){
-  final handover=action(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),openVehicleHandover,secondary:true);
-  final maintenance=action(tr('Periodic maintenance','الصيانة الدورية'),openVehicleMaintenance,secondary:true);
+  final handover=action(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),()=>openAndCollapse(openVehicleHandover),secondary:true);
+  final maintenance=action(tr('Periodic maintenance','الصيانة الدورية'),()=>openAndCollapse(openVehicleMaintenance),secondary:true);
   if(box.maxWidth<340)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[handover,const SizedBox(height:8),maintenance]);
   // Side by side the labels may wrap to two or three lines, so the buttons are built here (action() forces an infinite minimum width,
   // which IntrinsicHeight cannot measure) and both take the height of the taller one.
@@ -3142,8 +3178,8 @@ Future<void> checkTrackingRequirements() async {
    style:ElevatedButton.styleFrom(backgroundColor:blue,foregroundColor:Colors.white,minimumSize:const Size(0,50),padding:const EdgeInsets.symmetric(horizontal:8,vertical:10),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
    child:Text(label,textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.bold)));
   return IntrinsicHeight(child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-   Expanded(child:half(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),openVehicleHandover)),const SizedBox(width:8),
-   Expanded(child:half(tr('Periodic maintenance','الصيانة الدورية'),openVehicleMaintenance))]));
+   Expanded(child:half(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),()=>openAndCollapse(openVehicleHandover))),const SizedBox(width:8),
+   Expanded(child:half(tr('Periodic maintenance','الصيانة الدورية'),()=>openAndCollapse(openVehicleMaintenance)))]));
  });
  Widget settingsTab()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
   action(tr('Vehicle handover & inspection','استلام وتسليم وفحص المركبة'),openVehicleHandover,secondary:true),
@@ -3218,6 +3254,6 @@ Future<void> checkTrackingRequirements() async {
  backgroundColor:navy,
  appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(tr('NUQATI · Driver','نقاطي · السائق')),Text(tr('By Al-Riadah Workshop','من ورشة حلول الريادة'),style:const TextStyle(fontSize:11,color:Colors.white70,fontWeight:FontWeight.w500))])),actions:[IconButton(tooltip:'Diagnostics',onPressed:showDiagnostics,icon:const Icon(Icons.bug_report_outlined)),if(token.isNotEmpty)IconButton(tooltip:tr('Log out','خروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
  bottomNavigationBar:token.isEmpty?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
- body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:ListView(padding:const EdgeInsets.all(18),children:[const SizedBox(height:10),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),Row(children:[Expanded(child:action('English',()=>changeLanguage('en'),secondary:language!='en')),const SizedBox(width:6),Expanded(child:action('العربية',()=>changeLanguage('ar'),secondary:language!='ar')),const SizedBox(width:6),Expanded(child:action('اردو',()=>changeLanguage('ur'),secondary:language!='ur'))])])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==1)metricsTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS is recorded by a foreground location service while the trip is active. Uploads retry when online. Scores are pilot indicators, not certified safety ratings.','يتم تسجيل الموقع عبر خدمة نشطة أثناء الرحلة، وتتم إعادة محاولة الرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))])));
+ body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:Platform.isIOS&&token.isNotEmpty&&tab==0,onChanged:(v)=>setState(()=>shortcutsOpen=v),child:ListView(padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth),18,nuqatiPageSidePadding(box.maxWidth),18),children:[const SizedBox(height:10),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),Row(children:[Expanded(child:action('English',()=>changeLanguage('en'),secondary:language!='en')),const SizedBox(width:6),Expanded(child:action('العربية',()=>changeLanguage('ar'),secondary:language!='ar')),const SizedBox(width:6),Expanded(child:action('اردو',()=>changeLanguage('ur'),secondary:language!='ur'))])])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==1)metricsTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS is recorded by a foreground location service while the trip is active. Uploads retry when online. Scores are pilot indicators, not certified safety ratings.','يتم تسجيل الموقع عبر خدمة نشطة أثناء الرحلة، وتتم إعادة محاولة الرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
 
 }

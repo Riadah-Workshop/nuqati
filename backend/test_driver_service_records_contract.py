@@ -30,7 +30,8 @@ def _backend_constant(name):
 def test_main_opens_the_page_from_the_home_screen_next_to_the_handover_button():
     assert "import 'vehicle_maintenance.dart';" in MAIN
     # The home screen shows one row with both buttons (the user's request: handover, and near it the periodic maintenance tab).
-    assert "vehicleActions()," in MAIN
+    # Since December 2026: defined once, shown inside the iPhone pull-down panel and, as before, directly on Android.
+    assert MAIN.count("vehicleActions()") == 3 and "children:[messagesAction(),awardsAction(),vehicleActions()]" in MAIN
     row = MAIN[MAIN.index("Widget vehicleActions()"): MAIN.index("Widget settingsTab()")]
     assert "openVehicleHandover" in row and "openVehicleMaintenance" in row
     assert "Periodic maintenance','الصيانة الدورية'" in row

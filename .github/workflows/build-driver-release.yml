@@ -47,6 +47,9 @@ jobs:
           test -s driver_awards.dart || (echo 'ERROR: driver_app/driver_awards.dart missing; the My awards page cannot compile' && exit 1)
           cp driver_awards.dart lib/driver_awards.dart
           test -s lib/driver_awards.dart || (echo 'ERROR: My awards screen missing from lib/' && exit 1)
+          test -s nuqati_driver_help.dart || (echo 'ERROR: driver_app/nuqati_driver_help.dart missing; the home screen helpers cannot compile' && exit 1)
+          cp nuqati_driver_help.dart lib/nuqati_driver_help.dart
+          test -s lib/nuqati_driver_help.dart || (echo 'ERROR: home screen helpers missing from lib/' && exit 1)
           grep -q 'Iqama / Saudi ID number' lib/main.dart || (echo 'ERROR: Iqama login UI missing' && exit 1)
           if grep -q 'Driver email' lib/main.dart; then
             echo 'ERROR: old email login still present'
@@ -212,6 +215,12 @@ jobs:
           test -s lib/driver_awards.dart || (echo 'Missing My awards screen in lib/' && exit 1)
           dart format --output=none lib/driver_awards.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/driver_awards.dart
+
+      - name: Analyze home screen helpers Dart source
+        run: |
+          test -s lib/nuqati_driver_help.dart || (echo 'Missing home screen helpers in lib/' && exit 1)
+          dart format --output=none lib/nuqati_driver_help.dart
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_driver_help.dart
 
       - name: Generate Nuqati launcher icon
         run: |
