@@ -100,8 +100,8 @@ def test_the_web_screen_lets_the_manager_choose_which_vehicles():
     assert "nq-class-scope" in read("web", "src", "vehicle-editor.css")
 
 
-def test_ci_expects_the_new_head_and_runs_the_postgres_test():
+def test_ci_runs_the_postgres_test_and_allows_the_new_table():
     ci = read(".github", "workflows", "ci.yml")
-    assert 'test "$(version_of fresh)" = "0007"' in ci and 'test "$(version_of existing)" = "0007"' in ci
+    # the head revision itself is pinned in CI and checked by the newest revision's own contract test, not here
     assert "backend/test_class_thresholds_postgres.py" in ci
     assert "class_thresholds" in ci, "the added table of 0007 is allowed in the upgrade check"

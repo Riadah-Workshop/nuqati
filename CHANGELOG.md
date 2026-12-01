@@ -5,6 +5,25 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 8.5: individual and company accounts
+
+#### Added
+- **Every account is a company or an individual.** A company is a business: its drivers belong to a site or department and several managers can work in it. An individual is a person with their own vehicles and drivers:
+  nothing about sites or departments is asked. Only a super administrator creates an account and chooses the type; every account that exists today stays a **company**.
+  - **Add account** (Companies tab): choose *Company* or *Individual* (one sentence under the choice says what differs); the name field reads *Company name* or *Full name*. The accounts list has a **Type** column
+    with a badge and a count in its heading ("3 companies · 2 individuals").
+  - **Edit account**: the editor has an **Account type** field (super administrator). It is sent only when it was changed, and the change is recorded in the audit trail (`company.update`, detail `account_type`);
+    creating records `account_type` in `company.create`.
+  - **Drivers.** Adding a driver to an individual's account no longer asks for a *Site / Branch* (the server stores it empty); a company's driver still needs one of 2 or more characters. Historical tracking leaves
+    out its *Site / department* filter for an individual.
+- **Database.** Migration `0008` adds `companies.account_type` (`'company'` or `'individual'`, never empty, default `'company'`, checked by the database).
+- **API.** `POST /api/v1/companies` takes `account_type` (default `company`); `GET /api/v1/companies` and `PATCH /api/v1/companies/{id}` carry it; `POST /api/v1/drivers/onboard` makes `site_name` optional for an individual.
+- Tests: `backend/test_account_type_postgres.py` (CI, real PostgreSQL), `backend/test_account_type_contract.py` (source: model, migration, schemas, the site rule on both sides, web screens, CI pins) and
+  `web/tests/account_type.test.ts` (the helper behind the screens). CI migration jobs expect head `0008`; probe revisions start at `0009`.
+
+#### Not changed
+- Everything an account owns (vehicles, drivers, trips, scores, reports, logos, settings) works the same for both types. There is no self-sign-up: accounts are still created by a super administrator.
+
 ### Phase 8.4: one trip dialog for Historical tracking
 
 #### Changed
