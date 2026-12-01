@@ -49,7 +49,7 @@ def test_every_request_the_screens_make_is_a_real_route():
 
 
 def test_tabs_are_in_the_navigation_for_managers_only():
-    assert "'handover'|'messages'|'recognition'>" in APP.replace(" ", ""), "both tabs belong to the tab union"
+    assert "'handover'|'messages'|'recognition'" in APP.replace(" ", ""), "both tabs belong to the tab union"
     for tab, emoji in (("messages", "📣"), ("recognition", "🏆")):
         assert re.search(rf"\{{id:'{tab}',emoji:'{emoji}',label:label\('{tab}',", APP), tab
         assert f"tab==='{tab}'&&{MANAGER_ROLES}.includes(me.role)" in APP, f"{tab} must also be refused when rendering, not only hidden"

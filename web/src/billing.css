@@ -1,0 +1,46 @@
+/* Subscription pages (src/Billing*.tsx). Colours follow the dark dashboard theme. */
+.nq-bill-admin{display:grid;gap:16px}
+.nq-bill{display:grid;gap:12px;min-width:0}
+.nq-bill h3,.nq-bill h4{margin:0}
+.nq-bill-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.nq-bill-hint{margin:0;color:#9fb6c3;font-size:13px;max-width:75ch}
+.nq-bill-chip{display:inline-block;border-radius:999px;padding:4px 12px;font-size:13px;border:1px solid #365060;background:#152536;white-space:nowrap}
+.nq-bill-ok{border-color:#3f8a5a;background:#173a28;color:#bff0cf}
+.nq-bill-soon{border-color:#b7791f;background:#3a2c10;color:#ffd99a}
+.nq-bill-bad{border-color:#b0413e;background:#3d1a1a;color:#ffc4c0}
+.nq-bill-quiet{border-color:#365060;background:#152536;color:#bcd0da}
+.nq-bill-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:0}
+.nq-bill-facts div{border:1px solid #2a4152;border-radius:10px;padding:10px 12px;background:#0f1d2a;min-width:0}
+.nq-bill-facts dt{font-size:12px;color:#9fb6c3}
+.nq-bill-facts dd{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}
+.nq-bill-plans{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.nq-bill-plan{display:grid;gap:6px;align-content:start;border:1px solid #365060;border-radius:14px;padding:14px;background:#152536;min-width:0}
+.nq-bill-plan.is-current{border-color:#c3ec61;box-shadow:0 0 0 1px #c3ec61 inset}
+.nq-bill-total{font-size:22px;font-weight:700}
+.nq-bill-plan small{color:#9fb6c3}
+.nq-bill-save{justify-self:start;border-radius:999px;padding:3px 10px;font-size:12px;background:#173a28;border:1px solid #3f8a5a;color:#bff0cf}
+.nq-bill-current{justify-self:start;font-size:13px;color:#c3ec61}
+.nq-bill-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.nq-bill-note{border:1px solid #436f48;background:#213c30;border-radius:8px;padding:10px 12px;overflow-wrap:anywhere}
+.nq-bill-note.nq-bill-bad{border-color:#b0413e;background:#3d1a1a}
+.nq-bill-table{min-width:720px}
+.nq-bill-table th,.nq-bill-table td{white-space:nowrap}
+.nq-bill-table td small{color:#9fb6c3;display:inline-block;max-width:240px;white-space:normal}
+.nq-bill-table tr.is-selected td{background:#142a3c}
+.nq-bill-row-actions{display:flex;gap:8px;flex-wrap:wrap}
+.nq-bill-form{display:grid;gap:10px;border:1px solid #365060;border-radius:12px;padding:12px 14px;background:#102638;max-width:560px}
+.nq-bill-form label,.nq-bill-settings label,.nq-bill-tool label{display:grid;gap:6px;font-size:13px}
+.nq-bill-form input,.nq-bill-form select,.nq-bill-settings input:not([type=checkbox]),.nq-bill-tool input:not([type=checkbox]),.nq-bill-tool textarea{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid #365060;background:#102638;color:inherit;font:inherit}
+.nq-bill-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.nq-bill-wide{grid-column:1/-1}
+.nq-bill-input{display:flex;align-items:center;gap:8px}
+.nq-bill-input em{font-style:normal;color:#9fb6c3;font-size:13px}
+.nq-bill-switch{display:flex!important;align-items:center;gap:10px;grid-column:1/-1;font-size:15px!important}
+.nq-bill-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.nq-bill-tool{display:grid;gap:8px;align-content:start;border:1px solid #2a4152;border-radius:12px;padding:12px;background:#0f1d2a;min-width:0}
+.nq-bill-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-radius:12px;padding:10px 14px;margin-bottom:12px;border:1px solid #365060;background:#152536}
+.nq-bill-banner span{flex:1 1 280px;min-width:0;overflow-wrap:anywhere}
+.nq-bill-banner-info{border-color:#3d6f8f;background:#12303f}
+.nq-bill-banner-warn{border-color:#b7791f;background:#3a2c10}
+.nq-bill-banner-bad{border-color:#b0413e;background:#3d1a1a}
+@media(max-width:700px){.nq-bill-settings{grid-template-columns:1fr}.nq-bill-plans{grid-template-columns:1fr}.nq-bill-facts{grid-template-columns:1fr 1fr}}
