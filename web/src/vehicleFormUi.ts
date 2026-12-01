@@ -1,8 +1,11 @@
 // Everything the vehicle editor decides, in one place, so the ONE form that adds a vehicle and edits a vehicle cannot drift apart:
 // what is blank or filled at the start, what counts as a change, what is refused and in which words, what is sent to the server, and
-// which drivers can be chosen. No imports on purpose: web/tests/vehicle_form.test.ts runs it with plain Node.
+// which drivers can be chosen. Its only import is the make / model catalogue (a data module): web/tests/vehicle_form.test.ts runs it with
+// plain Node.
 // The server's side is backend/app/schemas.py (VehicleCreate) and backend/app/features/admin_records.py (the PATCH of a vehicle); a
 // contract test (backend/test_vehicle_one_form_contract.py) pins that the fields here are the fields there.
+
+import { MAX_MAKE_MODEL, OTHER, joinMakeModel, reclass, splitMakeModel, tidy, type MakeModelParts } from './vehicleCatalog.ts';
 
 export type Lang = 'en' | 'ar';
 export type VehicleClass = 'LV' | 'HV';
@@ -19,10 +22,14 @@ export type VehicleRecord = {
   vehicle_class?: string | null;
 };
 
-/** What is in the form's boxes: everything is text until it is sent. */
+/** What is in the form's boxes: everything is text until it is sent. `make`, `model` and the two typed texts are the drop lists of the
+ *  make and model (see vehicleCatalog.ts); `year` is '' (not available) or one of the years of the drop list. */
 export type VehicleForm = {
   plate: string;
+  make: string;
+  makeOther: string;
   model: string;
+  modelOther: string;
   year: string;
   door: string;
   vehicleClass: VehicleClass;
@@ -65,10 +72,12 @@ export function classOf(value: unknown): VehicleClass {
 
 /** The form for an existing vehicle, or a blank one for a new vehicle (class LV, nothing else filled in). */
 export function formFromVehicle(vehicle: VehicleRecord | null): VehicleForm {
-  if (!vehicle) return { plate: '', model: '', year: '', door: '', vehicleClass: 'LV', driver: '', odometer: '', reason: '' };
+  if (!vehicle) {
+    return { plate: '', make: '', makeOther: '', model: '', modelOther: '', year: '', door: '', vehicleClass: 'LV', driver: '', odometer: '', reason: '' };
+  }
   return {
     plate: vehicle.plate_number,
-    model: vehicle.make_model,
+    ...splitMakeModel(classOf(vehicle.vehicle_class), vehicle.make_model),
     year: vehicle.year === null || vehicle.year === undefined ? '' : String(vehicle.year),
     door: vehicle.door_number || '',
     vehicleClass: classOf(vehicle.vehicle_class),
@@ -76,6 +85,24 @@ export function formFromVehicle(vehicle: VehicleRecord | null): VehicleForm {
     odometer: vehicle.odometer_km == null ? '' : String(vehicle.odometer_km),
     reason: '',
   };
+}
+
+/** The text stored in `make_model`: "Toyota Hilux". '' while nothing is chosen. */
+export function makeModelText(form: VehicleForm): string {
+  return joinMakeModel(form);
+}
+
+/** The form after the vehicle type changes. The make and model text stays exactly as it is (what the other list does not contain is kept as
+ *  typed "Other" text), only the lists the drop lists offer change. */
+export function withVehicleClass(form: VehicleForm, vehicleClass: VehicleClass): VehicleForm {
+  const parts: MakeModelParts = reclass(form, vehicleClass);
+  return { ...form, vehicleClass, make: parts.make, makeOther: parts.makeOther, model: parts.model, modelOther: parts.modelOther };
+}
+
+/** Whether make and model are the same text as the stored one (spaces ignored): a vehicle opened and not touched here is never refused for
+ *  them, even when an older free-text name does not look like a choice from the lists. */
+function nameUnchanged(original: VehicleRecord | null, form: VehicleForm): boolean {
+  return !!original && tidy(makeModelText(form)) === tidy(original.make_model);
 }
 
 export function parsedYear(form: VehicleForm): number | null {
@@ -95,10 +122,10 @@ export function readingChanged(original: VehicleRecord | null, form: VehicleForm
 /** Whether there is anything to save: for an existing vehicle, a difference from the record; for a new one, anything typed or chosen. */
 export function formChanged(original: VehicleRecord | null, form: VehicleForm, canCorrectOdometer: boolean): boolean {
   if (!original) {
-    return form.plate.trim() !== '' || form.model.trim() !== '' || form.year !== '' || form.door.trim() !== '' || form.driver !== '' ||
-      form.odometer !== '' || form.vehicleClass !== 'LV';
+    return form.plate.trim() !== '' || form.make !== '' || form.makeOther.trim() !== '' || form.model !== '' || form.modelOther.trim() !== '' ||
+      form.year !== '' || form.door.trim() !== '' || form.driver !== '' || form.odometer !== '' || form.vehicleClass !== 'LV';
   }
-  return form.plate.trim() !== original.plate_number || form.model.trim() !== original.make_model || parsedYear(form) !== original.year ||
+  return form.plate.trim() !== original.plate_number || !nameUnchanged(original, form) || parsedYear(form) !== original.year ||
     (form.door.trim() || null) !== (original.door_number || null) || parsedDriver(form) !== (original.assigned_driver_id ?? null) ||
     form.vehicleClass !== classOf(original.vehicle_class) || readingChanged(original, form, canCorrectOdometer);
 }
@@ -106,8 +133,22 @@ export function formChanged(original: VehicleRecord | null, form: VehicleForm, c
 /** '' when the form can be sent, otherwise what to tell the person (the first problem only). */
 export function formProblem(original: VehicleRecord | null, form: VehicleForm, canCorrectOdometer: boolean, lang: Lang): string {
   const ar = lang === 'ar';
-  if (!form.plate.trim() || !form.model.trim()) {
-    return ar ? 'رقم اللوحة والماركة والموديل حقول مطلوبة.' : 'Plate number and make/model are required.';
+  if (!form.plate.trim()) return ar ? 'رقم اللوحة مطلوب.' : 'Plate number is required.';
+  if (!nameUnchanged(original, form)) {
+    const typedMake = form.make === OTHER;
+    const typedModel = typedMake || form.model === OTHER;
+    if (form.make === '' || (typedMake && !form.makeOther.trim())) {
+      return ar ? 'اختر الشركة المصنعة من القائمة، أو اختر «أخرى» واكتبها.' : 'Choose the make from the list, or choose Other and type it.';
+    }
+    if (!typedMake && form.model === '') {
+      return ar ? 'اختر الموديل من القائمة، أو اختر «أخرى» واكتبه.' : 'Choose the model from the list, or choose Other and type it.';
+    }
+    if (!typedMake && typedModel && !form.modelOther.trim()) {
+      return ar ? 'اكتب اسم الموديل.' : 'Type the model.';
+    }
+    if (makeModelText(form).length > MAX_MAKE_MODEL) {
+      return ar ? 'الشركة المصنعة والموديل معاً أطول من 120 حرفاً.' : 'Make and model together are longer than 120 characters.';
+    }
   }
   const year = parsedYear(form);
   if (form.year !== '' && (year === null || !Number.isInteger(year) || year < MIN_YEAR || year > MAX_YEAR)) {
@@ -130,12 +171,12 @@ export function formProblem(original: VehicleRecord | null, form: VehicleForm, c
 export function updateBody(original: VehicleRecord, form: VehicleForm, canCorrectOdometer: boolean): VehicleUpdateBody {
   const changes: VehicleUpdateBody = {};
   const plate = form.plate.trim();
-  const model = form.model.trim();
+  const model = makeModelText(form);
   const door = form.door.trim() || null;
   const year = parsedYear(form);
   const driver = parsedDriver(form);
   if (plate !== original.plate_number) changes.plate_number = plate;
-  if (model !== original.make_model) changes.make_model = model;
+  if (!nameUnchanged(original, form)) changes.make_model = model;
   if (year !== original.year) changes.year = year;
   if (door !== (original.door_number || null)) changes.door_number = door;
   if (driver !== (original.assigned_driver_id ?? null)) changes.assigned_driver_id = driver;
@@ -152,7 +193,7 @@ export function createBody(companyId: number, form: VehicleForm): VehicleCreateB
   return {
     company_id: companyId,
     plate_number: form.plate.trim(),
-    make_model: form.model.trim(),
+    make_model: makeModelText(form),
     year: parsedYear(form),
     door_number: form.door.trim() || null,
     assigned_driver_id: parsedDriver(form),

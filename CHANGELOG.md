@@ -151,6 +151,31 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 #### Not changed
 - Everything an account owns (vehicles, drivers, trips, scores, reports, logos, settings) works the same for both types. There is no self-sign-up: accounts are still created by a super administrator.
 
+### Phase 10.2: make, model and year are drop lists on the vehicle page
+
+#### Changed
+- **The vehicle page (add and edit) now asks in this order: Vehicle type (Light / Heavy), Make, Model, Model year.** Make and model were one free-text box; they are now two drop lists, and the lists follow the type:
+  *Light* shows the makes of cars, SUVs, pickups and vans (about 150 makes, 3,000 models); *Heavy* shows the makes of trucks, tractor units, tippers, mixers, buses and coaches (about 97 makes, 1,000 models). A make can be in both
+  (a Toyota Hilux is light, a Toyota Coaster is heavy). Choosing a make fills the model list with that make's models; choosing another make starts the model again.
+- **"Other (not in the list)"** ends the make list and the model list. It opens a box to type the name (make up to 50 characters, model up to 69), so a make or a model that is not in the lists never stops anybody from saving a vehicle.
+- **Model year** is a drop list from 2040 down to 1990, with **Not available / other** (no year). A vehicle that already has a year outside 1990-2040 keeps it as one more choice. The server still accepts 1900-2100.
+- **Changing the type never changes the name.** If the other list has no such make or model (a Ferrari under Heavy, a Hilux under Heavy) it is kept as typed text under *Other*.
+- **An older vehicle is never refused for its name.** A vehicle stored with any text that is not exactly "make model" of the lists (for example "toyota camry 2020 white") is shown as typed text and is not rewritten, and not even sent again, unless the person changes the make or the model.
+- English and Arabic, right-to-left, phone width: all checked in real Chrome.
+- Nothing changes in the API, the database or the apps: the vehicle is still stored as one text, `make_model` ("Toyota Hilux"), and the same `year` number.
+
+#### Added
+- **`ops/vehicle_catalog/`**: how the lists are made and kept. `light.txt` and `heavy.txt` are the hand-kept lists (one line per make); `third_party.json` adds cleaned names from two open data sets (both MIT licensed, credited in
+  `THIRD_PARTY_LICENSES.md`); `build_catalog.py` merges them into `web/src/vehicleCatalogData.ts` (42 KB). To add a make or a model: edit the text file, run `build_catalog.py`, commit both.
+- The lists are **not** every vehicle ever made. No free data set covers all makes and models in the world, light and heavy, so the heavy and Chinese-market lists are hand-written and *Other* covers the rest.
+
+#### Tests
+- `web/tests/vehicle_catalog.test.ts` (plain Node): the lists are big enough, the makes used in the Gulf are in the right list (light vs heavy), well-known models are there, every name is clean and fits the 120 characters the server stores, no
+  duplicates, every make and model survives the trip to the stored text and back, the year list, and changing the type never changes the name.
+- `web/tests/vehicle_form.test.ts` updated: what is refused (a make, a model, a typed name, 120 characters in all) in English and Arabic, an older vehicle opened and not touched is never refused, what is sent when adding and editing.
+- `backend/test_vehicle_catalog_contract.py` (source): the generated file equals what the builder makes from the lists, the open data is credited with its licence, the page asks in the right order and each list ends with *Other*, and what is stored is still one text.
+- `web/scripts/vehicle-form-harness.jsx` / `check-vehicle-form.mjs` (workflow "Web UI in a real browser"): the real page in headless Chrome picks a type, a make, a model and a year, types an *Other* make and model, switches the type, opens an older vehicle name, in Arabic and at phone width; the two deliberately broken runs still fail their own checks.
+
 ### Phase 8.8: one page to add and to edit a user
 
 #### Changed

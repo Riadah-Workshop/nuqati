@@ -1,0 +1,170 @@
+# Light vehicles (cars, SUVs, pickups, vans up to 3.5 tonnes): one line per make, "Make: model, model, ...".
+# This is the hand-kept list, written for the Saudi / Gulf market first and the world second. build_catalog.py adds the models of the
+# open data sets named in SOURCES.md on top of it. To add a make or a model, add it here and run build_catalog.py (see README.md).
+# Not in the list? The vehicle page always offers "Other", so nobody is ever blocked.
+
+# --- Japan
+Toyota: 4Runner, 86, Agya, Alphard, Auris, Avalon, Avanza, Avensis, Aygo, bZ4X, C-HR, Camry, Celica, Corolla, Corolla Cross, Corona, Crown, Crown Signia, Echo, FJ Cruiser, Fortuner, GR Supra, GR86, GR Yaris, Granvia, Hiace, Highlander, Hilux, Innova, Land Cruiser, Land Cruiser 70, Land Cruiser Prado, Land Cruiser 300, Lite Ace, Matrix, Mirai, MR2, Noah, Previa, Prius, Probox, Raize, RAV4, Rumion, Rush, Sequoia, Sienna, Starlet, Supra, Tacoma, Tercel, Town Ace, Tundra, Urban Cruiser, Veloz, Venza, Vios, Wigo, Yaris, Yaris Cross, Zelas
+Lexus: CT, ES, GS, GX, HS, IS, LBX, LC, LFA, LM, LS, LX, NX, RC, RX, RZ, SC, TX, UX
+Nissan: 350Z, 370Z, Almera, Altima, Ariya, Armada, Bluebird, Cube, Frontier, GT-R, Juke, Kicks, Leaf, Magnite, Maxima, Micra, Murano, Navara, Note, NP200, NP300, NV200, NV350, Pathfinder, Patrol, Patrol Pickup, Patrol Safari, Primera, Pulsar, Qashqai, Quest, Rogue, Sentra, Serena, Skyline, Sunny, Sylphy, Terrano, Tiida, Titan, Urvan, Versa, X-Terra, X-Trail, Z
+Infiniti: EX, FX, G, I30, I35, J30, JX, M, Q30, Q40, Q45, Q50, Q60, Q70, QX30, QX4, QX50, QX55, QX56, QX60, QX70, QX80
+Datsun: 120Y, 1200, 240Z, 260Z, 280Z, B210, Bluebird, Cherry, Go, Go+, mi-Do, on-Do, Redi-Go, Sunny
+Honda: Accord, Amaze, BR-V, Brio, City, Civic, CR-V, CR-Z, Element, Elysion, Fit, Freed, FR-V, HR-V, Insight, Jazz, Legend, Mobilio, N-Box, Odyssey, Passport, Pilot, Prelude, Ridgeline, S2000, Shuttle, Stepwgn, Stream, Vezel, WR-V, ZR-V
+Acura: CL, ILX, Integra, Legend, MDX, NSX, RDX, RL, RLX, TL, TLX, TSX, Vigor, ZDX
+Mazda: 2, 3, 5, 6, 323, 626, Atenza, Axela, BT-50, CX-3, CX-30, CX-4, CX-5, CX-50, CX-60, CX-7, CX-8, CX-9, CX-90, Demio, Familia, Millennium, MPV, MX-3, MX-30, MX-5 Miata, Premacy, RX-7, RX-8, Tribute
+Mitsubishi: 3000GT, ASX, Attrage, Carisma, Colt, Delica, Eclipse, Eclipse Cross, Endeavor, Expander, Galant, Grandis, L200, L300, Lancer, Lancer Evolution, Mirage, Montero, Montero Sport, Nativa, Outlander, Pajero, Pajero iO, Pajero Mini, Pajero Sport, Sigma, Space Star, Strada, Triton, Xforce, Xpander, Xpander Cross, Zinger
+Suzuki: Alto, APV, Baleno, Brezza, Carry, Celerio, Ciaz, Cultus, Dzire, Eeco, Ertiga, Escudo, Every, Fronx, Grand Vitara, Hustler, Ignis, Jimny, Kizashi, Liana, Lapin, S-Cross, S-Presso, Samurai, Solio, Spacia, Splash, Swift, SX4, Vitara, Wagon R, XL6, XL7
+Subaru: Ascent, Baja, BRZ, Crosstrek, Exiga, Forester, Impreza, Justy, Legacy, Levorg, Outback, Solterra, SVX, Tribeca, Trezia, WRX, XV
+Isuzu: Amigo, Ascender, Axiom, Crosswind, D-Max, Gemini, Hombre, Impulse, MU-7, MU-X, Oasis, Panther, Piazza, Rodeo, Rodeo Sport, Trooper, VehiCROSS
+Daihatsu: Ayla, Charade, Copen, Cuore, Feroza, Gran Max, Hijet, Materia, Mira, Move, Rocky, Sigra, Sirion, Taft, Terios, Xenia, YRV
+Scion: FR-S, iA, iM, iQ, tC, xA, xB, xD
+Mitsuoka: Galue, Himiko, Orochi, Viewt
+
+# --- Korea
+Hyundai: Accent, Atos, Aura, Avante, Azera, Bayon, Casper, Coupe, Creta, Elantra, Equus, Excel, Exter, Galloper, Genesis, Genesis Coupe, Getz, Grand i10, Grand Santa Fe, Grandeur, H-1, H100, H350, i10, i20, i20 N, i30, i40, Ioniq, Ioniq 5, Ioniq 6, ix20, ix35, ix55, Kona, Lantra, Matrix, Nexo, Palisade, Pony, Porter, Santa Cruz, Santa Fe, Santamo, Scoupe, Solaris, Solati, Sonata, Staria, Starex, Stellar, Terracan, Tiburon, Trajet, Tucson, Veloster, Venue, Veracruz, Verna, Xcent, XG
+Kia: Bongo, Cadenza, Carens, Carnival, Ceed, Cerato, Clarus, EV3, EV5, EV6, EV9, Forte, K2500, K2700, K3, K4, K5, K7, K8, K9, K900, Mohave, Morning, Niro, Opirus, Optima, Pegas, Picanto, Pride, Rio, Rondo, Sedona, Seltos, Sephia, Shuma, Sonet, Sorento, Soul, Spectra, Sportage, Stinger, Stonic, Telluride, Venga, Xceed
+Genesis: G70, G80, G90, GV60, GV70, GV80, GV90
+SsangYong: Actyon, Actyon Sports, Chairman, Istana, Korando, Kyron, Musso, Rexton, Rodius, Tivoli, Torres, XLV
+KG Mobility: Actyon, Korando, Musso, Rexton, Tivoli, Torres
+Daewoo: Damas, Espero, Labo, Lacetti, Lanos, Leganza, Lemans, Magnus, Matiz, Nexia, Nubira, Racer, Tacuma, Tico, Winstorm
+
+# --- United States
+Chevrolet: Astro, Avalanche, Aveo, Beat, Blazer, Bolt, Camaro, Caprice, Captiva, Cavalier, Cheyenne, Cobalt, Colorado, Corvette, Cruze, Epica, Equinox, Express, Groove, HHR, Impala, Lacetti, Lanos, LUV, Lumina, Malibu, Matiz, Menlo, Monte Carlo, Montana, Nexia, Onix, Optra, Orlando, Prisma, S10, Sail, Seeker, Silverado, Silverado 1500, Silverado 2500HD, Silverado 3500HD, Sonic, Spark, Suburban, Tahoe, Tracker, Trailblazer, Traverse, Trax, Uplander, Venture, Volt
+GMC: Acadia, Canyon, Envoy, Hummer EV, Jimmy, Safari, Savana, Sierra, Sierra 1500, Sierra 2500HD, Sierra 3500HD, Sonoma, Syclone, Terrain, Typhoon, Yukon, Yukon XL
+Ford: Aerostar, Bronco, Bronco II, Bronco Sport, C-Max, Contour, Courier, Crown Victoria, E-Series, EcoSport, Econoline, Edge, Escape, Escort, Everest, Excursion, Expedition, Explorer, Explorer Sport Trac, F-150, F-150 Lightning, F-250, F-350, F-450, Fiesta, Five Hundred, Flex, Focus, Freestar, Freestyle, Fusion, Galaxy, Ka, Kuga, Maverick, Mondeo, Mustang, Mustang Mach-E, Probe, Puma, Ranger, Ranger Raptor, S-Max, Taurus, Tempo, Territory, Thunderbird, Tourneo, Transit, Transit Connect, Transit Custom, Windstar
+Dodge: Aries, Avenger, Caliber, Caravan, Challenger, Charger, Colt, Dakota, Dart, Daytona, Durango, Dynasty, Grand Caravan, Hornet, Intrepid, Journey, Magnum, Monaco, Neon, Nitro, Omni, Ram, Ram 1500, Ram 2500, Ram 3500, Shadow, Spirit, Stealth, Stratus, Viper
+Jeep: Avenger, CJ, Cherokee, Comanche, Commander, Compass, Gladiator, Grand Cherokee, Grand Cherokee L, Grand Wagoneer, Liberty, Meridian, Patriot, Renegade, Wagoneer, Wrangler
+Chrysler: 200, 300, 300C, Aspen, Cirrus, Concorde, Crossfire, Fifth Avenue, Grand Voyager, Imperial, LeBaron, LHS, Neon, New Yorker, Pacifica, PT Cruiser, Sebring, Town & Country, Voyager
+Ram: 1500, 1500 Classic, 2500, 3500, Dakota, ProMaster, ProMaster City, Rampage, TRX
+Cadillac: Allante, ATS, Brougham, BLS, Catera, CT4, CT5, CT6, CTS, DeVille, DTS, Eldorado, ELR, Escalade, Escalade ESV, Escalade IQ, Fleetwood, Lyriq, Optiq, Seville, SRX, STS, Vistiq, XLR, XT4, XT5, XT6, XTS
+Lincoln: Aviator, Blackwood, Continental, Corsair, LS, Mark LT, MKC, MKS, MKT, MKX, MKZ, Nautilus, Navigator, Navigator L, Town Car, Zephyr
+Buick: Allure, Cascada, Century, Electra, Enclave, Encore, Encore GX, Envision, Envista, LaCrosse, LeSabre, Lucerne, Park Avenue, Rainier, Reatta, Regal, Rendezvous, Riviera, Roadmaster, Skylark, Terraza, Verano
+Tesla: Cybertruck, Model 3, Model S, Model X, Model Y, Roadster
+Hummer: H1, H2, H3, H3T
+Mercury: Cougar, Grand Marquis, Marauder, Mariner, Milan, Montego, Monterey, Mountaineer, Mystique, Sable, Topaz, Tracer, Villager
+Pontiac: Aztek, Bonneville, Fiero, Firebird, G3, G5, G6, G8, Grand Am, Grand Prix, GTO, Lemans, Montana, Solstice, Sunbird, Sunfire, Tempest, Torrent, Trans Sport, Vibe
+Oldsmobile: Achieva, Alero, Aurora, Bravada, Cutlass, Cutlass Supreme, Delta 88, Eighty-Eight, Intrigue, Ninety-Eight, Silhouette, Toronado
+Plymouth: Acclaim, Barracuda, Breeze, Colt, Duster, Grand Voyager, Horizon, Laser, Neon, Prowler, Reliant, Road Runner, Sundance, Voyager
+Saturn: Aura, Astra, Ion, L-Series, Outlook, Relay, S-Series, Sky, Vue
+Rivian: R1S, R1T, R2, R3
+Lucid: Air, Gravity
+Fisker: Karma, Ocean, Pear
+
+# --- Germany
+Mercedes-Benz: 190, 200, 220, 230, 240, 250, 260, 280, 300, 320, 380, 420, 500, 560, 600, A-Class, AMG GT, B-Class, C-Class, Citan, CL, CLA, CLC, CLE, CLK, CLS, E-Class, EQA, EQB, EQC, EQE, EQE SUV, EQS, EQS SUV, EQV, G-Class, GL, GLA, GLB, GLC, GLC Coupe, GLE, GLE Coupe, GLK, GLS, M-Class, Maybach GLS, Maybach S-Class, Metris, R-Class, S-Class, SL, SLC, SLK, SLS AMG, Sprinter, T-Class, V-Class, Viano, Vito, X-Class
+BMW: 1 Series, 2 Series, 2 Series Active Tourer, 2 Series Gran Coupe, 3 Series, 3 Series Gran Turismo, 4 Series, 4 Series Gran Coupe, 5 Series, 5 Series Gran Turismo, 6 Series, 6 Series Gran Turismo, 7 Series, 8 Series, 8 Series Gran Coupe, i3, i4, i5, i7, i8, iX, iX1, iX2, iX3, M2, M3, M4, M5, M6, M8, X1, X2, X3, X4, X5, X5 M, X6, X6 M, X7, XM, Z3, Z4, Z8
+Audi: 80, 90, 100, 200, A1, A2, A3, A4, A4 allroad, A5, A6, A6 allroad, A7, A8, Cabriolet, Coupe, e-tron, e-tron GT, Q2, Q3, Q4 e-tron, Q5, Q6 e-tron, Q7, Q8, Q8 e-tron, R8, RS 3, RS 4, RS 5, RS 6, RS 7, RS Q3, RS Q8, S3, S4, S5, S6, S7, S8, SQ5, SQ7, SQ8, TT, TTS
+Volkswagen: Amarok, Arteon, Atlas, Atlas Cross Sport, Beetle, Bora, Caddy, California, Caravelle, CC, Corrado, Crafter, Derby, Eos, Fox, Gol, Golf, Golf GTI, Golf R, Golf Variant, ID. Buzz, ID.3, ID.4, ID.5, ID.6, ID.7, Jetta, Kombi, Lavida, Lupo, Magotan, Multivan, New Beetle, Nivus, Passat, Phaeton, Polo, Routan, Sagitar, Santana, Saveiro, Scirocco, Sharan, T-Cross, T-Roc, Taigo, Taos, Tayron, Teramont, Tharu, Tiguan, Tiguan Allspace, Touareg, Touran, Transporter, Up!, Vento, Virtus, Voyage
+Porsche: 356, 718 Boxster, 718 Cayman, 911, 918 Spyder, 924, 928, 944, 968, Boxster, Carrera GT, Cayenne, Cayenne Coupe, Cayman, Macan, Macan Electric, Panamera, Taycan
+Opel: Adam, Agila, Ampera, Antara, Ascona, Astra, Cascada, Combo, Corsa, Crossland, Frontera, Grandland, Insignia, Kadett, Karl, Manta, Meriva, Mokka, Movano, Omega, Rekord, Senator, Signum, Tigra, Vectra, Vivaro, Zafira
+Smart: #1, #3, EQ forfour, EQ fortwo, Forfour, Fortwo, Roadster
+Maybach: 57, 62, Exelero, Landaulet
+
+# --- United Kingdom
+Land Rover: Defender, Defender 90, Defender 110, Defender 130, Discovery, Discovery Sport, Freelander, LR2, LR3, LR4, Range Rover, Range Rover Evoque, Range Rover Sport, Range Rover Velar, Series I, Series II, Series III
+Jaguar: D-Type, E-Pace, E-Type, F-Pace, F-Type, I-Pace, Mark 2, S-Type, X-Type, XE, XF, XFR, XJ, XJ6, XJ8, XJR, XJS, XK, XK8, XKR
+Bentley: Arnage, Azure, Bacalar, Batur, Bentayga, Brooklands, Continental, Continental Flying Spur, Continental GT, Continental GTC, Eight, Flying Spur, Mulsanne, Turbo R
+Rolls-Royce: Camargue, Corniche, Cullinan, Dawn, Ghost, Phantom, Silver Cloud, Silver Seraph, Silver Shadow, Silver Spirit, Silver Spur, Silver Wraith, Spectre, Wraith
+Aston Martin: Cygnet, DB11, DB12, DB5, DB7, DB9, DBS, DBS Superleggera, DBX, DBX707, Lagonda, One-77, Rapide, V8, Valhalla, Valkyrie, Vanquish, Vantage, Virage, Vulcan
+McLaren: 12C, 540C, 570GT, 570S, 600LT, 620R, 650S, 675LT, 720S, 750S, 765LT, Artura, Elva, F1, GT, GTS, P1, Sabre, Senna, Speedtail
+Lotus: Eclat, Elan, Elise, Eletre, Emeira, Emira, Esprit, Europa, Evija, Evora, Excel, Exige, Seven
+MG: 3, 4, 5, 6, 7, Astor, Cyberster, GS, GT, Hector, HS, Gloster, Marvel R, MG B, Midget, One, RX5, RX8, T60, TF, ZR, ZS, ZS EV, ZT
+Mini: Aceman, Clubman, Convertible, Cooper, Cooper S, Countryman, Coupe, Hardtop, John Cooper Works, Paceman, Roadster
+Vauxhall: Adam, Astra, Cascada, Combo, Corsa, Crossland, Frontera, Grandland, Insignia, Mokka, Movano, Vectra, Viva, Vivaro, Zafira
+Morgan: 3 Wheeler, 4/4, Aero 8, Plus 4, Plus 6, Plus Four, Plus Six, Roadster, Super 3
+Rover: 25, 45, 75, 100, 200, 400, 600, 800, City Rover, Maestro, Metro, Montego, SD1, Streetwise
+Austin: A35, A40, Allegro, Maestro, Maxi, Metro, Mini, Montego, Princess
+Triumph: Spitfire, Stag, TR6, TR7, Herald, GT6
+Holden: Adventra, Apollo, Astra, Barina, Berlina, Calais, Caprice, Captiva, Colorado, Commodore, Crewman, Cruze, Epica, Jackaroo, Kingswood, Monaro, Rodeo, Statesman, Torana, Trax
+
+# --- France
+Renault: 4, 5, 9, 11, 12, 19, 21, 25, Alaskan, Arkana, Austral, Avantime, Captur, Clio, Duster, Espace, Express, Fluence, Kadjar, Kangoo, Kiger, Koleos, Kwid, Laguna, Latitude, Logan, Master, Megane, Megane E-Tech, Modus, Rafale, Safrane, Sandero, Scenic, Symbol, Talisman, Triber, Trafic, Twingo, Twizy, Vel Satis, Wind, Zoe
+Peugeot: 106, 107, 108, 205, 206, 207, 208, 301, 306, 307, 308, 405, 406, 407, 408, 504, 505, 508, 604, 607, 806, 807, 1007, 2008, 3008, 4007, 4008, 5008, Bipper, Boxer, e-208, e-2008, Expert, iOn, Landtrek, Pars, Partner, RCZ, Rifter, Tepee, Traveller
+Citroën: 2CV, AX, Ami, Basalt, Berlingo, BX, C-Crosser, C-Elysée, C-Zero, C1, C2, C3, C3 Aircross, C3 Picasso, C4, C4 Cactus, C4 Picasso, C4 SpaceTourer, C5, C5 Aircross, C5 X, C6, C8, Dispatch, Evasion, Jumper, Jumpy, Nemo, Relay, Saxo, SpaceTourer, Xantia, XM, Xsara, Xsara Picasso, ZX, ë-C4
+DS Automobiles: DS 3, DS 3 Crossback, DS 4, DS 5, DS 7, DS 7 Crossback, DS 9
+Alpine: A110, A290, A390
+Bugatti: Bolide, Centodieci, Chiron, Divo, EB110, Mistral, Tourbillon, Veyron
+
+# --- Italy
+Fiat: 124 Spider, 500, 500L, 500X, 500e, 600, Albea, Argo, Barchetta, Brava, Bravo, Cinquecento, Coupe, Croma, Cronos, Doblo, Ducato, Egea, Fastback, Fiorino, Freemont, Fullback, Grande Punto, Idea, Linea, Marea, Mobi, Multipla, Palio, Panda, Pulse, Punto, Qubo, Regata, Ritmo, Scudo, Sedici, Seicento, Siena, Stilo, Strada, Talento, Tempra, Tipo, Toro, Ulysse, Uno, X1/9
+Alfa Romeo: 4C, 8C, 33, 75, 145, 146, 147, 155, 156, 159, 164, 166, 916 GTV, Alfasud, Brera, Giulia, Giulietta, GT, GTV, Junior, MiTo, Montreal, Spider, Sprint, Stelvio, Tonale
+Lancia: Appia, Aurelia, Beta, Dedra, Delta, Flaminia, Flavia, Fulvia, Gamma, Kappa, Lybra, Musa, Phedra, Prisma, Stratos, Thema, Thesis, Voyager, Y, Ypsilon, Zeta
+Maserati: 3200 GT, 4200 GT, Biturbo, Coupe, Folgore, Ghibli, GranCabrio, GranSport, GranTurismo, Grecale, Levante, MC12, MC20, Quattroporte, Spyder
+Ferrari: 12Cilindri, 296 GTB, 296 GTS, 308, 328, 348, 355, 360, 430, 458, 488, 512, 550, 575M, 599, 612 Scaglietti, 812, Amalfi, California, Daytona SP3, Enzo, F12, F355, F40, F430, F50, F8 Tributo, FF, GTC4Lusso, LaFerrari, Mondial, Portofino, Purosangue, Roma, SF90, Testarossa
+Lamborghini: Aventador, Centenario, Countach, Diablo, Espada, Gallardo, Huracan, Jalpa, Jarama, LM002, Miura, Murcielago, Reventon, Revuelto, Sesto Elemento, Sian, Silhouette, Temerario, Urraco, Urus, Veneno
+Abarth: 124 Spider, 500, 595, 595C, 695, Grande Punto, Punto Evo
+Pagani: Huayra, Utopia, Zonda
+
+# --- Sweden, Czechia, Spain, Romania
+Volvo: 240, 340, 440, 460, 480, 740, 760, 850, 940, 960, C30, C40, C70, EM90, EX30, EX40, EX90, S40, S60, S70, S80, S90, V40, V50, V60, V70, V90, XC40, XC60, XC70, XC90
+Polestar: 1, 2, 3, 4, 5, 6
+Saab: 96, 99, 900, 9000, 9-2X, 9-3, 9-4X, 9-5, 9-7X, Sonett
+Koenigsegg: Agera, CC8S, CCR, CCX, Gemera, Jesko, One:1, Regera
+Skoda: 105, 120, Citigo, Elroq, Enyaq, Estelle, Fabia, Favorit, Felicia, Forman, Kamiq, Karoq, Kodiaq, Kushaq, Octavia, Praktik, Rapid, Roomster, Scala, Slavia, Superb, Yeti
+SEAT: 124, 127, 131, 600, Alhambra, Altea, Arona, Arosa, Ateca, Cordoba, Exeo, Ibiza, Inca, Leon, Malaga, Marbella, Mii, Ronda, Tarraco, Toledo
+Cupra: Ateca, Born, Formentor, Leon, Tavascan, Terramar
+Dacia: Bigster, Dokker, Duster, Jogger, Lodgy, Logan, Logan MCV, Pick-Up, Sandero, Sandero Stepway, Solenza, Spring
+
+# --- China
+BYD: Atto 1, Atto 2, Atto 3, Chaser 05, Dolphin, Dolphin Surf, Destroyer 05, e2, e5, e6, F0, F3, G3, Han, L3, M6, Qin, Qin Plus, S6, S7, Seagull, Sealion 5, Sealion 6, Sealion 7, Seal, Seal 06, Seal U, Shark, Song, Song L, Song Plus, Song Pro, T3, Tang, Yuan, Yuan Plus, Yuan Pro, Yuan Up
+Geely: Atlas, Atlas Pro, Azkarra, Binrui, Binyue, Boyue, CK, Cityray, Coolray, Emgrand, Emgrand 7, Emgrand GS, Emgrand X7, EX5, EX7, Galaxy E5, Galaxy L6, Galaxy L7, GC6, Geometry A, Geometry C, Geometry E, Geometry G6, GS, Haoyue, Icon, Jiaji, LC, MK, Monjaro, Okavango, Panda, Preface, Starray, Tugella, Vision, Xingrui, Xingyue L
+Chery: A1, A3, A5, Arrizo 3, Arrizo 5, Arrizo 5 Plus, Arrizo 6, Arrizo 8, Arrizo GX, Cowin, E5, Eastar, eQ1, eQ7, Fulwin, Orient, QQ, Tiggo 2, Tiggo 2 Pro, Tiggo 3, Tiggo 4, Tiggo 4 Pro, Tiggo 5, Tiggo 7, Tiggo 7 Plus, Tiggo 7 Pro, Tiggo 8, Tiggo 8 Pro, Tiggo 8 Pro Max, Tiggo 9, Tiggo Cross, Windcloud
+Omoda: 5, 7, 9, C5, C7, C9, E5, S5
+Jaecoo: 5, 6, 7, 8, J5, J6, J7, J8
+Exeed: Lanyue, LX, RX, TX, TXL, VX, Yaoguang
+Great Wall: Coolbear, Cannon, Deer, Florid, Hover H3, Hover H5, Hover H6, Hover M2, Hover M4, King Kong, Pao, Poer, Safe, Steed, Voleex C10, Voleex C30, Wingle 3, Wingle 5, Wingle 6, Wingle 7
+Haval: Big Dog, Chitu, Dargo, F7, F7x, H-DOG, H1, H2, H4, H5, H6, H6 GT, H7, H8, H9, Jolion, M6, Raptor, Shenshou, Xiaolong
+Tank: 300, 400, 500, 700
+Ora: 07, Black Cat, Funky Cat, Good Cat, iQ, Lightning Cat, R1, White Cat
+Changan: Alsvin, Benni, CS15, CS35, CS35 Plus, CS55, CS55 Plus, CS75, CS75 Plus, CS85, CS95, CX20, CX70, Deepal G318, Deepal S05, Deepal S07, Deepal SL03, Eado, Eado Plus, Eado XT, Hunter, Hunter Plus, Lumin, Oshan X5, Oshan X7, Oshan Z6, Qiyuan A05, Qiyuan A07, Raeton, Raeton CC, Star, Star 5, Star 7, UNI-K, UNI-S, UNI-T, UNI-V, UNI-Z
+GAC: Aion LX, Aion S, Aion UT, Aion V, Aion Y, Emkoo, Empow, GA3, GA4, GA5, GA6, GA8, GN6, GN8, GS3, GS3 Emzoom, GS4, GS5, GS7, GS8, Hyptec HT, Hyptec SSR, M6, M8
+Jetour: Dashing, Shanhai L6, Shanhai L7, Shanhai T1, Shanhai T2, T1, T2, X50, X70, X70 Plus, X90, X90 Plus, X95
+Lynk & Co: 01, 02, 03, 05, 06, 07, 08, 09, Z10
+Zeekr: 001, 007, 009, 7GT, 7X, Mix, X
+Hongqi: E-HS3, E-HS9, E-QM5, H5, H6, H7, H9, HS3, HS5, HS7, HS9, L5, LS7
+NIO: EC6, EC7, EL6, EL7, EL8, ES6, ES7, ES8, ET5, ET5T, ET7, ET9
+XPeng: G3, G6, G7, G9, Mona M03, P5, P7, P7+, X9
+Li Auto: i6, i8, L6, L7, L8, L9, Mega, ONE
+Dongfeng: AX7, Box, E70, Fengon 500, Fengon 580, Fengon ix5, Forthing T5, Forthing T5 Evo, Forthing U-Tour, Huge, Joyear, M-Hero, Mage, Nammi 01, Rich 6, Rich 7
+DFSK: C31, C32, C35, C37, Glory 330, Glory 370, Glory 500, Glory 580, Glory 600, K01, K02, K05, K07, K17, V21, V22, V25, V27
+Voyah: Courage, Dreamer, Free, Passion
+Bestune: B30, B50, B70, B70S, B90, E01, NAT, Pony, T33, T55, T77, T77 Pro, T90, T99, X40, X80
+FAW: Besturn B50, Besturn B70, Besturn X80, Oley, Senya M80, Senya R7, Sirius S80, V2, V5, Vita
+Foton: Gratour, Midi, Sauvana, Thunder, Toano, Tunland, Tunland E5, Tunland G7, Tunland G9, Tunland V7, View
+JAC: Hunter, iEV7S, J2, J3, J4, J5, J7, JS2, JS3, JS4, JS6, JS8, Refine, S2, S3, S4, S5, S7, Sunray, T6, T8, T9
+JMC: Baodian, Kaiyun, Teshun, Vigus, Vigus 3, Vigus 5, Vigus 9, Vigus Pro, Yuhu 3, Yuhu 5, Yuhu 7
+Maxus: D60, D90, D90 Pro, Deliver 9, eDeliver 3, eDeliver 9, G10, G50, G90, Mifa 9, T60, T70, T90, V80, V90
+BAIC: BJ20, BJ30, BJ40, BJ40 Plus, BJ60, BJ80, BJ90, D20, D50, D60, D70, EU5, EU7, U5 Plus, U7, X25, X35, X55, X65, X75
+Wuling: Air EV, Almaz, Alvez, Bingo, Binguo, Confero, Cortez, Hongguang, Hongguang Mini EV, Journey, Starlight, Victory, Xingchen
+Baojun: 310, 330, 360, 510, 530, 560, 630, 730, E100, E200, E300, KiWi EV, RC-5, RC-6, RM-5, RS-3, RS-5, Valli, Yep, Yueye
+Soueast: A5, A6, DX3, DX5, DX7, DX8, DX9, S06, V3 Lingyue, V5 Lingzhi, V6 Lingshi
+Kaiyi: E5, X3, X3 Pro, Xuanjie
+Lifan: 320, 520, 530, 620, 630, 720, 820, Breez, Cebrium, Celliya, Foison, MyWay, Smily, Solano, X50, X60, X70, X80
+Zotye: 5008, Coupa, Domy X5, SR7, SR9, T200, T300, T600, T700, T800, Z100, Z200, Z300, Z360, Z500, Z700
+Brilliance: BC3, BS2, BS4, BS6, FRV, FSV, H220, H230, H320, H330, H530, Junjie, Splendor, V3, V5, V6, Zunchi
+Haima: 3, 7, 8S, Family, Freema, M3, M6, S5, S7
+SWM: G01, G05, G05 Pro, X3, X7
+Seres: 3, 5, 7, 9
+Aito: M5, M7, M9
+Avatr: 06, 07, 11, 12
+Hyptec: A800, GT, HT, SSR
+Denza: D9, N7, N8, Z9, Z9 GT
+Yangwang: U7, U8, U9
+Leapmotor: B01, B05, B10, C01, C10, C11, C16, Lafa5, S01, T03, T03 Plus
+Neta: AYA, GT, L, S, U, U Pro, V, X
+iCar: 03, V23
+Fangchengbao: Bao 3, Bao 5, Bao 8, Leopard 5, Leopard 8, Tai 3, Tai 7
+
+# --- India, Malaysia, Russia, Iran, Turkey
+Tata: Ace, Altroz, Aria, Bolt, Curvv, Harrier, Hexa, Indica, Indigo, Intra, Manza, Nano, Nexon, Punch, Safari, Sierra, Spacio, Sumo, Super Ace, Tiago, Tigor, Venture, Winger, Xenon, Yodha, Zest
+Mahindra: Alturas G4, BE 6, Bolero, Bolero Camper, Bolero Neo, Bolero Pik-Up, Genio, Imperio, Jeeto, KUV100, Marazzo, Maxximo, NuvoSport, Quanto, Scorpio, Scorpio Classic, Scorpio-N, Scorpio Pick-Up, Supro, Thar, Thar Roxx, TUV300, Verito, XEV 9e, XUV 3XO, XUV300, XUV400, XUV500, XUV700, Xylo
+Maruti Suzuki: 800, A-Star, Alto, Alto K10, Baleno, Brezza, Celerio, Ciaz, Dzire, Eeco, Ertiga, Esteem, Fronx, Grand Vitara, Gypsy, Ignis, Invicto, Jimny, Kizashi, Omni, Ritz, S-Presso, Swift, SX4, Versa, Wagon R, XL6, Zen
+Proton: Arena, e.MAS 5, e.MAS 7, Exora, Gen-2, Inspira, Iriz, Juara, Perdana, Persona, Preve, Putra, S70, Saga, Satria, Savvy, Suprima S, Tiara, Waja, Wira, X50, X70, X90
+Perodua: Alza, Aruz, Ativa, Axia, Bezza, Kancil, Kelisa, Kembara, Kenari, Myvi, Nautica, Rusa, Viva
+Lada: 110, 2105, 2107, 2110, 2114, 2115, 4x4, Aura, Granta, Iskra, Kalina, Largus, Niva, Niva Legend, Niva Travel, Oka, Priora, Samara, Vesta, X-Ray
+UAZ: 452, 469, Hunter, Patriot, Pickup, Profi, Simbir
+GAZ: 24, 3110, 31105, GAZelle, GAZelle Business, GAZelle Next, Siber, Sobol, Valdai, Volga
+Moskvich: 2140, 2141, 3, 412, 5, 6
+Iran Khodro: Arisun, Dena, Dena Plus, Paykan, Peugeot 405, Peugeot Pars, Rira, Runna, Samand, Samand LX, Soren, Tara
+Saipa: Aria, Atlas, Pride, Quick, Saina, Shahin, Tiba
+Togg: T10F, T10X

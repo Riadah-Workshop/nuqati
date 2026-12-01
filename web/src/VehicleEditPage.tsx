@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { classOf, createBody, eligibleDrivers, formChanged, formFromVehicle, formProblem, modeText, readingChanged, updateBody, type VehicleCreateBody, type VehicleForm } from './vehicleFormUi';
+import { classOf, createBody, eligibleDrivers, formChanged, formFromVehicle, formProblem, makeModelText, modeText, readingChanged, updateBody, withVehicleClass, type VehicleCreateBody, type VehicleForm } from './vehicleFormUi';
+import { MAX_MAKE_OTHER, MAX_MODEL_OTHER, OTHER, makesFor, modelsFor, withMake, withModel, yearOptions } from './vehicleCatalog';
 import { ArrowLeft, ArrowRight, BadgeCheck, CarFront, ClipboardList, Gauge, Save, UserRound, Wrench } from 'lucide-react';
 
 export type EditableVehicle = {
@@ -52,6 +53,9 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const set=<K extends keyof VehicleForm>(key:K,value:VehicleForm[K])=>setForm(current=>({...current,[key]:value}));
+  const setClass=(value:string)=>setForm(current=>withVehicleClass(current,classOf(value)));
+  const setMake=(value:string)=>setForm(current=>({...current,...withMake(current,value)}));
+  const setModel=(value:string)=>setForm(current=>({...current,...withModel(current,value)}));
 
   const hasChanges=formChanged(vehicle,form,mayCorrect);
   const correcting=readingChanged(vehicle,form,mayCorrect);
@@ -61,7 +65,11 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
   const t=(en:string,arabic:string)=>ar?arabic:en;
   const words=modeText(creating?'create':'edit',canEdit,lang);
   const shownPlate=vehicle?vehicle.plate_number:form.plate.trim();
-  const shownModel=vehicle?vehicle.make_model:form.model.trim();
+  const shownModel=makeModelText(form);
+  const makes=makesFor(form.vehicleClass);
+  const models=modelsFor(form.vehicleClass,form.make);
+  const years=yearOptions(vehicle?vehicle.year:null);
+  const other=t('Other (not in the list)','أخرى (غير موجودة في القائمة)');
 
   function close(){
     if(busy)return;
@@ -100,9 +108,14 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
             <div className="nq-ve-fields">
               <label>{t('Plate number','رقم اللوحة')} <span className="nq-ve-required">*</span><input required maxLength={40} value={form.plate} onChange={e=>set('plate',e.target.value)} disabled={!editable}/></label>
               <label>{t('Company / fleet','الشركة / الأسطول')}<input value={companyName} readOnly aria-readonly="true" title={t('Company cannot be changed here','لا يمكن تغيير الشركة هنا')}/></label>
-              <label>{t('Make and model','الشركة المصنعة والموديل')} <span className="nq-ve-required">*</span><input required maxLength={120} value={form.model} onChange={e=>set('model',e.target.value)} disabled={!editable} placeholder="Toyota Camry"/></label>
-              <label>{t('Vehicle class','فئة المركبة')}<select value={form.vehicleClass} onChange={e=>set('vehicleClass',classOf(e.target.value))} disabled={!editable}><option value="LV">{t('LV — light vehicle','LV — مركبة خفيفة')}</option><option value="HV">{t('HV — heavy vehicle','HV — مركبة ثقيلة')}</option></select><small>{t('Decides which event values (speeding, harsh braking …) apply to this vehicle.','تحدد قيم الأحداث (السرعة، الفرملة الشديدة …) التي تنطبق على هذه المركبة.')}</small></label>
-              <label>{t('Model year','سنة الموديل')}<input type="number" min="1900" max="2100" step="1" value={form.year} onChange={e=>set('year',e.target.value)} disabled={!editable} placeholder="2025"/></label>
+              <label>{t('Vehicle type','نوع المركبة')} <span className="nq-ve-required">*</span><select value={form.vehicleClass} onChange={e=>setClass(e.target.value)} disabled={!editable}><option value="LV">{t('Light vehicle (LV)','مركبة خفيفة (LV)')}</option><option value="HV">{t('Heavy vehicle (HV)','مركبة ثقيلة (HV)')}</option></select><small>{t('Choose this first: it decides which makes and models are listed, and which event values (speeding, harsh braking …) apply to this vehicle.','اختر هذا أولاً: يحدد الشركات والموديلات المعروضة، وقيم الأحداث (السرعة، الفرملة الشديدة …) التي تنطبق على هذه المركبة.')}</small></label>
+              <label>{t('Make','الشركة المصنعة')} <span className="nq-ve-required">*</span><select value={form.make} onChange={e=>setMake(e.target.value)} disabled={!editable}><option value="">{t('Select make','اختر الشركة المصنعة')}</option>{makes.map(make=><option key={make} value={make}>{make}</option>)}<option value={OTHER}>{other}</option></select></label>
+              {form.make===OTHER&&<label>{t('Type the make','اكتب الشركة المصنعة')} <span className="nq-ve-required">*</span><input maxLength={MAX_MAKE_OTHER} value={form.makeOther} onChange={e=>set('makeOther',e.target.value)} disabled={!editable} placeholder="Toyota"/></label>}
+              {form.make===OTHER
+                ?<label>{t('Type the model','اكتب الموديل')}<input maxLength={MAX_MODEL_OTHER} value={form.modelOther} onChange={e=>set('modelOther',e.target.value)} disabled={!editable} placeholder="Camry"/></label>
+                :<label>{t('Model','الموديل')} <span className="nq-ve-required">*</span><select value={form.model} onChange={e=>setModel(e.target.value)} disabled={!editable||form.make===''}><option value="">{form.make===''?t('Select the make first','اختر الشركة المصنعة أولاً'):t('Select model','اختر الموديل')}</option>{models.map(model=><option key={model} value={model}>{model}</option>)}<option value={OTHER}>{other}</option></select></label>}
+              {form.make!==OTHER&&form.model===OTHER&&<label>{t('Type the model','اكتب الموديل')} <span className="nq-ve-required">*</span><input maxLength={MAX_MODEL_OTHER} value={form.modelOther} onChange={e=>set('modelOther',e.target.value)} disabled={!editable} placeholder="Camry"/></label>}
+              <label>{t('Model year','سنة الموديل')}<select value={form.year} onChange={e=>set('year',e.target.value)} disabled={!editable}><option value="">{t('Not available / other','غير متوفرة / أخرى')}</option>{years.map(year=><option key={year} value={String(year)}>{year}</option>)}</select></label>
               <label>{t('Fleet / door number','رقم الأسطول / الباب')}<input maxLength={40} value={form.door} onChange={e=>set('door',e.target.value)} disabled={!editable} placeholder="014"/></label>
               {vehicle&&<label>{t('Vehicle ID','معرّف المركبة')}<input value={String(vehicle.id)} readOnly aria-readonly="true"/></label>}
             </div>

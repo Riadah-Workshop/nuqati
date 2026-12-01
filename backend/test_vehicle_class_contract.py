@@ -50,7 +50,7 @@ def test_the_live_snapshot_carries_the_class():
 
 def test_the_web_screens_offer_the_class():
     # the one page that adds and edits (select), the list column, the list filter, the live card badge
-    assert "set('vehicleClass',classOf(e.target.value))" in EDITOR
+    assert "onChange={e=>setClass(e.target.value)}" in EDITOR and "withVehicleClass(current,classOf(value))" in EDITOR  # the type also keeps the typed make / model
     assert "vehicle_class: form.vehicleClass" in FORM_UI, "adding sends the class"
     assert "vehicleViewClass==='all'||v.vehicle_class===vehicleViewClass" in APP_TSX
     assert "setVehicleViewClass('all')" in APP_TSX, "Clear resets the class filter"
