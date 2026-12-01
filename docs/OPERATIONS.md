@@ -303,3 +303,20 @@ either still on a version older than this feature, or Play has not offered it ye
 first build that contains it. There is no server-side "minimum version" block yet (an app below the minimum would be stopped and sent to
 the Play page); say so if you want it.
 
+## 13. Subscriptions (billing)
+
+Subscriptions are **off** until a super administrator switches them on, so nothing described here happens on a fresh install.
+
+**Switching on and the settings.** Dashboard, *Subscription* (super administrator): tick *Subscriptions are switched on*, check the numbers (currency, free trial days, the price of one vehicle for one month, the discounts for paying 3 months and a year at a time, the tax, the grace days, how many days before a period its invoice is issued), look at the example line under them, and *Save settings*. It asks first. Every company then gets a free trial that starts on the later of the day it was created and the day billing was **first** switched on. Companies are listed with their standing; *Manage* opens one.
+
+**What a manager sees.** *Subscription* shows the standing (free trial, active, payment overdue, paused, ended), the plans with their price including tax and what a longer period saves, and the invoices. A banner appears on every page only when something needs attention (trial ending within 7 days, an invoice ready, a late payment, paused). Invoices are issued the first time somebody opens the page or the list of companies after the issue date, so no job has to run.
+
+**When money arrives (bank transfer, cash).** *Subscription*, *Manage* the company, *Record payment* on the open invoice: choose how it was paid and (optionally) type the transfer number as the reference, *Confirm payment*. The company's standing changes at once. A wrong invoice is cancelled with *Cancel invoice* (a reason is required); the next one is issued again on the next visit. Do not type a card number or any secret in the reference (it is stored as typed, and shown to the company on its invoice).
+
+**A company is paused.** After the trial (or a paid period) plus the grace days without payment, the managers of that company can still read everything and open *Subscription*, but every change is refused with "402 Payment Required". The drivers' apps keep recording trips and the super administrator is never paused. To let the company continue: if the open invoice is for a period that is still running, recording its payment lifts the pause at once. If that invoice's period has already ended (the company stayed paused longer than the period), recording it does **not** lift the pause, because it pays for time that has gone: use *Start billing again from today* below. You can also *Add the days* to its trial, or tick *Free of charge*.
+
+**A company that was paused for a long time and is coming back.** Open *Manage*, press *Start billing again from today*. Open invoices are cancelled, a new invoice is issued for the period that starts now, and the company has the grace days to pay it. (Recording the payment of an invoice whose period is already over would have the company pay for months it was paused and still leave it paused.)
+
+**Switching billing off** lifts every pause at once. The stored trial and invoice dates keep running, and switching it on again gives no new trial.
+
+**Good to know.** The price is for the vehicles a company has when the invoice is issued (no proration; the next invoice counts a vehicle added mid-period). The invoices are payment requests, not tax invoices. Billing is not rate limited, so a paused manager can always open it. There is no card gateway yet: when one is added it will call the same *record payment* step, with its keys kept on the server only. In the security audit (`security_audit`) every change appears as `billing.*` with who, which company and what changed, never the reference text.

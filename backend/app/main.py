@@ -52,6 +52,7 @@ from .features import announcements  # noqa: F401  (manager messages to drivers 
 from .features import recognition  # noqa: F401  (monthly driver recognition: ranking, awards, honour roll)
 from .features import service_records  # noqa: F401  (battery and tyre invoices with warranty, vehicle service history)
 from .features import photos  # noqa: F401  (the photo of a driver and of a vehicle, added from the dashboard)
+from .features import billing  # noqa: F401  (subscriptions: the switch, the trial, the price per vehicle, invoices)
 
 # Already imported above, so these lines do not change the registration order.
 from .features.fleet_settings import speed_limits_for_trips, thresholds
