@@ -155,6 +155,15 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
   (about 70 checks per run), plus three deliberately broken runs (Esc swallowed, the map under the details, a tile too wide) that must fail their own checks. `NQ_SCREENSHOT_DIR=/folder node scripts/check-trip-dialog.mjs` takes pictures instead.
 - CI: the rclone version in the backup drill is no longer piped into `head` (a "broken pipe" made that step fail by chance under `pipefail`).
 
+### Dependabot: bundler pair together, Python upgrades on purpose
+
+#### Changed
+- **Vite and `@vitejs/plugin-react` are one Dependabot group.** Vite 8 only works with plugin-react 6, and plugin-react 4 stops at Vite 6, so each alone failed the web build (PR #59 was exactly that). They now arrive
+  in one pull request, with a lock file made by Dependabot, so CI says whether the dashboard builds on the new bundler.
+- **Python minor and major updates are ignored for the backend image.** The backend lock file has SHA-256 hashes made for one Python and CI uses the same one, so a lone base-image bump (PR #54, 3.12 to 3.15) fails
+  `test_lock_files.py` by design. Moving to a new Python is a listed manual step in `docs/DEVELOPMENT.md`. Patch updates still arrive.
+- Test: `backend/test_dependabot_config.py` pins both rules and that the Dockerfile, the lock file, CI and the security workflow agree on the Python version.
+
 ### Phase 8.3: event values per vehicle class (LV light, HV heavy)
 
 #### Added
