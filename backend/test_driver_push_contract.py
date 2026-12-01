@@ -38,7 +38,7 @@ def test_the_app_asks_apple_for_the_address_after_it_has_started_and_passes_the_
 def test_the_recorder_keeps_the_address_as_lower_case_hex_and_hands_it_to_dart_with_the_reason_it_has_none():
     assert 'deviceToken.map { String(format: "%02x", $0) }.joined()' in RECORDER
     case = RECORDER[RECORDER.index('case "pushToken":'):RECORDER.index('case "openPowerSaveSettings"')]
-    assert 'reply(["token": pushToken ?? NSNull(), "error": pushError ?? NSNull()])' in case
+    assert 'let token: Any = pushToken.map { $0 as Any } ?? NSNull()' in case and 'reply(["token": token, "error": problem])' in case
     assert "registerForRemoteNotifications()" in case and "if pushToken == nil" in case   # a phone that has none asks Apple again
     assert "import UIKit" in RECORDER   # UIApplication
 

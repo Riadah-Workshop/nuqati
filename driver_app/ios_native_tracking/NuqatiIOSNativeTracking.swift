@@ -120,7 +120,9 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             // The address Apple gave this phone for notifications (hexadecimal), or nothing yet: iOS delivers it a moment after launch.
             // Asking again here is harmless, and gives a phone that failed once (no network at launch) another try.
             if pushToken == nil { UIApplication.shared.registerForRemoteNotifications() }
-            reply(["token": pushToken ?? NSNull(), "error": pushError ?? NSNull()])
+            let token: Any = pushToken.map { $0 as Any } ?? NSNull()   // nothing is sent to Dart as null, not as a missing key
+            let problem: Any = pushError.map { $0 as Any } ?? NSNull()
+            reply(["token": token, "error": problem])
         case "openPowerSaveSettings": reply(false) // iOS has no app-accessible Low Power Mode settings deep link (Dart opens the Nuqati page of Settings instead).
         case "start":
             guard !privacy, driverId > 0, vehicleId > 0 else {
