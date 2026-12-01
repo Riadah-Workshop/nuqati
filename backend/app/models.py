@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import String, Integer, Float, DateTime, ForeignKey, Text
+from sqlalchemy import CheckConstraint, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -28,6 +28,8 @@ class DriverMetadata(Base):
 
 class Vehicle(Base):
     __tablename__ = "vehicles"
+    # LV = light vehicle, HV = heavy vehicle. Decides which event values (speeding, harsh braking ...) apply to the vehicle.
+    __table_args__ = (CheckConstraint("vehicle_class IN ('LV','HV')", name="vehicles_vehicle_class_check"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     plate_number: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
@@ -36,6 +38,7 @@ class Vehicle(Base):
     door_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
     assigned_driver_id: Mapped[int | None] = mapped_column(ForeignKey("drivers.id"), nullable=True)
     odometer_km: Mapped[float | None] = mapped_column(Float, nullable=True)
+    vehicle_class: Mapped[str] = mapped_column(String(2), nullable=False, default="LV", server_default=sql_text("'LV'"))
 
 class Trip(Base):
     __tablename__ = "trips"

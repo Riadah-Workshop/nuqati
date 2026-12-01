@@ -245,10 +245,11 @@ def mobile_driver_service_complete(schedule_id: int, payload: DriverServiceCompl
 
 def ensure_vehicle_tyre_schedules(db: Session, company_id: int | None = None) -> None:
     """Create missing tyre schedules for existing vehicles, preserving every existing replacement record."""
-    q = select(Vehicle)
+    # Only the three columns this needs are read: the startup run (every start) must not depend on newer vehicle columns.
+    q = select(Vehicle.id, Vehicle.company_id, Vehicle.odometer_km)
     if company_id is not None:
         q = q.where(Vehicle.company_id == company_id)
-    vehicles = list(db.scalars(q).all())
+    vehicles = list(db.execute(q).all())
     if not vehicles:
         return
     ids = [vehicle.id for vehicle in vehicles]

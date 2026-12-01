@@ -3,6 +3,7 @@
 import json
 import os
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -322,6 +323,7 @@ class VehicleEdit(BaseModel):
     year: int | None = Field(default=None,ge=1900,le=2100)
     door_number: str | None = Field(default=None,max_length=40)
     assigned_driver_id: int | None = None
+    vehicle_class: Literal['LV','HV'] | None = None
     # Optional: commit an admin-only, audited odometer correction together with the
     # other fields in the same transaction. Existing PATCH clients are unaffected.
     odometer_correction_km: float | None = Field(default=None,ge=0)
@@ -333,6 +335,7 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,db:Session=Depends(get_db),u
     if not row: raise HTTPException(404,'Vehicle not found')
     scope(user,row.company_id)
     changes=payload.model_dump(exclude_unset=True)
+    if 'vehicle_class' in changes and changes['vehicle_class'] is None: raise HTTPException(422,'Vehicle class must be LV or HV')
     correction_km=changes.pop('odometer_correction_km',None)
     correction_reason=changes.pop('odometer_correction_reason',None)
     if correction_km is not None:
@@ -353,7 +356,9 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,db:Session=Depends(get_db),u
                                reading_km=correction_km,source='ADMIN_CORRECTION',
                                note=correction_reason.strip()))
         row.odometer_km=correction_km
-    audit(db,'vehicle.update',actor=user,target_type='vehicle',target_id=vehicle_id,company_id=row.company_id)
+    # a class change decides which event values apply to the vehicle, so the audit row records it
+    audit(db,'vehicle.update',actor=user,target_type='vehicle',target_id=vehicle_id,company_id=row.company_id,
+          detail={'vehicle_class':row.vehicle_class} if 'vehicle_class' in changes else None)
     try: db.commit()
     except IntegrityError: db.rollback();raise HTTPException(409,'Plate number already exists')
     db.refresh(row);return row

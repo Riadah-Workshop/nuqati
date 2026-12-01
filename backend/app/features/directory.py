@@ -188,7 +188,7 @@ def create_vehicle(payload: VehicleCreate, db: Session = Depends(get_db), user:U
     if payload.odometer_km is not None:
         db.add(OdometerReading(company_id=row.company_id, vehicle_id=row.id, reading_km=payload.odometer_km, source='MANUAL', note='Initial odometer at vehicle registration'))
     db.commit()
-    audit_commit(db,'vehicle.create',actor=user,target_type='vehicle',target_id=row.id,company_id=row.company_id)
+    audit_commit(db,'vehicle.create',actor=user,target_type='vehicle',target_id=row.id,company_id=row.company_id,detail={'vehicle_class':row.vehicle_class})
     db.refresh(row)
     return row
 

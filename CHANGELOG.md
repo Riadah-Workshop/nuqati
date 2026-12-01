@@ -5,6 +5,25 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 8.2: vehicle class, LV (light) or HV (heavy)
+
+#### Added
+- **A class on every vehicle.** The Add vehicle form and the vehicle editor have a **Vehicle class** choice: **LV** (light vehicle) or **HV** (heavy vehicle). The vehicle list shows it
+  as a badge and can be filtered by it; the Live Tracking card shows the badge next to the plate; the live snapshot carries `vehicle_class`.
+  Every vehicle that exists today becomes **LV**; change the heavy ones in the editor. A new vehicle is LV unless HV is chosen.
+- **API.** `POST /api/v1/vehicles` takes `vehicle_class` (default `LV`); `PATCH /api/v1/vehicles/{id}` can change it (company admin and super admin, as for the other fields); any other value,
+  and an empty value on edit, is refused with 422. Creating a vehicle and changing its class are written to the audit trail with the class (it decides which event values apply to the vehicle).
+- **Database.** Migration `0006` adds `vehicles.vehicle_class` (`NOT NULL`, default `LV`, with a check that only `LV` or `HV` is stored) and deletes the stored live-share rows left by the feature
+  removed in Phase 8.1 (R10).
+- Tests: `backend/test_vehicle_class_postgres.py` (default, choosing HV, changing, bad values, roles and company separation, the database rule, audit, live snapshot; CI "Backend tests" job,
+  Postgres files) and `backend/test_vehicle_class_contract.py` (source: model, schema, migration and web agree). The CI migration jobs now expect head `0006` and probe revisions start at `0007`.
+
+#### Changed
+- The startup backfill of missing tyre schedules reads only the three vehicle columns it needs (id, company, odometer) instead of whole vehicle rows, so an application start never depends on a newer
+  vehicle column. (CI starts the API with migrations switched off on a database that is behind; reading the new class column there failed.)
+
+This only adds the field. Applying different event values to LV and HV (speeding limit, harsh braking and so on) is the next step.
+
 ### Phase 8.1: live-location sharing removed
 
 #### Removed

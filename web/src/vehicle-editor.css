@@ -82,3 +82,7 @@
 .nq-da-secret code{font:700 22px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;color:#eaffc2;direction:ltr;unicode-bidi:isolate;text-align:start;user-select:all}
 .nq-da-secret p{flex-basis:100%;margin:0;color:#abc7ae;font-size:11px}
 .nq-da-ok{margin-top:12px;color:#b9eb61;font-size:12px}
+
+/* Vehicle class badge (LV light, HV heavy), used in the vehicle list and the live-tracking card */
+.nq-vclass{display:inline-block;min-width:30px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;text-align:center;border:1px solid #4b6970;color:#d4e8ea;background:#16303b}
+.nq-vclass-hv{border-color:#d9a441;color:#ffe6ae;background:#3a2c10}
