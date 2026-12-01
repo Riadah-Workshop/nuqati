@@ -44,6 +44,11 @@ Nothing here can be done by me: it needs your Apple account.
    | `APPSTORE_API_KEY_P8` | the whole text of the `.p8` file, including the BEGIN/END lines |
 
    The manager release also uses `MAPTILER_API_KEY`, which already exists for the Android manager release.
+   For `APPSTORE_API_KEY_P8`: open the `.p8` file in a text editor (Notepad is fine), select everything, copy, and paste it into the secret.
+   The workflow repairs a key that arrived changed (Windows line endings, lines run together, the first or last line missing, quotes, or the
+   whole file base64-encoded) and checks it before Xcode starts (`ops/ios/store_api_key.py`). If it still cannot be used, the run stops at the step
+   *Store the App Store Connect API key for Xcode* with a sentence that says what to do (for example: an ID was pasted instead of the file, or
+   the key is cut short). It never prints the key. Spaces or line breaks stuck to the Team ID, Key ID or Issuer ID are removed as well.
    The `.p8` key is a secret. The repository is public: never paste it anywhere else, and revoke it in App Store Connect if it leaks.
 
 ## 3. Releasing to TestFlight
@@ -118,8 +123,10 @@ Send me the diagnostics and screenshots of anything odd. iOS background behaviou
 * **Never run on a real iPhone.** CI proves build, start-up and wiring on a simulator (section 4). Background tracking, the permission
   dialogs on a real device, camera and notifications are unproven until section 5 is done.
 * **The simulator cannot answer system dialogs.** Anything that opens one at start-up (notifications, location) hangs the test; the app therefore asks for permissions only from *Check tracking permissions*, after the sign-in screen.
-* **`release-ios.yml` has not run** (no Apple account yet). Its first run is its first test; the usual first-time failures are a wrong Team ID,
-  an API key without *Admin* access, or a bundle id that is not registered. The error text from Apple is printed in the log.
+* **`release-ios.yml` has run once** (2026-12-01). The app built, and signing stopped with `Invalid authentication key credential specified
+  (CryptoKitASN1Error.invalidPEMDocument)`: the key secret had arrived changed. The workflow now repairs and checks it (section 2). The steps
+  after signing (the upload) have not run yet. The usual first-time failures are a wrong Team ID, an API key without *Admin* access, or a
+  bundle id that is not registered. The error text from Apple is printed in the log.
 * **No relaunch after the system ends the app.** The recorder keeps the app alive with continuous location updates, which is the supported
   way for a trip-recording app; iOS may still end it under memory pressure. Adding *significant-location-change* monitoring would let iOS
   relaunch it; not done because it cannot be tested without a device. A force-quit app is never relaunched by iOS.

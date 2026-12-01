@@ -5,6 +5,14 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: the first TestFlight run stopped at signing (the API key)
+
+#### Fixed
+- **The iOS release no longer depends on how the `.p8` key was pasted.** The first run of *Release Nuqati iOS to TestFlight* built the app, then stopped at *Archive and sign* with `Invalid authentication key credential specified (CryptoKitASN1Error.invalidPEMDocument)`: Xcode could not read the key because it arrived in GitHub changed (Windows line endings, lines run together, a BEGIN/END line missing, quotes, or the whole file base64-encoded). A new script, `ops/ios/store_api_key.py`, rebuilds the file exactly as Apple issues it and checks that it is a real elliptic-curve private key **before** Xcode starts; a key that cannot be used stops the run at once with a sentence that says what to do (for example, "an ID was pasted instead of the file", "the key is cut short"). It never prints the key. Spaces or line breaks stuck to the Team ID, Key ID and Issuer ID are removed too.
+
+#### Tests
+- `backend/test_ios_api_key.py` (32 tests): real P-256 keys damaged 15 ways (all repaired to the byte-identical file, and loaded by a real key reader), 12 secrets that must be refused (the Key ID, the Issuer ID, a file name, a cut key, an RSA key, a traditional-form key, nothing), the log never holds any part of the secret, the file is owner-only, and the workflow uses the script after the checkout.
+
 ### Phase 10.1: the logo is built into the apps
 
 #### Changed

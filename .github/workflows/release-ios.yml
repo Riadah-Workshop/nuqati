@@ -85,9 +85,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          umask 077
-          mkdir -p "$HOME/.appstoreconnect/private_keys"
-          printf '%s\n' "$API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
+          KEY_ID="${KEY_ID//[[:space:]]/}"
+          # Repairs a key that arrived changed (line endings, missing BEGIN/END lines, quotes), checks that it is a real key and writes it
+          # for Xcode. It never prints the key; a bad secret stops here with a sentence that says what to do.
+          python3 ops/ios/store_api_key.py "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
 
       - name: Build the release app
         shell: bash
@@ -108,6 +109,7 @@ jobs:
         working-directory: ${{ inputs.app }}_app/ios
         run: |
           set -euo pipefail
+          KEY_ID="${KEY_ID//[[:space:]]/}"; ISSUER_ID="${ISSUER_ID//[[:space:]]/}"; TEAM_ID="${TEAM_ID//[[:space:]]/}"
           xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             -allowProvisioningUpdates \
@@ -121,6 +123,7 @@ jobs:
         working-directory: ${{ inputs.app }}_app/ios
         run: |
           set -euo pipefail
+          KEY_ID="${KEY_ID//[[:space:]]/}"; ISSUER_ID="${ISSUER_ID//[[:space:]]/}"; TEAM_ID="${TEAM_ID//[[:space:]]/}"
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -144,4 +147,6 @@ jobs:
       - name: Remove the API key from the runner
         if: always()
         shell: bash
-        run: rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
+        run: |
+          KEY_ID="${KEY_ID//[[:space:]]/}"
+          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
