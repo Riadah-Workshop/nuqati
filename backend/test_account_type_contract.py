@@ -60,9 +60,11 @@ def test_only_a_company_driver_needs_a_site_and_the_web_asks_the_same():
     assert "account.account_type!='individual' and len(site_name)<2" in handler
     assert "raise HTTPException(422" in handler.split("len(site_name)<2", 1)[1][:80]
     assert "site_name=site_name" in handler, "the cleaned text is what is stored"
-    # the web keeps the same number: two characters
-    assert "typed.trim().length >= 2" in UI
-    assert "return isIndividual(account) ? '' : typed.trim();" in UI
+    # the web keeps the same number (two characters) and sends nothing for an individual: that rule lives in the driver form module
+    form = (ROOT / "web" / "src" / "driverFormUi.ts").read_text(encoding="utf-8")
+    assert "export const MIN_SITE = 2;" in form and "form.site.trim().length < MIN_SITE" in form
+    assert "site_name: needsSite ? form.site.trim() : ''" in form
+    assert "return !isIndividual(account);" in UI, "needsSite comes from the account type"
 
 
 def test_the_web_and_the_server_know_the_same_two_types():
@@ -78,8 +80,12 @@ def test_the_web_screens_use_the_helpers():
     assert "createBody(companyName,companyType)" in APP_TSX, "the add form sends the chosen type"
     assert 'type="radio" name="account-type"' in APP_TSX
     assert "nq-account-badge" in APP_TSX and "accountTypeOf(c)" in APP_TSX
-    assert "siteToSend(activeAccount,driverSite)" in APP_TSX and "siteRequired(activeAccount)&&<label>" in APP_TSX
-    assert "siteIsValid(activeAccount,driverSite)" in APP_TSX
+    # the driver page (adding and editing) is told whether a site is wanted, from the account's type, and asks for it only then
+    assert "needsSite={siteRequired(activeAccount)}" in APP_TSX
+    assert "needsSite={siteRequired(companies.find(c=>c.id===d.company_id))}" in APP_TSX
+    driver_page = (ROOT / "web" / "src" / "DriverEditPage.tsx").read_text(encoding="utf-8")
+    assert "{needsSite&&<label>" in driver_page
+    assert "site_name: needsSite ? form.site.trim() : ''" in (ROOT / "web" / "src" / "driverFormUi.ts").read_text(encoding="utf-8")
     assert "{!isIndividual(companies.find" in APP_TSX, "the history site filter is left out for a person"
     assert "colSpan={7}" in APP_TSX and APP_TSX.count("<th>{lang==='en'?'Type':'النوع'}</th>") == 1, "header and rows have the same number of columns"
     # the editor sends the type only when it changed, so an old value is never rewritten by an unrelated edit
