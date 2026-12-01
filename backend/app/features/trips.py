@@ -15,7 +15,7 @@ from ..db import engine, get_db
 from ..models import Driver, DriverLocation, DrivingEvent, OdometerReading, Trip, User, Vehicle
 from ..rate_limits import limit
 from .driving_policy import event_condition_view, gps_compare
-from .fleet_settings import event_policy, severity_settings, thresholds
+from .fleet_settings import event_policy, event_values_for_vehicle, speed_limits_for_trips
 from .geofence_zones import phase4_candidates, phase4_settings
 from .scoring import calculate_safety_score, flexible_rag_policy, score_policy
 from .shared import own_driver
@@ -216,17 +216,18 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
         # Avoid counting stationary GPS noise; reject impossible jumps.
         if elapsed>0 and 5<=metres<=min(80*elapsed,1000) and (metres/elapsed)<=max(12.0,data.speed_kmh/3.6+8.0):
             trip.distance_km=(trip.distance_km or 0.0)+metres/1000
-    cfg=thresholds(db,d.company_id); policy=event_policy(db,d.company_id); kinds=[]
+    # the values of the class (LV light / HV heavy) of this trip's vehicle, or the company-wide ones
+    cfg=event_values_for_vehicle(db,d.company_id,trip.vehicle_id); policy=event_policy(db,d.company_id); kinds=[]
     if policy['enabled']['speeding'] and data.speed_kmh>cfg.speeding_kmh:
         severe_speed=cfg.speeding_kmh+score_policy(db,d.company_id)['excessive_speed_margin_kmh']
         speed_kind='excessive_speeding' if data.speed_kmh>severe_speed and policy['enabled'].get('excessive_speeding',True) else 'speeding'
         kinds.append((speed_kind,data.speed_kmh))
     if policy['enabled']['harsh_acceleration'] and data.acceleration_ms2>=cfg.harsh_accel_ms2:
-        severe=severity_settings(db,d.company_id)['aggressive_accel_ms2']
+        severe=cfg.aggressive_accel_ms2
         kind='excessive_harsh_acceleration' if data.acceleration_ms2>=severe and policy['enabled'].get('excessive_harsh_acceleration',True) else 'harsh_acceleration'
         kinds.append((kind,data.acceleration_ms2))
     if policy['enabled']['harsh_braking'] and data.acceleration_ms2<=-cfg.harsh_brake_ms2:
-        severe=severity_settings(db,d.company_id)['aggressive_brake_ms2']
+        severe=cfg.aggressive_brake_ms2
         kind='excessive_harsh_braking' if -data.acceleration_ms2>=severe and policy['enabled'].get('excessive_harsh_braking',True) else 'harsh_braking'
         kinds.append((kind,abs(data.acceleration_ms2)))
     # Confirm accelerometer-like GPS speed delta independently; a single GPS speed
@@ -304,7 +305,7 @@ def sync_mobile_safety_event(trip_id:int,data:LocalSafetyEvent,db:Session=Depend
         .order_by(func.abs(func.extract('epoch',DriverLocation.recorded_at-captured)),DriverLocation.id.desc()).limit(1))
     if point is None:raise HTTPException(422,{'code':'GPS_ANCHOR_MISSING','message':'No matching GPS sample within 5 seconds','event_id':data.event_id})
     base=data.event_type.removeprefix('excessive_')
-    settings=thresholds(db,d.company_id)
+    settings=event_values_for_vehicle(db,d.company_id,trip.vehicle_id)
     if base=='speeding' and point.speed_kmh<=settings.speeding_kmh:
         # Acknowledge the mobile observation without adding an invalid backend violation.
         # Prevents a permanently unmatchable speed event from blocking all later uploads.
@@ -549,7 +550,7 @@ def fleet_report(period:Literal['daily','weekly','monthly','yearly']='daily',com
         official_events=[e for e in events if e.trip_id in completed_trip_ids]
         counts={k:sum(e.event_type==k or (k=='speeding' and e.event_type=='excessive_speeding') for e in events) for k in ('speeding','harsh_braking','harsh_acceleration','harsh_cornering')}
         km=sum(max(0,t.distance_km or 0) for t in trips if t.status=='completed')
-        breakdown=calculate_safety_score(official_events,km,score_policy(db,cid),thresholds(db,cid).speeding_kmh,db=db,trips=[t for t in trips if t.status=='completed'],flexible_policy=flexible_rag_policy(db,cid))
+        breakdown=calculate_safety_score(official_events,km,score_policy(db,cid),speed_limits_for_trips(db,cid,[t for t in trips if t.status=='completed']),db=db,trips=[t for t in trips if t.status=='completed'],flexible_policy=flexible_rag_policy(db,cid))
         score=breakdown['score']
         loc=db.scalar(select(DriverLocation).where(DriverLocation.company_id==cid,DriverLocation.driver_id==d.id).order_by(DriverLocation.id.desc()).limit(1))
         output.append({'driver_id':d.id,'driver_name':d.full_name,'trips':len(trips),'score':score,'score_model':breakdown.get('score_model','legacy_100'),'risk':breakdown['risk'],'score_breakdown':breakdown,'violations':counts,'latest_location':{'latitude':loc.latitude,'longitude':loc.longitude,'recorded_at':loc.recorded_at.isoformat(),'accuracy_m':loc.accuracy_m} if loc else None,'trip_details':[{'id':t.id,'vehicle_id':t.vehicle_id,'started_at':t.started_at.isoformat(),'ended_at':t.ended_at.isoformat() if t.ended_at else None,'status':t.status,'distance_km':t.distance_km,'max_speed_kmh':db.scalar(select(func.max(DriverLocation.speed_kmh)).where(DriverLocation.trip_id==t.id,DriverLocation.accuracy_m<=100,DriverLocation.speed_kmh>=0,DriverLocation.speed_kmh<=350)),'violations':[{'type':e.event_type,'value':e.value,'recorded_at':e.recorded_at.isoformat()} for e in events if e.trip_id==t.id]} for t in trips]})

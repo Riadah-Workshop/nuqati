@@ -13,7 +13,8 @@ from ..api_app import app
 from ..auth import allow, current_user
 from ..db import get_db
 from ..models import AppSetting, Driver, DriverLocation, DrivingEvent, Trip, User
-from .fleet_settings import thresholds
+from ..speed_limits import speed_limit_of
+from .fleet_settings import speed_limits_for_trips
 from .geofence_zones import _company_for_policy, _setting_json
 from .shared import own_driver
 
@@ -123,7 +124,8 @@ def _speeding_duration_seconds(db,trips,threshold_kmh):
             delta=(at-last[1]).total_seconds()
             if 0<delta<=10:
                 covered+=delta
-                if float(speed)>threshold_kmh and last[2]>threshold_kmh:
+                limit=speed_limit_of(threshold_kmh,tid)
+                if float(speed)>limit and last[2]>limit:
                     total+=delta
         last=(tid,at,float(speed or 0),valid)
     total_trip_seconds=sum(max(0,(t.ended_at-t.started_at).total_seconds()) for t in trips if t.ended_at and t.started_at)
@@ -135,7 +137,7 @@ def flexible_rag_score(events,distance_km,policy,speed_threshold_kmh,db=None,tri
     types={kind:0 for kind in RAG_EVENT_TYPES}
     for ev in events:
         if ev.event_type in types:types[ev.event_type]+=1
-        if ev.event_type=='speeding' and float(ev.value or 0)>=speed_threshold_kmh+20:
+        if ev.event_type=='speeding' and float(ev.value or 0)>=speed_limit_of(speed_threshold_kmh,getattr(ev,'trip_id',None))+20:
             types['excessive_speeding']+=1
     if distance_km<policy['minimum_distance_km']:
         return {'score':None,'rag':None,'risk':'insufficient_data','score_model':'flexible_rag',
@@ -180,7 +182,7 @@ def calculate_safety_score(events, distance_km, policy, speed_threshold_kmh, db=
     for event in events:
         kind=event.event_type
         if kind=='speeding':
-            try: excessive=float(event.value)>=speed_threshold_kmh+policy['excessive_speed_margin_kmh']
+            try: excessive=float(event.value)>=speed_limit_of(speed_threshold_kmh,getattr(event,'trip_id',None))+policy['excessive_speed_margin_kmh']
             except (TypeError,ValueError): excessive=False
             kind='excessive_speeding' if excessive else 'speeding'
         if kind in counts:counts[kind]+=1
@@ -197,7 +199,7 @@ def mobile_recent_trip_scores(db:Session=Depends(get_db),user:User=Depends(curre
     d=own_driver(db,user)
     trips=list(db.scalars(select(Trip).where(Trip.driver_id==d.id,Trip.company_id==d.company_id,Trip.status=='completed').order_by(Trip.ended_at.desc(),Trip.id.desc()).limit(2)).all())
     policy=score_policy(db,d.company_id)
-    speed_limit=thresholds(db,d.company_id).speeding_kmh
+    speed_limit=speed_limits_for_trips(db,d.company_id,trips)
     output=[]
     for trip in trips:
         events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.trip_id==trip.id)).all())
@@ -254,7 +256,7 @@ def flexible_rag_reports(view:Literal['daily','summary','ytd']='summary',
         elif view=='ytd':key=t.started_at.strftime('%Y-%m')
         else:key='summary'
         grouped.setdefault((t.driver_id,key),[]).append(t)
-    output=[];speed_limit=thresholds(db,cid).speeding_kmh
+    output=[];speed_limit=speed_limits_for_trips(db,cid,trips)
     for driver in drivers:
         keys=sorted(key for did,key in grouped if did==driver.id)
         if view=='summary' and not keys:keys=['summary']
@@ -277,11 +279,11 @@ def phase4_risk(period:str='weekly',company_id:int|None=None,db:Session=Depends(
     if period not in ('daily','weekly','monthly'):raise HTTPException(422,'Invalid period')
     since=datetime.now(timezone.utc)-timedelta(days={'daily':1,'weekly':7,'monthly':30}[period])
     policy=score_policy(db,cid);output=[]
-    speed_limit=thresholds(db,cid).speeding_kmh
     for driver in db.scalars(select(Driver).where(Driver.company_id==cid)).all():
         events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.driver_id==driver.id,DrivingEvent.recorded_at>=since,DrivingEvent.trip_id.in_(select(Trip.id).where(Trip.status=='completed')))).all())
         trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.driver_id==driver.id,Trip.started_at>=since,Trip.status=='completed')).all())
         km=sum(max(0,t.distance_km or 0) for t in trips)
+        speed_limit=speed_limits_for_trips(db,cid,trips)
         result=calculate_safety_score(events,km,policy,speed_limit,db=db,trips=trips,flexible_policy=flexible_rag_policy(db,cid))
         score=result['score'];risk=result['risk']
         output.append({'driver_id':driver.id,'driver_name':driver.full_name,'distance_km':round(km,2),'score':score,'score_model':result.get('score_model','legacy_100'),'risk':risk,'event_count':len(events),'score_breakdown':result})

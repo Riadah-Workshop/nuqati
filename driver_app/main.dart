@@ -1,4 +1,6 @@
 import 'vehicle_handover.dart';
+import 'vehicle_maintenance.dart';
+import 'driver_inbox.dart';
 import 'nuqati_network.dart';
 import 'nuqati_adaptive.dart';
 import 'package:geolocator_android/geolocator_android.dart';
@@ -638,6 +640,28 @@ Future<void> showViolationAlert(String message,int notificationId) async {
   await nuqatiAlerts.show(notificationId,localizedAlert(lang,'Nuqati safety alert','تنبيه سلامة من نقاطي','نقاطی حفاظتی انتباہ'),message,
     const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',channelDescription:'Speeding, harsh braking and acceleration alerts',importance:Importance.high,priority:Priority.high,playSound:true,enableVibration:true),iOS:DarwinNotificationDetails(presentAlert:true,presentSound:true)));
  }catch(e,s){await nuqatiLog('VIOLATION_NOTIFICATION_FAILED',e,s);}
+}
+// Messages from the fleet manager. The newest message already announced on this phone is remembered per driver (a second driver on the
+// same phone must not inherit the first one's position). The same function runs from the screen (every minute) and from the tracking
+// service (every two minutes), so the phone shows a notice even when the app is closed, as long as the service is alive; there is no push
+// service behind it yet. Returns the number of unread messages, or null when the check could not be made.
+Future<int?> nuqatiCheckInbox(String api) async {
+ try {
+  final access=await nuqatiValidDriverToken(api);
+  if(access==null||access.isEmpty)return null;
+  const store=FlutterSecureStorage();
+  final lang=await nuqatiLanguage();
+  final cursorKey='nuqati_inbox_notified_id:${await store.read(key:'nuqati_driver_id')??'0'}';
+  const channel=AndroidNotificationDetails('nuqati_messages_v1','Messages from your company',channelDescription:'Announcements, meetings and offers sent by your fleet manager',importance:Importance.high,priority:Priority.high);
+  return await checkDriverInbox(
+   api:HttpDriverInboxApi(api:api,accessToken:()async=>access),
+   readCursor:()async=>int.tryParse(await store.read(key:cursorKey)??'')??0,
+   writeCursor:(id)=>store.write(key:cursorKey,value:'$id'),
+   show:(id,title,body)=>nuqatiAlerts.show(4000+id%5000,title,body,const NotificationDetails(android:channel)),
+   showSummary:(count)=>nuqatiAlerts.show(3999,localizedAlert(lang,'Nuqati messages','رسائل نقاطي','نقاطی کے پیغامات'),
+    localizedAlert(lang,'$count new messages','$count رسائل جديدة','$count نئے پیغامات'),const NotificationDetails(android:channel)),
+   now:DateTime.now().toUtc());
+ }catch(e,s){await nuqatiLog('INBOX_CHECK_FAILED',e,s);return null;}
 }
 Future<int?> locallyActiveTrip() async {
  final db=await openTrackingDatabase();
@@ -1506,6 +1530,9 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
  Timer.periodic(const Duration(seconds:60),(_) => unawaited(nuqatiUploadDiagnostics()));
  unawaited(nuqatiUploadDiagnostics());
  Timer.periodic(const Duration(minutes:2),(_) => checkMaintenance());
+ // Messages from the fleet manager: announced from here too, so a message reaches a driver whose app screen is closed.
+ Timer.periodic(const Duration(minutes:2),(_) => unawaited(nuqatiCheckInbox(api)));
+ Future<void>.delayed(const Duration(seconds:25),()=>unawaited(nuqatiCheckInbox(api)));
  Timer.periodic(const Duration(seconds:45),(_) async {
    if(privacy||monitorRestarting)return;
    // This watch belongs to the legacy Flutter GPS stream. Once native Android tracking is primary, beginMonitoring() deliberately
@@ -1717,6 +1744,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  double speedLimit=100, harshAcceleration=10.8, harshBraking=10.8;
  Map<String,bool> enabledEvents={'speeding':true,'harsh_acceleration':true,'harsh_braking':true,'harsh_cornering':true};
  Timer? policyTimer;
+ Timer? inboxTimer; int inboxUnread=0;
  Timer? livePositionRequestTimer;
  String? _lastPositionRequestId;
  Future<void> pollLivePositionRequest() async {
@@ -1878,6 +1906,7 @@ Future<void> checkTrackingRequirements() async {
 
  bool gpsReady=false, gpsChecking=false; DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
  static const Map<String,String> urduLabels={
+ 'Periodic maintenance':'دوری دیکھ بھال','My Vehicle · Receive / Return':'میری گاڑی · وصولی / واپسی',
  'NUQATI · Driver':'نقاطی · ڈرائیور','A new version of Nuqati is ready':'نقاطی کا نیا ورژن تیار ہے','Restart to update':'اپ ڈیٹ کے لیے دوبارہ شروع کریں','My points':'میرے پوائنٹس','Driving':'ڈرائیونگ','Settings':'ترتیبات',
  'GPS status':'جی پی ایس کی حالت','Ready':'تیار','Check required':'جانچ ضروری','Check GPS':'جی پی ایس چیک کریں',
  'MY SAFE TRIP':'میرا محفوظ سفر','Start green. Stay safe. Earn a better score.':'محفوظ ڈرائیونگ کریں اور بہتر اسکور حاصل کریں۔',
@@ -2220,9 +2249,9 @@ Future<void> checkTrackingRequirements() async {
   }
  }
  @override void didChangeAppLifecycleState(AppLifecycleState state){
-   if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
+   if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);timer?.cancel();policyTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  Future<void> checkGps({bool displayDialog=false}) async {
    if(gpsChecking)return;
    if(mounted)setState(()=>gpsChecking=true);
@@ -2440,7 +2469,7 @@ Future<void> checkTrackingRequirements() async {
    status=offline?'Offline session restored. Trips are saved locally until connection returns.':'Session restored';});
   if(!offline)await reconcileBackendTripStateAtLogin();
   unawaited(syncDrivingPolicy());
-  policyTimer?.cancel();policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});startLivePositionRequestPolling();
+  policyTimer?.cancel();policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});startInboxPolling();startLivePositionRequestPolling();
   if(!privacyMode){await restoreActiveTrip();await ensureAutomaticMonitoring();}
   unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());await requestTrackingConsentIfNeeded();if(mounted)unawaited(refreshVehicleCare());if(mounted)unawaited(refreshSmartOil());
  }
@@ -2536,7 +2565,7 @@ Future<void> checkTrackingRequirements() async {
   if(mounted)setState((){name=me['full_name']??r['user']['full_name']??'Driver';plate=me['vehicle']?['plate_number']??'Not assigned';company=(me['company_name']??branding['company_name']??'').toString();vehicleModel=(me['vehicle']?['make_model']??'').toString();vehicleDoor=(me['vehicle']?['door_number']??'').toString();vehicleYear=(me['vehicle']?['year']??'').toString();phone=(me['phone']??me['phone_number']??'').toString();logoData=branding['logo_data']??'';status='Signed in successfully';password.clear();});
   if(rememberMe)await saveOfflineProfile();
   await reconcileBackendTripStateAtLogin();
-  unawaited(syncDrivingPolicy());policyTimer?.cancel();policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});startLivePositionRequestPolling();if(!privacyMode){await restoreActiveTrip();await ensureAutomaticMonitoring();}unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());await requestTrackingConsentIfNeeded();if(mounted)unawaited(refreshVehicleCare());
+  unawaited(syncDrivingPolicy());policyTimer?.cancel();policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});startInboxPolling();startLivePositionRequestPolling();if(!privacyMode){await restoreActiveTrip();await ensureAutomaticMonitoring();}unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());await requestTrackingConsentIfNeeded();if(mounted)unawaited(refreshVehicleCare());
  }catch(e,s){
   await nuqatiLog('DRIVER_LOGIN_FAILED',e,s);
   final networkFailure=e is SocketException || e is http.ClientException;
@@ -2892,7 +2921,7 @@ Future<void> checkTrackingRequirements() async {
    if(mounted)setState(()=>busy=false);
    return;
   }
-  timer?.cancel();timer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;positionSubscription?.cancel();positionSubscription=null;await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;try{await nuqatiNative.invokeMethod('stop');}catch(_){ }await _secureStore.delete(key:'nuqati_privacy_disable_pending');await _secureStore.delete(key:'nuqati_driver_access_token');await _secureStore.delete(key:'nuqati_driver_refresh_token');await _secureStore.delete(key:'nuqati_remember_me');await _secureStore.delete(key:'nuqati_offline_profile');await _secureStore.delete(key:'nuqati_driver_company_id');await _secureStore.delete(key:'nuqati_driver_id');await _secureStore.delete(key:'nuqati_driver_vehicle_id');try{await nuqatiNative.invokeMethod('clearRecordingOwner');}catch(_){}await _secureStore.delete(key:'nuqati_driving_policy');try{await const MethodChannel('nuqati/native_tracking').invokeMethod('clearPolicy');}catch(_){ }await _secureStore.delete(key:'nuqati_vehicle_care_cache');setState((){token='';name='';plate='';company='';vehicleModel='';vehicleDoor='';vehicleYear='';logoData='';displayedOdometer=null;careReminders=[];monthlyOdometerDue=false;report=null;status='Signed out';busy=false;});}
+  timer?.cancel();timer=null;inboxTimer?.cancel();inboxTimer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;positionSubscription?.cancel();positionSubscription=null;await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;try{await nuqatiNative.invokeMethod('stop');}catch(_){ }await _secureStore.delete(key:'nuqati_privacy_disable_pending');await _secureStore.delete(key:'nuqati_driver_access_token');await _secureStore.delete(key:'nuqati_driver_refresh_token');await _secureStore.delete(key:'nuqati_remember_me');await _secureStore.delete(key:'nuqati_offline_profile');await _secureStore.delete(key:'nuqati_driver_company_id');await _secureStore.delete(key:'nuqati_driver_id');await _secureStore.delete(key:'nuqati_driver_vehicle_id');try{await nuqatiNative.invokeMethod('clearRecordingOwner');}catch(_){}await _secureStore.delete(key:'nuqati_driving_policy');try{await const MethodChannel('nuqati/native_tracking').invokeMethod('clearPolicy');}catch(_){ }await _secureStore.delete(key:'nuqati_vehicle_care_cache');setState((){token='';name='';plate='';company='';vehicleModel='';vehicleDoor='';vehicleYear='';logoData='';displayedOdometer=null;careReminders=[];inboxUnread=0;monthlyOdometerDue=false;report=null;status='Signed out';busy=false;});}
  String? _decodedLogoSource;
  Uint8List? _decodedLogoBytes;
  Uint8List? get logoBytes{
@@ -2920,7 +2949,8 @@ Future<void> checkTrackingRequirements() async {
    const SizedBox(height:12),
    action(tr('Restart to update','إعادة التشغيل للتحديث'),restartForUpdate),
   ])),
-  action(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),openVehicleHandover,secondary:true),
+  action(inboxUnread>0?localizedAlert(language,'Messages ($inboxUnread new)','الرسائل ($inboxUnread جديدة)','پیغامات ($inboxUnread نئے)'):localizedAlert(language,'Messages','الرسائل','پیغامات'),openInbox,secondary:inboxUnread==0),
+  vehicleActions(),
   panel(child:Column(children:[
    Row(children:[const CircleAvatar(radius:18,backgroundColor:lime,child:Icon(Icons.person,color:navy,size:20)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:16)),if(company.isNotEmpty)Text('${tr('Company','الشركة')}: $company',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:12)),Text('${tr('Vehicle','المركبة')}: $plate',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:lime,fontSize:12)),if(vehicleModel.isNotEmpty||vehicleYear.isNotEmpty)Text('${tr('Model','الطراز')}: $vehicleModel${vehicleYear.isNotEmpty?' ($vehicleYear)':''}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11)),if(vehicleDoor.isNotEmpty)Text('${tr('Door number','رقم الباب')}: $vehicleDoor',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11)),Text("${tr('Odometer','عداد المركبة')}: ${displayedOdometer==null?'—':((pendingOdometerFloor!=null && pendingOdometerFloor!>displayedOdometer! ? pendingOdometerFloor! : displayedOdometer!)+(tripId!=null&&liveTripKmId==tripId?liveTripKm:0)).toStringAsFixed(1)} km${tripId!=null?' (${tr('live estimate','تقدير مباشر')})':''}",style:const TextStyle(color:Colors.white70,fontSize:11))])),Icon(gpsReady?Icons.gps_fixed:Icons.gps_off,color:gpsReady?lime:Colors.orangeAccent)]),
    const SizedBox(height:10),Row(children:[Icon(tripId!=null?Icons.directions_car:Icons.flag_outlined,color:lime,size:19),const SizedBox(width:7),Expanded(child:Text(tripId!=null&&displayedNumberForTrip==tripId&&displayedTripNumber!=null?'${tr('Trip','الرحلة')} #$displayedTripNumber · $tripStateLabel':tripStateLabel,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),if(tripId!=null&&tripEndRemaining!=null)Text('${tr('Trip ending in','تنتهي الرحلة خلال')} $tripEndRemaining s',style:const TextStyle(color:Colors.orangeAccent,fontSize:12,fontWeight:FontWeight.bold))]),
@@ -3068,8 +3098,48 @@ Future<void> checkTrackingRequirements() async {
   // Supervisor might have approved the handover while the page was open.
   try{await refreshHandoverIdentity();}catch(_){}
  }
+// Messages from the fleet manager (driver_inbox.dart): checked every minute while the app is open and whenever it comes back to the front.
+ Future<void> refreshInbox() async {
+  if(token.isEmpty)return;
+  final unread=await nuqatiCheckInbox(api);
+  if(unread!=null&&mounted&&unread!=inboxUnread)setState(()=>inboxUnread=unread);
+ }
+ void startInboxPolling(){
+  inboxTimer?.cancel();
+  inboxTimer=Timer.periodic(const Duration(seconds:60),(_){unawaited(refreshInbox());});
+  unawaited(refreshInbox());
+ }
+ Future<void> openInbox() async {
+  if(token.isEmpty)return;
+  await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>DriverInboxPage(
+   language:language,api:HttpDriverInboxApi(api:api,accessToken:()=>nuqatiValidDriverToken(api)))));
+  unawaited(refreshInbox());
+ }
+ Future<void> openVehicleMaintenance() async {
+  if(token.isEmpty)return;
+  await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>VehicleMaintenancePage(
+   language:language,service:HttpVehicleServiceApi(api:api,accessToken:()=>nuqatiValidDriverToken(api)))));
+  // A new battery or tyres moves the vehicle's odometer on the server: refresh what this screen shows about the vehicle.
+  try{unawaited(refreshVehicleCare());}catch(_){}
+ }
+ // Two buttons side by side: the vehicle handover and, next to it, the periodic maintenance page (history, reminders, warranties and
+ // the battery / tyres invoice buttons). On a very narrow screen they stack so neither label is squeezed.
+ Widget vehicleActions()=>LayoutBuilder(builder:(context,box){
+  final handover=action(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),openVehicleHandover,secondary:true);
+  final maintenance=action(tr('Periodic maintenance','الصيانة الدورية'),openVehicleMaintenance,secondary:true);
+  if(box.maxWidth<340)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[handover,const SizedBox(height:8),maintenance]);
+  // Side by side the labels may wrap to two or three lines, so the buttons are built here (action() forces an infinite minimum width,
+  // which IntrinsicHeight cannot measure) and both take the height of the taller one.
+  Widget half(String label,VoidCallback onTap)=>ElevatedButton(onPressed:onTap,
+   style:ElevatedButton.styleFrom(backgroundColor:blue,foregroundColor:Colors.white,minimumSize:const Size(0,50),padding:const EdgeInsets.symmetric(horizontal:8,vertical:10),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
+   child:Text(label,textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.bold)));
+  return IntrinsicHeight(child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   Expanded(child:half(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),openVehicleHandover)),const SizedBox(width:8),
+   Expanded(child:half(tr('Periodic maintenance','الصيانة الدورية'),openVehicleMaintenance))]));
+ });
  Widget settingsTab()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
   action(tr('Vehicle handover & inspection','استلام وتسليم وفحص المركبة'),openVehicleHandover,secondary:true),
+  action(tr('Periodic maintenance','الصيانة الدورية'),openVehicleMaintenance,secondary:true),
   panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Driver profile','الملف الشخصي'),style:const TextStyle(color:lime,fontSize:20,fontWeight:FontWeight.bold)),const SizedBox(height:12),Text('${tr('Name','الاسم')}: $name',style:const TextStyle(color:Colors.white)),const SizedBox(height:8),Text('${tr('Iqama / Saudi ID','الإقامة / الهوية')}: ••••${iqama.text.length>=4?iqama.text.substring(iqama.text.length-4):''}',style:const TextStyle(color:Colors.white)),const SizedBox(height:8),Text('${tr('Phone','الهاتف')}: ${phone.isEmpty?tr('Not provided','غير متوفر'):phone}',style:const TextStyle(color:Colors.white)),const SizedBox(height:8),Text('${tr('Company','الشركة')}: $company',style:const TextStyle(color:Colors.white))])),
   panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(tr('Language','اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:10),Row(children:[Expanded(child:action('English',()=>changeLanguage('en'),secondary:language!='en')),const SizedBox(width:8),Expanded(child:action('العربية',()=>changeLanguage('ar'),secondary:language!='ar')),const SizedBox(width:8),Expanded(child:action('اردو',()=>changeLanguage('ur'),secondary:language!='ur'))])])),
   panel(child:SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,activeColor:lime,

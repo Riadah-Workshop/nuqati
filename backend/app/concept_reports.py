@@ -20,6 +20,7 @@ from .auth import allow, current_user, scope
 from .db import get_db
 from .models import Company, Driver, DriverLocation, DriverMetadata, DrivingEvent, Trip, User, Vehicle
 from .rate_limits import limit
+from .speed_limits import speed_limit_of
 
 RIYADH = ZoneInfo('Asia/Riyadh')
 KINDS = ('movement', 'daily-trips', 'utilization', 'daily-rag')
@@ -132,7 +133,8 @@ def _gps_for_trips(db, ids, speed_limit):
                 item['covered']+=delta
                 if speed>=5 and previous[1]>=5:item['moving']+=delta
                 if speed<5 and previous[1]<5:item['stationary']+=delta
-                if speed>speed_limit and previous[1]>speed_limit:item['speeding']+=delta
+                limit=speed_limit_of(speed_limit,tid)
+                if speed>limit and previous[1]>limit:item['speeding']+=delta
         previous=(at,speed)
     return result
 
@@ -155,7 +157,10 @@ def _dataset(db, cid, kind, start, end, driver_id, vehicle_id, deps):
     events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.trip_id.in_(ids))).all()) if ids and kind=='daily-rag' else []
     grouped_events=defaultdict(list)
     for e in events:grouped_events[e.trip_id].append(e)
-    speed_limit=deps['thresholds'](db,cid).speeding_kmh if kind!='utilization' and ids else 100
+    # one speeding limit per trip (a light and a heavy vehicle can differ); older callers without it use the single company limit
+    if kind=='utilization' or not ids:speed_limit=100
+    elif 'speed_limits' in deps:speed_limit=deps['speed_limits'](db,cid,trips)
+    else:speed_limit=deps['thresholds'](db,cid).speeding_kmh
     samples=_gps_for_trips(db,ids,speed_limit) if kind!='utilization' else {}
     by_vehicle=defaultdict(list); by_day=defaultdict(list); by_driver_day=defaultdict(list)
     for t in trips:

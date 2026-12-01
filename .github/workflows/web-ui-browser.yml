@@ -2,7 +2,17 @@ name: Web UI in a real browser
 
 # Mounts the real three-dot row menu and the first-login tour in headless Chrome, clicks and presses keys, and checks where
 # things end up on screen (web/scripts/check-ui-components.mjs). A control run with a deliberately broken menu must fail the
-# same checks. Nothing here deploys or publishes anything. It is a separate workflow so it never edits ci.yml.
+# same checks. The same job then opens the printable driver certificate (web/scripts/check-certificate.mjs): it measures four
+# certificates (English, Arabic, a very long name, no logo), checks the dialog (focus, Esc, a phone-sized window) and prints
+# the certificate to PDF, which must be exactly one A4 landscape page without the toolbar; broken controls must fail. Last it
+# opens the Invoices and warranty section of Maintenance (web/scripts/check-service-records.mjs): list and filters, the form and
+# its refusals, a big phone photo made smaller before it is sent, viewing a file, adding an invoice later, voiding with a reason,
+# Arabic, and nothing sticking out on a phone; three deliberately broken runs must fail their own checks.
+# Then the trips table and the trip dialog of Historical tracking (web/scripts/check-trip-dialog.mjs): sorting, search, the three-dot
+# menu, the trip's facts and timeline beside the map (stacked on a phone), moving between trips, loading / failed / no-GPS states,
+# comparing trips, replay, permissions, Esc / Tab / click-outside, focus going back, Arabic (right-to-left) and nothing sticking out;
+# three deliberately broken runs must fail their own checks.
+# Nothing here deploys or publishes anything. It is a separate workflow so it never edits ci.yml.
 
 on:
   pull_request:
@@ -21,7 +31,7 @@ jobs:
   ui:
     name: Menus and tour in Chrome
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: web
@@ -37,3 +47,17 @@ jobs:
 
       - name: Row menu and tour work in a real browser
         run: node scripts/check-ui-components.mjs
+
+      # The certificate check reads the printed PDF back as text, so it needs pdftotext (poppler-utils; already on most runner images).
+      - name: pdftotext is installed
+        working-directory: .
+        run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+
+      - name: Certificate looks right and prints on one A4 landscape page
+        run: node scripts/check-certificate.mjs
+
+      - name: Invoices and warranty screen works in a real browser
+        run: node scripts/check-service-records.mjs
+
+      - name: Trips table and trip dialog work in a real browser
+        run: node scripts/check-trip-dialog.mjs

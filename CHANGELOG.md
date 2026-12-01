@@ -5,6 +5,292 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 8.5: individual and company accounts
+
+#### Added
+- **Every account is a company or an individual.** A company is a business: its drivers belong to a site or department and several managers can work in it. An individual is a person with their own vehicles and drivers:
+  nothing about sites or departments is asked. Only a super administrator creates an account and chooses the type; every account that exists today stays a **company**.
+  - **Add account** (Companies tab): choose *Company* or *Individual* (one sentence under the choice says what differs); the name field reads *Company name* or *Full name*. The accounts list has a **Type** column
+    with a badge and a count in its heading ("3 companies · 2 individuals").
+  - **Edit account**: the editor has an **Account type** field (super administrator). It is sent only when it was changed, and the change is recorded in the audit trail (`company.update`, detail `account_type`);
+    creating records `account_type` in `company.create`.
+  - **Drivers.** Adding a driver to an individual's account no longer asks for a *Site / Branch* (the server stores it empty); a company's driver still needs one of 2 or more characters. Historical tracking leaves
+    out its *Site / department* filter for an individual.
+- **Database.** Migration `0008` adds `companies.account_type` (`'company'` or `'individual'`, never empty, default `'company'`, checked by the database).
+- **API.** `POST /api/v1/companies` takes `account_type` (default `company`); `GET /api/v1/companies` and `PATCH /api/v1/companies/{id}` carry it; `POST /api/v1/drivers/onboard` makes `site_name` optional for an individual.
+- Tests: `backend/test_account_type_postgres.py` (CI, real PostgreSQL), `backend/test_account_type_contract.py` (source: model, migration, schemas, the site rule on both sides, web screens, CI pins) and
+  `web/tests/account_type.test.ts` (the helper behind the screens). CI migration jobs expect head `0008`; probe revisions start at `0009`.
+
+#### Not changed
+- Everything an account owns (vehicles, drivers, trips, scores, reports, logos, settings) works the same for both types. There is no self-sign-up: accounts are still created by a super administrator.
+
+### Phase 8.4: one trip dialog for Historical tracking
+
+#### Changed
+- **Historical tracking has one list and one window instead of three blocks.** The *Recorded journeys* list with its map, the *Journey playback* bar and the *Detailed trip register* table are gone. In their place:
+  - **One trips table** (a card per trip on a phone). Columns: trip, driver, vehicle (with LV/HV), start, stop (Saudi time), duration, distance, max speed, events, status. Press a column title to sort (press again to flip);
+    the search box moved into it; **Play filtered trips** is in its header. A click on a row, Enter on the trip number or **Open details and route** in the three-dot menu opens the trip; the menu also has **Delete trip**
+    (administrators, finished trips only). The filters, the report period and the custom date range above it are unchanged.
+  - **One trip dialog** with the trip's facts on one side and the map on the other (the map on top on a phone, the whole window full screen). Facts: start, stop, duration, distance, max and average speed, safety events, GPS points.
+    A **timeline** lists the start, every safety event in time order (with its value and Saudi clock time) and the stop. Also in the dialog: previous / next trip (follows the table's order), **Export KML**, map layers,
+    **compare with other trips** (up to eight, as before), **Play all N trips** (the filtered trips one after another, oldest first, with "Stop" and how far it is), delete an event and delete the trip (same typed trip number and reason as before).
+    The map keeps its own play / restart / speed controls for the trip on screen.
+  - It says what is happening: a loading note while a slow route arrives (the facts already known stay on screen), "The route could not be loaded", "No GPS readings were recorded for this trip", and a trip still running shows "In progress" and cannot be deleted.
+  - It behaves like a proper window: Esc closes it, Tab stays inside it, the page behind is inert and does not scroll, focus goes back to the trip that was opened, a press on the dark area closes it, Arabic is right to left.
+- **Values are read the way the configuration screen shows them.** Harsh acceleration, braking and cornering are shown in km/h/s (the server keeps m/s²; the screen and the old map popup already used km/h/s), speeding in km/h,
+  and the length of a speeding session in minutes and seconds. Event names are readable in English and Arabic for every kind the server stores (the two "speeding session" kinds were unnamed before).
+- The old note "Route limited to the last 10,000 points" said *last*; the server returns the **first** 10,000 points, and the dialog now says so.
+- `TripLiveMap` can draw just the map (`fill`) for the dialog; the stacked block is still there for any other use. The map frame is still a sandbox that can run scripts and nothing else.
+
+#### Removed
+- About 12 KB of CSS that styled the three old blocks (and some classes that were already unused).
+
+#### Tests and checks
+- `web/src/tripDialogUi.ts` (no imports, tested in plain Node) with `web/tests/trip_dialog.test.ts`: event names and units, durations, Saudi time, timeline order, next / previous, the play-all order, sorting, the comparison limit.
+- `backend/test_web_trip_dialog_contract.py` (source contract, mutation-checked): the dialog names exactly the event kinds the server can store; harsh values use the same factor as the configuration screen; the three old blocks do not come back;
+  the dialog and table never fetch; the routes the screen calls exist; deleting keeps its safeguards (typed number, reason, never an active trip, role from the sign-in); modal behaviour; the same comparison limit; the CI step exists.
+- `web/scripts/check-trip-dialog.mjs` in the "Web UI in a real browser" workflow: the real table and dialog in headless Chrome against eleven made-up trips, at desktop and at phone size, in English and Arabic, and as a person who may not delete
+  (about 70 checks per run), plus three deliberately broken runs (Esc swallowed, the map under the details, a tile too wide) that must fail their own checks. `NQ_SCREENSHOT_DIR=/folder node scripts/check-trip-dialog.mjs` takes pictures instead.
+- CI: the rclone version in the backup drill is no longer piped into `head` (a "broken pipe" made that step fail by chance under `pipefail`).
+
+### Phase 8.3: event values per vehicle class (LV light, HV heavy)
+
+#### Added
+- **Apply event values to light vehicles, heavy vehicles, or both.** In *Safety & Event Configuration* > *Driving event thresholds* a new **Apply these values to** choice (All vehicles /
+  LV / HV) decides who the saved values are for: the speeding limit, harsh acceleration, harsh braking and the two severe ("aggressive") values. The screen lists the values in
+  use for LV and HV and whether each has values of its own or follows the company-wide ones.
+  - **All vehicles**: sets the company-wide values and makes both classes follow them again (any LV/HV values are removed). This is also what an old client that sends no choice does.
+  - **LV only / HV only**: writes the values of that class only. The company-wide values and the other class stay as they are.
+- **Where the values are used.** Everywhere a limit or a harsh value is applied, the class of the vehicle decides:
+  - the phone's driving policy (`/api/v1/mobile/driving-policy`) carries the values of the class of the vehicle the driver holds; a driver without a vehicle gets the company-wide values.
+    A hand-over to a vehicle of the other class changes the values and so the policy version; the phone applies it at its next policy check. Drivers whose values do not change keep their version;
+  - the server's check of every GPS sample and of events sent by the phone, per the trip's vehicle;
+  - speeding "excessive" classification and speeding duration in every score and report (driver score, risk list, monthly report, daily RAG and the other concept reports, scheduled CSV reports),
+    per trip: one report can hold light and heavy trips, and each is judged by its own limit.
+- **API.** `GET /api/v1/fleet/settings` adds `classes` (`LV` and `HV`: the values in use and `own`); `PUT /api/v1/fleet/settings` takes `apply_to` (`all` by default, `LV` or `HV`) and the audit row
+  records it. `GET /api/v1/fleet/driving-policy/ack` adds each driver's `vehicle_class`.
+- **Database.** Migration `0007` adds `company_class_thresholds` (one row per company and class, with value checks, removed with the company). A company without LV/HV values behaves exactly as before.
+- Tests: `backend/test_class_thresholds_postgres.py` (CI, real PostgreSQL), `backend/test_class_thresholds_contract.py` (source, including a guard that nothing reads the single company-wide
+  speeding limit any more) and `backend/test_speed_limits_units.py` (the per-trip limit helper). CI migration jobs expect head `0007`; probe revisions start at `0008`.
+
+#### Not changed
+- The excessive-speed margin, the score weights, the event on/off switches and the GPS quality conditions stay company-wide. Geofence speed zones keep their own limits.
+
+### Phase 8.2: vehicle class, LV (light) or HV (heavy)
+
+#### Added
+- **A class on every vehicle.** The Add vehicle form and the vehicle editor have a **Vehicle class** choice: **LV** (light vehicle) or **HV** (heavy vehicle). The vehicle list shows it
+  as a badge and can be filtered by it; the Live Tracking card shows the badge next to the plate; the live snapshot carries `vehicle_class`.
+  Every vehicle that exists today becomes **LV**; change the heavy ones in the editor. A new vehicle is LV unless HV is chosen.
+- **API.** `POST /api/v1/vehicles` takes `vehicle_class` (default `LV`); `PATCH /api/v1/vehicles/{id}` can change it (company admin and super admin, as for the other fields); any other value,
+  and an empty value on edit, is refused with 422. Creating a vehicle and changing its class are written to the audit trail with the class (it decides which event values apply to the vehicle).
+- **Database.** Migration `0006` adds `vehicles.vehicle_class` (`NOT NULL`, default `LV`, with a check that only `LV` or `HV` is stored) and deletes the stored live-share rows left by the feature
+  removed in Phase 8.1 (R10).
+- Tests: `backend/test_vehicle_class_postgres.py` (default, choosing HV, changing, bad values, roles and company separation, the database rule, audit, live snapshot; CI "Backend tests" job,
+  Postgres files) and `backend/test_vehicle_class_contract.py` (source: model, schema, migration and web agree). The CI migration jobs now expect head `0006` and probe revisions start at `0007`.
+
+#### Changed
+- The startup backfill of missing tyre schedules reads only the three vehicle columns it needs (id, company, odometer) instead of whole vehicle rows, so an application start never depends on a newer
+  vehicle column. (CI starts the API with migrations switched off on a database that is behind; reading the new class column there failed.)
+
+This only adds the field. Applying different event values to LV and HV (speeding limit, harsh braking and so on) is the next step.
+
+### Phase 8.1: live-location sharing removed
+
+#### Removed
+- **"Share link" in Live Tracking.** A manager could create a link that showed one vehicle's position to anyone who held it, for up to 60 minutes. The feature is gone:
+  the create, list and revoke routes, the public no-login route `/api/v1/public/live-share/{token}`, the public page opened by `?live_share=`, the "My active sharing links" list and the
+  expiry choice. The vehicle card now has one button, **Request position** (ask the driver's phone for a fresh position), which is unchanged. The public route is gone, so the
+  public surface is smaller. Links already created stop working immediately; their stored rows are deleted by the next database migration (see docs/compliance/RETENTION_SCHEDULE.md, R10).
+- Tests: `backend/test_live_share_removed.py` (source-level: no live-share code in the backend or web, no public route in live tracking, the Request position button is still there);
+  `test_security_guards.py` no longer lists the public route or the two audited handlers.
+
+### Phase 7.4: the vehicle's papers stay with the vehicle
+
+#### Changed
+- Everything recorded about a vehicle (battery, tyres, oil, spark plugs, with invoices and warranty cards) already belonged to the **vehicle**, not to the driver who recorded it: whoever
+  the vehicle is linked to sees the whole history, warranties and reminders. The **invoice and warranty photos** did not: only the driver who recorded a record could open its files, so a
+  driver who received the vehicle saw "Invoice attached" and could not open it. Now the driver linked to the vehicle **opens the files of every record on it**, including those
+  made by earlier drivers and by managers (`GET /mobile/service-records/{id}/attachments[/{file}]`); the driver app shows **View invoice and warranty files** on every record that has
+  files. A record voided by a manager closes its files to drivers too. A driver who returned the vehicle loses all access (the history follows the link, which the hand-over moves).
+- Unchanged on purpose: a driver **adds** files only to records he made himself (so nobody attaches papers to somebody else's record; a manager does that), and the earlier driver is
+  never named in the history the next driver sees.
+- A **PDF** (managers may upload PDFs) cannot be drawn in the driver app: it says so and points to the dashboard. Photos show in the app.
+- Tests: a PostgreSQL test simulates the hand-over (record by driver 1 and by the manager, the vehicle moves to another driver, he sees and opens everything, adds only his own, driver 1
+  has nothing, a void closes the files, another vehicle's driver still gets 404, nothing was deleted); Flutter tests for the button, the photo and the PDF notice; contract test updated.
+
+### Phase 6.5a: message inbox and phone notification in the driver app
+
+#### Fixed
+- **Drivers received nothing from the manager's Messages tab or "announce best driver".** The server side (inbox routes) and the dashboard were merged, but the driver app had no inbox
+  and no code to fetch or announce messages (the planned step 6.5 was not built). A test on a real phone showed it.
+
+#### Added
+- **Messages** button on the driver's home screen, highlighted with the number of new messages ("Messages (2 new)"), opening the **inbox**: newest first, category, new mark, meeting time,
+  sender and date, tap to open (marks it read), mark all as read, refresh. Plain text only (nothing is interpreted as a link). English, Arabic and Urdu.
+- **A phone notification for each new message**: the app checks every minute while it is open and whenever it comes to the front; the tracking service checks every 2 minutes (and
+  25 seconds after it starts), so a notice appears even when the app screen is closed as long as the service is alive. One message is announced once (the newest announced message is
+  remembered per driver in the secure storage, nothing else is kept). More than three at once become one "N new messages" notice; a driver who has just installed the app is told only
+  about messages from the last 24 hours.
+- Tests: `driver_app/test/driver_inbox_test.dart` (what is announced and when, the check against a fake server, the page, the layout at five widths x four font sizes x three languages;
+  run by "Driver app analyze") and `backend/test_driver_inbox_contract.py` (10 source-contract tests: routes and parameters equal the server's, the screen and the tracking service both
+  check, both login paths start the polling, one notice per message and per driver, notification ids do not collide, the file is copied and analyzed by every build).
+
+#### Known limits (no push service yet)
+- Without Firebase (Android) or Apple push (iOS) a message cannot reach a phone that is **off or offline**, or one where the system has **stopped the app and its tracking service**
+  (some Android makers do this to save battery), and **an iPhone with the app closed** gets it only when the app is opened. The Messages tab already shows each manager which phones
+  fetched and opened each message. Real push needs a Firebase project (and an Apple push key) set up by the owner; see `docs/IOS.md`.
+
+### Phase 7.3: "Periodic maintenance" in the driver app
+
+#### Added
+- **Periodic maintenance** button on the driver's home screen, **next to** "My Vehicle · Receive / Return" (side by side; stacked on a very narrow phone) and also in the settings tab.
+  Inside, in one place: the vehicle (plate, model, current odometer), the two buttons **New battery · invoice / warranty** and **New tyres · invoice / warranty**, the **warranties**
+  (active, ending within 30 days, expired), the **service reminders** (engine oil, spark plugs, gearbox oil, tyres: next due, remaining km, status) and the whole **service history**.
+- **New battery / New tyres form**: the **current odometer** (refused on the phone if lower than the recorded reading), the date, an optional **warranty in months**, a short note
+  and up to **3 photos** (invoice, warranty card) from the camera. Saving without a photo is allowed after a question; the record then shows **Needs invoice** and the driver can
+  **add the invoice later** from the same page (only to records he made himself; he can also look at his own files). Saving moves the vehicle's odometer up on the server and the
+  home screen reads it again.
+- Online only, like the handover: nothing is saved on the phone, the camera's temporary file is deleted as soon as it is read, photos stay in memory until the server has them.
+  English, Arabic and Urdu; right-to-left.
+- Tests: `driver_app/test/vehicle_maintenance_test.dart` (the rules and words, the page and the form with a fake server and camera, and the layout at five widths x four font sizes x
+  three languages; run by "Driver app analyze"), `backend/test_driver_service_records_contract.py` (10 source-contract tests: the routes, limits and kinds equal the server's, nothing is
+  stored on the phone, the buttons sit next to the handover button) and the file added to every copy / analyze list (Android debug and release builds, the iOS project action, CI).
+
+### Phase 7.2: invoices and warranty in the web dashboard (Maintenance)
+
+#### Added
+- **Maintenance → Invoices and warranty** (managers: super admin, company admin, fleet manager; no new sidebar group). Pick a vehicle in the Maintenance panel, or leave it empty for the whole company:
+  the history of every service with its odometer, date, **warranty** (active, ending within 30 days, expired), who recorded it (the driver or a manager) and how many files it has.
+  Chips count what needs action; **Need an invoice** filters the battery and tyre records that have no invoice yet.
+- **Record a service** done without the driver (battery, tyres, oil, spark plugs, gearbox oil) with the odometer at the service, the date, the warranty (months or an end date), a short note,
+  the driver (optional) and the invoice or warranty card. The form stops what the server refuses (an odometer above the vehicle's recorded one, a future date, a text file) before anything is sent.
+- **Add an invoice later** to a record that has none (for example one the driver recorded without a photo); **view** a photo or **download** a PDF (fetched with the login token, never a plain link).
+  A phone photo is made **smaller in the browser** (JPEG, 950 KB or less) before it is sent; a PDF over 950 KB is refused with a clear message.
+- **Void** a wrong record with a written reason: it stays in the history (shown with "Show voided"), is never deleted and the maintenance reminder is not moved back.
+- English and Arabic (right-to-left), phone width (the table scrolls sideways, the form is one column).
+- Tests: `web/tests/service_records.test.ts` (12 rules tests in plain Node, mutation-checked), `backend/test_web_service_records_contract.py` (11 source-contract tests, including that the web limits equal the server's),
+  and `web/scripts/check-service-records.mjs` in the "Web UI in a real browser" workflow: the real component in headless Chrome against a fake server, 77 checks at desktop and at phone width, with three
+  deliberately broken runs (a photo that is not made smaller, voiding that changes nothing, a line of text that is too wide) that must fail their own checks. `NQ_SCREENSHOT_DIR=/folder node scripts/check-service-records.mjs` saves pictures of each stage.
+
+### Phase 7.1: battery and tyre invoices with warranty, and the vehicle's service history (backend)
+
+#### Added
+- **Service records** (`vehicle_service_records`, `vehicle_service_attachments`, migration `0005`): one history per vehicle of every service done: engine oil,
+  spark plugs, gearbox oil, **tyres** and **battery**, each with the odometer reading, the date, an optional **warranty** (months or an end date; its status is
+  none, active, expiring within 30 days, or expired), a short plain-text detail and up to six files (the **invoice**, the warranty card; JPEG, PNG or PDF,
+  at most 950 KB each, checked by their own bytes and stored in the database with a SHA-256, like the handover photos).
+- **Driver** (`/api/v1/mobile/service-history`, `POST /mobile/service-records`, `.../attachments`): for the vehicle he is linked to, the driver sees the whole history and
+  the maintenance schedules, and adds a **new battery** or **new tyres** with the **current odometer** (never lower than the recorded one; the vehicle's odometer moves
+  up to it). New tyres restart the tyre schedule. A record without an invoice is flagged (`needs_invoice`) and the invoice can be added later. The driver sees no names
+  and only the files of the records he recorded himself.
+- **Manager** (`/api/v1/service-records`): records a service done without the driver (any vehicle of the company, any kind, the odometer at the service, never above the
+  vehicle's recorded odometer), attaches an invoice or warranty card to any record, downloads files, and **voids** a wrong record with a written reason (kept, hidden
+  from the driver; the maintenance schedule is not moved back). Rate limit `service_upload`: 10, then 3 per minute.
+- The existing "service done" confirmation in the driver app now also adds a history record.
+- A vehicle that has service records cannot be deleted, and the permanent company deletion preview counts the records and files.
+- The audit trail records the kind, the vehicle, the odometer and the number of files, never a file or the typed text.
+- Documentation: data inventory, retention proposal R19 (while the vehicle is in the fleet + 24 months, or longer if your accountant requires it) and its decision row.
+
+#### Not included yet
+- The driver app page "Periodic maintenance" (next pull request). The manager screen is Phase 7.2. History before this release is limited to the last
+  service of each schedule: earlier confirmations left only an odometer note.
+
+### Phase 6.4: printable driver certificate (web)
+
+#### Added
+- **Certificate** for ranks 1 to 3 and for most improved: on the Driver Recognition tab, a button under each podium card and "Open certificate / print" in the
+  award's row menu. One **A4 landscape** page, **Arabic and English together**, with **the company's own logo** (the one set under Companies for the driver
+  app) and the company name, the driver's name (any script; the type steps down for long names, at most two lines), the month, the score with its
+  direction (out of 100, or lower is better with Flexible RAG), the certificate number and a signature line for the fleet manager. Gold, silver, bronze and
+  teal ("most improved") colours; no logo set means no logo, never a broken image.
+- **Print / Save as PDF** button: the browser's print window with the paper already A4 landscape and no margins; the toolbar and the page behind are not printed.
+  Esc closes the dialog and the focus returns to where it was; on a phone the certificate is scaled to fit the screen.
+- A revoked award has no certificate (the menu item is disabled and opening re-checks).
+
+#### Checked
+- `web/scripts/check-certificate.mjs` (in the "Web UI in a real browser" workflow): the real component in headless Chrome. It measures four certificates (English,
+  Arabic, a very long Arabic name, no logo), checks the dialog (focus, Esc, a phone-sized window) and **prints to PDF**: exactly one A4 landscape page, with the
+  driver, number and title in the text and without the toolbar. Controls (a broken name line, something tall in the printed area) must fail the same checks.
+- Node tests for the certificate wording, tone and name sizing; contract tests for the manager-only wiring, the logo, the print rules and the workflow.
+
+#### Not included
+- Public verification of a certificate number by a third party (it needs an unauthenticated route with its own throttling and a decision on what it may
+  reveal) and the shareable card inside the driver app: next steps.
+
+### Phase 6.3: Messages and Driver Recognition tabs (web)
+
+#### Added
+- **Messages** tab (📣, Fleet group): write a message (announcement, advertising, meeting, recognition or other), choose **all drivers**, **chosen sites** or
+  **chosen drivers (or one driver)**, see how many drivers will receive it before sending, optionally add a meeting time and an expiry, confirm, send.
+  A table shows every message with how many drivers it reached and how many read it; the row menu opens the per-driver delivery list or retracts the
+  message. Drivers who are active but have no app account are counted and shown, so nobody assumes they were reached. Plain text only.
+- **Driver Recognition** tab (🏆, Safety group): pick a month, review the ranking with the reason next to every driver who does not qualify, remove a driver
+  (written reason) or put the driver back, see the most-improved drivers, and publish (the screen sends the fingerprint of what the manager saw and says
+  why publishing is not possible yet). After publishing: podium with certificate numbers, honour roll, revoke an award (written reason), and the
+  **best-driver announcement**: an editable text, to all drivers or to the winners only, sendable at any time and more than once. When a winner asked
+  not to be named, the screen says so and the text names nobody.
+- Both tabs are for super admin, company admin and fleet manager only (hidden in the sidebar and refused when rendering); the guided tour keeps its six groups.
+- Node tests for the screens' rules (`web/tests/ui_logic.test.ts`, 11 cases, run by the Web job with plain Node) and a source contract test
+  (`backend/test_web_messages_recognition_contract.py`: every request the screens make is a real route, manager-only, confirmations and written reasons,
+  plain-text display, both languages).
+
+### Phase 6.2: monthly driver recognition (backend)
+
+#### Added
+- **Monthly ranking of the drivers of a company** from the figures of the monthly fleet report (`GET /api/v1/recognition/preview?month=2026-10`), using
+  the company's own score model: higher is better with the 100-point score, **lower is better with Flexible RAG**. A driver needs at least **300 km**
+  and **8 active days** in the month (or the company's own scoring minimum if that is higher), must be active and have a score. Drivers who do not
+  qualify stay in the list with the reason (distance, active days, inactive, no score, excluded).
+- **Fair ties**: equal rounded scores are separated by the exact penalty; drivers who are still equal **share the rank** (1, 1, 3); more kilometres do not
+  win a tie.
+- A manager can **remove a driver from a month's ranking with a written reason** before publishing, and put the driver back.
+- **Publishing** (`POST /recognition/{month}/publish`): only from the 3rd of the next month (late-synced trips), only with the fingerprint of the ranking the
+  manager reviewed (refused with 409 if the figures moved), once per month. The result is frozen together with the rules that were applied.
+- **Honour roll** (top ten, ties share the last place), **certificates for ranks 1 to 3** and for **most improved** (largest drop in penalty against the
+  driver's own previous month, at least 10 %, both months eligible), each with a random certificate number `NQ-XXXX-XXXX-XXXX`.
+- **Revoking** an award needs a reason; the record stays, the award disappears from the drivers' screens.
+- **Announce the best driver** (`POST /recognition/{month}/announce`) whenever the manager wants, to all drivers or to the winners only, as a message in the
+  drivers' inbox. The default text is English, Arabic and Urdu and can be edited (`GET .../announce-draft`).
+- **Drivers**: `GET /api/v1/mobile/recognition` (latest honour roll, months, own awards with certificate number) and `.../{month}`. A driver can **hide their
+  name** from the other drivers (`PUT /mobile/recognition/preferences`); managers always see names. A winner who hid their name is not named in the
+  message to everybody and is told personally.
+- Migration `0004` (`recognition_periods`, `recognition_awards`, `recognition_exclusions`, `driver_recognition_prefs`). Audit rows for exclude, include,
+  publish, revoke, announce and the name choice never contain names, reasons or message text.
+- Tests: `test_recognition_logic.py` (44 cases, no server needed, mutation-checked) and `test_recognition_postgres.py` (end to end from trips and events).
+
+#### Changed
+- The CI job **Migrations** expects revision `0004` and uses `0005` for its throw-away revisions.
+
+#### Not yet included
+- The screens (manager "Recognition" tab, certificate and card rendering with each company's logo, the driver's honour-roll screen) and the public
+  certificate check come next. Prizes are the company's own policy and are not handled by the product.
+
+### Phase 6.1: messages from managers to drivers (backend)
+
+#### Added
+- **Managers can send a message to drivers**: to all drivers of the company, to one or more sites, to chosen drivers or to a single driver. A message
+  has a title, a text, a category (announcement, advertising, meeting, recognition, other), an optional meeting time and an optional expiry.
+  Sending is for company admins and fleet managers (`POST /api/v1/announcements`); the sender first asks `GET /api/v1/announcements/audience` for the
+  sites and the drivers who can receive a message (active, with an app account).
+- The list shows, per message, how many phones fetched it and how many drivers opened it; the detail shows this per driver. A message can be
+  retracted (hidden from the drivers, record kept).
+- Drivers get an inbox (`GET /api/v1/mobile/inbox`, `after_id` for polling, `POST .../{id}/read`, `POST .../read-all`). A driver sees only their own
+  messages and never who else received or read them.
+- Plain text only: control characters and text-direction override characters are removed, nothing is interpreted as HTML or as a link. The audience
+  is fixed when the message is sent. Choosing a driver of another company, or one who cannot receive, is refused and nothing is stored.
+- Rate limit `announce` (10, then 0.05 per second per user), documented in `docs/OPERATIONS.md` section 7.
+- Migration `0003` (`announcements`, `announcement_recipients`). The audit trail records send and retract with the category, the audience kind and the
+  number of recipients, never the text. `docs/compliance/DATA_INVENTORY.md` and `RETENTION_SCHEDULE.md` (R17, proposed 12 months) list the new data.
+- Tests: `test_announcement_logic.py` (50 cases, no server needed) and `test_announcements_postgres.py` (22 end-to-end cases, run by CI).
+
+#### Changed
+- The CI job **Migrations** expects revision `0003` and uses `0004` for its throw-away revisions.
+
+#### Not yet included
+- Screens (web "Messages", driver inbox) and the monthly best-driver recognition come in the following pull requests. Without a push service
+  (Firebase / Apple), a phone fetches new messages while the app is open or running in the background; see the proposal in the project documents.
+
 ### Phase 5.9: iOS groundwork (driver and manager)
 
 #### Found and fixed (by running the iOS build on a macOS runner, which nobody had done since Flutter changed its iOS template)

@@ -32,7 +32,7 @@ def _local_imports():
 
 def test_every_workflow_copies_every_local_library_main_imports():
     imports = _local_imports()
-    assert {"nuqati_network.dart", "nuqati_adaptive.dart", "vehicle_handover.dart"} <= set(imports), imports
+    assert {"nuqati_network.dart", "nuqati_adaptive.dart", "vehicle_handover.dart", "vehicle_maintenance.dart", "driver_inbox.dart"} <= set(imports), imports
     for path in DRIVER_BUILDS:
         name = path.relative_to(ROOT)
         text = path.read_text(encoding="utf-8")
