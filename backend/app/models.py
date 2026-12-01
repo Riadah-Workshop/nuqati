@@ -8,9 +8,13 @@ def now_utc():
 
 class Company(Base):
     __tablename__ = "companies"
+    # 'company' = a business (sites / departments, several managers); 'individual' = a person with their own vehicles and drivers
+    # (no site / department to fill in). Every company that exists before the column was added is 'company'.
+    __table_args__ = (CheckConstraint("account_type IN ('company','individual')", name="companies_account_type_check"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    account_type: Mapped[str] = mapped_column(String(12), nullable=False, default="company", server_default=sql_text("'company'"))
 
 class Driver(Base):
     __tablename__ = "drivers"

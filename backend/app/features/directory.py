@@ -88,9 +88,9 @@ def dashboard(db: Session = Depends(get_db), user:User=Depends(current_user)):
 @app.post("/api/v1/companies", response_model=CompanyOut, status_code=201)
 def create_company(payload: CompanyCreate, db: Session = Depends(get_db), user:User=Depends(current_user)):
     allow(user,'super_admin')
-    row = Company(name=payload.name.strip())
+    row = Company(name=payload.name.strip(),account_type=payload.account_type)
     db.add(row); db.commit()
-    audit_commit(db,'company.create',actor=user,target_type='company',target_id=row.id,company_id=row.id)
+    audit_commit(db,'company.create',actor=user,target_type='company',target_id=row.id,company_id=row.id,detail={'account_type':row.account_type})
     db.refresh(row)
     return row
 
@@ -119,7 +119,8 @@ class DriverOnboarding(BaseModel):
     full_name: str = Field(min_length=2,max_length=160)
     phone: str = Field(min_length=8,max_length=40)
     id_number: str = Field(min_length=4,max_length=40)
-    site_name: str = Field(min_length=2,max_length=160)
+    # Required for a company (2 or more characters, checked in onboard_driver); an individual has no site / department.
+    site_name: str = Field(default='',max_length=160)
     vehicle_id: int | None = None
     initial_password: str = Field(min_length=12,max_length=128)
 
@@ -127,7 +128,10 @@ class DriverOnboarding(BaseModel):
 def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager')
     scope(user,data.company_id)
-    if not db.get(Company,data.company_id): raise HTTPException(404,'Company not found')
+    account=db.get(Company,data.company_id)
+    if not account: raise HTTPException(404,'Company not found')
+    site_name=data.site_name.strip()
+    if account.account_type!='individual' and len(site_name)<2: raise HTTPException(422,'Enter the site / department of the driver')
     phone=normalize_phone(data.phone)
     if not phone.startswith('+') or not phone[1:].isdigit() or not 9<=len(phone[1:])<=15: raise HTTPException(422,'Enter an international mobile number, e.g. +9665XXXXXXXX')
     if any(normalize_phone(d.phone)==phone for d in db.scalars(select(Driver).where(Driver.company_id==data.company_id))): raise HTTPException(409,'Phone number already registered in this company')
@@ -149,7 +153,7 @@ def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=
         db.add(DriverAccount(driver_id=d.id,user_id=u.id))
         if v is not None: v.assigned_driver_id=d.id
         # ID and site are recorded separately in the driver metadata table.
-        db.add(DriverMetadata(driver_id=d.id,id_number=data.id_number.strip(),site_name=data.site_name.strip()))
+        db.add(DriverMetadata(driver_id=d.id,id_number=data.id_number.strip(),site_name=site_name))
         audit(db,'driver.onboard',actor=user,target_type='driver',target_id=d.id,company_id=data.company_id,detail={'vehicle_id':v.id if v else None})
         db.commit()
     except IntegrityError: db.rollback();raise HTTPException(409,'Driver account could not be created; check existing assignments')

@@ -5,12 +5,17 @@ from pydantic import BaseModel, Field, ConfigDict
 # LV = light vehicle, HV = heavy vehicle.
 VehicleClass = Literal["LV", "HV"]
 
+# A business, or a person with their own vehicles and drivers.
+AccountType = Literal["company", "individual"]
+
 class CompanyCreate(BaseModel):
     name: str = Field(min_length=2, max_length=160)
+    account_type: AccountType = "company"
 
 class CompanyOut(BaseModel):
     id: int
     name: str
+    account_type: AccountType
     model_config = ConfigDict(from_attributes=True)
 
 class DriverCreate(BaseModel):
