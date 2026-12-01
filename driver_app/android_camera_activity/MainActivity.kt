@@ -98,6 +98,19 @@ class MainActivity: FlutterActivity() {
                 "validated" to (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true)
               ))
             }
+            "pushToken" -> {
+              // Android's push address (Firebase Cloud Messaging) for driver_push.dart. The library is configured only when the build was given
+              // the Firebase project's google-services.json (ops/android/prepare_firebase.py); without it this answers "not_configured" and the
+              // app carries on as before. The listener runs on the main thread, so replying from it is allowed.
+              try {
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                  val address: String? = if(task.isSuccessful) task.result else null
+                  result.success(mapOf("token" to address,"error" to (if(address!=null) null else (task.exception?.javaClass?.simpleName ?: "failed"))))
+                }
+              } catch(e:IllegalStateException) {
+                result.success(mapOf("token" to null,"error" to "not_configured"))
+              }
+            }
             "isPowerSaveMode" -> { val power=getSystemService(Context.POWER_SERVICE) as PowerManager; result.success(power.isPowerSaveMode) }
             "openPowerSaveSettings" -> { startActivity(Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS)); result.success(true) }
             "clearPolicy" -> { prefs.edit().remove("policy").commit(); result.success(true) }

@@ -327,6 +327,8 @@ Subscriptions are **off** until a super administrator switches them on, so nothi
 
 ## 14. Notifications on the iPhone (push)
 
+*Android phones: section 16. The two work side by side; the same message tells both.*
+
 A driver with the iPhone app gets a notification when a manager sends a message, also when the app is closed. The notification only says
 that there is a new message (in the language the app was set to); the message itself is read in the app. Nothing is sent until you do the
 steps below, and nothing breaks without them: messages still reach the app's inbox when the driver opens it.
@@ -406,3 +408,51 @@ The log says what Google answered and what to fix:
 **Safety.** The key can publish to your store, so it lives only in the GitHub secret, is never printed, and the upload runs only when you
 start the workflow by hand. To replace it: make a new key in Google Cloud, update the secret, delete the old key (see
 `docs/compliance/SECRET_ROTATION.md`).
+
+## 16. Notifications on Android phones (push)
+
+A driver with the Android app gets a notification when a manager sends a message, also when the app is closed or the phone is asleep. The
+notification only says that there is a new message (in the language the app was set to); the message itself is read in the app. Before this,
+an Android phone found a message only while the tracking service ran or the app was open. Nothing is sent until you do the steps below, and
+nothing breaks without them: the app behaves exactly as before.
+
+Google's push service (Firebase Cloud Messaging, free) carries it. The notification passes through Google's servers with the phone's
+registration token and the generic sentence; the message text never does.
+
+**Set up (once, about 20 minutes, no card needed):**
+1. Go to console.firebase.google.com, **Add project** (any name, for example *Nuqati*; Google Analytics is not needed, switch it off).
+2. In the project: the gear > *Project settings* > *General* > **Add app** > the Android icon. **Android package name** = the driver app's
+   package (the value of the GitHub variable `DRIVER_APPLICATION_ID`, the same name as in Play Console). The nickname is free; skip the
+   certificate field. Press *Register app*, then **Download google-services.json**. Skip the remaining screens.
+3. *Project settings* > **Service accounts** > *Generate new private key*: a second JSON file downloads. This one is the server's key.
+4. In GitHub (*Settings > Secrets and variables > Actions > New repository secret*): name `DRIVER_GOOGLE_SERVICES_JSON`, value = the whole
+   content of `google-services.json` (step 2). It is not a password, but it is configuration of your project, so it lives in the secret.
+5. In Coolify, for the `api` service, set `NUQATI_FCM_SERVICE_ACCOUNT` = the file of step 3 as one line of base64 (`base64 -w0 key.json` on
+   Linux, `base64 -i key.json` on a Mac; pasting the whole file also works). `NUQATI_FCM_PROJECT_ID` normally stays empty. Redeploy `api`. A
+   wrong or half-filled setting does not stop the API: the log says `android push is switched off: ...` once, with what to fix.
+6. In Google Cloud (console.cloud.google.com, the same project; its name is the project id), *APIs & Services > Library*: make sure
+   **Firebase Cloud Messaging API** is *Enabled* (new projects have it on).
+7. Delete both downloaded files from your computer.
+8. Build the app: run **Build Nuqati Driver signed AAB (Google Play)** (or the test APK workflow) after step 4. The log of the step
+   *Prepare Firebase for push notifications* says `push notifications are built into this app`. Install the new build.
+9. On an Android phone with that build: sign in, allow notifications when Android asks, open *Settings* in the app and press **Send test
+   notification**. It answers in words: sent, or why not. Then close the app completely and send a message from the dashboard to that driver.
+
+**If the test does not arrive.** *Not set up on the server*: step 5. *This phone has not registered*: the build was made without step 4 (the
+step in step 8 says so), notifications are switched off for Nuqati in Android's settings, or the phone has no Google Play services. *Google
+refused* with `SENDER_ID_MISMATCH`: the app's `google-services.json` and the server's key are from different Firebase projects (use files from
+the same project). `PERMISSION_DENIED` or `SIGN_IN_FAILED`: step 6, or the key was made for another project. `UNREGISTERED` is normal after the
+app was removed from a phone (the server forgets that phone). Battery savers of some makers (Xiaomi, Huawei, Oppo and similar) stop
+notifications of apps that were swiped away; allow Nuqati to run in the background in the phone's battery settings. The log lines start with
+`push:` and never contain a key, a phone's token or a message.
+
+**What the driver sees.** While the app is closed, one notification "Nuqati: You have a new message from your company." appears at once. When
+the app next looks at the inbox (the tracking service does every minute) it replaces it with one notification per message that shows the start of
+the text; a second "new message" before that replaces the first instead of stacking. Tapping it opens the app.
+
+**What is kept, and Play's data-safety form.** The same table as for iPhones (`push_devices`): one row per phone with its Firebase registration
+token, the driver, the language, when it registered and when it was last used, deleted at sign-out, when Google says the app was removed, with the
+driver and after 180 days. Because Firebase gives the app an installation identifier, the **Data safety** form in Play Console must say that the app
+collects *Device or other IDs*, used for *App functionality*, not shared for advertising. Rotating the key:
+[compliance/SECRET_ROTATION.md](compliance/SECRET_ROTATION.md).
+

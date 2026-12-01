@@ -45,6 +45,7 @@ task (see `docs/DEVELOPMENT.md`).
 | `DRIVER_APPLICATION_ID` | GitHub **variable** | Android `applicationId` of the release build |
 | `DRIVER_KEYSTORE_BASE64`, `DRIVER_STORE_PASSWORD`, `DRIVER_KEY_PASSWORD`, `DRIVER_KEY_ALIAS` | GitHub **secrets** | Upload-key signing for the release AAB |
 | `PLAY_SERVICE_ACCOUNT_JSON` | GitHub **secret** (optional) | Lets the release workflow upload the AAB to Google Play by itself (`docs/OPERATIONS.md` section 15). Without it the AAB stays in the draft GitHub release |
+| `DRIVER_GOOGLE_SERVICES_JSON` | GitHub **secret** (optional) | The `google-services.json` of the Firebase project, for an Android app of the package `DRIVER_APPLICATION_ID`. It switches on notifications with the app closed (`docs/OPERATIONS.md` section 16). Without it the release is built without push; a file that does not fit the package fails the build |
 
 The Kotlin sources still declare `package com.example.nuqati_driver`. That matches the
 generated Gradle `namespace`, so it is not a bug, but **do not rename it casually**:

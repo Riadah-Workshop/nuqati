@@ -1,4 +1,4 @@
-// Notifications from the server on the iPhone (driver_push.dart): when the phone gives its address to the server and when it must not,
+// Notifications from the server on the iPhone and Android (driver_push.dart): when the phone gives its address to the server and when it must not,
 // and the sentence the test button shows for every answer of the server. Run by CI (ci-flutter.yml, job "Driver app analyze"):
 // `flutter test test/driver_push_test.dart`.
 import 'package:flutter_test/flutter_test.dart';
@@ -48,9 +48,19 @@ void main() {
       phone.address = '  ';
       expect(await registrar.ensure('en'), isFalse);
       expect(server.sent, isEmpty);
-      phone.address = address.toUpperCase();
+      phone.address = address;
       expect(await registrar.ensure('en'), isTrue);
-      expect(server.sent, [[address, 'en']]); // lower case, as the server stores it
+      expect(server.sent, [[address, 'en']]);
+    });
+
+    test('an Android address keeps its letter case (Firebase tokens are case-sensitive) and is only trimmed', () async {
+      const firebase = 'dXJ0eXBlOjE2MDUw-Example_registration:token-0123456789AbCdEfGh';
+      final phone = Phone('  $firebase \n');
+      final server = Server();
+      final registrar = NuqatiPushRegistrar(readToken: phone.read, send: server.send);
+      expect(await registrar.ensure('ar'), isTrue);
+      expect(server.sent, [[firebase, 'ar']]);
+      expect(registrar.registeredToken, firebase);
     });
 
     test('gives it again when the address or the language changed', () async {
@@ -165,6 +175,37 @@ void main() {
         final text = nuqatiPushTestMessage('en', answers[key], allowed: true);
         expect(text, contains('not set up on the server'));
         expect(text, contains('inside the app'));
+      }
+    });
+
+    test('on Android the words name Google and Android\'s own settings, and say what to check for a notice that does not come', () {
+      for (final entry in answers.entries) {
+        final texts = languages.map((l) => nuqatiPushTestMessage(l, entry.value, allowed: true, android: true)).toList();
+        for (final text in texts) {
+          expect(text.trim(), isNotEmpty, reason: entry.key);
+        }
+        expect(texts.toSet().length, 3, reason: entry.key);
+      }
+      expect(nuqatiPushTestMessage('en', answers['sent'], allowed: true, android: true), contains('battery saver'));
+      expect(nuqatiPushTestMessage('en', answers['sent'], allowed: true, android: true), isNot(contains('Focus')));
+      expect(nuqatiPushTestMessage('en', answers['no phone'], allowed: true, android: true), contains('Google Play services'));
+      expect(nuqatiPushTestMessage('en', answers['refused'], allowed: true, android: true), allOf(contains('Google did not accept'), contains('(InvalidProviderToken)'), isNot(contains('Apple'))));
+      expect(nuqatiPushTestMessage('en', null, allowed: false, android: true), contains('Settings > Apps > Nuqati > Notifications'));
+      expect(nuqatiPushTestMessage('ar', null, allowed: false, android: true), isNot(nuqatiPushTestMessage('ar', null, allowed: false)));
+    });
+
+    test('Google\'s reasons keep their underscores, anything else is not shown', () {
+      final text = nuqatiPushTestMessage('en', {'state': 'failed', 'reasons': ['SENDER_ID_MISMATCH', '<b>x</b>', 'drop table;', 'UNREGISTERED']}, allowed: true, android: true);
+      expect(text, contains('(SENDER_ID_MISMATCH, UNREGISTERED)'));
+      expect(text, isNot(contains('<b>')));
+      expect(text, isNot(contains('drop table')));
+    });
+
+    test('the sentences that do not depend on the phone are the same on both', () {
+      for (final key in ['not set up', 'set up wrongly', 'no answer', 'unknown state']) {
+        for (final l in languages) {
+          expect(nuqatiPushTestMessage(l, answers[key], allowed: true, android: true), nuqatiPushTestMessage(l, answers[key], allowed: true), reason: '$key $l');
+        }
       }
     });
   });

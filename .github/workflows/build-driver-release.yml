@@ -325,6 +325,15 @@ jobs:
           print('Configured package ID, SDK 36 and release signing (credentials not printed).')
           PYPATCH
 
+      # Push notifications while the app is closed (docs/OPERATIONS.md section 16). Needs the Firebase project's google-services.json in the
+      # secret DRIVER_GOOGLE_SERVICES_JSON, with an Android app of the package DRIVER_APPLICATION_ID. Without the secret the app is built
+      # without push (the log says so). A secret that is present but does not fit fails the build, so a release is never made believing it
+      # has push when it has not. Runs after the package id is set above: the file must be for that package.
+      - name: Prepare Firebase for push notifications
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.DRIVER_GOOGLE_SERVICES_JSON }}
+        run: python3 "$GITHUB_WORKSPACE/ops/android/prepare_firebase.py" --project-dir .
+
       - name: Restore upload keystore
         env:
           DRIVER_KEYSTORE_BASE64: ${{ secrets.DRIVER_KEYSTORE_BASE64 }}
