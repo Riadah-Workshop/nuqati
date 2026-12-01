@@ -210,6 +210,40 @@ def test_app_delegate_installs_the_recorder_under_uiscene(project):
     assert "window?.rootViewController" not in swift
 
 
+def test_driver_gets_the_push_entitlement_on_the_runner_target_only(project):
+    prepare_ios.prepare("driver", project)
+    pbx = _read(project, "Runner.xcodeproj/project.pbxproj")
+    assert pbx.count("CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;") == 3   # Debug, Release, Profile of the Runner target
+    # each one sits next to the Info.plist of the app, so the test target (which has none) did not get it
+    assert pbx.count("INFOPLIST_FILE = Runner/Info.plist;\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;") == 3
+    with (project / "ios" / "Runner" / "Runner.entitlements").open("rb") as handle:
+        assert plistlib.load(handle) == {"aps-environment": "development"}
+    objects = _pbxproj(project)["objects"]
+    configs = [o for o in objects.values() if o["isa"] == "XCBuildConfiguration" and "CODE_SIGN_ENTITLEMENTS" in o["buildSettings"]]
+    assert len(configs) == 3 and all(o["buildSettings"]["INFOPLIST_FILE"] == "Runner/Info.plist" for o in configs)
+
+
+def test_manager_gets_no_push_entitlement(project):
+    prepare_ios.prepare("manager", project)
+    assert "CODE_SIGN_ENTITLEMENTS" not in _read(project, "Runner.xcodeproj/project.pbxproj")
+    assert not (project / "ios" / "Runner" / "Runner.entitlements").exists()
+
+
+def test_a_template_where_the_runner_target_lost_its_info_plist_is_refused(project):
+    path = project / "ios" / "Runner.xcodeproj" / "project.pbxproj"
+    path.write_text(path.read_text(encoding="utf-8").replace("INFOPLIST_FILE = Runner/Info.plist;", "INFOPLIST_FILE = Other/Info.plist;"), encoding="utf-8")
+    with pytest.raises(SystemExit, match="Runner/Info.plist"):
+        prepare_ios.prepare("driver", project)
+
+
+def test_app_delegate_asks_for_the_notification_address_and_hands_it_to_the_recorder(project):
+    prepare_ios.prepare("driver", project)
+    swift = _read(project, "Runner/AppDelegate.swift")
+    assert swift.count("registerForRemoteNotifications()") == 2   # the app delegate, and the recorder asking again when it has none
+    assert "didRegisterForRemoteNotificationsWithDeviceToken" in swift and "didFailToRegisterForRemoteNotificationsWithError" in swift
+    assert "func pushRegistered(_ deviceToken: Data)" in swift
+
+
 def test_privacy_manifest_is_added_to_the_runner_target(project):
     prepare_ios.prepare("driver", project)
     manifest = project / "ios" / "Runner" / "PrivacyInfo.xcprivacy"

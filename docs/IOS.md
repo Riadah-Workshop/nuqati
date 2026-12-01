@@ -11,7 +11,7 @@ can prove, and exactly what you have to do on the Apple side. Last updated with 
 | Both apps **start** on iOS | Yes, proven by the same job: it boots an iPhone simulator, starts each app and checks that it reaches its sign-in screen. |
 | Driver: tracking channel and plugins | Proven on the simulator: the native recorder answers on its channel, secure storage works, the permission plugin has location permissions compiled in. |
 | Driver: tracking itself (GPS in the background, screen locked) | **Written, never run on an iPhone.** A simulator cannot test it. See section 5. |
-| Signed build to TestFlight | Workflow written (`release-ios.yml`), **not run**: it needs your Apple account (section 2). |
+| Signed build to TestFlight | Works: `release-ios.yml` has built and uploaded a driver build (the first run stopped at signing because the key secret had lost its line breaks; `ops/ios/store_api_key.py` now repairs that). Needs your Apple account (section 2). |
 | App icon | A 1024 x 1024 opaque icon redrawn from the existing mark (`assets/nuqati_icon_ios.png`). Replace it with a designer's artwork when you have one. |
 | App Store listing | Not started (section 6). |
 
@@ -97,6 +97,7 @@ Use one iPhone, a driver account, and a short drive. Keep the phone's *Settings 
 10. **Low Power Mode:** switch it on (Control Centre or Settings > Battery). Within about 8 seconds an orange banner appears on every screen and, if no trip is running, a prompt that cannot be closed by touching outside it. *Open Settings* opens the Nuqati page of Settings (iOS offers no way to open the Battery page). Switch it off: the banner goes away. With the app in the background during a trip, switch Low Power Mode on: a notification "Low Power Mode is on..." arrives from the recorder.
 11. **Workshop request:** *Request workshop help* > describe > *Send request*: no question about the location; the confirmation says "your location was sent" (or "no location" if Location is off for Nuqati). In the web dashboard the request shows the position.
 12. **Screen sizes:** if you have more than one iPhone (or Settings > Display & Brightness > Display Zoom > Larger Text), open the app on each: nothing is cut off at the sides or under the notch / Dynamic Island, also with the phone held sideways.
+13. **Notifications with the app closed:** first the one-time server setup in `docs/OPERATIONS.md` section 14 (an Apple push key and three settings, then redeploy). On the phone: sign in, allow notifications when iOS asks, open *Settings* in the app and press **Send test notification**: it must say it was sent and a notification "Nuqati" appears within seconds. Then close the app completely (swipe it away) and send a message from the dashboard to that driver: a notification "You have a new message from your company" appears (in the language chosen in the app) and opening the app shows the message. Sign out and send another message: nothing arrives on that phone. If the test says the server is not set up, or Apple refused, the sentence names what to fix.
 
 Send me the diagnostics and screenshots of anything odd. iOS background behaviour differs by model and iOS version, so expect a round or two of fixes.
 
@@ -115,7 +116,8 @@ Send me the diagnostics and screenshots of anything odd. iOS background behaviou
   a web page.
 * **App Privacy ("nutrition label") answers** to start from, to be confirmed with your policy: Precise Location (collected, linked to the user,
   not used for tracking, purpose App Functionality); Photos (vehicle handover photos: same answers); Contact/Identifier info (name, Iqama/ID,
-  phone as used for sign-in); Diagnostics (App Diagnostics, if uploaded). The app does not track users across other companies' apps or websites.
+  phone as used for sign-in); Device ID (the app's installation id and the notification address Apple gives the phone: collected, linked to the
+  user, not used for tracking, purpose App Functionality); Diagnostics (App Diagnostics, if uploaded). The app does not track users across other companies' apps or websites.
 * **Account deletion.** Apple requires in-app account deletion only for apps where people create accounts in the app. Here managers create the
   driver accounts, so it is not triggered; if you add self-registration it will be.
 * **Encryption export question**: answered by `ITSAppUsesNonExemptEncryption = false` in the app (only standard HTTPS is used).
@@ -134,7 +136,7 @@ Send me the diagnostics and screenshots of anything odd. iOS background behaviou
 * **No relaunch after the system ends the app.** The recorder keeps the app alive with continuous location updates, which is the supported
   way for a trip-recording app; iOS may still end it under memory pressure. Adding *significant-location-change* monitoring would let iOS
   relaunch it; not done because it cannot be tested without a device. A force-quit app is never relaunched by iOS.
-* **No remote push notifications** (APNs): alerts are local notifications generated on the phone, as on Android.
+* **Notifications with the app closed need the Apple push key on the server** (`docs/OPERATIONS.md` section 14). Until it is set, nothing is sent and the app shows a message when it is opened, as on Android. A notification only says that there is a new message (it passes through Apple and is shown on a locked screen); the message is read in the app. The app asks Apple for the phone's address at every start, even when the driver has not allowed notifications: showing them is the driver's choice in iPhone Settings. The Push Notifications capability is added to the App ID by Xcode when the build is signed (`Runner.entitlements`, written by `ops/ios/prepare_ios_project.py`); if the TestFlight run stops at signing with a message about push, enable *Push Notifications* for `sa.alriadah.nuqati.driver` under *Identifiers* at developer.apple.com and run it again. Not verified against real Apple from the build machine: the first real test is item 13 above.
 * **Low Power Mode cannot be switched off by the app.** iOS has no call for it, and Apple does not allow opening the Battery page of Settings, so the app detects it, shows a banner and a prompt that explain how to turn it off, opens the Nuqati page of Settings, and the recorder posts a notice if it is turned on while the app is closed. iPhone turns it on again by itself at 20% battery. What does work for drivers: in the **Shortcuts** app, *Automation > App > Nuqati > Is Opened* with the action *Set Low Power Mode: Off* (choose *Run Immediately*); we have not tried this on a device. Location updates keep running in Low Power Mode, but iOS slows down background network and refresh work, which is why the app asks.
 * **The driver app is iPhone only** (`TARGETED_DEVICE_FAMILY = 1`): it still installs on an iPad, in a phone-sized window. The manager app keeps the iPhone and iPad template.
 * **Google Play in-app updates are Android only**; iOS updates come through TestFlight / the App Store.

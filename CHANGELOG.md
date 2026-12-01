@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### iPhone: a notification when a manager sends a message, also with the app closed
+
+#### Added
+- **Push notifications through Apple (APNs) for the driver app on iPhone.** Until now the iPhone found a message only while the app was open or running in the background. When a manager sends a message, the server now asks Apple to show a notification "You have a new message from your company" (English, Arabic or Urdu, as set in the app) on the iPhones of the drivers addressed. The notification never carries the title or text of the message, because it passes through Apple and is shown on a locked screen; the driver opens the app to read it. Nothing is sent, and nothing else changes, until the server has an Apple push key: `docs/OPERATIONS.md` section 14 lists the three settings (`NUQATI_APNS_KEY`, `NUQATI_APNS_KEY_ID`, `NUQATI_APNS_TEAM_ID`). Sending a message can never fail or wait because of push (it runs in a background thread and swallows every error).
+- **Server:** migration `0011` (`push_devices`: one row per phone, unique address, deleted with the driver, at sign-out, when Apple says the app is gone, or after 180 days without registering); `POST /api/v1/mobile/push/register`, `/unregister` and `/test` (driver login required; the test is limited to 5 presses, then one a minute); `app/push_logic.py` (the key read in any form a pasted key arrives in, the ES256 token kept 40 minutes, Apple's answers) and `app/features/push.py`; `httpx[http2]` added to the hash-locked requirements (Apple's push service is HTTP/2 only).
+- **App (iPhone):** the app asks Apple for the phone's address at every start (also when notifications are not allowed; showing them stays the driver's choice), gives it to the server at every sign-in and inbox check (once, then again only when it changes or after 12 hours), and takes it back at sign-out. *Settings > Send test notification* sends one and says in words what happened (not allowed in iOS, not registered, server not set up, Apple refused and why, sent). The generated Xcode project gets the Push Notifications entitlement (`Runner.entitlements`); the privacy answers now name the Device ID.
+
+#### Tests
+- `backend/test_push_logic.py` (46 tests, real P-256 keys and a fake Apple), `test_push_contract.py`, `test_push_postgres.py` (CI database: registering, moving a phone to another driver, the ten-phone limit, sign-out, every state of the test button, a message reaching exactly the phones of the drivers addressed in their language without its text, never failing the send), `test_driver_push_contract.py` (mutation-checked), entitlement cases in `test_ios_prepare_project.py`, and `driver_app/test/driver_push_test.dart` (CI "Driver app analyze").
+- Not provable here: that Apple accepts the key and shows the notification. `docs/IOS.md` section 5 item 13 is the check on a real phone, and the in-app test button is the diagnostic.
+
 ### Driver app (iPhone): shortcuts behind a pull-down, Low Power Mode, every screen size, workshop location by itself
 
 #### Changed

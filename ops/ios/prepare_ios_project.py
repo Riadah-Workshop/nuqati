@@ -12,6 +12,8 @@ What it does, and why:
     use only standard HTTPS, which avoids an export-compliance question on every upload).
   * Bundle identifier of the app and its test target.
   * Driver only: iPhone only (TARGETED_DEVICE_FAMILY = 1), see patch_device_family.
+  * Driver only: the Push Notifications entitlement (Runner/Runner.entitlements, CODE_SIGN_ENTITLEMENTS), see patch_entitlements. With
+    automatic signing Xcode then adds the capability to the App ID and the profile by itself.
   * Podfile: the permission_handler macros. Without them every iOS permission check silently answers "denied".
   * Driver only: AppDelegate.swift = the CoreLocation recorder + the UIScene-style app delegate that installs it, and a privacy manifest
     (PrivacyInfo.xcprivacy) added to the Runner target (required by Apple for the UserDefaults use of the recorder).
@@ -58,6 +60,7 @@ PERMISSION_MACROS = [
 ]
 
 PRIVACY_FILE = "PrivacyInfo.xcprivacy"
+ENTITLEMENTS_FILE = "Runner.entitlements"
 
 
 class ProjectError(SystemExit):
@@ -110,6 +113,24 @@ def patch_device_family(pbxproj: str) -> str:
     return patched
 
 
+def patch_entitlements(pbxproj: str) -> str:
+    """Points the three builds of the Runner target (Debug, Release, Profile) at Runner/Runner.entitlements, which holds the push entitlement.
+    The Runner target is the one that names Runner/Info.plist; the test target has no Info.plist file of its own."""
+    line = f"CODE_SIGN_ENTITLEMENTS = Runner/{ENTITLEMENTS_FILE};"
+    if line in pbxproj:
+        count = pbxproj.count(line)  # a second run finds it already done
+        patched = pbxproj
+    else:
+        patched, count = re.subn(r"(\t*)(INFOPLIST_FILE = Runner/Info\.plist;)", lambda m: f"{m.group(1)}{m.group(2)}\n{m.group(1)}{line}", pbxproj)
+    if count < 3:
+        raise ProjectError(f"expected the Runner target in the Debug, Release and Profile builds to name Runner/Info.plist, found it {count} time(s)")
+    return patched
+
+
+def write_entitlements(ios_dir: Path) -> None:
+    (ios_dir / "Runner" / ENTITLEMENTS_FILE).write_text((HERE / "Runner.driver.entitlements").read_text(encoding="utf-8"), encoding="utf-8")
+
+
 def patch_podfile(text: str, app: str, target: str) -> str:
     text, count = re.subn(r"^#\s*platform :ios, '[\d.]+'", f"platform :ios, '{target}'", text, count=1, flags=re.M)
     if count == 0 and f"platform :ios, '{target}'" not in text:
@@ -142,7 +163,8 @@ def write_app_delegate(ios_dir: Path) -> None:
         return  # already prepared
     if "FlutterImplicitEngineDelegate" not in generated:
         raise ProjectError("the generated AppDelegate.swift is not the UIScene template (no FlutterImplicitEngineDelegate)")
-    for needle in ("didInitializeImplicitFlutterEngine", "NuqatiIOSNativeTracking.shared.install", "@main"):
+    for needle in ("didInitializeImplicitFlutterEngine", "NuqatiIOSNativeTracking.shared.install", "@main",
+                   "didRegisterForRemoteNotificationsWithDeviceToken", "registerForRemoteNotifications()"):
         if needle not in delegate:
             raise ProjectError(f"driver_app/ios_native_tracking/AppDelegate.swift lost '{needle}'")
     # One file, so no Xcode project registration is needed (AppDelegate.swift is already in the Runner target).
@@ -204,11 +226,13 @@ def prepare(app: str, project_dir: Path, bundle_id: str | None = None) -> None:
     patched = patch_bundle_id(pbxproj, bundle_id)
     if app == "driver":
         patched = patch_device_family(patched)
+        patched = patch_entitlements(patched)
     project.write_text(patched, encoding="utf-8")
     podfile = ios_dir / "Podfile"
     podfile.write_text(patch_podfile(podfile.read_text(encoding="utf-8"), app, target), encoding="utf-8")
     if app == "driver":
         write_app_delegate(ios_dir)
+        write_entitlements(ios_dir)
         register_privacy_manifest(ios_dir)
     print(f"prepared the {app} iOS project: bundle id {bundle_id}, iOS {target}+")
 
