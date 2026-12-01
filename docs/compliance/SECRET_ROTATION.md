@@ -29,7 +29,7 @@ Set **only** `NUQATI_AUTH_SECRET` to a new value and make sure `NUQATI_AUTH_SECR
 
 ### 1.3 What is and is not affected
 
-- Not affected: password-reset links, invitation links, e-mail-change links and live-share links (random values stored as hashes, not signed with this secret).
+- Not affected: password-reset links, invitation links and e-mail-change links (random values stored as hashes, not signed with this secret).
 - Sign-in throttle counters restart after a rotation (their keys are derived from the secret). That is harmless.
 - Two-step sign-in: a person who has typed the password but not yet the code at the moment of a planned rotation has to enter the password again (the short-lived step tokens are checked with the current secret only). Stored authenticator secrets are not affected: they use `NUQATI_MFA_KEY` (section 2).
 - An individual user can end all of their own sessions with **Log out** (dashboard) or by changing their password; no secret rotation is needed for that.

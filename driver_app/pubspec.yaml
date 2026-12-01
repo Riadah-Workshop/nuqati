@@ -20,8 +20,11 @@ dependencies:
   path: ^1.9.0
   crypto: ^3.0.3
   image_picker: ^1.1.2
+  in_app_update: ^5.0.0
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^4.0.0
   flutter_launcher_icons: ^0.13.1
