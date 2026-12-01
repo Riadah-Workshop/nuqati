@@ -101,12 +101,17 @@ def test_the_web_helper_module_stays_free_of_imports_so_node_can_test_it():
 
 
 def test_ci_expects_the_new_head_runs_the_postgres_test_and_allows_the_new_column():
-    assert 'test "$(version_of fresh)" = "0008"' in CI and 'test "$(version_of existing)" = "0008"' in CI
-    assert 'test "$(version_of service)" = "0008"' in CI
+    # CI names the newest revision in three places; a later migration moves them (this test follows the real newest file)
+    versions = sorted(p.name[:4] for p in (APP / "migrations" / "versions").glob("[0-9][0-9][0-9][0-9]_*.py"))
+    head = versions[-1]
+    assert head >= "0008" and versions == [f"{n:04d}" for n in range(1, int(head) + 1)], "one unbroken chain"
+    assert CI.count(f'test "$(version_of fresh)" = "{head}"') >= 1 and f'test "$(version_of existing)" = "{head}"' in CI
+    assert f'test "$(version_of service)" = "{head}"' in CI
     assert "backend/test_account_type_postgres.py" in CI
     assert "account_type" in CI.split("must_not grep -qvE", 1)[1].split("added.txt", 1)[0], "the added column of 0008 is allowed in the upgrade check"
-    # the probe revisions that the tests of the migration runner add sit on top of the new head
-    assert 'cat > ci_rev/0009_ci_good.py' in CI and 'down_revision = "0008"' in CI
+    # the probe revisions that the tests of the migration runner add sit on top of the newest revision
+    probe = f"{int(head) + 1:04d}"
+    assert f'cat > ci_rev/{probe}_ci_good.py' in CI and f'down_revision = "{head}"' in CI
 
 
 def test_documentation_mentions_the_new_pieces():

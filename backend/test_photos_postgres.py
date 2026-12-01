@@ -132,6 +132,7 @@ def world():
     with SessionLocal() as db:
         db.execute(text('DELETE FROM driver_photos WHERE driver_id = ANY(:d)'), {'d': out['driver_ids']})
         db.execute(text('DELETE FROM vehicle_photos WHERE vehicle_id = ANY(:v)'), {'v': out['vehicle_ids']})
+        db.execute(text('DELETE FROM maintenance_schedules WHERE vehicle_id = ANY(:v)'), {'v': out['vehicle_ids']})
         db.execute(text('DELETE FROM vehicles WHERE id = ANY(:v)'), {'v': out['vehicle_ids']})
         for driver_id in out['driver_ids']:
             db.execute(text('DELETE FROM driver_accounts WHERE driver_id=:d'), {'d': driver_id})
@@ -380,6 +381,7 @@ def test_the_photo_goes_with_its_driver_or_vehicle(world):
         assert put(client, 'drivers', world['d_a']['id'], JPEG, admin).status_code == 200
         assert put(client, 'vehicles', world['v_a'], JPEG, admin).status_code == 200
     with SessionLocal() as db:
+        db.execute(text('DELETE FROM maintenance_schedules WHERE vehicle_id = :v'), {'v': world['v_a']})
         db.execute(text('DELETE FROM vehicles WHERE id = :v'), {'v': world['v_a']})
         db.execute(text('DELETE FROM driver_accounts WHERE driver_id = :d'), {'d': world['d_a']['id']})
         db.execute(text('DELETE FROM driver_metadata WHERE driver_id = :d'), {'d': world['d_a']['id']})
