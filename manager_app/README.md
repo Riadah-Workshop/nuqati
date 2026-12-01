@@ -23,12 +23,13 @@ copies `main.dart` into `lib/` and patches permissions and desugaring.
 | `NUQATI_API` | `--dart-define` | API base URL. Default `https://nuqati.al-riadah.sa` |
 | `MAPTILER_API_KEY` | GitHub **secret** → `--dart-define` | Map tiles. Restrict the key to this app in the MapTiler dashboard |
 | `MANAGER_KEYSTORE_BASE64`, `MANAGER_STORE_PASSWORD`, `MANAGER_KEY_PASSWORD`, `MANAGER_KEY_ALIAS` | GitHub **secrets** | Upload-key signing for the release AAB |
+| `PLAY_SERVICE_ACCOUNT_JSON` | GitHub **secret** (optional) | Lets the release workflow upload the AAB to Google Play by itself (`docs/OPERATIONS.md` section 15). The same secret serves the driver app |
 
 The release `applicationId` is `sa.alriadah.nuqati.manager`.
 
 ## Building
 
 * `build-manager-android.yml`: debug APK, runs on pushes to `main` that touch `manager_app/`.
-* `build-manager-release-fixed-version.yml`: signed AAB for Google Play internal testing.
-  Run it manually and give a Play `version_code` higher than every previous upload.
+* `build-manager-release-fixed-version.yml`: signed AAB for Google Play. Run it manually and give a Play `version_code` higher than every
+  previous upload; it uploads to the track you pick (internal testing by default) once the Play upload is set up.
 * Pull requests that touch this folder also run `ci-flutter.yml` (`flutter analyze`).

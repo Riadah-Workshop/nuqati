@@ -5,6 +5,13 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Android: the release workflows upload to Google Play by themselves
+
+- **Build Nuqati Driver signed AAB (Google Play)** and **Build Nuqati Manager signed AAB (Google Play)** now have a *play_track* choice (`internal` by default, `alpha`, `beta`, `production`, `skip`). After the signed bundle is saved to the draft GitHub release, `ops/android/play_upload.py` uploads it to that track through Google's Publishing API (open an edit, upload, assign to the track, commit). `production` is uploaded as a draft that a person rolls out in Play Console; a brand-new app that Google still treats as a draft gets a draft release automatically.
+- Inert until the GitHub secret `PLAY_SERVICE_ACCOUNT_JSON` exists: without it the step says so and the run succeeds, so releases work as before. The key is never printed. A refusal by Google prints its answer and what to fix, and the bundle is already safe in the draft release.
+- Standard library only (the RS256 sign-in signature is made by the `openssl` program of the runner), no third-party action holding the store key. `backend/test_play_upload.py` (21 tests) runs the whole exchange against a fake Google and checks the signature; `backend/test_play_upload_contract.py` pins the workflow wiring.
+- Setup steps, the track table and the error table: `docs/OPERATIONS.md` section 15. New row in `docs/compliance/SECRET_ROTATION.md`.
+
 ### Fixed: the TestFlight run stopped at signing once the app asked for push ("Your team has no devices")
 
 - The Push Notifications entitlement makes Xcode create a development provisioning profile when it archives, and Apple will not create one for an Apple Developer account without a registered device. The *Archive and sign* step now says so in the log (a one-sentence error that names the step) instead of leaving only Xcode's text, and `docs/IOS.md` section 2 has a new step 4b: register your own iPhone once (Devices > + > its UDID, how to read it on Windows and on a Mac). No code change to the app or the server is needed. The archive log is kept only on the runner, as before nothing leaves it.

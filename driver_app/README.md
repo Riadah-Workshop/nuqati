@@ -44,6 +44,7 @@ task (see `docs/DEVELOPMENT.md`).
 | `NUQATI_PRODUCTION_API` | GitHub **variable** | API URL baked into the signed release AAB |
 | `DRIVER_APPLICATION_ID` | GitHub **variable** | Android `applicationId` of the release build |
 | `DRIVER_KEYSTORE_BASE64`, `DRIVER_STORE_PASSWORD`, `DRIVER_KEY_PASSWORD`, `DRIVER_KEY_ALIAS` | GitHub **secrets** | Upload-key signing for the release AAB |
+| `PLAY_SERVICE_ACCOUNT_JSON` | GitHub **secret** (optional) | Lets the release workflow upload the AAB to Google Play by itself (`docs/OPERATIONS.md` section 15). Without it the AAB stays in the draft GitHub release |
 
 The Kotlin sources still declare `package com.example.nuqati_driver`. That matches the
 generated Gradle `namespace`, so it is not a bug, but **do not rename it casually**:

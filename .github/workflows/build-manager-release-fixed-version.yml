@@ -12,6 +12,17 @@ on:
         required: true
         default: '1.0.1'
         type: string
+      play_track:
+        description: 'Where the bundle goes in Google Play. Needs the PLAY_SERVICE_ACCOUNT_JSON secret (docs/OPERATIONS.md section 15); without it, or with skip, the bundle only goes to the draft GitHub release. production is uploaded as a draft that you roll out in Play Console.'
+        required: true
+        default: internal
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+          - skip
 
 permissions:
   contents: write
@@ -195,3 +206,18 @@ jobs:
             --draft \
             --prerelease
           echo "Draft release created. Open the repository Releases page and select Drafts to download nuqati-manager-app-release.aab."
+
+      # After the bundle is saved above, so a refusal by Google never loses it. Does nothing, and succeeds, until the secret exists.
+      - name: Upload the signed Manager AAB to Google Play
+        if: ${{ inputs.play_track != 'skip' }}
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: ${{ inputs.play_track }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          python3 "$GITHUB_WORKSPACE/ops/android/play_upload.py" \
+            --package sa.alriadah.nuqati.manager \
+            --aab build/app/outputs/bundle/release/app-release.aab \
+            --track "$PLAY_TRACK" \
+            --name "Nuqati Manager ${VERSION_NAME} (code ${VERSION_CODE})"
