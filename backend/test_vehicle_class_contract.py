@@ -16,6 +16,7 @@ MIGRATION = (APP / "migrations" / "versions" / "0006_vehicle_class.py").read_tex
 WEB = ROOT / "web" / "src"
 APP_TSX = (WEB / "App.tsx").read_text(encoding="utf-8")
 EDITOR = (WEB / "VehicleEditPage.tsx").read_text(encoding="utf-8")
+FORM_UI = (WEB / "vehicleFormUi.ts").read_text(encoding="utf-8")
 
 
 def test_the_model_and_the_migration_describe_the_same_column_and_rule():
@@ -48,15 +49,15 @@ def test_the_live_snapshot_carries_the_class():
 
 
 def test_the_web_screens_offer_the_class():
-    # add form, list column, list filter, live card badge
-    assert "vehicle_class:newVehicleClass" in APP_TSX
-    assert "setNewVehicleClass(e.target.value==='HV'?'HV':'LV')" in APP_TSX
+    # the one page that adds and edits (select), the list column, the list filter, the live card badge
+    assert "set('vehicleClass',classOf(e.target.value))" in EDITOR
+    assert "vehicle_class: form.vehicleClass" in FORM_UI, "adding sends the class"
     assert "vehicleViewClass==='all'||v.vehicle_class===vehicleViewClass" in APP_TSX
     assert "setVehicleViewClass('all')" in APP_TSX, "Clear resets the class filter"
     assert "nq-vclass" in APP_TSX and "p.vehicle_class" in APP_TSX
-    # editor sends the class only when it changed
-    assert "changes.vehicle_class=vehicleClass" in EDITOR
-    assert "vehicleClass!==(vehicle.vehicle_class==='HV'?'HV':'LV')" in EDITOR
+    # editing sends the class only when it changed
+    assert "changes.vehicle_class = form.vehicleClass" in FORM_UI
+    assert "form.vehicleClass !== classOf(original.vehicle_class)" in FORM_UI
     assert ".nq-vclass-hv" in (WEB / "vehicle-editor.css").read_text(encoding="utf-8")
 
 

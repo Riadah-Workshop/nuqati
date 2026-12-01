@@ -43,7 +43,7 @@ jobs:
       - name: Install app sources into lib/
         run: |
           mkdir -p lib
-          for f in main.dart nuqati_network.dart nuqati_adaptive.dart vehicle_handover.dart vehicle_maintenance.dart driver_inbox.dart nuqati_home_test.dart; do
+          for f in main.dart nuqati_network.dart nuqati_adaptive.dart vehicle_handover.dart vehicle_maintenance.dart driver_inbox.dart driver_awards.dart nuqati_home_test.dart; do
             test -s "$f" || { echo "ERROR: driver_app/$f is missing"; exit 1; }
             cp "$f" "lib/$f"
           done
@@ -55,7 +55,7 @@ jobs:
       - name: Analyze
         run: |
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/main.dart lib/nuqati_network.dart
-          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/vehicle_handover.dart lib/vehicle_maintenance.dart lib/driver_inbox.dart
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/vehicle_handover.dart lib/vehicle_maintenance.dart lib/driver_inbox.dart lib/driver_awards.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_adaptive.dart test/adaptive_layout_test.dart
 
       # Renders the score ring and the tiles on 7 screen sizes x 6 system font sizes in English, Arabic and Urdu (about 550 cases) and
@@ -72,6 +72,12 @@ jobs:
       # all, errors) and the layout on small phones, large fonts, Arabic and Urdu.
       - name: Message inbox tests
         run: flutter test --no-pub test/driver_inbox_test.dart
+
+      # My awards: the words and the month names in three languages, the awards and the honour roll as the server sends them (a hidden
+      # name stays hidden, the driver's own line is marked), the hide-my-name switch (saved, refused, undone), month choice, errors, and
+      # the layout on small phones, large fonts, Arabic and Urdu.
+      - name: My awards tests
+        run: flutter test --no-pub test/driver_awards_test.dart
 
   manager:
     name: Manager app analyze

@@ -5,6 +5,34 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Phase 6.5b: "My awards" in the driver app
+
+#### Added
+- **A "My awards" button under "Messages" on the driver's home screen** (English, Arabic, Urdu). It opens one page with three parts:
+  - **My awards**: a card for every award the driver won, newest first. Gold, silver and bronze for the three best drivers of a month, teal for *Most Improved*, a plain card for a
+    place from 4 to 10 on the honour roll. Each card shows the award, the month, the score (with "lower is better" where the company uses Flexible RAG), the company and,
+    where there is a certificate, its number (the number a fleet manager prints on the paper certificate and anyone can check with the QR code). A revoked award is not shown.
+    No awards yet says what will appear here and nothing else: no rank, no comparison.
+  - **Honour roll**: the top drivers of the company for the latest published month, and a month chooser for the earlier ones. A driver who hid their name appears as
+    "A driver (name hidden)"; the driver's own line is marked **You** and always shows their own name. Drivers never see a full ranking, only the honour roll, as before.
+  - **Hide my name from other drivers**: a switch, saved at once on the server; if the server refuses, the switch goes back and says why. The fleet manager still sees the name.
+- The page is online only and keeps nothing on the phone (no cache, no log); it asks for `GET /api/v1/mobile/recognition`, `GET /api/v1/mobile/recognition/{month}` and
+  `PUT /api/v1/mobile/recognition/preferences`, all of which already existed.
+- `driver_app/nuqati_network.dart` gained `nuqatiHttpPut` (a PUT sets a value, so it may use the backup host like a GET; an arbitrary POST still may not).
+- Tests: `driver_app/test/driver_awards_test.dart` (CI "Driver app analyze": words and month names in three languages, awards and honour roll as the server sends them, a hidden
+  name stays hidden, certificate numbers only where there is a certificate, the switch saved / refused / undone, month choice, no internet, and the layout at five widths x four font
+  sizes x three languages) and `backend/test_driver_awards_contract.py` (source: the routes and methods, the exact fields read, nothing written but `hide_name`, nothing stored on the
+  phone, the score model and the names equal the server's and the dashboard's, the button, every build copies and analyzes the file).
+- The new Dart file is copied and analyzed by every build that already did so for the inbox (Android debug and release builds, iOS project, "Driver app analyze").
+
+#### Needs a release
+- This reaches phones only with the next **driver app release**, together with the message inbox (#46) and the earlier driver changes. Nothing on the server changed.
+
+#### Not included
+- A shareable card (an image for WhatsApp): it needs a sharing package and a decision on what leaves the phone. The certificate number and the public check page (Phase 6.6) are the way
+  to prove an award today.
+- A notification when a month is published (it needs a real push service, see Phase 6.5a); the fleet manager can still send the "best driver" announcement to the inbox.
+
 ### Phase 6.6: certificate QR code, issue date and public check page
 
 #### Added
@@ -67,6 +95,24 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - The advisory **Secret scan (gitleaks)** reported `_TEMPORARY_PASSWORD_ALPHABET` in `backend/app/features/auth_accounts.py` as an API key. It is the set of letters and digits a temporary password is
   drawn from, not a credential. `.gitleaks.toml` now allows it, only when both that name and that file match, so the same text anywhere else is still reported. A change to `.gitleaks.toml` now runs the scan on its pull request.
 
+### Phase 8.6: one page to add and to edit a vehicle
+
+#### Changed
+- **"Add a new vehicle" opens the same page as editing a vehicle.** Before, adding was a small form inside the vehicles list (six boxes, its own rules) and editing was a second page with its own boxes
+  and its own rules: a field added to one was easily forgotten in the other. Now there is **one** page (`VehicleEditPage`) and one set of rules (`web/src/vehicleFormUi.ts`).
+  - *Adding*: the page says "Add a vehicle", the company is shown and cannot be changed, every box starts empty (class Light), there is no "Registered" badge or Vehicle ID yet, the odometer box is the first
+    reading (optional, not a correction), and **Add vehicle** stays closed until a plate number is entered. Only drivers of this company who are not yet on another vehicle can be chosen.
+  - *Editing*: unchanged for the manager. Only what changed is sent; the odometer correction (with its reason of 5 or more characters) is still for a super administrator only.
+  - *Both*: the model year is checked against 1900 to 2100 in the box and again in words before anything is sent; a refusal from the server (for example a plate that already exists) is shown on the page and
+    what was typed stays; **Cancel** asks before typing is thrown away ("Discard this new vehicle?" / "Discard unsaved vehicle changes?") and closes at once when nothing was typed; English and Arabic (right-to-left).
+- Nothing changes in the API or the database: the page sends exactly the fields `POST /api/v1/vehicles` and `PATCH /api/v1/vehicles/{id}` already accept.
+
+#### Tests
+- `web/tests/vehicle_form.test.ts` (14 tests, plain Node): the rules the page uses (year and odometer limits, which fields count as changed, what is sent when adding and when editing, the free-driver list, the wording).
+- `backend/test_vehicle_one_form_contract.py` (source): what adding sends equals the server's `VehicleCreate`, what editing sends equals `VehicleEdit`, the old inline add form and its six states are gone from `App.tsx`,
+  only the two allowed roles see the Add button, and the browser workflow runs the check below. `test_vehicle_class_contract.py` follows the class box into the shared form.
+- `web/scripts/check-vehicle-form.mjs` (workflow "Web UI in a real browser"): the real page in headless Chrome on a desktop and a phone, about 70 checks each; two deliberately broken runs (a box far too wide, the free-driver rule ignored) must fail their own checks.
+
 ### Phase 8.5: individual and company accounts
 
 #### Added
@@ -85,6 +131,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 #### Not changed
 - Everything an account owns (vehicles, drivers, trips, scores, reports, logos, settings) works the same for both types. There is no self-sign-up: accounts are still created by a super administrator.
+
+### Phase 8.8: one page to add and to edit a user
+
+#### Changed
+- **"+ Add user and send invitation" opens the same page as editing a user.** Before, adding was a small form inside the Users list (three boxes, its own state) and editing was a second page with its own boxes and
+  rules. Now there is **one** page (`UserEditPage`) and one set of rules (`web/src/userFormUi.ts`).
+  - *Adding*: the page says "Add a user", the company the top bar has selected is shown and cannot be changed here, the name and the e-mail start empty (company admin or fleet manager, as before), and
+    **Create user + Send invitation** stays closed until something is entered. The name (2 to 160 characters) and the e-mail are checked in words before anything is sent, a refusal from the server (for example
+    "Email already exists") is shown on the page and what was typed stays, and **Cancel** asks before typing is thrown away ("Discard this new user?"). A new user has no status box and no two-step section, because
+    nothing exists yet.
+  - *Editing*: as before (same boxes, same rules, same words); a platform administrator is still sent with no company.
+  - *Both*: English and Arabic (right-to-left); "Resend invitation" for a pending user is unchanged.
+- **Dead code removed from the dashboard:** a second, older "create user" form and "send invitation" form that no screen used any more (their state and handlers in `App.tsx`).
+- Nothing changes in the API or the database: the page sends exactly the fields `POST /api/v1/invitations` and `PATCH /api/v1/users/{id}` already accept.
+
+#### Tests
+- `web/tests/user_form.test.ts` (11 tests, plain Node): the roles, the company rule, the e-mail check, what counts as a change, every refusal in English and Arabic, what is sent when adding and when editing, the wording.
+- `backend/test_user_one_form_contract.py` (source): what adding sends equals the server's `InvitationIn`, what editing sends equals `UserEdit` (never an e-mail), the limits and roles equal the server's, the old inline form and
+  its dead helpers are gone, only a super administrator (the only one who sees the Users tab and may invite) gets the button, and the browser workflow runs the check below.
+- `web/scripts/check-user-form.mjs` (workflow "Web UI in a real browser"): the real page in headless Chrome on a desktop and a phone; two deliberately broken runs (a box far too wide, the wrong company handed to the page) must fail their own checks.
 
 ### Phase 8.4: one trip dialog for Historical tracking
 

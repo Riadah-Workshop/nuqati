@@ -17,6 +17,7 @@ shows the driver's score, and runs the online vehicle **handover / inspection** 
 | `nuqati_network.dart` | HTTPS client wrapper with an optional, domain-pinned backup host (`NUQATI_FALLBACK_API`) |
 | `vehicle_handover.dart` | Vehicle receive / return inspection screens (camera, 8 photos, online only) |
 | `driver_inbox.dart` | Message inbox (what the fleet manager sends): the page, and the check that raises a phone notification for each new message |
+| `driver_awards.dart` | My awards page: the driver's own awards (gold, silver, bronze, most improved), the company's honour roll by month and the "hide my name" switch |
 | `vehicle_maintenance.dart` | Periodic maintenance page next to the handover button: service history, reminders, warranties and the new battery / new tyres buttons with the invoice photos (online only) |
 | `nuqati_adaptive.dart` | Score ring, tiles and font-size limit that follow the phone's screen and font settings (tested by `test/adaptive_layout_test.dart`) |
 | `nuqati_home_test.dart` | Home-screen simulator library (compiled into the app despite its name) |

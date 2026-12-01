@@ -1,6 +1,7 @@
 import 'vehicle_handover.dart';
 import 'vehicle_maintenance.dart';
 import 'driver_inbox.dart';
+import 'driver_awards.dart';
 import 'nuqati_network.dart';
 import 'nuqati_adaptive.dart';
 import 'package:geolocator_android/geolocator_android.dart';
@@ -2950,6 +2951,7 @@ Future<void> checkTrackingRequirements() async {
    action(tr('Restart to update','إعادة التشغيل للتحديث'),restartForUpdate),
   ])),
   action(inboxUnread>0?localizedAlert(language,'Messages ($inboxUnread new)','الرسائل ($inboxUnread جديدة)','پیغامات ($inboxUnread نئے)'):localizedAlert(language,'Messages','الرسائل','پیغامات'),openInbox,secondary:inboxUnread==0),
+  action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),openAwards,secondary:true),
   vehicleActions(),
   panel(child:Column(children:[
    Row(children:[const CircleAvatar(radius:18,backgroundColor:lime,child:Icon(Icons.person,color:navy,size:20)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:16)),if(company.isNotEmpty)Text('${tr('Company','الشركة')}: $company',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:12)),Text('${tr('Vehicle','المركبة')}: $plate',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:lime,fontSize:12)),if(vehicleModel.isNotEmpty||vehicleYear.isNotEmpty)Text('${tr('Model','الطراز')}: $vehicleModel${vehicleYear.isNotEmpty?' ($vehicleYear)':''}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11)),if(vehicleDoor.isNotEmpty)Text('${tr('Door number','رقم الباب')}: $vehicleDoor',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11)),Text("${tr('Odometer','عداد المركبة')}: ${displayedOdometer==null?'—':((pendingOdometerFloor!=null && pendingOdometerFloor!>displayedOdometer! ? pendingOdometerFloor! : displayedOdometer!)+(tripId!=null&&liveTripKmId==tripId?liveTripKm:0)).toStringAsFixed(1)} km${tripId!=null?' (${tr('live estimate','تقدير مباشر')})':''}",style:const TextStyle(color:Colors.white70,fontSize:11))])),Icon(gpsReady?Icons.gps_fixed:Icons.gps_off,color:gpsReady?lime:Colors.orangeAccent)]),
@@ -3114,6 +3116,12 @@ Future<void> checkTrackingRequirements() async {
   await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>DriverInboxPage(
    language:language,api:HttpDriverInboxApi(api:api,accessToken:()=>nuqatiValidDriverToken(api)))));
   unawaited(refreshInbox());
+ }
+ // "My awards" (driver_awards.dart): the driver's own awards, the company's honour roll and the hide-my-name switch. Online only.
+ Future<void> openAwards() async {
+  if(token.isEmpty)return;
+  await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>DriverAwardsPage(
+   language:language,api:HttpDriverAwardsApi(api:api,accessToken:()=>nuqatiValidDriverToken(api)))));
  }
  Future<void> openVehicleMaintenance() async {
   if(token.isEmpty)return;

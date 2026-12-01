@@ -13,10 +13,19 @@ name: Web UI in a real browser
 # vehicles can be chosen, the page's refusals in words (number, ID, site, password), one press sending one request, the server's refusal shown
 # on the page, Cancel asking before typing is thrown away, editing sending only what changed (never a site for an individual), the phone
 # sign-in controls only for an existing driver, Arabic and a phone-sized window; two deliberately broken runs must fail their checks.
+# Then the ONE user page that adds a user (and sends the invitation) and edits a user (web/scripts/check-user-form.mjs): blank boxes and the
+# add wording, the two roles on offer, the company of the top bar being the one sent, the page's refusals in words (name, e-mail, company), one
+# press sending one request, the server's refusal shown on the page, Cancel asking before typing is thrown away, editing sending only what
+# changed (a platform administrator never gets a company), no status or two-step section on a new user, Arabic and a phone-sized window; two
+# deliberately broken runs must fail their checks.
 # Then the trips table and the trip dialog of Historical tracking (web/scripts/check-trip-dialog.mjs): sorting, search, the three-dot
 # menu, the trip's facts and timeline beside the map (stacked on a phone), moving between trips, loading / failed / no-GPS states,
 # comparing trips, replay, permissions, Esc / Tab / click-outside, focus going back, Arabic (right-to-left) and nothing sticking out;
 # three deliberately broken runs must fail their own checks.
+# Last the ONE vehicle page that adds a vehicle and edits a vehicle (web/scripts/check-vehicle-form.mjs): blank boxes and the add wording,
+# who can be chosen as the driver, the browser's limits and the page's refusals, one press sending one request, the server's refusal shown
+# on the page, Cancel asking before typing is thrown away, editing sending only what changed (the odometer correction with its reason for a
+# super administrator only), Arabic (right-to-left) and nothing sticking out on a phone; two deliberately broken runs must fail their checks.
 # Nothing here deploys or publishes anything. It is a separate workflow so it never edits ci.yml.
 
 on:
@@ -67,5 +76,11 @@ jobs:
       - name: Driver add and edit page works in a real browser
         run: node scripts/check-driver-form.mjs
 
+      - name: User add and edit page works in a real browser
+        run: node scripts/check-user-form.mjs
+
       - name: Trips table and trip dialog work in a real browser
         run: node scripts/check-trip-dialog.mjs
+
+      - name: Vehicle add and edit page works in a real browser
+        run: node scripts/check-vehicle-form.mjs
