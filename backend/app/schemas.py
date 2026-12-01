@@ -1,12 +1,21 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict
+
+# LV = light vehicle, HV = heavy vehicle.
+VehicleClass = Literal["LV", "HV"]
+
+# A business, or a person with their own vehicles and drivers.
+AccountType = Literal["company", "individual"]
 
 class CompanyCreate(BaseModel):
     name: str = Field(min_length=2, max_length=160)
+    account_type: AccountType = "company"
 
 class CompanyOut(BaseModel):
     id: int
     name: str
+    account_type: AccountType
     model_config = ConfigDict(from_attributes=True)
 
 class DriverCreate(BaseModel):
@@ -30,6 +39,7 @@ class VehicleCreate(BaseModel):
     door_number: str | None = Field(default=None, max_length=40)
     assigned_driver_id: int | None = None
     odometer_km: float | None = Field(default=None, ge=0)
+    vehicle_class: VehicleClass = "LV"
 
 class VehicleOut(BaseModel):
     id: int
@@ -40,6 +50,7 @@ class VehicleOut(BaseModel):
     door_number: str | None
     assigned_driver_id: int | None
     odometer_km: float | None
+    vehicle_class: VehicleClass
     model_config = ConfigDict(from_attributes=True)
 
 class OdometerCreate(BaseModel):

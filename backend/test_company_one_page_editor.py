@@ -5,6 +5,7 @@ import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 try:
@@ -30,7 +31,7 @@ class AppSetting:
 
 class FakeDB:
     def __init__(self):
-        self.company = SimpleNamespace(id=7, name='Old Company')
+        self.company = SimpleNamespace(id=7, name='Old Company', account_type='company')
         self.settings = {}
         self.commits = 0
 
@@ -60,7 +61,7 @@ def load_edited_endpoints():
         raise AssertionError('Required company edit endpoint nodes missing')
     env = {'BaseModel': BaseModel, 'Field': Field, 'HTTPException': HTTPException,
            'Depends': lambda _: None, 'get_db': None, 'current_user': None,
-           'Session': object, 'User': object, 'CompanyOut': object, 'Company': Company,
+           'Session': object, 'User': object, 'CompanyOut': object, 'Company': Company, 'Literal': Literal,
            # edit_company writes a security audit row; here it only records the call, as `allow` is replaced too
            'audit': lambda db, action, **kwargs: AUDIT_CALLS.append(action),
            'AppSetting': AppSetting, 'json': json,
@@ -89,6 +90,17 @@ class CompanyEditorContractTests(unittest.TestCase):
         self.assertEqual(self.db.company.name, 'Updated Company')
         self.assertEqual(self.db.commits, 1)
         self.assertFalse(self.db.settings)
+
+    def test_account_type_is_left_alone_unless_sent(self):
+        self.update(name='Updated Company')
+        self.assertEqual(self.db.company.account_type, 'company')
+
+    def test_account_type_can_be_changed_and_only_to_a_known_value(self):
+        self.update(name='Updated Company', account_type='individual')
+        self.assertEqual(self.db.company.account_type, 'individual')
+        for bad in ('person', 'Company', '', 'individual '):
+            with self.assertRaises(Exception, msg=bad):
+                self.env['CompanyEdit'](name='Updated Company', account_type=bad)
 
     def test_edit_is_audited_in_the_same_transaction(self):
         self.update(name='Updated Company')

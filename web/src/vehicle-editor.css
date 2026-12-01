@@ -62,3 +62,51 @@
 .nq-ve-add-form>summary::-webkit-details-marker{display:none}
 .nq-ve-add-form[open]>summary{border-bottom:1px solid #385063;background:#b9eb610b}
 .nq-ve-add-form .entry-form{margin:13px 15px 18px}
+
+/* Driver page: phone sign-in and password */
+.nq-da-status{display:flex;align-items:center;gap:10px;margin:0 0 14px;color:#cfdeea;font-size:13px}
+.nq-da-dot{width:10px;height:10px;border-radius:50%;background:#7f93a3;flex:0 0 auto}
+.nq-da-dot.on{background:#b9eb61;box-shadow:0 0 0 4px #b9eb6122}
+.nq-da-actions{display:flex;flex-wrap:wrap;gap:10px}
+.nq-da-danger{background:#4a2b30;color:#ffd9dc;border:1px solid #7a424a}
+.nq-da-danger:hover:not(:disabled){background:#5a343a}
+.nq-da-panel{margin-top:16px;padding:16px;border:1px solid #405a6e;border-radius:12px;background:#17293a;display:grid;gap:14px}
+.nq-da-choice{display:flex;align-items:flex-start;gap:10px;color:#e1edf5;font-size:13px;cursor:pointer}
+.nq-da-choice input{margin-top:3px;accent-color:#b9eb61}
+.nq-da-choice span{display:flex;flex-direction:column;gap:3px}
+.nq-da-choice small{color:#9fb6c6;font-size:11px;line-height:1.5}
+.nq-da-one{grid-template-columns:minmax(0,1fr)}
+.nq-da-secret{margin-top:16px;display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px;border-radius:12px;border:1px dashed #b9eb61;background:#1d3143}
+.nq-da-secret>div{flex:1 1 240px;display:flex;flex-direction:column;gap:6px}
+.nq-da-secret small{color:#9fb6c6;font-size:11px}
+.nq-da-secret code{font:700 22px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;color:#eaffc2;direction:ltr;unicode-bidi:isolate;text-align:start;user-select:all}
+.nq-da-secret p{flex-basis:100%;margin:0;color:#abc7ae;font-size:11px}
+.nq-da-ok{margin-top:12px;color:#b9eb61;font-size:12px}
+
+/* Vehicle class badge (LV light, HV heavy), used in the vehicle list and the live-tracking card */
+.nq-vclass{display:inline-block;min-width:30px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;text-align:center;border:1px solid #4b6970;color:#d4e8ea;background:#16303b}
+.nq-vclass-hv{border-color:#d9a441;color:#ffe6ae;background:#3a2c10}
+
+/* Safety & Event Configuration: which vehicle class the event values are applied to */
+.nq-class-scope{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;padding:14px 16px;border:1px solid #3a5160;border-radius:14px;background:#172732}
+.nq-class-scope>strong{font-size:13px;color:#e5f1f5}
+.nq-class-scope>div{display:flex;flex-wrap:wrap;gap:8px}
+.nq-class-scope>div button{min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #4b6970;background:#10212b;color:#d4e8ea;font-weight:700;cursor:pointer}
+.nq-class-scope>div button.is-active{border-color:#b9eb61;background:#2b4a1f;color:#e9ffc6}
+.nq-class-scope>small{font-size:11px;color:#9fb7c1;line-height:1.55}
+.nq-class-values{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}
+.nq-class-values th,.nq-class-values td{padding:6px 8px;text-align:start;border-bottom:1px solid #2c4350;color:#cfe0e6}
+.nq-class-values th{font-size:11px;color:#9fb7c1;font-weight:700}
+
+/* Account type (company or individual): the choice in the "add" form, the badge in the accounts list and the hint in the editor */
+.nq-account-type{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0;padding:0;border:0;min-width:0}
+.nq-account-type legend{padding:0;margin-bottom:6px;color:#cfdeea;font-size:12px;font-weight:650}
+.nq-account-type label{display:inline-flex;flex:0 0 auto;min-width:0;align-items:center;gap:8px;min-height:39px;padding:0 14px;border:1px solid #405a6e;border-radius:9px;background:#1d3143;color:#e5f0f6;cursor:pointer}
+.nq-account-type label.is-on{border-color:#b9eb61;background:#b9eb6114;color:#f4fbe6}
+.nq-account-type input{min-height:0;width:auto;margin:0;accent-color:#b9eb61}
+.nq-account-type input:focus-visible{outline:2px solid #b9eb61;outline-offset:3px}
+.nq-account-type small{flex:1 1 100%;color:#9fb6c5;font-size:11px;line-height:1.6}
+.nq-account-badge{display:inline-block;padding:2px 9px;border-radius:999px;border:1px solid #405a6e;font-size:11px;font-weight:700;white-space:nowrap}
+.nq-account-badge.is-company{color:#b7d7ec;background:#2a4a6314}
+.nq-account-badge.is-individual{color:#f1d98a;border-color:#6c5d2c;background:#f1d98a12}
+.nq-ve-hint{color:#9fb6c5;font-size:11px;font-weight:500;line-height:1.5}

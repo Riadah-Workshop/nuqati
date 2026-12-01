@@ -41,7 +41,7 @@ def _routes():
 
 # Reviewed in Phase 2 (docs/compliance and the Phase 2 findings). Each of these is meant to work without a login:
 # sign-in and recovery, the link-token flows, health checks, branding for the login page, the WhatsApp webhook
-# (verified by its own signature) and the read-only live-share link (a random, expiring, revocable token).
+# (verified by its own signature).
 PUBLIC_ROUTES = {
     ("features/auth_accounts.py", "POST", "/api/v1/auth/login"),
     ("features/mfa_accounts.py", "POST", "/api/v1/auth/login/mfa"),  # second step: needs the token of the password step
@@ -56,7 +56,6 @@ PUBLIC_ROUTES = {
     ("features/health.py", "GET", "/api/v1/health"),
     ("features/health.py", "GET", "/api/v1/ready"),
     ("features/invitations.py", "POST", "/api/v1/invitations/accept"),
-    ("features/live_tracking.py", "GET", "/api/v1/public/live-share/{token}"),
     ("whatsapp.py", "GET", "/webhook"),
     ("whatsapp.py", "POST", "/webhook"),
 }
@@ -166,6 +165,8 @@ AUDITED_HANDLERS = {
     "driver_iqama_login": "auth.driver_login",
     "driver_online_logout": "auth.driver_logout",
     "admin_release_driver_device": "driver.device_release",
+    "admin_reset_driver_password": "driver.password_reset",
+    "driver_change_password": "account.password_changed",
     "add_user": "user.create",
     "deactivate_user": "user.deactivate",
     "edit_user": "user.update",
@@ -188,8 +189,6 @@ AUDITED_HANDLERS = {
     "invite_user": "invitation.send",
     "resend_invitation": "invitation.resend",
     "accept_invitation": "invitation.accept",
-    "create_live_share": "live_share.create",
-    "revoke_live_share": "live_share.revoke",
     "save_fleet_settings": "settings.thresholds_update",
     "put_event_policy": "settings.event_policy_update",
     "put_phase4_settings": "geofence.settings_update",
@@ -202,6 +201,14 @@ AUDITED_HANDLERS = {
     "create_report": "report_subscription.create",
     "toggle_report": "report_subscription.toggle",
     "delete_report": "report_subscription.delete",
+    "retract_announcement": "announcement.retract",
+    "recognition_exclude": "recognition.exclude",
+    "recognition_include": "recognition.include",
+    "recognition_publish": "recognition.publish",
+    "recognition_revoke": "recognition.revoke",
+    "recognition_announce": "recognition.announce",
+    "mobile_recognition_set_preferences": "recognition.name_preference",
+    "void_service_record": "service_record.void",
 }
 
 # Functions that are not routes but write audit rows for the routes that call them (two-step sign-in, reviewed).
@@ -209,6 +216,9 @@ AUDIT_HELPERS = {
     "verify_second_factor": "auth.mfa",  # app/mfa_db.py: every check of a code: ok, failed, locked, error
     "_check_password": "auth.mfa_password",  # features/mfa_accounts.py: a wrong password on an account-security action
     "main": "auth.mfa_reset",  # app/mfa_tools.py: the server command
+    "create_announcement": "announcement.send",  # features/announcements.py: the send route and the monthly award message both call it
+    "_create": "service_record.create",  # features/service_records.py: the driver's and the manager's "add a record" routes
+    "_attach": "service_record.attach",  # features/service_records.py: adding the invoice or warranty card later (driver and manager)
 }
 
 

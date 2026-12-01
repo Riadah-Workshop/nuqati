@@ -3,6 +3,7 @@
 import json
 import os
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -69,6 +70,8 @@ def _validate_company_driver_logo(value: str):
 class CompanyEdit(BaseModel):
     name: str = Field(min_length=2,max_length=160)
     logo_data: str | None = Field(default=None,max_length=300000)
+    # Left out = unchanged. Only a super administrator edits a company at all.
+    account_type: Literal['company','individual'] | None = None
 @app.patch('/api/v1/companies/{company_id}', response_model=CompanyOut)
 def edit_company(company_id:int,payload:CompanyEdit,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin')
@@ -83,7 +86,9 @@ def edit_company(company_id:int,payload:CompanyEdit,db:Session=Depends(get_db),u
         else:
             record.value = json.dumps({'logo_data': value})
     row.name=payload.name.strip()
-    audit(db,'company.update',actor=user,target_type='company',target_id=company_id,company_id=company_id,detail={'logo_updated':payload.logo_data is not None})
+    type_changed=payload.account_type is not None and payload.account_type!=row.account_type
+    if type_changed: row.account_type=payload.account_type
+    audit(db,'company.update',actor=user,target_type='company',target_id=company_id,company_id=company_id,detail={'logo_updated':payload.logo_data is not None,**({'account_type':row.account_type} if type_changed else {})})
     db.commit();db.refresh(row);return row
 _delete_audit_metadata = MetaData()
 company_delete_audit = Table('company_delete_audit', _delete_audit_metadata,
@@ -113,6 +118,8 @@ def company_delete_counts(db: Session, company_id: int):
     )) for model in COMPANY_DELETE_MODELS}
     from ..vehicle_handover import company_handover_counts
     counts.update(company_handover_counts(db,company_id))
+    from .service_records import company_service_counts
+    counts.update(company_service_counts(db,company_id))
     return counts
 
 def purge_company_records(db: Session, company_id: int):
@@ -320,6 +327,7 @@ class VehicleEdit(BaseModel):
     year: int | None = Field(default=None,ge=1900,le=2100)
     door_number: str | None = Field(default=None,max_length=40)
     assigned_driver_id: int | None = None
+    vehicle_class: Literal['LV','HV'] | None = None
     # Optional: commit an admin-only, audited odometer correction together with the
     # other fields in the same transaction. Existing PATCH clients are unaffected.
     odometer_correction_km: float | None = Field(default=None,ge=0)
@@ -331,6 +339,7 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,db:Session=Depends(get_db),u
     if not row: raise HTTPException(404,'Vehicle not found')
     scope(user,row.company_id)
     changes=payload.model_dump(exclude_unset=True)
+    if 'vehicle_class' in changes and changes['vehicle_class'] is None: raise HTTPException(422,'Vehicle class must be LV or HV')
     correction_km=changes.pop('odometer_correction_km',None)
     correction_reason=changes.pop('odometer_correction_reason',None)
     if correction_km is not None:
@@ -351,7 +360,9 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,db:Session=Depends(get_db),u
                                reading_km=correction_km,source='ADMIN_CORRECTION',
                                note=correction_reason.strip()))
         row.odometer_km=correction_km
-    audit(db,'vehicle.update',actor=user,target_type='vehicle',target_id=vehicle_id,company_id=row.company_id)
+    # a class change decides which event values apply to the vehicle, so the audit row records it
+    audit(db,'vehicle.update',actor=user,target_type='vehicle',target_id=vehicle_id,company_id=row.company_id,
+          detail={'vehicle_class':row.vehicle_class} if 'vehicle_class' in changes else None)
     try: db.commit()
     except IntegrityError: db.rollback();raise HTTPException(409,'Plate number already exists')
     db.refresh(row);return row
@@ -366,6 +377,9 @@ def delete_vehicle(vehicle_id:int,db:Session=Depends(get_db),user:User=Depends(c
     for model in (Trip,OdometerReading,MaintenanceSchedule):
         if db.scalar(select(func.count()).select_from(model).where(model.vehicle_id==vehicle_id)):
             raise HTTPException(409,'Vehicle has trip, odometer or maintenance history. Deletion blocked.')
+    from .service_records import vehicle_has_service_records
+    if vehicle_has_service_records(db,vehicle_id):
+        raise HTTPException(409,'Vehicle has service records (invoices and warranties). Deletion blocked.')
     audit(db,'vehicle.delete',actor=user,target_type='vehicle',target_id=vehicle_id,company_id=row.company_id)
     db.delete(row);db.commit();return {'status':'deleted'}
 

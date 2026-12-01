@@ -54,9 +54,13 @@ Also in Coolify: enable its notifications (e-mail, Telegram or similar, where yo
 Database size and the biggest tables:
 
 ```bash
-docker exec <db-container> psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT pg_size_pretty(pg_database_size(current_database()))"
-docker exec <db-container> psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT relname, pg_size_pretty(pg_total_relation_size(oid)) FROM pg_class WHERE relkind='r' AND relnamespace='public'::regnamespace ORDER BY pg_total_relation_size(oid) DESC LIMIT 10"
+echo "SELECT pg_size_pretty(pg_database_size(current_database()));" | docker exec -i <db-container> sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+echo "SELECT relname, pg_size_pretty(pg_total_relation_size(oid)) FROM pg_class WHERE relkind='r' AND relnamespace='public'::regnamespace ORDER BY pg_total_relation_size(oid) DESC LIMIT 10;" | docker exec -i <db-container> sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
+
+The name `<db-container>` is the one that starts with `db-` in `docker ps --format '{{.Names}}'` (not `db_backup-...`). The `sh -c '...'` matters:
+`POSTGRES_USER` and `POSTGRES_DB` exist inside the database container, so they must be expanded there, not by the shell on the server
+(typed directly, `-U "$POSTGRES_USER"` would be empty on the server and the command would fail).
 
 Plan for the disk to hold the database **plus room for about 15 dumps** (14 days plus the one being written). If the disk is more than 70 percent full, act before it reaches 90.
 
@@ -103,6 +107,8 @@ looser. A restart resets all counters.
 | Tracking heartbeats | 20, then 0.5 | same | `log` |
 | Exports (xlsx, csv, pdf, handover PDF) | 10, then 0.2 (12 per minute) | `NUQATI_RATE_LIMIT_REPORTS` | `enforce` |
 | Report screens (fleet, monthly, concept reports) | 60, then 1 | same | `enforce` |
+| Sending a message to drivers (`POST /announcements`) | 10, then 0.05 (3 per minute) | same | `enforce` |
+| Saving a service record or adding invoice files (`POST /service-records`, `/mobile/service-records`) | 10, then 0.05 (3 per minute) | same | `enforce` |
 
 Values: `off` (no counting), `log` (log a line, let the request through), `enforce` (answer HTTP 429 with `Retry-After`).
 An unknown value is ignored and the default applies, so a typo cannot switch protection off.
@@ -214,3 +220,85 @@ setting is wrong.
 
 **What to look at.** The security audit trail (super admin) has `auth.login` with outcome `pending` (password right, code still to come), `auth.mfa` (ok, failed,
 locked, error), `auth.mfa_enroll`, `auth.mfa_recovery`, `auth.mfa_disable` and `auth.mfa_reset`. Many `failed` rows for one account mean someone knows the password.
+
+## 10. A driver cannot sign in (lost phone, reinstalled app, forgotten password)
+
+A driver account is tied to **one phone at a time**. A second phone, or the same phone after the app was deleted and installed
+again, is refused with "already signed in on another device" until the first one is released. Super admins and company admins
+fix this in the platform, with no server access:
+
+**Drivers**, open the driver, section **Phone sign-in & password**.
+
+| Situation | What to do |
+|---|---|
+| Lost or replaced phone, or the app was reinstalled, and the driver sees "already signed in on another device" | **Sign out driver's phone.** The old session ends at once; the driver signs in again on any phone. |
+| The driver forgot the password | **Reset password**, "Create a temporary password". It is shown **once**: give it to the driver privately (a call or in person, not a group chat). The driver signs in and changes it in the app under **Change password**. |
+| Phone lost and the password may be known to someone else | **Reset password** with "Also sign out the driver's phone" ticked (it is by default). |
+
+Notes:
+- A temporary password cannot be shown again. If it is lost, make a new one.
+- Resetting a password ends the driver's current sign-in immediately (every token stops working).
+- Both actions are in the security audit trail (`driver.device_release`, `driver.password_reset`). The password itself is never stored there.
+- A driver with no app login yet shows "no app login"; create the login first (Add driver, or link an existing one).
+- Same actions by API: `GET /api/v1/drivers/{id}/device-session`, `POST /api/v1/drivers/{id}/release-device-session`,
+  `POST /api/v1/drivers/{id}/reset-password` (body `{}` for a generated password, or `{"new_password": "...", "release_device": true}`).
+
+## 11. A trip has gaps or a jump (reading App Diagnostics)
+
+A route with few points and a straight line across the map means the app **recorded nothing** for a while. It is not wrong
+positions. To see why, open **Maintenance, App Diagnostics**, search the driver's name or plate, and read the lines around the time of
+the trip. Times are shown in UTC (Riyadh is +3 hours). Lines starting `GPS_NATIVE_` come from the phone's own GPS recorder and are
+copied in with the time they really happened. They carry no position, only numbers and true/false:
+
+| Line | What it tells you |
+|---|---|
+| `GPS_NATIVE_SUSPENDED delayed_s=N` | The phone **froze the app** for N seconds (battery saving, sleep). Not a GPS problem; fix the phone's battery setting. |
+| `GPS_NATIVE_GAP_STARTED silent_s=N ...` then `GPS_NATIVE_GAP_ENDED gap_s=N provider=...` | GPS gave no position for that long. `gps=false` means the phone's GPS was switched off; `interactive=false` means the screen was off. |
+| `GPS_NATIVE_SCREEN_OFF` / `GPS_NATIVE_SCREEN_ON screen_off_s=N` | When the screen went off and on. A suspension that ends exactly at screen-on is the phone sleeping. |
+| `GPS_NATIVE_SERVICE_DESTROYED`, `GPS_NATIVE_SERVICE_COMMAND restart_by_system=true` | Android stopped the tracking service and restarted it: the app was killed in the background. |
+| `GPS_NATIVE_AVAILABILITY available=false` | Google's location service said it cannot work out a position right now (indoors, tunnel, location setting). |
+| `GPS_NATIVE_FALLBACK`, `GPS_NATIVE_RESTARTED` | The app tried a second GPS source, then restarted the listener, after the first went quiet. |
+| `TRIP_NATIVE_START_BLOCKED owner_not_verified` | A trip could not start because the driver had not selected a vehicle. Nothing uploads until a plate is chosen. |
+| `NETWORK_ROUTE_CHANGED vpn_active=true/false` | Whether a VPN was on. A VPN can delay uploads, not GPS capture. |
+
+On a phone that suspends the app: in Android Settings, Apps, Nuqati, Battery, choose **Unrestricted** (wording differs by brand; some also
+have "Auto-start" or "lock in recents" in the battery or security menu). `GPS_MONITOR_STALE_FIX` is a line of the old GPS monitor and, in
+app versions before this change, repeated every 45 seconds even when tracking was fine; ignore it as evidence.
+
+The phone keeps only its newest few thousand records (roughly a day or two of active tracking). After the app is updated, the last three
+days still on the phone are copied in over the first minutes; the server does not accept events older than 14 days.
+
+## 12. Releasing a driver app update (Google Play)
+
+The driver app asks Google Play for a newer build, so drivers do not depend on Play's own auto-update schedule. Nothing installs
+without the driver seeing Play's own screen: Android does not allow an app to update itself silently. (Only phones managed by a company
+MDM can be updated with no notice at all.)
+
+**To release:** run the workflow **Build Nuqati Driver signed AAB (Google Play)**. Its version code is the run number, so every run is higher
+than the last. Upload the AAB in Play Console (production, or a testing track) and roll it out.
+
+**What the driver sees**, from the first time Play has told the phone about the new build:
+
+| Situation | Driver sees |
+|---|---|
+| A normal update (priority 0) | At the next app start, or within a few minutes while the app is open: one small Play question ("Update?"). After Yes it downloads in the background, and a banner on the Home tab says **A new version of Nuqati is ready, Restart to update**. |
+| The phone has known about the build for **7 days** and it is still not installed | Play's full-screen update that blocks the app until it finishes. |
+| An urgent release (priority 4 or 5) | The same full-screen update straight away. Play Console cannot set the priority; it is set with the Google Play Developer API (`inAppUpdatePriority` on the release). |
+| The driver says No | Asked again after 24 hours. |
+| A trip is in progress | Nothing, ever. The check, the question, the banner and the restart button all wait until the trip has ended. |
+
+After an update the tracking service restarts by itself (the app already restarts it after a phone reboot or an app update).
+
+**Testing it.** In-app updates only work on a copy installed **from Play**, not on a sideloaded APK. Install version N from the Play
+internal-testing link, publish version N+1 (a higher version code) to the same track, then open the app: the question appears once Play
+has propagated the new build, which can take from minutes to a few hours. Google's guide: developer.android.com/guide/playcore/in-app-updates/test
+
+**In App Diagnostics:** `APP_UPDATE_AVAILABLE choice=flexible|immediate code=N priority=N stale_days=N`, `APP_UPDATE_DOWNLOADED`,
+`APP_UPDATE_RESTARTING`, `APP_UPDATE_DECLINED`, `APP_UPDATE_FAILED`, and `APP_UPDATE_UNAVAILABLE reason=...` (the phone's copy did not
+come from Play, or Play is not available: expected for test APKs). A phone that never shows `APP_UPDATE_AVAILABLE` for a published build is
+either still on a version older than this feature, or Play has not offered it yet.
+
+**Not included:** phones on versions older than this feature keep updating only through Play's normal auto-update until they have the
+first build that contains it. There is no server-side "minimum version" block yet (an app below the minimum would be stopped and sent to
+the Play page); say so if you want it.
+

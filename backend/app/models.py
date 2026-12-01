@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import String, Integer, Float, DateTime, ForeignKey, Text
+from sqlalchemy import CheckConstraint, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -8,9 +8,13 @@ def now_utc():
 
 class Company(Base):
     __tablename__ = "companies"
+    # 'company' = a business (sites / departments, several managers); 'individual' = a person with their own vehicles and drivers
+    # (no site / department to fill in). Every company that exists before the column was added is 'company'.
+    __table_args__ = (CheckConstraint("account_type IN ('company','individual')", name="companies_account_type_check"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    account_type: Mapped[str] = mapped_column(String(12), nullable=False, default="company", server_default=sql_text("'company'"))
 
 class Driver(Base):
     __tablename__ = "drivers"
@@ -28,6 +32,8 @@ class DriverMetadata(Base):
 
 class Vehicle(Base):
     __tablename__ = "vehicles"
+    # LV = light vehicle, HV = heavy vehicle. Decides which event values (speeding, harsh braking ...) apply to the vehicle.
+    __table_args__ = (CheckConstraint("vehicle_class IN ('LV','HV')", name="vehicles_vehicle_class_check"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     plate_number: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
@@ -36,6 +42,7 @@ class Vehicle(Base):
     door_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
     assigned_driver_id: Mapped[int | None] = mapped_column(ForeignKey("drivers.id"), nullable=True)
     odometer_km: Mapped[float | None] = mapped_column(Float, nullable=True)
+    vehicle_class: Mapped[str] = mapped_column(String(2), nullable=False, default="LV", server_default=sql_text("'LV'"))
 
 class Trip(Base):
     __tablename__ = "trips"
@@ -133,6 +140,21 @@ class CompanyDrivingSettings(Base):
     harsh_accel_ms2: Mapped[float] = mapped_column(Float, default=3)
     harsh_brake_ms2: Mapped[float] = mapped_column(Float, default=3)
 
+
+class CompanyClassThresholds(Base):
+    """Event values of one vehicle class (LV light, HV heavy) when they differ from the company-wide ones in CompanyDrivingSettings.
+
+    A class without a row follows the company-wide values. Removed together with the company (ON DELETE CASCADE)."""
+    __tablename__ = "company_class_thresholds"
+    __table_args__ = (CheckConstraint("vehicle_class IN ('LV','HV')", name="company_class_thresholds_class_check"),)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True)
+    vehicle_class: Mapped[str] = mapped_column(String(2), primary_key=True)
+    speeding_kmh: Mapped[float] = mapped_column(Float, nullable=False)
+    harsh_accel_ms2: Mapped[float] = mapped_column(Float, nullable=False)
+    harsh_brake_ms2: Mapped[float] = mapped_column(Float, nullable=False)
+    aggressive_accel_ms2: Mapped[float] = mapped_column(Float, nullable=False)
+    aggressive_brake_ms2: Mapped[float] = mapped_column(Float, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
 class CompanyEventCondition(Base):
     __tablename__ = "company_event_conditions"

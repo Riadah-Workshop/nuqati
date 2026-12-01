@@ -10,6 +10,7 @@ export type EditableVehicle = {
   door_number:string|null;
   odometer_km:number|null;
   assigned_driver_id?:number|null;
+  vehicle_class:'LV'|'HV';
 };
 export type VehicleDriverOption = {id:number;company_id:number;full_name:string};
 export type VehicleUpdate = {
@@ -18,6 +19,7 @@ export type VehicleUpdate = {
   year?:number|null;
   door_number?:string|null;
   assigned_driver_id?:number|null;
+  vehicle_class?:'LV'|'HV';
   odometer_correction_km?:number;
   odometer_correction_reason?:string;
 };
@@ -41,6 +43,7 @@ export default function VehicleEditPage({vehicle,companyName,drivers,vehicles,ca
   const [model,setModel]=useState(vehicle.make_model);
   const [year,setYear]=useState(vehicle.year===null?'':String(vehicle.year));
   const [door,setDoor]=useState(vehicle.door_number||'');
+  const [vehicleClass,setVehicleClass]=useState<'LV'|'HV'>(vehicle.vehicle_class==='HV'?'HV':'LV');
   const [driver,setDriver]=useState(vehicle.assigned_driver_id==null?'':String(vehicle.assigned_driver_id));
   const [odometer,setOdometer]=useState(vehicle.odometer_km==null?'':String(vehicle.odometer_km));
   const [correctionReason,setCorrectionReason]=useState('');
@@ -54,7 +57,7 @@ export default function VehicleEditPage({vehicle,companyName,drivers,vehicles,ca
   const updatedDriver=driver===''?null:Number(driver);
   const readingChanged=canCorrectOdometer&&odometer!==''&&Number(odometer)!==vehicle.odometer_km;
   const hasChanges=updatedPlate!==vehicle.plate_number||updatedModel!==vehicle.make_model||updatedYear!==vehicle.year||
-    updatedDoor!==(vehicle.door_number||null)||updatedDriver!==(vehicle.assigned_driver_id??null)||readingChanged;
+    updatedDoor!==(vehicle.door_number||null)||updatedDriver!==(vehicle.assigned_driver_id??null)||vehicleClass!==(vehicle.vehicle_class==='HV'?'HV':'LV')||readingChanged;
   const assigned=drivers.find(d=>d.id===vehicle.assigned_driver_id);
   const eligibleDrivers=drivers.filter(d=>d.company_id===vehicle.company_id&&
     (d.id===vehicle.assigned_driver_id||!vehicles.some(v=>v.id!==vehicle.id&&v.assigned_driver_id===d.id)));
@@ -82,6 +85,7 @@ export default function VehicleEditPage({vehicle,companyName,drivers,vehicles,ca
     if(updatedYear!==vehicle.year)changes.year=updatedYear;
     if(updatedDoor!==(vehicle.door_number||null))changes.door_number=updatedDoor;
     if(updatedDriver!==(vehicle.assigned_driver_id??null))changes.assigned_driver_id=updatedDriver;
+    if(vehicleClass!==(vehicle.vehicle_class==='HV'?'HV':'LV'))changes.vehicle_class=vehicleClass;
     if(readingChanged){changes.odometer_correction_km=Number(odometer);changes.odometer_correction_reason=correctionReason.trim();}
     setBusy(true);
     try{await onSave(changes);}catch(err){setError(err instanceof Error?err.message:String(err));}
@@ -107,6 +111,7 @@ export default function VehicleEditPage({vehicle,companyName,drivers,vehicles,ca
               <label>{t('Plate number','رقم اللوحة')} <span className="nq-ve-required">*</span><input required maxLength={40} value={plate} onChange={e=>setPlate(e.target.value)} disabled={!canEdit}/></label>
               <label>{t('Company / fleet','الشركة / الأسطول')}<input value={companyName} readOnly aria-readonly="true" title={t('Company cannot be changed here','لا يمكن تغيير الشركة هنا')}/></label>
               <label>{t('Make and model','الشركة المصنعة والموديل')} <span className="nq-ve-required">*</span><input required maxLength={120} value={model} onChange={e=>setModel(e.target.value)} disabled={!canEdit} placeholder="Toyota Camry"/></label>
+              <label>{t('Vehicle class','فئة المركبة')}<select value={vehicleClass} onChange={e=>setVehicleClass(e.target.value==='HV'?'HV':'LV')} disabled={!canEdit}><option value="LV">{t('LV — light vehicle','LV — مركبة خفيفة')}</option><option value="HV">{t('HV — heavy vehicle','HV — مركبة ثقيلة')}</option></select><small>{t('Decides which event values (speeding, harsh braking …) apply to this vehicle.','تحدد قيم الأحداث (السرعة، الفرملة الشديدة …) التي تنطبق على هذه المركبة.')}</small></label>
               <label>{t('Model year','سنة الموديل')}<input type="number" min="1900" max="2100" step="1" value={year} onChange={e=>setYear(e.target.value)} disabled={!canEdit} placeholder="2025"/></label>
               <label>{t('Fleet / door number','رقم الأسطول / الباب')}<input maxLength={40} value={door} onChange={e=>setDoor(e.target.value)} disabled={!canEdit} placeholder="014"/></label>
               <label>{t('Vehicle ID','معرّف المركبة')}<input value={String(vehicle.id)} readOnly aria-readonly="true"/></label>
