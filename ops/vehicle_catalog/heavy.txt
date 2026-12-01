@@ -1,0 +1,112 @@
+# Heavy vehicles (trucks, tractor units, tippers, mixers, buses and coaches; over 3.5 tonnes gross weight): "Make: model, model, ...".
+# Hand-kept, written for the Saudi / Gulf market first and the world second. build_catalog.py adds the truck and bus models of the open
+# data set named in SOURCES.md on top of it. A make may appear here and in light.txt with different models (Toyota Hilux is light, Toyota
+# Coaster is heavy). Not in the list? The vehicle page always offers "Other".
+
+# --- Europe: trucks
+Mercedes-Benz: Actros, Antos, Arocs, Atego, Axor, Econic, eActros, Unimog, Zetros, 1317, 1418, 1620, 1624, 1635, 1828, 1844, 2528, 2635, 2644, 3340, 4140, 4144, Tourismo, Travego, Citaro, Conecto, Intouro, Integro, O 500, O 404, O 303, OF 1722
+Volvo: FE, FH, FH16, FL, FM, FMX, NH, F10, F12, F16, B7R, B8R, B9R, B11R, 7700, 7900, 8900, 9700, 9900, VAH, VHD, VNL, VNR, VNX
+Scania: 4-Series, G-Series, K-Series, L-Series, N-Series, P-Series, R-Series, S-Series, T-Series, Touring, Interlink, Irizar i6, OmniExpress, Citywide, 113, 124, 144, 164
+MAN: F2000, L2000, Lion's City, Lion's Coach, Lion's Intercity, M2000, TGA, TGL, TGM, TGS, TGX, SL, SR, NL
+DAF: 45 CF, 45 LF, 55 LF, 65 CF, 75 CF, 85 CF, 95 XF, CF, F, LF, XB, XC, XD, XF, XG, XG+, XD
+Iveco: Daily, Eurocargo, Eurostar, Eurotech, Hi-Way, Magirus, S-Way, Stralis, T-Way, Trakker, X-Way, Crossway, Evadys, Urbanway, Massif
+Renault Trucks: C, D, D Wide, K, Kerax, Magnum, Master, Midlum, Premium, T, T High, Trucks T
+Volkswagen: Constellation, Delivery, Meteor, Volksbus, Worker
+Ford Trucks: 1833, 2533, 3235, Cargo, F-LINE, F-MAX, F-MAX Dumper
+Tatra: 810, 815, Phoenix, T810, T815, T815-7
+Kamaz: 43118, 4326, 43253, 5490, 6520, 65115, 65222, 6580
+MAZ: 5440, 5516, 6430
+Ural: 4320, Next
+KrAZ: 6322, 65101, 6510
+Setra: S 411 HD, S 415 GT-HD, S 416 HDH, S 417, S 431 DT, S 511 HD, S 515 HD, S 516 HD, S 517 HD, MultiClass, TopClass, ComfortClass
+Neoplan: Centroliner, Cityliner, Jumbocruiser, Skyliner, Starliner, Tourliner, Trendliner
+Irizar: i4, i6, i6S, i8, ie bus, Century, PB
+Van Hool: A-Series, Astromega, CX, EX, TD, TDX, TX
+Solaris: Alpino, Trollino, Urbino, Vacanza
+VDL: Bova Futura, Citea, Futura, Synergy
+Alexander Dennis: Enviro200, Enviro300, Enviro400, Enviro500, Dart
+Optare: Solo, Tempo, Versa
+Wrightbus: Eclipse, Gemini, Kite, StreetDeck, StreetLite
+Plaxton: Cheetah, Elite, Leopard, Panther, Paragon
+Temsa: Avenue, Diamond, HD, LD, Maraton, MD9, Opalin, Prestij, Safari
+Otokar: Atlas, Doruk, Kent, Navigo, Sultan, Territo, Vectio
+BMC: Fatih, Levend, Pro 827, Pro 935, Probus, Procity, Professional, Tugra
+Karsan: Atak, e-Atak, e-Jest, Jest, Star
+Anadolu Isuzu: Citibus, Citiport, Grand Toro, Novo, Roybus, Turquoise, Visigo
+Ikarus: 250, 256, 260, 280, 415, 55
+Karosa: C 734, C 935, LC 936, Recreo
+Credo: Econell, Econell 12
+Marcopolo: Audace, G7, G8, Ideale, Paradiso, Torino, Viaggio, Volare
+Busscar: El Buss, Jum Buss, Vissta Buss
+Caio: Apache, Foz, Induscar, Millennium
+Comil: Campione, Svelto, Versatile
+Neobus: Mega, Road, Spectrum, Thunder+
+
+# --- Japan and Korea
+Toyota: Coaster, Dyna, ToyoAce
+Hino: 145, 155, 165, 185, 195, 238, 258, 268, 300 Series, 338, 500 Series, 700 Series, Dutro, FC, FD, FG, FL, FM, FS, GD, GH, Liesse, Poncho, Profia, Ranger, Rainbow, Selega, SH, XL Series
+Isuzu: Elf, F-Series, FRR, FSR, FTR, FVM, FVR, FVZ, Forward, Gala, Gala Mio, Giga, Giga CXZ, Giga CYZ, Giga EXR, Giga EXZ, Journey, N-Series, NLR, NMR, NPR, NPR-HD, NPS, NQR, NRR, Reach, Erga
+Mitsubishi Fuso: Aero Midi, Aero Queen, Aero Star, Canter, Canter FE, Canter FG, eCanter, Fighter, FK, FM, FP, FV, Rosa, Shogun, Super Great
+UD Trucks: Big Thumb, CD, CG, CK, Condor, Croner, CW, Kazet, MK, PK, Quester, Quon
+Nissan: Atlas, Cabstar, Civilian, Condor
+Hyundai: Aero City, Aero Express, Aero Town, Chorus, County, Gold, HD120, HD160, HD170, HD210, HD260, HD270, HD320, HD65, HD72, HD78, Mega Truck, Mighty, Pavise, Trago, Universe, Xcient
+Kia: Combi, Cosmos, Granbird
+Daewoo: BH, BS, BX
+
+# --- United States and Canada
+Freightliner: 108SD, 114SD, Argosy, B2, Business Class M2, Cascadia, Century Class, Classic, Columbia, Coronado, eCascadia, eM2, FL106, FL112, FLB, FLC, FLD120, FLD112, M2 106, M2 112, Sprinter
+Kenworth: C500, K100, K270, K370, K300, T170, T2000, T270, T300, T370, T400, T440, T470, T600, T660, T680, T700, T800, T880, W900, W990
+Peterbilt: 220, 320, 330, 335, 337, 340, 348, 357, 359, 365, 367, 379, 384, 386, 387, 389, 520, 535, 536, 537, 548, 567, 579, 587
+Mack: Anthem, B-Model, CH, CHU, CL, CS300P, CV, CXN, CXU, DM, Granite, LE, LR, MD, MR, MRU, Pinnacle, R-Model, RD, Superliner, TerraPro, Titan, Vision
+International: 3000, 3200, 4100, 4200, 4300, 4400, 4700, 4900, 7300, 7400, 7500, 7600, 8500, 8600, 9200i, 9400i, 9900i, CV, DuraStar, eMV, HV, HX, LoneStar, LT, MV, PayStar, ProStar, RH, TranStar, WorkStar
+Western Star: 3700, 3800, 4700, 4800, 4900, 4964, 5700, 6900, 47X, 49X, 57X
+Sterling: A9500, Acterra, AT9500, Bullet, L7500, L8500, L9500, LT9500, LT9513
+Navistar: 4000, 5000, 7000, 9000
+Ford: F-450, F-550, F-600, F-650, F-700, F-750, F-800, L-Series, Louisville, LCF, Cargo, CL-9000
+Chevrolet: Kodiak, Low Cab Forward, 4500, 5500, 6500, C4500, C5500, T-Series
+GMC: TopKick, T-Series, W-Series, Brigadier
+Ram: 4500, 5500
+Autocar: ACX, Xpert, Xpeditor, WX
+Crane Carrier: Centurion, LET
+Oshkosh: H, P, M1070, S-Series
+Pierce: Arrow XT, Dash, Enforcer, Lance, Quantum, Saber, Velocity
+Workhorse: Fastrack, FT1061, W Series
+Tesla: Semi
+Blue Bird: All American, BB Conventional, Micro Bird, TC2000, Vision, Wanderlodge
+Thomas Built: C2, EFX, HDX, MVP, Saf-T-Liner
+IC Bus: AE, BE, CE, HC, RE
+Gillig: BRT, Low Floor, Phantom
+New Flyer: C30LF, C35LF, C40LF, D30LF, D40LF, D60LF, Xcelsior, Xcelsior CHARGE
+Nova Bus: LFS, LFX, RTS
+Prevost: H3-45, X3-45, X3-45 Commuter
+Motor Coach Industries: D4005, D4505, D45 CRT LE, J3500, J4500
+
+# --- China
+Sinotruk: Golden Prince, Hohan, HOWO, HOWO A7, HOWO T5G, HOWO T7H, HOWO TX, Sitrak, Steyr
+Shacman: Delong, E6, F2000, F3000, H3000, L3000, M3000, X3000, X5000
+FAW: CA1, J5, J5P, J6, J6F, J6L, J6P, J7, Jiefang, JH6, Tiger V, Tiger VH, Tiger VR
+Dongfeng: Captain, Dolika, Duolika, Jinba, Kinland, Kingrun, Tianjin, Tianlong, Tianlong KL, Tianlong VL
+Foton: Aumark, Aumark S, Auman, Auman EST, Auman GTL, Auman TL, Forland, Ollin, Toano
+JAC: Gallop, HFC, K-Series, N-Series, N56, N75, N80, N120, N200, N350, X-Series, X200, X250
+JMC: Carrying, Kaiyun, Shunda
+Hongyan: C100, Genlyon, Jieshi, Kingkan
+Beiben: ND42, NG80, V3, V3ET
+XCMG: G9, Hanvan, NXG
+Yutong: E10, E12, T12, T13, U10, U12, ZK6107, ZK6118, ZK6122, ZK6129, ZK6858, ZK6902, ZK6938
+Higer: H92, KLQ6109, KLQ6129, KLQ6728, KLQ6902
+Golden Dragon: Cosmos, Dragon, Explorer, Grand Cosmos, Triumph, XML6122, XML6129, XML6603, XML6728, XML6902
+King Long: XMQ6119, XMQ6127, XMQ6129, XMQ6601, XMQ6728, XMQ6858, XMQ6900, XMQ6935
+Zhongtong: LCK6122, LCK6127, LCK6128, LCK6858, LCK6901
+Ankai: HFF6100, HFF6110, HFF6120, HFF6122, HFF6900
+BYD: K6, K7, K8, K9
+
+# --- India
+Tata: 407, 709, 1109, 1512, LPK, LPS, LPT, LPTA, Novus, Prima, Signa, Starbus, Ultra, Marcopolo
+Ashok Leyland: 1616, 2518, 3118, 4923, Avtr, Boss, Captain, Cheetah, Ecomet, Falcon, Haulage, Lynx, Oyster, Partner, U-Truck, Viking
+Eicher: Pro 1000, Pro 2000, Pro 3000, Pro 5000, Pro 6000, Pro 8000, Skyline, Starline, Terra 25
+BharatBenz: 1015R, 1217C, 1417R, 1617R, 1923R, 2523R, 2823R, 3123R, 3723R, 4228R, 5528TT
+Mahindra: Blazo X, Cruzio, Furio, Jayo, Loadking, Optimo, Tourister
+SML Isuzu: Prestige, Samrat, Sartaj
+
+# --- Russia
+GAZ: Gazon Next, Sadko Next, Valdai, Valdai Next

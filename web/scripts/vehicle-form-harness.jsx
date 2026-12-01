@@ -37,6 +37,7 @@ const VEHICLES = [
   { id: 2, company_id: 1, plate_number: 'DEF 5678', make_model: 'Hyundai Staria', year: null, door_number: null, odometer_km: null, assigned_driver_id: 3, vehicle_class: 'LV' },
 ];
 const COMPANY = 'Al Riadah Transport';
+const OTHER = '__other__'; // the value of "Other (not in the list)" in the make and model drop lists
 
 // ---------------------------------------------------------------- driving the page
 
@@ -52,6 +53,8 @@ const cancelButton = () => $('.nq-vehicle-editor .nq-ve-footer .nq-ve-cancel');
 const alertText = () => text($('.nq-vehicle-editor [role="alert"]'));
 const footerText = () => text($('.nq-ve-footer > span'));
 const optionTexts = (select) => $$('option', select).map((o) => text(o));
+// choosing in a drop list changes the lists that depend on it: give React time to draw them before the next step
+async function pick(el, value) { setValue(el, value); await sleep(40); }
 const root = createRoot(document.getElementById('root'));
 
 // every call the page makes to its owner, and every confirm() it raises
@@ -94,16 +97,36 @@ async function adding() {
   check('add: the breadcrumb says "New vehicle"', text($('.nq-ve-breadcrumb strong', page)) === 'New vehicle');
   check('add: there is no "Registered" badge and no Vehicle ID box (nothing exists yet)', !$('.nq-ve-availability', page) && !label('Vehicle ID'));
   check('add: the company is shown and cannot be changed', box('Company')?.readOnly === true && box('Company').value === COMPANY, box('Company') && box('Company').value);
-  check('add: every box is empty and the class is light', ['Plate number', 'Make and model', 'Model year', 'Fleet / door number', 'Odometer at registration'].every((name) => box(name) && box(name).value === '') && box('Vehicle class').value === 'LV');
+  check('add: every box is empty, make, model and year say nothing is chosen, and the type is light',
+    ['Plate number', 'Model year', 'Fleet / door number', 'Odometer at registration'].every((name) => box(name) && box(name).value === '') && box('Make').value === '' && box('Model *').value === '' && box('Vehicle type').value === 'LV');
+  check('add: the order is vehicle type, make, model, model year', (() => {
+    const order = ['Vehicle type', 'Make', 'Model *', 'Model year'].map((name) => label(name));
+    return order.every((el, i) => el && (i === 0 || (order[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)));
+  })());
   check('add: the odometer box can be typed in (it is the first reading, not a correction)', box('Odometer at registration').disabled === false);
   check('add: the odometer box says it is optional', text($('#nq-vehicle-odometer .nq-ve-info')).startsWith('Optional.'));
   check('add: "Add vehicle" is there but cannot be pressed while nothing is entered', saveButtons().length === 2 && saveButtons().every((b) => b.disabled && text(b) === 'Add vehicle'), saveButtons().map((b) => text(b)).join('|'));
   check('add: the footer says nothing is entered yet', footerText() === 'Nothing entered yet', footerText());
   const drivers = optionTexts(box('Assigned driver'));
   check('add: only free drivers of this company can be chosen', drivers.length === 2 && drivers[0].startsWith('Unassigned') && drivers[1].startsWith('Omar Saleh'), drivers.join(' | '));
-  check('add: the browser boxes carry the same limits as the server (plate 40, model 120, door 40, year 1900 to 2100)',
-    box('Plate number').maxLength === 40 && box('Make and model').maxLength === 120 && box('Fleet / door number').maxLength === 40 && box('Model year').min === '1900' && box('Model year').max === '2100');
-  check('add: plate and make/model are required', box('Plate number').required && box('Make and model').required && !box('Model year').required);
+  check('add: plate and door carry the server\'s limit of 40; make, model and year are drop lists', box('Plate number').maxLength === 40 && box('Fleet / door number').maxLength === 40 &&
+    ['Make', 'Model *', 'Model year'].every((name) => box(name) instanceof HTMLSelectElement));
+  check('add: only the plate is a required browser box; make and model are checked by the page in words', box('Plate number').required && !box('Make').required && !box('Model *').required && !box('Model year').required);
+  const years = optionTexts(box('Model year'));
+  check('add: the year list is "Not available / other", then 2040 down to 1990', years[0] === 'Not available / other' && years[1] === '2040' && years[years.length - 1] === '1990' && years.length === 1 + 2040 - 1990 + 1, `${years[0]} … ${years[years.length - 1]} (${years.length})`);
+  const lightMakes = optionTexts(box('Make'));
+  check('add: a light vehicle lists light makes, "Select make" first and "Other (not in the list)" last', lightMakes[0] === 'Select make' && lightMakes[lightMakes.length - 1] === 'Other (not in the list)' &&
+    ['Toyota', 'Hyundai', 'Nissan', 'Chevrolet', 'Mercedes-Benz', 'Changan'].every((m) => lightMakes.includes(m)) && !lightMakes.includes('Scania') && !lightMakes.includes('Kenworth') && lightMakes.length > 100, `${lightMakes.length} entries`);
+  check('add: the model list waits for the make', box('Model *').disabled === true && optionTexts(box('Model *')).join('|') === 'Select the make first|Other (not in the list)');
+  await pick(box('Make'), 'Toyota');
+  const toyotaModels = optionTexts(box('Model *'));
+  check('add: choosing Toyota lists its light models, then Other', box('Model *').disabled === false && toyotaModels[0] === 'Select model' && ['Camry', 'Hilux', 'Land Cruiser'].every((m) => toyotaModels.includes(m)) &&
+    !toyotaModels.includes('Coaster') && toyotaModels[toyotaModels.length - 1] === 'Other (not in the list)', `${toyotaModels.length} entries`);
+  await pick(box('Vehicle type'), 'HV');
+  const heavyMakes = optionTexts(box('Make'));
+  const heavyToyota = optionTexts(box('Model *'));
+  check('add: switching to heavy lists heavy makes; the make stays when it is in both lists, with that list\'s models', box('Make').value === 'Toyota' && ['Scania', 'Isuzu', 'Yutong', 'Sinotruk', 'Hino'].every((m) => heavyMakes.includes(m)) &&
+    !heavyMakes.includes('Ferrari') && !heavyMakes.includes('Chery') && heavyToyota.includes('Coaster') && !heavyToyota.includes('Camry'), heavyToyota.join('|'));
 
   setValue(box('Plate number'), '  XYZ 987 ');
   await waitFor(() => !saveButtons()[0].disabled);
@@ -111,13 +134,27 @@ async function adding() {
   check('add: the footer says it is not saved yet', footerText() === 'Not saved yet', footerText());
 
   // refusals: the browser's own checks first, then the page's rule (the browser's check is skipped to reach it)
-  setValue(box('Make and model'), 'Camry');
-  setValue(box('Model year'), '1800');
-  check('add: the browser refuses a year before 1900 (the box says so)', box('Model year').validity.rangeUnderflow === true);
   submitWithoutBrowserChecks();
   await waitFor(() => alertText());
-  check('add: the page refuses a year before 1900 in words, and nothing is sent', alertText() === 'Enter a valid model year (1900–2100).' && calls.created.length === 0, alertText());
-  setValue(box('Model year'), '2024');
+  check('add: a make without a model is refused in words, and nothing is sent', alertText() === 'Choose the model from the list, or choose Other and type it.' && calls.created.length === 0, alertText());
+  await pick(box('Model *'), OTHER);
+  check('add: choosing Other for the model shows a box to type it, up to 69 characters', box('Type the model')?.maxLength === 69 && box('Type the model').value === '');
+  submitWithoutBrowserChecks();
+  await waitFor(() => alertText() === 'Type the model.');
+  check('add: Other without a typed model is refused in words', alertText() === 'Type the model.' && calls.created.length === 0, alertText());
+  await pick(box('Make'), '');
+  submitWithoutBrowserChecks();
+  await waitFor(() => alertText().startsWith('Choose the make'));
+  check('add: no make is refused in words', alertText() === 'Choose the make from the list, or choose Other and type it.' && calls.created.length === 0, alertText());
+  await pick(box('Make'), OTHER);
+  check('add: choosing Other for the make shows a box to type it (50 characters) and a box for the model (69), no model list', box('Type the make')?.maxLength === 50 && box('Type the model')?.maxLength === 69 && !label('Model *'));
+  submitWithoutBrowserChecks();
+  await waitFor(() => alertText().startsWith('Choose the make'));
+  check('add: Other without a typed make is refused in words', alertText() === 'Choose the make from the list, or choose Other and type it.' && calls.created.length === 0, alertText());
+  await pick(box('Make'), 'Isuzu');
+  await pick(box('Model *'), 'NPR');
+  await pick(box('Model year'), '2024');
+  check('add: Isuzu NPR 2024 is chosen from the lists and shown in the preview', box('Make').value === 'Isuzu' && box('Model *').value === 'NPR' && box('Model year').value === '2024' && text($('.nq-ve-preview small')) === 'Isuzu NPR', text($('.nq-ve-preview small')));
   setValue(box('Odometer at registration'), '-5');
   check('add: the browser refuses a negative odometer', box('Odometer at registration').validity.rangeUnderflow === true);
   submitWithoutBrowserChecks();
@@ -126,10 +163,9 @@ async function adding() {
 
   // a good vehicle, one press
   setValue(box('Fleet / door number'), ' 014 ');
-  setValue(box('Vehicle class'), 'HV');
   setValue(box('Assigned driver'), '4');
   setValue(box('Odometer at registration'), '85000.5');
-  check('add: the choices are shown in the boxes', box('Vehicle class').value === 'HV' && box('Assigned driver').value === '4');
+  check('add: the choices are shown in the boxes', box('Vehicle type').value === 'HV' && box('Assigned driver').value === '4');
   submit();
   await waitFor(() => saveButtons()[0].disabled && text(saveButtons()[0]) === 'Adding…', 1500);
   check('add: while it is being added the button says so and cannot be pressed again', saveButtons().every((b) => b.disabled && text(b) === 'Adding…'), saveButtons().map((b) => text(b)).join('|'));
@@ -137,7 +173,7 @@ async function adding() {
   await waitFor(() => calls.created.length >= 1);
   await sleep(300);
   check('add: one press sends one request, with every field, empty ones as null', calls.created.length === 1 && JSON.stringify(calls.created[0]) === JSON.stringify({
-    company_id: 1, plate_number: 'XYZ 987', make_model: 'Camry', year: 2024, door_number: '014', assigned_driver_id: 4, odometer_km: 85000.5, vehicle_class: 'HV',
+    company_id: 1, plate_number: 'XYZ 987', make_model: 'Isuzu NPR', year: 2024, door_number: '014', assigned_driver_id: 4, odometer_km: 85000.5, vehicle_class: 'HV',
   }), JSON.stringify(calls.created[0]));
   check('add: the error that was shown is gone once it is sent', alertText() === '');
   layout('add');
@@ -146,13 +182,14 @@ async function adding() {
 async function addingRefused() {
   await show({ k: 'add-refused', vehicle: null, failCreate: 'Plate number already exists' });
   setValue(box('Plate number'), 'ABC 1234');
-  setValue(box('Make and model'), 'Toyota');
+  await pick(box('Make'), 'Toyota');
+  await pick(box('Model *'), 'Camry');
   const before = calls.created.length;
   submit();
   await waitFor(() => alertText());
   await sleep(60);
   check('add refused: the server\'s reason is shown on the page', alertText() === 'Plate number already exists', alertText());
-  check('add refused: what was typed is still there and the page can be tried again', box('Plate number').value === 'ABC 1234' && box('Make and model').value === 'Toyota' && !saveButtons()[0].disabled && calls.created.length === before);
+  check('add refused: what was typed is still there and the page can be tried again', box('Plate number').value === 'ABC 1234' && box('Make').value === 'Toyota' && box('Model *').value === 'Camry' && !saveButtons()[0].disabled && calls.created.length === before);
 }
 
 async function addingNothingToSave() {
@@ -186,13 +223,15 @@ async function editing(canCorrectOdometer, name) {
   const n = (what) => `edit (${name}): ${what}`;
   check(n('it is the same page with the edit wording and the vehicle'), text($('h2', page)).startsWith('Edit vehicle') && text($('h2', page)).includes('ABC 1234') && text($('.nq-ve-breadcrumb strong', page)) === 'ABC 1234', text($('h2', page)));
   check(n('the "Registered" badge and the Vehicle ID are shown'), !!$('.nq-ve-availability', page) && box('Vehicle ID')?.value === '1');
-  check(n('the boxes hold the vehicle as it is recorded'), box('Plate number').value === 'ABC 1234' && box('Make and model').value === 'Toyota Hilux' && box('Model year').value === '2022' && box('Fleet / door number').value === '014' && box('Vehicle class').value === 'HV' && box('Assigned driver').value === '7' && box('Current odometer').value === '85000.5');
+  check(n('the boxes hold the vehicle as it is recorded: Toyota, and "Hilux" typed under Other because the heavy list has no Hilux'),
+    box('Plate number').value === 'ABC 1234' && box('Vehicle type').value === 'HV' && box('Make').value === 'Toyota' && box('Model *').value === OTHER && box('Type the model').value === 'Hilux' &&
+    box('Model year').value === '2022' && box('Fleet / door number').value === '014' && box('Assigned driver').value === '7' && box('Current odometer').value === '85000.5');
   check(n('there is nothing to save yet'), saveButtons().every((b) => b.disabled && text(b) === 'Save all changes') && footerText() === 'All fields are up to date', footerText());
   check(n('the odometer box is open only for a super administrator'), box('Current odometer').disabled === !canCorrectOdometer);
   const drivers = optionTexts(box('Assigned driver'));
   check(n('the drivers offered are the free ones and the driver already assigned'), drivers.length === 3 && drivers.some((d) => d.startsWith('Sami Nasser')) && drivers.some((d) => d.startsWith('Omar Saleh')) && !drivers.some((d) => d.startsWith('Ali Hassan')) && !drivers.some((d) => d.includes('Another Company')), drivers.join(' | '));
 
-  setValue(box('Make and model'), 'Toyota Land Cruiser');
+  setValue(box('Type the model'), 'Land Cruiser');
   await waitFor(() => !saveButtons()[0].disabled);
   check(n('a change enables Save and the footer says so'), !saveButtons()[0].disabled && footerText() === 'Unsaved changes', footerText());
   const savedBefore = calls.saved.length;
@@ -219,7 +258,8 @@ async function editing(canCorrectOdometer, name) {
   }
 
   await show({ k: `edit-class-${name}`, vehicle: VEHICLES[0], canCorrectOdometer });
-  setValue(box('Vehicle class'), 'LV');
+  await pick(box('Vehicle type'), 'LV');
+  check(n('switching the type keeps the name: it is still Toyota Hilux and nothing about it is pending'), box('Make').value === 'Toyota' && text($('.nq-ve-preview small')) === 'Toyota Hilux', text($('.nq-ve-preview small')));
   setValue(box('Assigned driver'), '');
   const before = calls.saved.length;
   submit();
@@ -232,6 +272,37 @@ async function editing(canCorrectOdometer, name) {
   await sleep(50);
   check(n('Cancel with a change asks with the edit wording'), confirms.length === confirmsBefore + 1 && confirms[confirms.length - 1] === 'Discard unsaved vehicle changes?', confirms[confirms.length - 1]);
   layout(`edit ${name}`);
+}
+
+async function editingOlderName() {
+  const older = { id: 3, company_id: 1, plate_number: 'OLD 111', make_model: 'toyota camry 2020 white', year: 1985, door_number: null, odometer_km: 1000, assigned_driver_id: null, vehicle_class: 'LV' };
+  await show({ k: 'edit-older', vehicle: older });
+  check('older name: a free-text name that is not a choice from the lists is shown as typed text under Other', box('Make').value === OTHER && box('Type the make').value === 'toyota camry 2020 white' && box('Type the model').value === '');
+  check('older name: a year outside 1990-2040 is kept as one more choice and stays selected', box('Model year').value === '1985' && optionTexts(box('Model year')).includes('1985'));
+  check('older name: opening it changes nothing, so there is nothing to save', saveButtons().every((b) => b.disabled) && footerText() === 'All fields are up to date', footerText());
+  setValue(box('Fleet / door number'), '9');
+  await waitFor(() => !saveButtons()[0].disabled);
+  const before = calls.saved.length;
+  submit();
+  await waitFor(() => calls.saved.length === before + 1);
+  check('older name: changing only the door sends only the door; the name and the year are not touched', JSON.stringify(calls.saved[calls.saved.length - 1]) === JSON.stringify({ door_number: '9' }), JSON.stringify(calls.saved[calls.saved.length - 1]));
+}
+
+async function editingClassSwitch() {
+  await show({ k: 'edit-switch', vehicle: VEHICLES[1] });
+  check('class switch: Hyundai Staria is Hyundai and Staria from the light lists', box('Make').value === 'Hyundai' && box('Model *').value === 'Staria' && box('Vehicle type').value === 'LV');
+  await pick(box('Vehicle type'), 'HV');
+  check('class switch: heavy has Hyundai but not Staria, so Staria is kept as typed text under Other', box('Make').value === 'Hyundai' && box('Model *').value === OTHER && box('Type the model').value === 'Staria' && !saveButtons()[0].disabled);
+  const before = calls.saved.length;
+  submit();
+  await waitFor(() => calls.saved.length === before + 1);
+  check('class switch: only the type is sent; the name Hyundai Staria is not rewritten', JSON.stringify(calls.saved[calls.saved.length - 1]) === JSON.stringify({ vehicle_class: 'HV' }), JSON.stringify(calls.saved[calls.saved.length - 1]));
+  await show({ k: 'edit-switch-make', vehicle: VEHICLES[1] });
+  await pick(box('Make'), 'Kia');
+  check('class switch: choosing another make starts the model again', box('Make').value === 'Kia' && box('Model *').value === '' && !saveButtons()[0].disabled);
+  submit();
+  await waitFor(() => alertText());
+  check('class switch: a make without a model is refused for an existing vehicle too', alertText() === 'Choose the model from the list, or choose Other and type it.', alertText());
 }
 
 async function editingRefused() {
@@ -250,6 +321,8 @@ async function arabic() {
   check('Arabic add: the page is right-to-left', page.getAttribute('dir') === 'rtl' && getComputedStyle(page).direction === 'rtl');
   check('Arabic add: the heading, the breadcrumb and the button are in Arabic', text($('h2', page)) === 'إضافة مركبة' && text($('.nq-ve-breadcrumb strong', page)) === 'مركبة جديدة' && saveButtons().every((b) => text(b) === 'إضافة المركبة'), text($('h2', page)));
   check('Arabic add: the footer is in Arabic', footerText() === 'لم يُدخل شيء بعد', footerText());
+  check('Arabic add: type, make, model and year are in Arabic, with an Arabic "Other" and "not available"', box('نوع المركبة')?.value === 'LV' && optionTexts(box('الشركة المصنعة'))[0] === 'اختر الشركة المصنعة' &&
+    optionTexts(box('الشركة المصنعة')).slice(-1)[0] === 'أخرى (غير موجودة في القائمة)' && optionTexts(box('سنة الموديل'))[0] === 'غير متوفرة / أخرى');
   setValue(box('رقم اللوحة'), 'Q');
   confirmAnswer = false;
   click(cancelButton());
@@ -263,11 +336,11 @@ async function arabic() {
 
 (async () => {
   await sleep(100);
-  if (BREAK === 'wide') { const style = document.createElement('style'); style.textContent = '.nq-ve-fields input{min-width:1400px !important}'; document.head.appendChild(style); }
+  if (BREAK === 'wide') { const style = document.createElement('style'); style.textContent = '.nq-ve-fields input,.nq-ve-fields select{min-width:1400px !important}'; document.head.appendChild(style); }
   for (const [name, run] of [
     ['adding', adding], ['adding, refused', addingRefused], ['adding, nothing to save', addingNothingToSave], ['adding, cancel', addingCancel],
     ['editing as a manager', () => editing(false, 'manager')], ['editing as a super administrator', () => editing(true, 'super administrator')],
-    ['editing, refused', editingRefused], ['Arabic', arabic],
+    ['editing, older name', editingOlderName], ['editing, class switch', editingClassSwitch], ['editing, refused', editingRefused], ['Arabic', arabic],
   ]) {
     try { await run(); } catch (error) { check(`the ${name} checks ran to the end`, false, error && error.stack ? error.stack : error); }
   }

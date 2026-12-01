@@ -52,9 +52,16 @@ def test_the_boxes_stop_the_typing_the_server_would_refuse():
     assert re.search(r"plate_number: str = Field\(min_length=1, max_length=40\)", SCHEMAS)
     assert re.search(r"door_number: str \| None = Field\(default=None, max_length=40\)", SCHEMAS)
     assert "maxLength={40} value={form.plate}" in EDITOR
-    assert "maxLength={120} value={form.model}" in EDITOR
     assert "maxLength={40} value={form.door}" in EDITOR
-    assert 'min="1900" max="2100"' in EDITOR
+    # make and model are drop lists; what can be typed under "Other" (50 + space + 69) always fits the server's 120
+    assert "maxLength={MAX_MAKE_OTHER} value={form.makeOther}" in EDITOR
+    assert EDITOR.count("maxLength={MAX_MODEL_OTHER} value={form.modelOther}") == 2
+    catalog = (WEB / "vehicleCatalog.ts").read_text(encoding="utf-8")
+    other, model_other, total = (int(re.search(rf"export const {name} = (\d+)", catalog).group(1)) for name in ("MAX_MAKE_OTHER", "MAX_MODEL_OTHER", "MAX_MAKE_MODEL"))
+    assert other + 1 + model_other == total == 120
+    assert "max_length=120" in RECORDS.split("class VehicleEdit", 1)[1].split("make_model", 1)[1][:60]
+    # the year is a drop list of 1990-2040 (plus an older or newer year already stored); the page still refuses what the server would
+    assert "<select value={form.year}" in EDITOR and "yearOptions(" in EDITOR
     assert "MIN_YEAR = 1900" in FORM and "MAX_YEAR = 2100" in FORM
     assert "ge=1900,le=2100" in RECORDS
 
@@ -105,8 +112,10 @@ def test_the_driver_choice_is_limited_to_free_drivers_of_the_same_company_in_bot
     assert "Driver must belong to the vehicle company" in DIRECTORY, "the server refuses another company's driver as well"
 
 
-def test_the_form_module_has_no_imports_and_the_tests_run_in_ci():
-    assert not re.search(r"^\s*import\s", FORM, re.M), "no imports, so plain Node can test it"
+def test_the_form_module_imports_only_the_catalogue_and_the_tests_run_in_ci():
+    imports = re.findall(r"^\s*import\s.*?from\s+'([^']+)'", FORM, re.M)
+    assert imports == ["./vehicleCatalog.ts"], imports  # a .ts ending so plain Node can run it; tsconfig allows it
+    assert '"allowImportingTsExtensions": true' in (ROOT / "web" / "tsconfig.json").read_text(encoding="utf-8")
     for forbidden in ("fetch(", "localStorage", "sessionStorage", "document.", "window."):
         assert forbidden not in FORM, forbidden
     assert "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts" in CI
