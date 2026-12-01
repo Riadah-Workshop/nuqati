@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, delete, text, bindparam
 from .config import settings
+from .billing_gate import billing_gate
 from .db import Base, engine, get_db
 from .models import Company, Driver, Vehicle, OdometerReading, Trip, MaintenanceSchedule, User, DriverMetadata
 from .schemas import CompanyCreate, CompanyOut, DriverCreate, DriverOut, VehicleCreate, VehicleOut, OdometerCreate, OdometerOut, MaintenanceScheduleUpsert, MaintenanceScheduleOut
@@ -32,7 +33,8 @@ _mfa.validate_settings()  # fail fast on a malformed NUQATI_MFA_* setting (see a
 _docs_enabled = os.environ.get('NUQATI_ENABLE_API_DOCS', '').strip().lower() in ('1', 'true', 'yes')
 app = FastAPI(title=settings.app_name, version="0.1.0", description="Nuqati fleet and driver performance API",
               docs_url='/docs' if _docs_enabled else None, redoc_url='/redoc' if _docs_enabled else None,
-              openapi_url='/openapi.json' if _docs_enabled else None)
+              openapi_url='/openapi.json' if _docs_enabled else None,
+              dependencies=[Depends(billing_gate)])  # pauses changes for a company whose subscription has ended (billing_gate.py)
 from .whatsapp import router as whatsapp_router
 app.include_router(whatsapp_router)
 
