@@ -68,7 +68,8 @@ def test_the_app_writes_what_the_recorder_did_to_app_diagnostics():
     assert "lastGeofenceLogAt).inSeconds>=60" in MAIN, "once a minute, not every poll"
 
 
-def test_the_app_still_shows_a_fresh_crossing_itself_while_it_is_open():
-    # unchanged by this fix: with the app open iOS shows no notification posted by the recorder, the app shows it under the same number
-    assert "unawaited(showViolationAlert(zoneText,1000000+zoneSeq,title:nuqatiGeofenceTitle(language)));" in MAIN
+def test_the_app_still_shows_a_fresh_crossing_card_while_it_is_open():
+    # the notification is the recorder's and iOS shows it with the app open (NuqatiNotificationPresenter); the app only fills its own card
+    assert "unawaited(showViolationAlert(zoneText" not in MAIN, "a second notification under the same number would show twice"
+    assert "if(mounted)setState(()=>alert=zoneText);" in MAIN
     assert "zoneAge>=0&&zoneAge<=20&&notificationsEnabled&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed" in MAIN

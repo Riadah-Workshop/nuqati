@@ -2303,7 +2303,7 @@ Future<void> checkTrackingRequirements() async {
  void _scheduleOfficialScoreCheck() {}
  @override void initState(){super.initState();updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) { if(mounted && token.isNotEmpty && !privacyMode) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
       // One line a minute while a trip is recorded, numbers only (no position): shows in Maintenance > App Diagnostics whether the phone is counting distance and why not.
-      if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh notifications=${state['notification_auth']} last_alert_error=${state['last_alert_error']} limit_kmh=${state['limit_kmh']} peak_kmh=${((state['peak_speed_kmh'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} brake_limit=${state['brake_limit_ms2']} peak_brake=${((state['peak_brake_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} accel_limit=${state['accel_limit_ms2']} peak_accel=${((state['peak_accel_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} policy=${state['policy_loaded']} zones=${state['zone_count']}'));}
+      if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh notifications=${state['notification_auth']} last_alert_error=${state['last_alert_error']} presenter=${state['presenter']} stopped_notice=${state['stopped_notice']} trip_notices=${state['trip_notices']} limit_kmh=${state['limit_kmh']} peak_kmh=${((state['peak_speed_kmh'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} brake_limit=${state['brake_limit_ms2']} peak_brake=${((state['peak_brake_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} accel_limit=${state['accel_limit_ms2']} peak_accel=${((state['peak_accel_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} policy=${state['policy_loaded']} zones=${state['zone_count']}'));}
       // With no trip: once in 5 minutes, what decides whether a closed app starts a trip by itself (numbers and words only, no position).
       if(Platform.isIOS&&id==null&&DateTime.now().difference(lastIdleLogAt).inMinutes>=5){lastIdleLogAt=DateTime.now();unawaited(nuqatiLog('IOS_WAKE_STATE location=${state['location_auth']} fence=${state['fence']} fence_error=${state['fence_error']} regions=${state['regions']} started_by_ios=${state['launched_by_system']} wakes=${state['wake_count']} last_wake=${state['last_wake_source']} last_wake_age_s=${state['last_wake_age_s']}'));}
       // A start by iOS itself (the app was closed) is written once, so the diagnostics show how often it happens.
@@ -2312,9 +2312,9 @@ Future<void> checkTrackingRequirements() async {
        if(lastLoggedWakeCount>=0)unawaited(nuqatiLog('IOS_WOKEN_BY_LOCATION source=${state['last_wake_source']} wakes=$wakeCount'));
        lastLoggedWakeCount=wakeCount;
       }
-      // A new driving warning from the recorder. With the app open iOS does not show the notification the recorder posts, so the app shows
-      // the warning itself, under the same notification number (100000 + the event's number): never twice. Only a warning from the last
-      // 20 seconds, so opening the app does not replay old ones. With the app in the background the recorder's own notification shows.
+      // A new driving warning from the recorder. The notification itself is the recorder's and iOS shows it with the app open as well as in
+      // the background (NuqatiNotificationPresenter in the Swift recorder), so the app only puts the words in its own warning card. Only a
+      // warning from the last 20 seconds, so opening the app does not replay old ones.
       final recent=state['recent_events'];
       if(Platform.isIOS&&recent is List){
        for(final raw in recent){
@@ -2326,11 +2326,10 @@ Future<void> checkTrackingRequirements() async {
         if(eventAge>=0&&eventAge<=20&&notificationsEnabled&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed){
          final warning=nuqatiViolationText(language,(raw['kind']??'').toString());
          notifyDriver(warning,severe:true);
-         unawaited(showViolationAlert(warning,100000+eventId));
         }
        }
       }
-      // A geofence crossing: shown the same way, under the notification number the recorder gave it (1,000,000 + its number).
+      // A geofence crossing: the same way, the notification is the recorder's (1,000,000 + its number) and the app only shows the card.
       final zoneSeq=(state['geofence_seq'] as num?)?.toInt()??0;
       if(Platform.isIOS&&zoneSeq>0&&zoneSeq!=lastShownGeofenceSeq){
        lastShownGeofenceSeq=zoneSeq;
@@ -2338,7 +2337,6 @@ Future<void> checkTrackingRequirements() async {
        if(zoneAge>=0&&zoneAge<=20&&notificationsEnabled&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed){
         final zoneText=nuqatiGeofenceText(language,(state['geofence_name']??'').toString(),state['geofence_inside']==true,(state['geofence_limit_kmh'] as num?)?.toDouble()??0.0);
         if(mounted)setState(()=>alert=zoneText);
-        unawaited(showViolationAlert(zoneText,1000000+zoneSeq,title:nuqatiGeofenceTitle(language)));
        }
       }
       // What the recorder did with the company's geofences, written to App Diagnostics: a crossing (and whether it was announced or why not),
