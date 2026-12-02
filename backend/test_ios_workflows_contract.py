@@ -40,14 +40,15 @@ def test_every_ios_workflow_uses_the_shared_project_preparation():
     assert "nuqati_icon_ios.png" in action and "remove_alpha_ios: true" in action
 
 
-def test_ci_starts_both_apps_on_a_simulator_for_changes_that_can_affect_ios():
+def test_ci_starts_the_driver_app_on_a_simulator_for_changes_that_can_affect_ios():
     ci = _workflow("ci-ios.yml")
     paths = ci[True]["pull_request"]["paths"]
     for needed in ("driver_app/**", "manager_app/**", "ops/ios/**", ".github/actions/ios-project/**", ".github/workflows/ci-ios.yml"):
         assert needed in paths, needed
     job = ci["jobs"]["ios"]
     assert job["runs-on"].startswith("macos")
-    assert sorted(job["strategy"]["matrix"]["app"]) == ["driver", "manager"]
+    # the manager app is paused at the owner's request (2026-12-03, scarce macOS runners); the driver app, which holds the Swift recorder, must stay
+    assert "driver" in job["strategy"]["matrix"]["app"]
     assert job["strategy"]["fail-fast"] is False
     text = _text(WORKFLOWS / "ci-ios.yml")
     assert "xcrun simctl boot" in text and "xcrun simctl bootstatus" in text
