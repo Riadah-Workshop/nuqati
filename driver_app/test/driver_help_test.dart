@@ -228,15 +228,20 @@ void main() {
     });
 
     testWidgets('the words follow the language', (tester) async {
+      // The bar shows only the three words (little text on the home screen); the hint is for a screen reader.
       for (final entry in {
         'en': ['Messages · My vehicle · My awards', 'Pull down to show'],
         'ar': ['الرسائل · مركبتي · جوائزي', 'اسحب للأسفل للإظهار'],
         'ur': ['پیغامات · میری گاڑی · میرے اعزازات', 'دکھانے کے لیے نیچے کھینچیں'],
       }.entries) {
         await tester.pumpWidget(MaterialApp(home: Scaffold(body: panelWith(open: false, language: entry.key))));
-        for (final text in entry.value) {
-          expect(find.text(text), findsOneWidget, reason: '${entry.key}: $text');
-        }
+        expect(find.text(entry.value[0]), findsOneWidget, reason: '${entry.key}: ${entry.value[0]}');
+        expect(find.text(entry.value[1]), findsNothing, reason: '${entry.key}: the hint is not written on the screen');
+        expect(
+          find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '').contains(entry.value[1])),
+          findsOneWidget,
+          reason: '${entry.key}: the hint is in the screen reader label',
+        );
       }
     });
   });

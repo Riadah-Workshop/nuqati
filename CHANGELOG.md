@@ -5,6 +5,13 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the driver home screen follows the phone (iPhone and Android) and says less
+
+- **Layout from width and height.** `NuqatiScreen` (`driver_app/nuqati_adaptive.dart`) turns the real size of the screen into "tight" (height under 700 or width under 350 dp: a small iPhone or Android phone, a phone held sideways, a split screen), normal, or roomy (a tablet). Panel and page padding, the bottom bar (56 dp tight, 64 normal), the tile heights and the big speed number follow it; the score ring also stays within about a fifth of the screen height (never below 112 dp). The live counters are narrower tiles in even rows (three and two, not four and one).
+- **Less text.** The driver card is one compact card: name, then icons with short texts (company, plate, model, door, odometer) instead of "Company:", "Vehicle:", "Model:", "Door number:", "Odometer: ... (live estimate)"; a running trip puts "≈" in front of the odometer. The trip row reads "Trip #5 · Live" (was "Trip #5 · Trip in progress"), "Ends in 12 s"; the "MY SAFE TRIP" heading, the "pull down to show" line under the iPhone handle (still read by screen readers) and the "By Al-Riadah Workshop" line in the app bar (still on the sign-in screen) are gone; the points rule and the footer are shorter, in English, Arabic and Urdu.
+- Tests: `adaptive_layout_test.dart` now also renders the driver card in three languages on nine screens (including a small iPhone and a phone held sideways) at six font sizes, and checks the screen classes and the ring's height limit; `test_driver_adaptive_layout_contract.py` pins the wiring and the shorter texts.
+- Not proven here: how it looks and whether the trip screen fits without scrolling on a real phone (`docs/IOS.md` section 5 item 15).
+
 ### Fixed: the iPhone stopped uploading with the screen locked
 
 - **Cause.** The app keeps its sign-in token, the driver and vehicle it records for, the driving policy and its switches in the iPhone keychain, and the plugin's default there is "readable only while the phone is unlocked". The recorder keeps the app running in the background, so the upload service and the heartbeat did run with the screen locked, but every keychain read failed: no token and no recording owner, so nothing was sent (the dashboard showed the driver as stale) until the phone was unlocked. With the phone unlocked and the app in the background everything worked, so the first test looked fine.

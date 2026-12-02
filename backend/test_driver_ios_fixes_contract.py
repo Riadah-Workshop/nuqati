@@ -120,7 +120,10 @@ def test_the_native_recorder_warns_when_low_power_mode_is_turned_on_with_the_app
 
 def test_the_layout_follows_the_iphone_safe_area_and_page_width():
     assert "SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(" in MAIN
-    assert "EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth),18,nuqatiPageSidePadding(box.maxWidth),18)" in MAIN
+    # the side padding still comes from nuqatiPageSidePadding (one readable column on a wide screen); the top and bottom gaps and the
+    # minimum side padding now also follow the screen class (NuqatiScreen, see test_driver_adaptive_layout_contract.py)
+    assert ("EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),"
+            "nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18))") in MAIN
     assert "padding:const EdgeInsets.all(18),children:[const SizedBox(height:10)" not in MAIN, "the old fixed page padding must not return"
 
 
