@@ -55,8 +55,10 @@ def test_the_app_delegate_hands_the_launch_to_the_recorder_before_any_screen_exi
 
 def test_a_launch_by_a_location_event_resumes_the_recorder_and_is_counted():
     launched = _swift_function("func launched(byLocationEvent: Bool) {")
-    assert "launchedBySystem = byLocationEvent && UIApplication.shared.applicationState != .active" in launched
-    assert 'noteWake("relaunch")' in launched
+    # a start in the background counts with or without the location key (Apple: the key is not present on every such launch)
+    assert "let inBackground = UIApplication.shared.applicationState == .background" in launched
+    assert "launchedBySystem = inBackground || (byLocationEvent && UIApplication.shared.applicationState != .active)" in launched
+    assert 'noteWake(byLocationEvent ? "relaunch" : "relaunch_no_key")' in launched
     assert "resumeIfOwned()" in launched and "startWatchdog()" in launched
     resume = _swift_function("private func resumeIfOwned() {")
     assert "driverId > 0 && companyId > 0 && vehicleId > 0 && !privacy" in resume and "startTracking()" in resume
@@ -74,14 +76,16 @@ def test_tracking_asks_ios_to_start_the_app_again_with_two_services():
     fence = _swift_function("private func refreshWakeFence(around fix: CLLocation) {")
     assert "locationAuth == .authorizedAlways" in fence, "a fence needs Always access"
     assert "CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self)" in fence
-    assert "CLCircularRegion(center: fix.coordinate, radius: 150, identifier: wakeRegionId)" in fence
+    # two circles around the same place: 150 m, and 500 m as the backup where small circles are reported late
+    assert "for (identifier, radius) in [(wakeRegionId, 150.0), (wideRegionId, 500.0)] {" in fence
+    assert "CLCircularRegion(center: fix.coordinate, radius: radius, identifier: identifier)" in fence
     assert "region.notifyOnEntry = false" in fence and "region.notifyOnExit = true" in fence
     assert "location.startMonitoring(for: region)" in fence
     assert "fix.distance(from: center) < 80" in fence, "the fence is not moved for every fix"
     assert "Date().timeIntervalSince(fenceSetAt) >= 30" in fence
     # leaving the fence resumes the recorder and frees the fence for the next stop; a refused fence is kept for the diagnostics
     exit_ = _swift_function("func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {")
-    assert 'noteWake("region_exit")' in exit_ and "resumeIfOwned()" in exit_ and "fenceCenter = nil" in exit_
+    assert '"wide_region_exit" : "region_exit")' in exit_ and "resumeIfOwned()" in exit_ and "fenceCenter = nil" in exit_
     failed = _swift_function("func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {")
     assert "fenceError =" in failed
 
@@ -128,7 +132,8 @@ def test_the_status_says_what_decides_a_start_by_itself():
 
 def test_the_app_writes_what_decides_a_start_by_itself_without_a_position():
     idle = MAIN[MAIN.index("IOS_WAKE_STATE location="): MAIN.index("\n", MAIN.index("IOS_WAKE_STATE location="))]
-    assert re.findall(r"(\w+)=", idle) == ["location", "fence", "fence_error", "regions", "started_by_ios", "wakes", "last_wake", "last_wake_age_s"]
+    assert re.findall(r"(\w+)=", idle) == ["location", "fence", "fence_error", "regions", "started_by_ios", "wakes", "last_wake", "last_wake_age_s",
+                                             "bg_session", "service_session", "live_update_age_s", "live_update_error"]
     assert "Platform.isIOS&&id==null&&DateTime.now().difference(lastIdleLogAt).inMinutes>=5" in MAIN
     assert "IOS_WOKEN_BY_LOCATION source=${state['last_wake_source']} wakes=$wakeCount" in MAIN
     for forbidden in ("latitude", "longitude", "lat=", "lon="):
