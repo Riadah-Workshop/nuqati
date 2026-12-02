@@ -31,10 +31,45 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 // records into the existing, acknowledged backend queue only while the UI runs.
 const nuqatiNative = MethodChannel('nuqati/native_tracking');
 const nuqatiNativeIdOffset = 1000000000000;
+// Where the app keeps its sign-in token, the driver and vehicle it records for, and its switches.
+// On iPhone the keychain default is "readable only while the phone is unlocked". The upload service and the heartbeat run while the screen is
+// locked (the recorder keeps the app alive in the background), and every read failed there: no token, no recording owner, so nothing was sent
+// until the driver unlocked the phone. "After first unlock" keeps the entries readable from then on, which is what background work needs. The
+// option does nothing on Android.
+const nuqatiSecureStorage=FlutterSecureStorage(iOptions:IOSOptions(accessibility:KeychainAccessibility.first_unlock));
+const nuqatiKeychainMovedFlag='nuqati_keychain_first_unlock';
+// Entries saved by earlier builds still carry the old setting and are invisible to the new storage. Moved once, while the phone is unlocked and
+// the app is in front: take each one out, save it again under the new setting, check it reads back, and put it back the old way if anything
+// fails (the driver would only have to sign in again). Only key names are logged, never values.
+Future<void> nuqatiMoveKeychainToFirstUnlock() async {
+ if(!Platform.isIOS)return;
+ const legacy=FlutterSecureStorage();
+ try{
+  if(await nuqatiSecureStorage.read(key:nuqatiKeychainMovedFlag)=='1')return;
+  final old=await legacy.readAll();
+  var moved=0,failed=0;
+  for(final entry in old.entries){
+   final key=entry.key,value=entry.value;
+   if(key==nuqatiKeychainMovedFlag)continue;
+   try{
+    await legacy.delete(key:key);
+    await nuqatiSecureStorage.write(key:key,value:value);
+    if(await nuqatiSecureStorage.read(key:key)!=value)throw StateError('read back differs');
+    moved++;
+   }catch(e){
+    failed++;
+    await nuqatiLog('KEYCHAIN_MOVE_FAILED key=$key',e);
+    try{await legacy.write(key:key,value:value);}catch(_){}
+   }
+  }
+  if(failed==0)await nuqatiSecureStorage.write(key:nuqatiKeychainMovedFlag,value:'1');
+  await nuqatiLog('KEYCHAIN_MOVE entries=$moved failed=$failed');
+ }catch(e){await nuqatiLog('KEYCHAIN_MOVE_ABORTED',e);}
+}
 // A random installation identifier, never a hardware ID. Generated once and
 // stored in encrypted device storage; both Android and iOS use the same API.
 Future<String> nuqatiDeviceId() async {
- const secure=FlutterSecureStorage();
+ const secure=nuqatiSecureStorage;
  final existing=await secure.read(key:'nuqati_device_id_v1');
  if(existing!=null && existing.length>=20)return existing;
  final random=math.Random.secure();
@@ -68,13 +103,13 @@ Future<void> nuqatiStartNative() async {
  _nuqatiNativeStartInProgress=true;
  try {
   if(!await trackingPermissionsReady())throw StateError('Location permission required');
-  final policy=await const FlutterSecureStorage().read(key:'nuqati_driving_policy');
+  final policy=await nuqatiSecureStorage.read(key:'nuqati_driving_policy');
   if(policy!=null&&policy.isNotEmpty){await nuqatiNative.invokeMethod('setPolicy',{'policy':policy});}
   // Apply the driver's alert preference before native background tracking starts.
-  final savedAlerts=await const FlutterSecureStorage().read(key:'nuqati_alerts_enabled');
+  final savedAlerts=await nuqatiSecureStorage.read(key:'nuqati_alerts_enabled');
   await nuqatiNative.invokeMethod('setAlertsEnabled',{'enabled':savedAlerts!='0'});
   await nuqatiNative.invokeMethod('start');
-  await const FlutterSecureStorage().write(key:'nuqati_native_primary',value:'1');
+  await nuqatiSecureStorage.write(key:'nuqati_native_primary',value:'1');
   _nuqatiNativeStartedThisProcess=true;
   await nuqatiLog('NATIVE_TRACKING_STARTED');
  }finally{_nuqatiNativeStartInProgress=false;}
@@ -243,7 +278,7 @@ Future<void> nuqatiImportNativeRecords() async {
 
 // Shared across the UI and foreground tracking isolate. Do not erase queued trips on auth errors.
 Future<String?> nuqatiValidDriverToken(String api) async {
- const store=FlutterSecureStorage();
+ const store=nuqatiSecureStorage;
  final access=await store.read(key:'nuqati_driver_access_token');
  if(access==null||access.isEmpty)return null;
  try {
@@ -463,6 +498,7 @@ Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
  FlutterError.onError=(details){FlutterError.presentError(details);nuqatiLog('FLUTTER_ERROR',details.exception,details.stack);};
  PlatformDispatcher.instance.onError=(error,stack){nuqatiLog('UNHANDLED_PLATFORM_ERROR',error,stack);return false;};
+ await nuqatiMoveKeychainToFirstUnlock();
  try {
   final db=await openTrackingDatabase();
   await nuqatiLog('TRACKING_DB_SCHEMA_READY');
@@ -498,7 +534,7 @@ bool nuqatiZoneContains(Map<String,dynamic> zone,double lat,double lon){
 // Samples are written to SQLite BEFORE attempting HTTP upload.
 // Immutable recording ownership. Unknown legacy records remain quarantined.
 Future<Map<String,int>?> recordingOwner() async {
- final secure=const FlutterSecureStorage();
+ final secure=nuqatiSecureStorage;
  final d=int.tryParse(await secure.read(key:'nuqati_driver_id')??'');
  final c=int.tryParse(await secure.read(key:'nuqati_driver_company_id')??'');
  final v=int.tryParse(await secure.read(key:'nuqati_driver_vehicle_id')??'');
@@ -520,7 +556,7 @@ Future<void> persistRecordingOwner(Map<String,dynamic> me) async {
  final c=(me['company_id'] as num?)?.toInt();
  final v=(me['vehicle'] is Map ? (me['vehicle']['id'] as num?)?.toInt() : null);
  if(d==null||c==null)throw StateError('Missing verified driver identity');
- final secure=const FlutterSecureStorage();
+ final secure=nuqatiSecureStorage;
  if(Platform.isAndroid || Platform.isIOS){
   if(v==null){
    // A verified online return has no active plate. Native tracking must not
@@ -657,7 +693,7 @@ Future<void> createNuqatiTrackingChannel() async {
 
 // Persist language so background notifications use the driver's selection.
 const nuqatiLanguageKey='nuqati_language';
-Future<String> nuqatiLanguage() async => (await const FlutterSecureStorage().read(key:nuqatiLanguageKey))??'en';
+Future<String> nuqatiLanguage() async => (await nuqatiSecureStorage.read(key:nuqatiLanguageKey))??'en';
 String localizedAlert(String lang,String en,String ar,String ur)=>lang=='ar'?ar:lang=='ur'?ur:en;
 Future<bool> trackingPermissionsReady() async {
  if(!await Geolocator.isLocationServiceEnabled())return false;
@@ -681,7 +717,7 @@ Future<void> initializeViolationAlerts({bool requestPermission=true}) async {
  if(requestPermission)await android?.requestNotificationsPermission();
 }
 Future<void> showViolationAlert(String message,int notificationId) async {
- if((await const FlutterSecureStorage().read(key:'nuqati_alerts_enabled'))=='0'){await nuqatiLog('VIOLATION_NOTIFICATION_MUTED');return;}
+ if((await nuqatiSecureStorage.read(key:'nuqati_alerts_enabled'))=='0'){await nuqatiLog('VIOLATION_NOTIFICATION_MUTED');return;}
  await nuqatiLog('VIOLATION_NOTIFICATION_ATTEMPT');
  try {
   final lang=await nuqatiLanguage();
@@ -705,7 +741,7 @@ Future<int?> nuqatiCheckInbox(String api) async {
  try {
   final access=await nuqatiValidDriverToken(api);
   if(access==null||access.isEmpty)return null;
-  const store=FlutterSecureStorage();
+  const store=nuqatiSecureStorage;
   final lang=await nuqatiLanguage();
   final cursorKey='nuqati_inbox_notified_id:${await store.read(key:'nuqati_driver_id')??'0'}';
   const channel=AndroidNotificationDetails('nuqati_messages_v1','Messages from your company',channelDescription:'Announcements, meetings and offers sent by your fleet manager',importance:Importance.high,priority:Priority.high);
@@ -752,7 +788,7 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
  final Database db;
  try {db=await openTrackingDatabase();await nuqatiLog('SERVICE_DB_OPEN_OK');unawaited(pruneAcknowledgedLocalMetadata(db));}
  catch(e,s){await nuqatiLog('SERVICE_DB_OPEN_FAILED',e,s);rethrow;}
- const secure=FlutterSecureStorage();
+ const secure=nuqatiSecureStorage;
  int? activeTrip;
  StreamSubscription<Position>? locationSub;
  Timer? flushTimer;
@@ -1655,7 +1691,7 @@ Future<void> stopBackgroundTrip() async {
 }
 
 Future<void> ensureAutomaticMonitoring() async {
- const store=FlutterSecureStorage();
+ const store=nuqatiSecureStorage;
  if(await store.read(key:'nuqati_privacy_mode')=='1')return;
  if((await store.read(key:'nuqati_driver_access_token'))?.isEmpty!=false)return;
  await nuqatiStartNative();
@@ -1672,7 +1708,7 @@ Future<void> queuePrivacyEvidence(bool enabled) async {
 }
 Future<void> syncPrivacyEvidence() async {
  try {
-  const secure=FlutterSecureStorage();
+  const secure=nuqatiSecureStorage;
   final access=await nuqatiValidDriverToken(api);
   if(access==null||access.isEmpty)return;
   final db=await openTrackingDatabase();
@@ -1709,7 +1745,7 @@ Future<void> syncLifecycleEvents() async {
  }catch(e){await nuqatiLog('LIFECYCLE_SYNC_DEFERRED',e);}
 }
 Future<void> markFirstAuthenticatedLaunch() async {
- const store=FlutterSecureStorage();
+ const store=nuqatiSecureStorage;
  if(await store.read(key:'nuqati_first_authenticated_launch_recorded')=='1')return;
  await queueLifecycleEvent('first_authenticated_launch');
  await store.write(key:'nuqati_first_authenticated_launch_recorded',value:'1');
@@ -1717,7 +1753,7 @@ Future<void> markFirstAuthenticatedLaunch() async {
 }
 Future<void> syncNotificationEvidence() async {
  try {
-  const secure=FlutterSecureStorage();
+  const secure=nuqatiSecureStorage;
   final access=await nuqatiValidDriverToken(api);
   if(access==null||access.isEmpty)return;
   final db=await openTrackingDatabase();
@@ -1733,7 +1769,7 @@ Future<void> syncNotificationEvidence() async {
  }catch(e,s){await nuqatiLog('NOTIFICATION_EVIDENCE_SYNC_FAILED',e,s);}
 }
 Future<void> setFullPrivacy(bool enabled) async {
- const store=FlutterSecureStorage();
+ const store=nuqatiSecureStorage;
  // Android rejects privacy while its native trip is active; persist only after success.
  if(enabled){await nuqatiNative.invokeMethod('privacyOn');await store.write(key:'nuqati_privacy_mode',value:'1');FlutterBackgroundService().invoke('privacyOn');}
  else{await nuqatiNative.invokeMethod('privacyOff');await store.write(key:'nuqati_privacy_mode',value:'0');await ensureAutomaticMonitoring();}
@@ -1770,7 +1806,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  bool updateChecking=false, updateReady=false, updateUnavailableLogged=false;
  final iqama=TextEditingController(),password=TextEditingController(),oldPassword=TextEditingController(),newPassword=TextEditingController();
  String token='',name='',plate='',company='',vehicleModel='',vehicleDoor='',vehicleYear='',logoData='',status='Sign in with your Iqama / Saudi ID';
- static const _secureStore=FlutterSecureStorage();
+ static const _secureStore=nuqatiSecureStorage;
  bool privacyMode=false; String privacyRequestStatus='none'; int? privacyRequestId; Timer? privacyApprovalTimer; Timer? permissionAuditTimer; bool permissionWarningOpen=false; DateTime? lastPermissionWarning; bool coachExpanded=false; Timer? nativeStatusTimer; Timer? nativeSyncTimer; bool nativeStatusPolling=false; String? lastNativeGpsState; DateTime lastNativeLiveLogAt=DateTime.fromMillisecondsSinceEpoch(0);
  int? displayedTripNumber; int? displayedNumberForTrip;
  Future<void> updateDisplayedTripNumber(int id) async {
