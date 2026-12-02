@@ -34,7 +34,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [driver, manager]
+        # The manager app is left out for now at the owner's request (2026-12-03): the macOS runners are scarce and its job took the
+        # only free one while the driver job, the one that compiles the Swift recorder, was dropped. Put `manager` back here to test it again.
+        app: [driver]
     steps:
       - uses: actions/checkout@v7
 
