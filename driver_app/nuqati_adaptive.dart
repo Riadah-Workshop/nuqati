@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -827,6 +828,357 @@ class _GaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GaugePainter old) => old.progress != progress || old.limitFraction != limitFraction || old.color != color;
+}
+
+/// One line of the profile card: an icon, what it is, and the value (right-aligned; a number or an ID is always read left to right).
+class NuqatiProfileRow {
+  const NuqatiProfileRow({required this.icon, required this.label, required this.value, this.ltr = false});
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool ltr;
+}
+
+/// The driver's profile: a round avatar with the first letter of the name, the name and a short title, and below them one line per
+/// fact (icon, small grey word, value). The name and the values wrap or shrink instead of overflowing, so a long Arabic company name or a
+/// large font never breaks it, and the card is as tall as its content.
+class NuqatiProfileCard extends StatelessWidget {
+  const NuqatiProfileCard({
+    super.key,
+    required this.name,
+    required this.title,
+    required this.rows,
+    this.accent = const Color(0xffa8d941),
+    this.fill = const Color(0xe617334d),
+  });
+
+  final String name;
+  final String title;
+  final List<NuqatiProfileRow> rows;
+  final Color accent;
+  final Color fill;
+
+  static String initialOf(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return '•';
+    return String.fromCharCode(trimmed.runes.first).toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = NuqatiScreen.of(context);
+    final avatar = screen.fit(54);
+    return Semantics(
+      container: true,
+      label: [name, title, for (final row in rows) '${row.label} ${row.value}'].join('. '),
+      child: ExcludeSemantics(
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.fromLTRB(screen.fit(16), screen.fit(16), screen.fit(16), screen.fit(8)),
+          decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white12)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: avatar,
+                    height: avatar,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withOpacity(0.16), border: Border.all(color: accent.withOpacity(0.7), width: 1.5)),
+                    child: Text(initialOf(name), textScaler: TextScaler.noScaling, style: TextStyle(color: accent, fontSize: avatar * 0.44, fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800, height: 1.15)),
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                          decoration: BoxDecoration(color: accent.withOpacity(0.14), borderRadius: BorderRadius.circular(999)),
+                          child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: screen.fit(12)),
+              const Divider(height: 1, thickness: 1, color: Colors.white12),
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const Divider(height: 1, thickness: 1, color: Colors.white10),
+                _row(rows[i], screen),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(NuqatiProfileRow row, NuqatiScreen screen) {
+    // The small word may take at most 46 % of the line (it wraps to two lines after that); the value gets the rest.
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: screen.fit(11)),
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(row.icon, size: 19, color: accent),
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: math.max(40.0, box.maxWidth * 0.46 - 29)),
+              child: Text(row.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 13)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                row.value,
+                textAlign: TextAlign.end,
+                textDirection: row.ltr ? TextDirection.ltr : null,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Choose one of a few words (the language): equal segments in one rounded bar, the chosen one filled. Every word is one line that
+/// shrinks to fit its segment, never wraps ("English" must not become "Englis / h"), and the order is the same in every language.
+class NuqatiSegmented extends StatelessWidget {
+  const NuqatiSegmented({
+    super.key,
+    required this.labels,
+    required this.selected,
+    required this.onSelected,
+    this.accent = const Color(0xffa8d941),
+    this.onAccent = const Color(0xff0b1c30),
+  });
+
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelected;
+  final Color accent;
+  final Color onAccent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: const Color(0x990b1c30), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
+        child: Row(
+          children: [
+            for (var i = 0; i < labels.length; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
+              Expanded(child: _segment(i)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _segment(int index) {
+    final chosen = index == selected;
+    return Semantics(
+      button: true,
+      selected: chosen,
+      label: labels[index],
+      child: ExcludeSemantics(
+        child: Material(
+          color: chosen ? accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            key: ValueKey('nuqati-segment-$index'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => onSelected(index),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 46),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      labels[index],
+                      maxLines: 1,
+                      style: TextStyle(color: chosen ? onAccent : Colors.white, fontSize: 16, fontWeight: chosen ? FontWeight.w800 : FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A switch with a short title and its explanation hidden. The small "i" shows the explanation under the title; it goes away again by
+/// itself after [autoHide], or when the "i" (now a cross) is pressed. Used for the notification settings, which were two long paragraphs.
+class NuqatiSwitchRow extends StatefulWidget {
+  const NuqatiSwitchRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.value,
+    required this.onChanged,
+    required this.showLabel,
+    required this.hideLabel,
+    this.accent = const Color(0xffa8d941),
+    this.autoHide = const Duration(seconds: 8),
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  /// What a screen reader and the tooltip say for the "i" and for the cross.
+  final String showLabel;
+  final String hideLabel;
+  final Color accent;
+  final Duration autoHide;
+
+  @override
+  State<NuqatiSwitchRow> createState() => _NuqatiSwitchRowState();
+}
+
+class _NuqatiSwitchRowState extends State<NuqatiSwitchRow> {
+  bool _open = false;
+  Timer? _timer;
+
+  void _toggle() {
+    _timer?.cancel();
+    setState(() => _open = !_open);
+    if (_open) {
+      _timer = Timer(widget.autoHide, () {
+        if (mounted) setState(() => _open = false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = NuqatiScreen.of(context);
+    final chip = screen.fit(38);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: screen.fit(10)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: chip,
+                height: chip,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: widget.accent.withOpacity(0.14)),
+                child: Icon(widget.icon, size: chip * 0.52, color: widget.accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700)),
+              ),
+              IconButton(
+                key: const ValueKey('nuqati-switch-info'),
+                onPressed: _toggle,
+                tooltip: _open ? widget.hideLabel : widget.showLabel,
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                icon: Icon(_open ? Icons.close : Icons.info_outline, size: 20, color: _open ? widget.accent : Colors.white60),
+              ),
+              Switch.adaptive(value: widget.value, onChanged: widget.onChanged, activeColor: widget.accent),
+            ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: _open
+                ? Padding(
+                    key: const ValueKey('nuqati-switch-description'),
+                    padding: EdgeInsetsDirectional.only(start: chip + 12, top: 6, end: 4),
+                    child: Text(widget.description, style: const TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.35)),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A row that does something when pressed (check the permissions, change the password): an icon in a round chip, the title, and an arrow
+/// (or [trailing]). Grouped one under another inside a card with thin lines between them.
+class NuqatiActionTile extends StatelessWidget {
+  const NuqatiActionTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.trailing,
+    this.accent = const Color(0xffa8d941),
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = NuqatiScreen.of(context);
+    final chip = screen.fit(38);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Semantics(
+      button: true,
+      label: title,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: screen.fit(54)),
+            child: Row(
+              children: [
+                Container(
+                  width: chip,
+                  height: chip,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withOpacity(0.14)),
+                  child: Icon(icon, size: chip * 0.52, color: accent),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700))),
+                const SizedBox(width: 8),
+                trailing ?? Icon(rtl ? Icons.chevron_left : Icons.chevron_right, color: Colors.white54),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class NuqatiMarkPainter extends CustomPainter {

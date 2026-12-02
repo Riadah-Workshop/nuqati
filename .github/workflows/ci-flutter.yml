@@ -56,7 +56,7 @@ jobs:
         run: |
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/main.dart lib/nuqati_network.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/vehicle_handover.dart lib/vehicle_maintenance.dart lib/driver_inbox.dart lib/driver_awards.dart
-          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_adaptive.dart test/adaptive_layout_test.dart test/nuqati_mark_test.dart test/driving_board_test.dart
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_adaptive.dart test/adaptive_layout_test.dart test/nuqati_mark_test.dart test/driving_board_test.dart test/settings_widgets_test.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_driver_help.dart test/driver_help_test.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/driver_push.dart test/driver_push_test.dart
 
@@ -69,6 +69,11 @@ jobs:
       # font sizes in English, Arabic and Urdu (165 cases): no overflow, no scrolling on a normal phone, reachable notes when it must scroll.
       - name: Driving page tests (one screen on any phone)
         run: flutter test --no-pub test/driving_board_test.dart
+
+      # The Settings tab: profile card, language bar, switches with a hidden explanation, action rows, the pull-down vehicle panel; 8 screen
+      # sizes x 4 font sizes x English, Arabic, Urdu: no overflow, "English" never wraps, the explanation hides itself.
+      - name: Settings page tests
+        run: flutter test --no-pub test/settings_widgets_test.dart
 
       # The logo inside the app is drawn by code, not loaded as a picture: it is painted and compared with the full-size icon, the ring
       # holes must stay open (no tile behind it) and it must keep the size it is given.

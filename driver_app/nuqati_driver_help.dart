@@ -128,8 +128,11 @@ class NuqatiShortcutsPanel extends StatelessWidget {
     required this.language,
     required this.unread,
     required this.children,
+    this.handleLabel,
   });
 
+  /// What the handle says; the home screen's default is "Messages · My vehicle · My awards", Settings says "My vehicle".
+  final String? handleLabel;
   final bool open;
   final VoidCallback onToggle;
   final String language;
@@ -138,7 +141,7 @@ class NuqatiShortcutsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = nuqatiPick(language, 'Messages · My vehicle · My awards', 'الرسائل · مركبتي · جوائزي', 'پیغامات · میری گاڑی · میرے اعزازات');
+    final label = handleLabel ?? nuqatiPick(language, 'Messages · My vehicle · My awards', 'الرسائل · مركبتي · جوائزي', 'پیغامات · میری گاڑی · میرے اعزازات');
     // Said by a screen reader, not written on the screen: the arrow and the three words already tell what the bar does.
     final hint = open
         ? nuqatiPick(language, 'Swipe up to hide', 'اسحب للأعلى للإخفاء', 'چھپانے کے لیے اوپر سوائپ کریں')
