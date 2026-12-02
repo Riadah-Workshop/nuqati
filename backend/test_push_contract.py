@@ -31,12 +31,23 @@ def test_the_migration_creates_one_table_that_follows_the_driver_and_keeps_a_tok
 def test_ci_pins_the_newest_revision_and_builds_its_probe_revisions_on_top_of_it():
     newest = sorted(p.name[:4] for p in VERSIONS.glob("0*.py"))[-1]
     ci = read(ROOT / ".github" / "workflows" / "ci.yml")
-    assert newest == "0011", "a new revision was added: move the pins in ci.yml and the expectations of this test"
+    assert newest == "0012", "a new revision was added: move the pins in ci.yml and the expectations of this test"
     assert ci.count(f'= "{newest}"') >= 3
     assert "|push_devices' added.txt" in ci, "the table must be on the list of objects an adopted database may gain"
     assert "--ignore=backend/test_push_postgres.py" in ci and ci.count("backend/test_push_postgres.py") == 2, "the database tests must run in the PostgreSQL step"
     probe = f"{int(newest) + 1:04d}"
     assert f'down_revision = "{newest}"' in ci and f'revision = "{probe}"' in ci
+
+
+def test_the_second_migration_only_widens_the_list_for_android_and_undoes_itself():
+    source = read(VERSIONS / "0012_push_devices_android.py")
+    assert 'revision = "0012"' in source and 'down_revision = "0011"' in source
+    assert "CREATE TABLE" not in source and "DROP TABLE" not in source, "no table is made or removed"
+    assert "CHECK (platform IN ('ios', 'android'))" in source and "TYPE character varying(512)" in source
+    upgrade, downgrade = source.split("def downgrade()")
+    assert "DELETE FROM push_devices WHERE platform <> 'ios'" in downgrade, "an older application knows only iPhones"
+    assert downgrade.index("DELETE FROM") < downgrade.index("TYPE character varying(200)") < downgrade.index("CHECK (platform IN ('ios'))")
+    assert not re.search(r"UPDATE |DROP COLUMN", source)
 
 
 # ---- the dependency -----------------------------------------------------------------------------------------------------
@@ -85,7 +96,7 @@ def test_the_driver_routes_need_a_driver_login_and_the_test_route_is_limited():
 def test_no_log_line_of_the_push_modules_can_carry_a_key_an_address_or_a_message():
     risky = re.compile(r"token|key|payload|body|content|secret|settings|text|language", re.I)
     checked = 0
-    for name in ("push_logic.py", "features/push.py"):
+    for name in ("push_logic.py", "fcm_logic.py", "features/push.py"):
         tree = ast.parse(read(APP / name))
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("debug", "info", "warning", "error", "exception", "critical")
@@ -94,14 +105,14 @@ def test_no_log_line_of_the_push_modules_can_carry_a_key_an_address_or_a_message
                 for argument in node.args[1:]:
                     shown = ast.unparse(argument)
                     assert not risky.search(shown), f"{name}:{node.lineno} logs {shown}"
-                    assert shown in ("exc", "type(exc).__name__", "last.reason"), f"{name}:{node.lineno} logs {shown}: review it, then allow it here"
+                    assert shown in ("exc", "type(exc).__name__", "last.reason", "exc.status"), f"{name}:{node.lineno} logs {shown}: review it, then allow it here"
                 assert not isinstance(node.args[0], ast.JoinedStr), f"{name}:{node.lineno}: use %s arguments, not an f-string"
-    assert checked >= 6
-    assert not re.search(r"\blog\.exception\b|print\(", read(APP / "push_logic.py") + read(APP / "features" / "push.py")), "a traceback can contain an address"
+    assert checked >= 10
+    assert not re.search(r"\blog\.exception\b|print\(", read(APP / "push_logic.py") + read(APP / "fcm_logic.py") + read(APP / "features" / "push.py")), "a traceback can contain an address"
 
 
 def test_the_key_and_the_tokens_are_never_written_to_the_security_audit_trail():
-    for name in ("push_logic.py", "features/push.py"):
+    for name in ("push_logic.py", "fcm_logic.py", "features/push.py"):
         assert "audit(" not in read(APP / name)
 
 
@@ -125,3 +136,28 @@ def test_the_default_topic_is_the_bundle_identifier_the_ios_build_uses():
     logic = read(APP / "push_logic.py")
     topic = re.search(r"DEFAULT_TOPIC = '([^']+)'", logic).group(1)
     assert topic in sources, "the default push topic must be the driver app's bundle identifier"
+
+
+def test_every_fcm_setting_is_in_compose_the_example_file_and_the_operations_guide():
+    compose, example, guide = read(ROOT / "compose.yml"), read(ROOT / ".env.example"), read(ROOT / "docs" / "OPERATIONS.md")
+    section = guide[guide.index("## 16. Notifications on Android phones"):]
+    logic = read(APP / "fcm_logic.py")
+    for name in ("NUQATI_FCM_SERVICE_ACCOUNT", "NUQATI_FCM_PROJECT_ID"):
+        assert f"{name}: ${{{name}:-}}" in compose, name
+        assert f"# {name}=" in example, name
+        assert name in section and name in logic, name
+    assert "NUQATI_FCM_SERVICE_ACCOUNT" in read(ROOT / "docs" / "compliance" / "SECRET_ROTATION.md")
+    assert not re.search(r"^NUQATI_FCM_SERVICE_ACCOUNT=.+", example, re.M), "the example file must not carry a key"
+
+
+def test_android_push_is_wired_beside_the_iphone_one():
+    source = read(APP / "features" / "push.py")
+    assert "from .. import fcm_logic, push_logic" in source and "def fcm_client()" in source and "def client_for(platform" in source
+    notify = source[source.index("def notify_drivers"):source.index("# ---- the routes")]
+    assert "apns_client()[0]" in notify and "fcm_client()[0]" in notify, "both senders are started by one message"
+    assert "platform: str = 'ios'" in source, "an older iPhone build sends no platform: it means iOS"
+    # the channel the server names is the one the app creates, so the notification looks and sounds like the app's own
+    channel = re.search(r"CHANNEL_ID = '([^']+)'", read(APP / "fcm_logic.py")).group(1)
+    assert f"'{channel}'" in read(ROOT / "driver_app" / "main.dart")
+    tag = re.search(r"TAGS = \{'message': '([^']+)'", read(APP / "fcm_logic.py")).group(1)
+    assert f"'{tag}'" in read(ROOT / "driver_app" / "main.dart"), "the app removes the generic notification by its tag"

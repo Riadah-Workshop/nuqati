@@ -49,7 +49,7 @@ Other places a person can appear:
 | `security_audit` | Rows where `actor_user_id` is the person's user id (what they did, from which IP address) |
 | `report_email_subscriptions` | The person's e-mail as a report recipient (`recipient`) |
 | `handover_photos` | Photos taken during their handovers (image bytes in the database) |
-| `push_devices` | The notification address of the driver's iPhone (`driver_id`). It goes with the driver's row if the driver is deleted, but **not** when a driver is anonymised (the driver's row stays): run `DELETE FROM push_devices WHERE driver_id = :driver_id` as part of the erasure steps below. Signing out of the app removes it too |
+| `push_devices` | The notification address of the driver's iPhone or Android phone (`driver_id`). It goes with the driver's row if the driver is deleted, but **not** when a driver is anonymised (the driver's row stays): run `DELETE FROM push_devices WHERE driver_id = :driver_id` as part of the erasure steps below. Signing out of the app removes it too |
 | `driver_photos` | The driver's own photo, added by a manager on the dashboard (one row per driver, image bytes in the database). It is **not** removed when a driver is anonymised, because the driver's row stays: a manager presses *Remove the photo* on the driver's page, or run `DELETE FROM driver_photos WHERE driver_id = :driver_id` as part of the erasure steps below. A vehicle's photo (`vehicle_photos`) is not personal data of the driver |
 | Backups | Copies expire on the schedule in [BACKUP_RESTORE.md](BACKUP_RESTORE.md); say so in the reply |
 

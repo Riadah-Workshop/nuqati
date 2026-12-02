@@ -54,6 +54,9 @@ services:
       NUQATI_APNS_TEAM_ID: ${NUQATI_APNS_TEAM_ID:-}
       NUQATI_APNS_TOPIC: ${NUQATI_APNS_TOPIC:-}
       NUQATI_APNS_ENVIRONMENT: ${NUQATI_APNS_ENVIRONMENT:-}
+      # Notifications for the Android driver app (docs/OPERATIONS.md section 16). Nothing is sent while NUQATI_FCM_SERVICE_ACCOUNT is empty.
+      NUQATI_FCM_SERVICE_ACCOUNT: ${NUQATI_FCM_SERVICE_ACCOUNT:-}
+      NUQATI_FCM_PROJECT_ID: ${NUQATI_FCM_PROJECT_ID:-}
     depends_on:
       db:
         condition: service_healthy

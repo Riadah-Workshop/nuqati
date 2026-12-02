@@ -5,6 +5,19 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Android: a notification when a manager sends a message, also with the app closed
+
+#### Added
+- **Push notifications through Google (Firebase Cloud Messaging) for the driver app on Android**, the same behaviour as on iPhone: when a manager sends a message the server sends one short notice ("You have a new message", in the driver's language, never the message itself) to the driver's Android phones. The server signs in with a Firebase service-account key, uses the FCM HTTP v1 API and forgets a phone only when Google answers `UNREGISTERED`.
+- **Server:** migration `0012` (`push_devices` accepts `android` next to `ios`; the token column holds 512 characters); `platform` in the register, unregister and test calls (a build that sends none is read as iPhone, so installed iPhone apps keep working). Settings `NUQATI_FCM_SERVICE_ACCOUNT` and optional `NUQATI_FCM_PROJECT_ID`; inert when unset.
+- **App (Android):** the Firebase token is read through the existing native channel and registered like the iPhone address (case kept: Android tokens are case-sensitive). The *Send test notification* button now exists on both phones. The generic notice is removed as soon as the app shows the real messages, so a message is not announced twice.
+- **Build:** `ops/android/prepare_firebase.py` adds the Firebase library and the resources from the secret `DRIVER_GOOGLE_SERVICES_JSON` (no Google Gradle plugin). The signed release fails on a file that does not match the package; the test APK only warns. Pull requests now build the debug APK too (nothing is published for them), so an Android mistake fails before the merge.
+- Setup (Firebase project, service-account key, secrets) and troubleshooting: `docs/OPERATIONS.md` section 16. New rows in `docs/compliance/SECRET_ROTATION.md`, `DATA_INVENTORY.md`, `DATA_SUBJECT_REQUESTS.md`.
+
+#### Tests
+- `test_fcm_logic.py`, `test_prepare_firebase.py`, `test_push_contract.py` and `test_driver_push_contract.py` (updated), `test_push_postgres.py` (Android registering, test button, delivery beside the iPhone, a phone Google forgot, Google unreachable), Dart tests for the Android wording.
+- Not provable here: that Google accepts the key and shows the notification. The in-app test button is the check on a real phone (`docs/OPERATIONS.md` section 16).
+
 ### Android: the release workflows upload to Google Play by themselves
 
 - **Build Nuqati Driver signed AAB (Google Play)** and **Build Nuqati Manager signed AAB (Google Play)** now have a *play_track* choice (`internal` by default, `alpha`, `beta`, `production`, `skip`). After the signed bundle is saved to the draft GitHub release, `ops/android/play_upload.py` uploads it to that track through Google's Publishing API (open an edit, upload, assign to the track, commit). `production` is uploaded as a draft that a person rolls out in Play Console; a brand-new app that Google still treats as a draft gets a draft release automatically.

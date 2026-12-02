@@ -1,4 +1,4 @@
-"""Live checks of the iPhone notifications on a real PostgreSQL database, with a fake Apple: a phone registering (and moving to another driver,
+"""Live checks of the iPhone and Android notifications on a real PostgreSQL database, with a fake Apple and a fake Google: a phone registering (and moving to another driver,
 and being limited to ten), signing out, the test button in every state, and sending a message reaching exactly the phones of the drivers
 addressed, in their language, without the message in it, without ever making the send fail.
 Requires a *dedicated* PostgreSQL test database (same rules as test_auth_runtime_postgres.py):
@@ -24,17 +24,18 @@ if not URL.startswith('postgresql+') or 'test' not in urlsplit(URL).path.lower()
 
 os.environ['DATABASE_URL'] = URL
 os.environ.setdefault('NUQATI_AUTH_SECRET', 'security-runtime-test-secret-only-2026-rotate')
-for _name in ('NUQATI_MFA_KEY', 'NUQATI_MFA_KEY_PREVIOUS', 'NUQATI_MFA_REQUIRED_ROLES', 'NUQATI_APNS_KEY', 'NUQATI_APNS_KEY_ID', 'NUQATI_APNS_TEAM_ID'):
+for _name in ('NUQATI_MFA_KEY', 'NUQATI_MFA_KEY_PREVIOUS', 'NUQATI_MFA_REQUIRED_ROLES', 'NUQATI_APNS_KEY', 'NUQATI_APNS_KEY_ID', 'NUQATI_APNS_TEAM_ID',
+              'NUQATI_FCM_SERVICE_ACCOUNT', 'NUQATI_FCM_PROJECT_ID'):
     os.environ.pop(_name, None)
 
 from cryptography.hazmat.primitives import serialization  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec, rsa  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from app import migrate  # noqa: E402
 assert migrate.main(['upgrade']) == 0, 'migrations failed on the test database'
 from app.main import app  # noqa: E402
-from app import push_logic  # noqa: E402
+from app import fcm_logic, push_logic  # noqa: E402
 from app.features import push  # noqa: E402
 from app.auth import hash_password  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
@@ -51,6 +52,11 @@ def digits(count):
 
 def device_token():
     return secrets.token_hex(32)
+
+
+def android_token():
+    """What Firebase issues: about 160 letters, digits and : - _, and case matters."""
+    return secrets.token_urlsafe(8) + ':APA91b' + secrets.token_urlsafe(100)
 
 
 @pytest.fixture
@@ -201,8 +207,11 @@ def driver_login(client, world, tag):
     return {'Authorization': 'Bearer ' + reply.json()['access_token']}
 
 
-def register(client, headers, token, language='en'):
-    return client.post('/api/v1/mobile/push/register', json={'token': token, 'language': language}, headers=headers)
+def register(client, headers, token, language='en', platform=None):
+    body = {'token': token, 'language': language}
+    if platform:   # an older iPhone build sends none, and the server reads that as iOS
+        body['platform'] = platform
+    return client.post('/api/v1/mobile/push/register', json=body, headers=headers)
 
 
 def announce(client, headers, audience):
@@ -410,3 +419,218 @@ def test_nothing_is_sent_while_the_server_has_no_key(world, monkeypatch):
         register(client, driver_login(client, world, 'north1'), device_token())
         assert announce(client, staff(client, world['manager_a']), {'kind': 'all'}).status_code == 200
     assert sent == []
+
+
+# ---- Android: a fake Google -----------------------------------------------------------------------------------------------------
+
+class GoogleReply:
+    def __init__(self, status, code=None, body=None):
+        self.status_code = status
+        if body is not None:
+            self.content = body
+        elif code:
+            self.content = json.dumps({'error': {'code': status, 'message': 'text', 'details': [{'errorCode': code}]}}).encode()
+        else:
+            self.content = b'{"name": "projects/x/messages/1"}' if status == 200 else b''
+
+
+class FakeGoogle:
+    """Answers the sign-in and then each notification by registration token (default 200); keeps what it was sent."""
+
+    def __init__(self):
+        self.answers = {}
+        self.requests = []
+
+    def post(self, url, content=None, headers=None):
+        if 'oauth2.googleapis.com' in url:
+            return GoogleReply(200, body=b'{"access_token": "ya29.fake-token", "expires_in": 3600}')
+        body = json.loads(content)
+        token = body['message']['token']
+        self.requests.append({'token': token, 'body': body, 'headers': dict(headers), 'url': url})
+        answer = self.answers.get(token, GoogleReply(200))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def tokens(self):
+        return sorted(r['token'] for r in self.requests)
+
+
+@pytest.fixture
+def google(monkeypatch):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    account = json.dumps({'type': 'service_account', 'project_id': 'nuqati-test-1a2b3', 'private_key': pem,
+                          'client_email': 'push@nuqati-test-1a2b3.iam.gserviceaccount.com'})
+    fake = FakeGoogle()
+    client = fcm_logic.FcmClient(fcm_logic.load_settings({'NUQATI_FCM_SERVICE_ACCOUNT': account}), http=fake, sleep=lambda _seconds: None)
+    monkeypatch.setattr(push, '_fcm_state', {'client': client, 'problem': False})
+    return fake
+
+
+@pytest.fixture(autouse=True)
+def no_google_unless_asked(monkeypatch):
+    """Every test starts with Android push not set up; the `google` fixture (requested later, so it wins) switches it on."""
+    monkeypatch.setattr(push, '_fcm_state', {'client': None, 'problem': False})
+
+
+def stored(world, tag):
+    return rows('SELECT token, platform, language FROM push_devices WHERE driver_id = :d ORDER BY id', d=world[tag]['id'])
+
+
+# ---- Android: registering --------------------------------------------------------------------------------------------------------
+
+def test_an_android_phone_registers_with_its_token_exactly_as_firebase_wrote_it(world):
+    token = android_token()
+    with TestClient(app) as client:
+        headers = driver_login(client, world, 'north1')
+        first = register(client, headers, token, 'ar', platform='android')
+        assert first.status_code == 200 and first.json() == {'status': 'ok', 'push': 'not_configured'}, first.text
+        assert register(client, headers, token, 'ur', platform='android').status_code == 200
+    assert stored(world, 'north1') == [(token, 'android', 'ur')], 'one row, the letter case kept, the language of the latest call'
+
+
+def test_the_state_of_the_google_side_is_told_to_an_android_app(world, google):
+    with TestClient(app) as client:
+        assert register(client, driver_login(client, world, 'north1'), android_token(), platform='android').json()['push'] == 'ready'
+        assert register(client, driver_login(client, world, 'north1'), device_token()).json()['push'] == 'not_configured', 'the iPhone side is its own'
+
+
+def test_a_bad_android_token_or_an_unknown_platform_is_refused(world):
+    with TestClient(app) as client:
+        headers = driver_login(client, world, 'north1')
+        for bad in ('', 'short', 'has a space in it ' * 4, 'x' * 600, 'emoji-\U0001F600-' + 'a' * 30):
+            assert register(client, headers, bad, platform='android').status_code == 422, bad
+        assert register(client, headers, android_token(), platform='windows').status_code == 422
+    assert devices_of(world, 'north1') == []
+
+
+def test_the_same_phone_never_belongs_to_two_drivers_on_android_either(world):
+    token = android_token()
+    with TestClient(app) as client:
+        assert register(client, driver_login(client, world, 'north1'), token, platform='android').status_code == 200
+        assert register(client, driver_login(client, world, 'north2'), token, platform='android').status_code == 200
+    assert stored(world, 'north1') == [] and stored(world, 'north2') == [(token, 'android', 'en')]
+
+
+def test_signing_out_removes_an_android_phone_with_or_without_the_platform_named(world):
+    named, unnamed, other = android_token(), android_token(), android_token()
+    with TestClient(app) as client:
+        headers = driver_login(client, world, 'north1')
+        for token in (named, unnamed, other):
+            register(client, headers, token, platform='android')
+        assert client.post('/api/v1/mobile/push/unregister', json={'token': named, 'platform': 'android'}, headers=headers).status_code == 200
+        assert client.post('/api/v1/mobile/push/unregister', json={'token': unnamed}, headers=headers).status_code == 200
+        assert client.post('/api/v1/mobile/push/unregister', json={'token': other, 'platform': 'plan9'}, headers=headers).status_code == 422
+        assert client.post('/api/v1/mobile/push/unregister', json={'token': 'zz'}, headers=headers).status_code == 422
+    assert [t for t, _, _ in stored(world, 'north1')] == [other]
+
+
+# ---- Android: the test button ----------------------------------------------------------------------------------------------------
+
+def test_the_test_button_on_android_sends_through_google_to_android_phones_only(world, apple, google):
+    droid, ios = android_token(), device_token()
+    with TestClient(app) as client:
+        headers = driver_login(client, world, 'north1')
+        register(client, headers, droid, 'ar', platform='android')
+        register(client, headers, ios)
+        reply = client.post('/api/v1/mobile/push/test?platform=android', headers=headers)
+        assert reply.status_code == 200 and reply.json() == {'devices': 1, 'sent': 1, 'reasons': [], 'state': 'sent'}, reply.text
+        assert google.tokens() == [droid] and apple.requests == []
+        message = google.requests[0]['body']['message']
+        assert message['notification']['body'] == push_logic.TEXT['test']['ar'] and message['android']['notification']['tag'] == 'nuqati-test'
+        assert google.requests[0]['url'] == 'https://fcm.googleapis.com/v1/projects/nuqati-test-1a2b3/messages:send'
+        assert google.requests[0]['headers']['authorization'] == 'Bearer ya29.fake-token'
+        # without a platform (an older iPhone build) the button means the iPhone: Google is not asked
+        assert client.post('/api/v1/mobile/push/test', headers=headers).json() == {'devices': 1, 'sent': 1, 'reasons': [], 'state': 'sent'}
+        assert apple.tokens() == [ios] and google.tokens() == [droid], 'each phone was told through its own service, once'
+    assert droid not in reply.text
+
+
+def test_the_test_button_on_android_says_why_when_the_server_cannot_send_or_no_phone_registered(world, google, monkeypatch):
+    with TestClient(app) as client:
+        headers = driver_login(client, world, 'north1')
+        assert client.post('/api/v1/mobile/push/test?platform=android', headers=headers).json() == {'devices': 0, 'sent': 0, 'reasons': [], 'state': 'no_device'}
+        register(client, headers, android_token(), platform='android')
+        monkeypatch.setattr(push, '_fcm_state', {'client': None, 'problem': False})
+        assert client.post('/api/v1/mobile/push/test?platform=android', headers=headers).json()['state'] == 'not_configured'
+        monkeypatch.setattr(push, '_fcm_state', {'client': None, 'problem': True})
+        assert client.post('/api/v1/mobile/push/test?platform=android', headers=headers).json()['state'] == 'misconfigured'
+        assert client.post('/api/v1/mobile/push/test?platform=windows', headers=headers).status_code == 422
+
+
+def test_the_test_button_reports_googles_words_and_keeps_a_phone_that_google_only_refused(world, google):
+    refused, gone = android_token(), android_token()
+    google.answers[refused] = GoogleReply(403, 'SENDER_ID_MISMATCH')
+    google.answers[gone] = GoogleReply(404, 'UNREGISTERED')
+    with TestClient(app) as client:
+        headers = driver_login(client, world, 'north1')
+        register(client, headers, refused, platform='android')
+        register(client, headers, gone, platform='android')
+        reply = client.post('/api/v1/mobile/push/test?platform=android', headers=headers).json()
+    assert reply['state'] == 'failed' and reply['sent'] == 0 and reply['devices'] == 2
+    assert reply['reasons'] == ['SENDER_ID_MISMATCH', 'UNREGISTERED']
+    assert wait_until(lambda: [t for t, _, _ in stored(world, 'north1')] == [refused])
+    assert rows('SELECT last_error FROM push_devices WHERE token = :t', t=refused) == [('SENDER_ID_MISMATCH',)]
+
+
+# ---- Android: sending a message ---------------------------------------------------------------------------------------------------
+
+def test_a_message_tells_an_iphone_and_android_phones_each_through_its_own_service(world, apple, google):
+    ios, droid, droid_ur, south = device_token(), android_token(), android_token(), android_token()
+    with TestClient(app) as client:
+        register(client, driver_login(client, world, 'north1'), ios, 'en')
+        register(client, driver_login(client, world, 'north1'), droid, 'ar', 'android')
+        register(client, driver_login(client, world, 'north2'), droid_ur, 'ur', 'android')
+        register(client, driver_login(client, world, 'south'), south, 'en', 'android')
+        sent = announce(client, staff(client, world['manager_a']), {'kind': 'sites', 'sites': ['North']})
+        assert sent.status_code == 200 and sent.json()['recipients'] == 2, sent.text
+        assert wait_until(lambda: len(apple.requests) == 1 and len(google.requests) == 2)
+        time.sleep(0.3)   # nothing more may follow
+    assert apple.tokens() == [ios] and google.tokens() == sorted([droid, droid_ur])
+    texts = {r['token']: r['body']['message']['notification']['body'] for r in google.requests}
+    assert texts == {droid: push_logic.TEXT['message']['ar'], droid_ur: push_logic.TEXT['message']['ur']}
+    for request in google.requests:
+        message = request['body']['message']
+        assert message['data'] == {'nuqati_kind': 'message'} and message['android']['priority'] == 'HIGH'
+        assert message['android']['notification'] == {'channel_id': 'nuqati_messages_v1', 'tag': 'nuqati-message', 'sound': 'default'}
+        raw = json.dumps(request['body'], ensure_ascii=False)
+        assert SECRET_WORDS not in raw and TITLE not in raw   # the message itself never goes through Google
+    assert wait_until(lambda: all(r[0] is not None for r in rows('SELECT last_sent_at FROM push_devices WHERE token = ANY(:t)', t=[ios, droid, droid_ur])))
+    assert rows('SELECT last_sent_at FROM push_devices WHERE token = :t', t=south) == [(None,)]
+
+
+def test_a_phone_google_has_forgotten_is_removed_and_the_iphone_of_the_same_driver_is_not(world, apple, google):
+    gone, ios = android_token(), device_token()
+    google.answers[gone] = GoogleReply(404, 'UNREGISTERED')
+    with TestClient(app) as client:
+        headers = driver_login(client, world, 'north1')
+        register(client, headers, gone, platform='android')
+        register(client, headers, ios)
+        assert announce(client, staff(client, world['manager_a']), {'kind': 'all'}).status_code == 200
+    assert wait_until(lambda: [t for t, _, _ in stored(world, 'north1')] == [ios])
+
+
+def test_an_unreachable_google_never_fails_the_message_and_never_stops_the_iphone(world, apple, google):
+    droid, ios = android_token(), device_token()
+    google.answers[droid] = ConnectionError('Google is unreachable')
+    with TestClient(app) as client:
+        headers = driver_login(client, world, 'north1')
+        register(client, headers, droid, platform='android')
+        register(client, headers, ios)
+        assert announce(client, staff(client, world['manager_a']), {'kind': 'all'}).status_code == 200
+        assert wait_until(lambda: apple.tokens() == [ios])
+        inbox = client.get('/api/v1/mobile/inbox', headers=driver_login(client, world, 'north1')).json()
+    assert inbox['unread'] == 1
+    assert wait_until(lambda: rows('SELECT last_error FROM push_devices WHERE token = :t', t=droid) == [('NetworkError',)])
+
+
+def test_an_android_phone_is_not_notified_while_the_server_has_no_google_key(world, apple):
+    droid = android_token()
+    with TestClient(app) as client:
+        register(client, driver_login(client, world, 'north1'), droid, platform='android')
+        assert announce(client, staff(client, world['manager_a']), {'kind': 'all'}).status_code == 200
+        time.sleep(0.5)
+    assert apple.requests == [], 'an Android address is never given to Apple'
+    assert rows('SELECT last_sent_at, last_error FROM push_devices WHERE token = :t', t=droid) == [(None, None)]
+

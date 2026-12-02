@@ -8,6 +8,13 @@ on:
     paths:
       - 'driver_app/**'
       - '.github/workflows/build-android.yml'
+  # A pull request builds the same debug APK, so a Kotlin, Gradle or manifest mistake fails here and not after the merge. Nothing is
+  # published for a pull request (the publish step below is skipped).
+  pull_request:
+    paths:
+      - 'driver_app/**'
+      - 'ops/android/**'
+      - '.github/workflows/build-android.yml'
 
 permissions:
   contents: write
@@ -192,6 +199,19 @@ jobs:
           print('VERIFIED: Android desugaring is configured')
           PYVERIFY
 
+      # Push notifications (docs/OPERATIONS.md section 16). The test APK has the default package name, which is not the one registered in
+      # Firebase, so with the real secret it is built without push (lenient: only a notice). A pull request gets a made-up configuration for
+      # this package instead: it proves that the Firebase library, the resources and the Kotlin code compile together, whatever the secret.
+      - name: Prepare Firebase for push notifications
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.DRIVER_GOOGLE_SERVICES_JSON }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            export GOOGLE_SERVICES_JSON='{"project_info":{"project_number":"123456789012","project_id":"nuqati-ci-0000","storage_bucket":"nuqati-ci-0000.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0123456789abcdef","android_client_info":{"package_name":"com.example.nuqati_driver"}},"api_key":[{"current_key":"AIzaSyCiCiCiCiCiCiCiCiCiCiCiCiCiCiCi123"}]}],"configuration_version":"1"}'
+          fi
+          python3 "$GITHUB_WORKSPACE/ops/android/prepare_firebase.py" --project-dir . --lenient
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -268,6 +288,7 @@ jobs:
       # Publish the debug APK as a prerelease asset, bypassing Actions artifact storage.
       # This is a debug/test APK, not a signed Google Play release.
       - name: Publish APK to GitHub Releases
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
