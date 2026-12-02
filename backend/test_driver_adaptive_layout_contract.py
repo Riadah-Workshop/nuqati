@@ -46,7 +46,7 @@ def test_main_uses_the_adaptive_pieces():
     assert "import 'nuqati_adaptive.dart';" in MAIN
     assert "builder:nuqatiClampTextScale" in MAIN, "the app must clamp the system font scale at the root"
     assert "NuqatiScoreRing(" in MAIN
-    assert MAIN.count("NuqatiEqualGrid(") >= 3, "live metrics, completed-trip metrics and event cards share the equal-height grid"
+    assert MAIN.count("NuqatiEqualGrid(") >= 2, "live metrics and completed-trip metrics share the equal-height grid"
     assert "NuqatiMetricTile(" in MAIN
 
 
@@ -126,7 +126,8 @@ def test_page_gaps_bars_and_big_numbers_follow_the_screen_class():
     assert "padding:EdgeInsets.all(NuqatiScreen.of(context).fit(18))" in MAIN
     assert "NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18)" in MAIN
     assert "BoxConstraints(minHeight: NuqatiScreen.of(context).navHeight)" in MAIN
-    assert "fontSize:NuqatiScreen.of(context).fit(76)" in MAIN
+    # (the big speed number used to be fit(76) on the Driving tab; it is now the gauge's number, sized from the gauge: see the board tests below)
+    assert "fontSize: diameter * 0.40" in ADAPTIVE
     assert "minHeight: large ? NuqatiScreen.of(context).fit(112) : 0" in ADAPTIVE
     assert "minHeight: 74" not in MAIN and "fontSize:76" not in MAIN
 
@@ -181,3 +182,84 @@ def test_layout_test_covers_a_small_iphone_a_phone_held_sideways_the_screen_clas
     assert (375, 667) in sizes and (852, 393) in sizes and (393, 852) in sizes, sizes
     for needle in ("group('driver card'", "screen classes:", "the ring also follows the height of the screen", "NuqatiScreen.of reads the real size of the screen"):
         assert needle in LAYOUT_TEST, needle
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# December 2026: the Driving tab is one page without scrolling (NuqatiDrivingBoard), sized from the real height of the phone.
+
+DRIVING_TEST = (APP / "test" / "driving_board_test.dart").read_text(encoding="utf-8")
+
+
+def _driving_page():
+    start = MAIN.index(" Widget drivingPage(BoxConstraints box){")
+    return MAIN[start: MAIN.index(" Future<bool> handoverPreflight() async {", start)]
+
+
+def _board():
+    return ADAPTIVE[ADAPTIVE.index("class NuqatiDrivingBoard"): ADAPTIVE.index("class _GaugePainter")]
+
+
+def test_driving_tab_is_the_one_page_board_and_not_a_scrolling_list():
+    page = _driving_page()
+    assert "NuqatiDrivingBoard(" in page and "Expanded(child:NuqatiDrivingBoard(" in page, "the board fills the height between the bars"
+    assert "metricsTab" not in MAIN and "Widget stat(" not in MAIN, "the old scrolling Driving tab is gone"
+    # the tab is shown by the board; the other tabs keep the list
+    assert "child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(" in MAIN
+    assert "if(tab==0)homeTab(),if(tab==2)settingsTab()" in MAIN and "if(tab==1)" not in MAIN.split("child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(")[1][:2000]
+    # all four counters, the speed and the limit from the company, the acceleration and the severe count are on it
+    for needle in ("count:speedingCount", "count:brakingCount", "count:accelerationCount", "count:corneringCount", "speedKmh:speedKmh,limitKmh:speedLimit",
+                   "severeCount:severeCount", "accelerationText:'${accelerationKmhS.toStringAsFixed(1)} km/h/s'", "status:status"):
+        assert needle in page, needle
+    assert "GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings." in page
+    assert "if(powerSaveOn)" in page and "powerSaveBanner()" in page, "the battery-saver notice still shows, above the board"
+    # the old mixed-direction line ("Company speed threshold . <company name> : 100 km/h") is not on this page any more
+    assert "Company speed threshold" not in page
+
+
+def test_board_takes_its_sizes_from_the_space_it_is_given_and_scrolls_only_as_a_fallback():
+    board = _board()
+    assert "LayoutBuilder(" in board and "box.maxHeight" in board and "box.maxWidth" in board
+    assert "NuqatiScreen.of(context)" in board
+    # the notes get exactly the room their text needs (measured with the real font and the system font scale); the rest is shared
+    assert "TextPainter(" in board and "MediaQuery.textScalerOf(context)" in board
+    assert "NeverScrollableScrollPhysics()" in board and "ClampingScrollPhysics()" in board
+    assert "_minSpeedPanel" in board and "_minTiles" in board, "below a readable minimum the page scrolls instead of squeezing further"
+    # a phone held sideways has its own arrangement
+    assert "_landscape(" in board and "Row(" in board
+    # the number in the gauge follows the gauge, not the system font
+    assert board.count("TextScaler.noScaling") >= 3
+    assert "FittedBox(" in board and "BoxFit.scaleDown" in board
+
+
+def test_gauge_turns_amber_near_the_limit_and_red_above_it_and_marks_the_limit():
+    board = _board()
+    assert "ratio > 1.0 ? Colors.redAccent : (ratio >= 0.9 ? Colors.amber : accent)" in board
+    gauge = ADAPTIVE[ADAPTIVE.index("class _GaugePainter"):]
+    assert "limitFraction" in gauge and "canvas.drawLine(" in gauge, "a tick shows where the company's limit is"
+    assert "shouldRepaint" in gauge
+    # no limit (0 or not a number) falls back to the usual 100
+    assert "limitKmh.isFinite && limitKmh > 0 ? limitKmh : 100.0" in board
+
+
+def test_speed_limit_text_is_translated():
+    block = MAIN[MAIN.index("static const Map<String,String> urduLabels={"): MAIN.index("String tr(String en,String ar)")]
+    assert "'Speed limit':'" in block, "no Urdu text for 'Speed limit'"
+    assert "tr('Speed limit','حد السرعة')" in MAIN
+
+
+def test_driving_page_test_covers_phones_fonts_languages_and_the_scroll_fallback():
+    sizes = {(int(w), int(h)) for w, h in re.findall(r"Size\((\d+), (\d+)\)", DRIVING_TEST.split("const fontScales")[0])}
+    assert {(280, 500), (320, 568), (375, 667), (390, 844), (393, 852), (430, 932), (852, 393), (820, 1180)} <= sizes, sizes
+    scales = [float(x) for x in re.search(r"const fontScales = <double>\[([^\]]+)\]", DRIVING_TEST).group(1).split(",")]
+    assert min(scales) <= 0.85 and max(scales) >= 2.0, scales
+    for language in ("'en':", "'ar':", "'ur':"):
+        assert language in DRIVING_TEST
+    for needle in ("the page needs no scrolling", "the notes can be reached", "puts the gauge on the left", "still draws"):
+        assert needle in DRIVING_TEST, needle
+
+
+def test_ci_runs_the_driving_page_test_after_analyzing_it():
+    ci = (WORKFLOWS / "ci-flutter.yml").read_text(encoding="utf-8")
+    assert "flutter test --no-pub test/driving_board_test.dart" in ci
+    assert "test/driving_board_test.dart\n" in ci.split("Analyze")[1].split("Layout tests")[0] + "\n" or "test/nuqati_mark_test.dart test/driving_board_test.dart" in ci
+    assert ci.index("rm -f test/widget_test.dart") < ci.index("flutter test --no-pub test/driving_board_test.dart")

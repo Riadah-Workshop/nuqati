@@ -373,6 +373,462 @@ class NuqatiMark extends StatelessWidget {
       );
 }
 
+/// One event counter of the Driving page: a word, how many, and the icon that says which.
+class NuqatiBoardEvent {
+  const NuqatiBoardEvent({required this.label, required this.count, required this.icon});
+
+  final String label;
+  final int count;
+  final IconData icon;
+}
+
+/// The Driving page on one screen, for any phone, without scrolling.
+///
+/// It fills the height it is given (the space between the top bar and the bottom tabs): the speed gauge and the four event counters share
+/// what is left after the acceleration row and the two small notes (the connection status and the GPS disclaimer) have taken theirs, and
+/// every size comes from that height and the real width. Inside each box everything is scaled down, never cut, so no phone and no font size
+/// can overflow. Only when a phone is so small, or the font so large, that the gauge and the counters would drop below a readable minimum,
+/// does the page scroll, instead of squeezing them further. A phone held sideways puts the gauge on the left and the rest on the right.
+/// driver_app/test/driving_board_test.dart renders it on many screens, font sizes and languages.
+class NuqatiDrivingBoard extends StatelessWidget {
+  const NuqatiDrivingBoard({
+    super.key,
+    required this.speedKmh,
+    required this.limitKmh,
+    required this.speedLabel,
+    required this.limitLabel,
+    required this.events,
+    required this.accelerationText,
+    required this.accelerationLabel,
+    required this.severeText,
+    required this.severeCount,
+    required this.status,
+    required this.footer,
+    this.accent = const Color(0xffa8d941),
+    this.fill = const Color(0xe617334d),
+  });
+
+  final double speedKmh;
+  final double limitKmh;
+  final String speedLabel;
+  final String limitLabel;
+
+  /// Four counters, shown two by two.
+  final List<NuqatiBoardEvent> events;
+  final String accelerationText;
+  final String accelerationLabel;
+  final String severeText;
+  final int severeCount;
+  final String status;
+  final String footer;
+  final Color accent;
+  final Color fill;
+
+  static const TextStyle _statusStyle = TextStyle(fontSize: 12);
+  static const TextStyle _footerStyle = TextStyle(fontSize: 10.5);
+  static const double _tileSpacing = 8;
+  // The smallest the gauge panel and the two rows of counters are allowed to get before the page scrolls instead.
+  static const double _minSpeedPanel = 150;
+  static const double _minTiles = 2 * 48 + _tileSpacing;
+  static const double _maxTiles = 2 * 112 + _tileSpacing;
+
+  /// Height of [text] in [style] at [width], with the system font scale and the font the screen uses (so the page can give the notes
+  /// exactly the room they need and share the rest).
+  double _textHeight(BuildContext context, String text, TextStyle style, double width, {int? maxLines}) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: maxLines,
+    )..layout(maxWidth: math.max(40.0, width));
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  double _notesHeight(BuildContext context, double width) {
+    final statusHeight = _textHeight(context, status, _statusStyle, width - 19, maxLines: 2);
+    final footerHeight = _textHeight(context, footer, _footerStyle, width);
+    return statusHeight + 4 + footerHeight + 2;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, box) {
+      final screen = NuqatiScreen.of(context);
+      final width = box.maxWidth.isFinite ? box.maxWidth : screen.width;
+      final height = box.maxHeight.isFinite ? box.maxHeight : screen.height;
+      final gap = screen.fit(10);
+      final fontScale = math.max(1.0, MediaQuery.textScalerOf(context).scale(1.0));
+      final accelerationHeight = screen.fit(60) * fontScale;
+      if (width > height * 1.15) {
+        return _landscape(context, width, height, gap, accelerationHeight);
+      }
+      return _portrait(context, width, height, gap, accelerationHeight);
+    });
+  }
+
+  Widget _portrait(BuildContext context, double width, double height, double gap, double accelerationHeight) {
+    final notesHeight = _notesHeight(context, width);
+    final remaining = height - accelerationHeight - notesHeight - 3 * gap - 1;
+    double speedHeight;
+    double tilesHeight;
+    if (remaining >= _minSpeedPanel + _minTiles) {
+      tilesHeight = (remaining * 0.43).clamp(_minTiles, _maxTiles).toDouble();
+      speedHeight = remaining - tilesHeight;
+    } else {
+      // Too little room for everything at a readable size: keep the minimums and let the page scroll.
+      speedHeight = _minSpeedPanel;
+      tilesHeight = _minTiles;
+    }
+    final total = speedHeight + tilesHeight + accelerationHeight + notesHeight + 3 * gap;
+    return SingleChildScrollView(
+      physics: total <= height ? const NeverScrollableScrollPhysics() : const ClampingScrollPhysics(),
+      child: SizedBox(
+        width: width,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(height: speedHeight, child: _speedPanel()),
+            SizedBox(height: gap),
+            SizedBox(height: tilesHeight, child: _eventsGrid(width, tilesHeight)),
+            SizedBox(height: gap),
+            SizedBox(height: accelerationHeight, child: _accelerationRow(width)),
+            SizedBox(height: gap),
+            SizedBox(height: notesHeight, child: _notes(width)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _landscape(BuildContext context, double width, double height, double gap, double accelerationHeight) {
+    final leftWidth = width * 0.42;
+    final rightWidth = width - leftWidth - gap;
+    final notesHeight = _notesHeight(context, rightWidth);
+    final needed = _minTiles + accelerationHeight + notesHeight + 2 * gap;
+    final contentHeight = math.max(height - 1, needed);
+    final tilesHeight = contentHeight - accelerationHeight - notesHeight - 2 * gap;
+    return SingleChildScrollView(
+      physics: contentHeight <= height ? const NeverScrollableScrollPhysics() : const ClampingScrollPhysics(),
+      child: SizedBox(
+        width: width,
+        height: contentHeight,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(width: leftWidth, child: _speedPanel()),
+            SizedBox(width: gap),
+            SizedBox(
+              width: rightWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(height: tilesHeight, child: _eventsGrid(rightWidth, tilesHeight)),
+                  SizedBox(height: gap),
+                  SizedBox(height: accelerationHeight, child: _accelerationRow(rightWidth)),
+                  SizedBox(height: gap),
+                  SizedBox(height: notesHeight, child: _notes(rightWidth)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  BoxDecoration _card(double radius) => BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Colors.white12),
+      );
+
+  /// The gauge: a ring that fills with the speed, a tick where the company's limit is, green below it, amber near it, red above it.
+  Widget _speedPanel() {
+    final speed = speedKmh.isFinite && speedKmh > 0 ? speedKmh : 0.0;
+    final limit = limitKmh.isFinite && limitKmh > 0 ? limitKmh : 100.0;
+    final ratio = speed / limit;
+    final color = ratio > 1.0 ? Colors.redAccent : (ratio >= 0.9 ? Colors.amber : accent);
+    final scaleTop = limit * 1.5;
+    return Semantics(
+      container: true,
+      label: '$speedLabel ${speed.round()} km/h. $limitLabel ${limit.round()} km/h.',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: _card(22),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 20,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(speedLabel, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.6)),
+                ),
+              ),
+              Expanded(
+                child: LayoutBuilder(builder: (context, c) {
+                  final diameter = math.min(c.maxWidth, c.maxHeight).clamp(0.0, 340.0).toDouble();
+                  return Center(
+                    child: SizedBox(
+                      width: diameter,
+                      height: diameter,
+                      child: _gauge(diameter, speed, color, (speed / scaleTop).clamp(0.0, 1.0).toDouble(), limit / scaleTop),
+                    ),
+                  );
+                }),
+              ),
+              SizedBox(
+                height: 24,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.speed, size: 15, color: Colors.white54),
+                      const SizedBox(width: 6),
+                      Text(limitLabel, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      const SizedBox(width: 6),
+                      Text('${limit.round()} km/h', maxLines: 1, textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _gauge(double diameter, double speed, Color color, double progress, double limitFraction) {
+    final inner = diameter - 2 * diameter * 0.085;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        SizedBox.expand(
+          child: CustomPaint(painter: _GaugePainter(progress: progress, limitFraction: limitFraction, color: color)),
+        ),
+        // Sized from the ring, not from the system font size: the ring itself already follows the screen.
+        SizedBox(
+          width: inner * 0.78,
+          height: inner * 0.56,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  speed.round().toString(),
+                  maxLines: 1,
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(color: color, fontSize: diameter * 0.40, fontWeight: FontWeight.w900, height: 1),
+                ),
+                Text(
+                  'km/h',
+                  maxLines: 1,
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(color: Colors.white70, fontSize: (diameter * 0.085).clamp(11.0, 18.0).toDouble(), fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _eventsGrid(double width, double height) {
+    final cellWidth = (width - _tileSpacing) / 2;
+    final cellHeight = (height - _tileSpacing) / 2;
+    Widget cell(int index) => SizedBox(
+          width: cellWidth,
+          height: cellHeight,
+          child: index < events.length ? _eventCell(events[index], cellWidth, cellHeight) : null,
+        );
+    return Column(
+      children: [
+        Row(children: [cell(0), const SizedBox(width: _tileSpacing), cell(1)]),
+        const SizedBox(height: _tileSpacing),
+        Row(children: [cell(2), const SizedBox(width: _tileSpacing), cell(3)]),
+      ],
+    );
+  }
+
+  /// An icon in a round chip, the word and the number. A counter above zero turns amber, so the eye finds what happened.
+  Widget _eventCell(NuqatiBoardEvent event, double width, double height) {
+    final hot = event.count > 0;
+    final tint = hot ? Colors.orangeAccent : accent;
+    final chip = (height * 0.5).clamp(24.0, 40.0).toDouble();
+    final textWidth = math.max(20.0, width - 20 - chip - 8);
+    final valueSize = (height * 0.36).clamp(18.0, 34.0).toDouble();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: _card(16),
+      child: Row(
+        children: [
+          Container(
+            width: chip,
+            height: chip,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: tint.withOpacity(0.16)),
+            child: Icon(event.icon, size: chip * 0.55, color: tint),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox(
+                width: textWidth,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(event.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                    Text(
+                      '${event.count}',
+                      maxLines: 1,
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(color: hot ? Colors.orangeAccent : Colors.white, fontSize: valueSize, fontWeight: FontWeight.w800, height: 1.1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The acceleration (or braking) now, and the number of severe events as a pill that turns amber when there are some.
+  Widget _accelerationRow(double width) {
+    final severe = severeCount > 0;
+    final tint = severe ? Colors.orangeAccent : Colors.white70;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: _card(16),
+      child: Row(
+        children: [
+          Icon(Icons.swap_vert, color: accent, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(accelerationLabel, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                  Text(accelerationText, maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width * 0.42),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: tint.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: severe ? Colors.orangeAccent : Colors.white24),
+                ),
+                child: Text('$severeText: $severeCount', maxLines: 1, style: TextStyle(color: tint, fontSize: 12, fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The connection status (two lines at most), and the GPS disclaimer below it, small and quiet.
+  Widget _notes(double width) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.topStart,
+      child: SizedBox(
+        width: width,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.info_outline, size: 13, color: Colors.white54)),
+                const SizedBox(width: 6),
+                Expanded(child: Text(status, maxLines: 2, overflow: TextOverflow.ellipsis, style: _statusStyle.copyWith(color: Colors.white70))),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(footer, style: _footerStyle.copyWith(color: Colors.orangeAccent)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The speed ring: a 270 degree track open at the bottom, the part up to the speed in [color], and a short white tick where the limit is.
+class _GaugePainter extends CustomPainter {
+  const _GaugePainter({required this.progress, required this.limitFraction, required this.color});
+
+  final double progress;
+  final double limitFraction;
+  final Color color;
+
+  static const double _start = 0.75 * math.pi;
+  static const double _sweep = 1.5 * math.pi;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.shortestSide * 0.085;
+    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke, size.height - stroke);
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true
+      ..color = Colors.white12;
+    canvas.drawArc(rect, _start, _sweep, false, track);
+    final shown = progress.clamp(0.0, 1.0).toDouble();
+    if (shown > 0) {
+      final fill = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..isAntiAlias = true
+        ..color = color;
+      canvas.drawArc(rect, _start, _sweep * shown, false, fill);
+    }
+    final angle = _start + _sweep * limitFraction.clamp(0.0, 1.0).toDouble();
+    final center = rect.center;
+    final radius = rect.width / 2;
+    final tick = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke * 0.22
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true
+      ..color = Colors.white;
+    canvas.drawLine(
+      Offset(center.dx + (radius - stroke * 0.5) * math.cos(angle), center.dy + (radius - stroke * 0.5) * math.sin(angle)),
+      Offset(center.dx + (radius + stroke * 0.5) * math.cos(angle), center.dy + (radius + stroke * 0.5) * math.sin(angle)),
+      tick,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GaugePainter old) => old.progress != progress || old.limitFraction != limitFraction || old.color != color;
+}
+
 class NuqatiMarkPainter extends CustomPainter {
   const NuqatiMarkPainter(this.color);
 

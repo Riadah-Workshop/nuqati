@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the Driving tab is one page that fits the phone, with a speed gauge
+
+Asked for after two iPhone screenshots: the Driving tab was a list that had to be scrolled, with a mixed-direction line ("Company speed threshold · <company name>: 100 km/h") under the speed. It is now **one page without scrolling**, on iPhone and Android (one code base), sized from the phone's real width and height.
+
+- **Speed gauge.** A ring that fills with the speed, green below the company's limit, amber from 90 % of it, red above it, with a white tick where the limit is. The big number sits inside the ring, and below it one short line, "Speed limit 100 km/h" (Arabic "حد السرعة", Urdu "رفتار کی حد"): the company name is no longer printed there, which is what mixed Arabic and English in one line.
+- **Four counters** (speeding, harsh braking, harsh acceleration, harsh cornering) two by two, each with an icon, the word and the number; a counter above zero turns amber so the eye finds what happened.
+- **One acceleration row** (acceleration / deceleration now, and "Severe events: N" as a pill that turns amber when there are some), then the connection status (two lines at most) and the GPS note as small lines at the bottom of the same page. The battery-saver notice still shows above the page when it applies.
+- **Fits any phone.** The page fills the height between the top bar and the bottom tabs. The two small notes get exactly the room their text needs (measured with the system font size), the acceleration row a fixed share, and the gauge and the counters share the rest. Inside each box everything is scaled down, never cut, so no phone, font size or language overflows. Only when a phone is so small, or the font so large, that the gauge or the counters would fall below a readable minimum does the page scroll, instead of squeezing them further. A phone held sideways puts the gauge on the left and the counters on the right.
+- Removed: the old Driving tab (`metricsTab`) and its `stat` tile helper.
+- Tests: `driver_app/test/driving_board_test.dart` (165 cases: 11 screen sizes x 5 font sizes x English, Arabic, Urdu, plus the gauge, the very-small-phone scroll fallback and the sideways layout; run by `ci-flutter.yml`), and six new source contracts in `backend/test_driver_adaptive_layout_contract.py`. The logo painter test (`test_app_icon_contract.py`) reads everything after `NuqatiMarkPainter`, so the new classes sit above it.
+- Not proven here (no Flutter in this workspace): how it looks and fits on a real iPhone and Android phone; CI renders it, a phone is the real check.
+
 ### Changed: the trip row of the driver home screen says "In trip" and "Waiting for trip"
 
 - The one-word state next to the trip number was "Live" while a trip is recorded and "No trip" before one. It now reads **"In trip"** (Arabic "في رحلة", Urdu "سفر میں") and **"Waiting for trip"** (Arabic "بانتظار رحلة", Urdu "سفر کا انتظار"). "Ended" and "Privacy Mode ON" are unchanged. Both phones (the screen is shared). `backend/test_driver_adaptive_layout_contract.py` pins the words and their Urdu entries.
