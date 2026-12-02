@@ -291,6 +291,29 @@ void main() {
       }
     }
 
+    testWidgets('the GPS sign can be tapped when the app explains it, and is a plain picture otherwise', (tester) async {
+      var taps = 0;
+      await pumpScreen(
+        tester,
+        size: const Size(393, 852),
+        fontScale: 1.0,
+        child: NuqatiDriverCard(name: 'Ali', gpsReady: false, facts: const [], onGpsTap: () => taps++),
+      );
+      expectNoException(tester, 'card with a tappable GPS sign');
+      await tester.tap(find.byKey(const ValueKey('nuqati-gps-sign')));
+      expect(taps, 1);
+      expect(find.byIcon(Icons.gps_off), findsOneWidget);
+
+      await pumpScreen(
+        tester,
+        size: const Size(393, 852),
+        fontScale: 1.0,
+        child: const NuqatiDriverCard(name: 'Ali', gpsReady: true, facts: []),
+      );
+      expect(find.byKey(const ValueKey('nuqati-gps-sign')), findsNothing);
+      expect(find.byIcon(Icons.gps_fixed), findsOneWidget);
+    });
+
     testWidgets('a vehicle without model, door or company shows only what it has', (tester) async {
       await pumpScreen(
         tester,

@@ -343,10 +343,11 @@ steps below, and nothing breaks without them: messages still reach the app's inb
    settings exist and normally stay empty: `NUQATI_APNS_TOPIC` (default `sa.alriadah.nuqati.driver`, the app's bundle identifier) and
    `NUQATI_APNS_ENVIRONMENT` (default `production`, which is right for TestFlight and the App Store; `sandbox` only for an app run from Xcode).
 4. Redeploy `api`. A wrong or half-filled setting does not stop the API: the `api` log says `push is switched off: ...` once, with what to fix.
-5. On an iPhone with a build that has push (the TestFlight build made after this change), sign in, allow notifications when iOS asks, open
-   *Settings* in the app and press **Send test notification**. It answers in words: sent, or why not.
+5. On an iPhone with a build that has push (the TestFlight build made after this change), sign in, allow notifications when iOS asks, close
+   the app completely and send a message from the dashboard to that driver. (The app has no test button any more; the `api` log lines that
+   start with `push:` say what happened to a send.)
 
-**If the test does not arrive.** *Not set up on the server*: step 3 or 4. *This phone has not registered*: notifications are switched off for
+**If the notification does not arrive.** *Not set up on the server*: step 3 or 4. *This phone has not registered*: notifications are switched off for
 Nuqati in the iPhone's Settings, or the build has no push (the App ID needs the *Push Notifications* capability, which Xcode adds when the
 build is signed; if the TestFlight run stops at signing with a message about push, enable it under Identifiers). *Apple refused* with
 `InvalidProviderToken`, `ExpiredProviderToken` or `TopicDisallowed`: the key, Key ID, Team ID or topic do not belong together.
@@ -435,10 +436,10 @@ registration token and the generic sentence; the message text never does.
 7. Delete both downloaded files from your computer.
 8. Build the app: run **Build Nuqati Driver signed AAB (Google Play)** (or the test APK workflow) after step 4. The log of the step
    *Prepare Firebase for push notifications* says `push notifications are built into this app`. Install the new build.
-9. On an Android phone with that build: sign in, allow notifications when Android asks, open *Settings* in the app and press **Send test
-   notification**. It answers in words: sent, or why not. Then close the app completely and send a message from the dashboard to that driver.
+9. On an Android phone with that build: sign in, allow notifications when Android asks, close the app completely and send a message from the
+   dashboard to that driver. (The app has no test button any more; the `api` log lines that start with `push:` say what happened to a send.)
 
-**If the test does not arrive.** *Not set up on the server*: step 5. *This phone has not registered*: the build was made without step 4 (the
+**If the notification does not arrive.** *Not set up on the server*: step 5. *This phone has not registered*: the build was made without step 4 (the
 step in step 8 says so), notifications are switched off for Nuqati in Android's settings, or the phone has no Google Play services. *Google
 refused* with `SENDER_ID_MISMATCH`: the app's `google-services.json` and the server's key are from different Firebase projects (use files from
 the same project). `PERMISSION_DENIED` or `SIGN_IN_FAILED`: step 6, or the key was made for another project. `UNREGISTERED` is normal after the

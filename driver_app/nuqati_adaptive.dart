@@ -287,6 +287,7 @@ class NuqatiDriverCard extends StatelessWidget {
     required this.facts,
     required this.gpsReady,
     this.gpsLabel,
+    this.onGpsTap,
     this.accent = const Color(0xffa8d941),
   });
 
@@ -294,6 +295,9 @@ class NuqatiDriverCard extends StatelessWidget {
   final List<NuqatiFact> facts;
   final bool gpsReady;
   final String? gpsLabel;
+
+  /// Called when the GPS sign is tapped (the app explains there what the colour means); without it the sign is only a picture.
+  final VoidCallback? onGpsTap;
   final Color accent;
 
   Widget _fact(NuqatiFact fact) {
@@ -314,6 +318,12 @@ class NuqatiDriverCard extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Widget _gpsSign() {
+    final sign = Icon(gpsReady ? Icons.gps_fixed : Icons.gps_off, color: gpsReady ? accent : Colors.orangeAccent, semanticLabel: gpsLabel);
+    if (onGpsTap == null) return sign;
+    return InkResponse(key: const ValueKey('nuqati-gps-sign'), onTap: onGpsTap, radius: 24, child: Padding(padding: const EdgeInsets.all(6), child: sign));
   }
 
   @override
@@ -338,7 +348,7 @@ class NuqatiDriverCard extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Icon(gpsReady ? Icons.gps_fixed : Icons.gps_off, color: gpsReady ? accent : Colors.orangeAccent, semanticLabel: gpsLabel),
+        _gpsSign(),
       ],
     );
   }
