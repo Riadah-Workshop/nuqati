@@ -5,6 +5,14 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: the iPhone never uploaded anything (queued points and trips, no distance, no violations)
+
+- **Cause.** The iPhone numbered its GPS points and events "ios_1", "ios_2" ... and the server wants an id of at least 8 characters, so the first 999 were refused with 422. The phone treated that as "try again" and sent the first point for ever, so nothing was uploaded, no trip could finish, and the dashboard showed queued points and trips (4217 and 4 on the first test phone) with no distance, odometer change or violations. Android's "native_1" is long enough, so it never showed there.
+- **Server:** a point or event id may now be 4 characters or more (`app/features/trips.py`), so the iPhone build that is already installed starts uploading as soon as this is deployed, without a new TestFlight build.
+- **App:** iPhone ids are padded (`ios_0001`; from 1000 on they are what they always were, so nothing already on the server changes); points and events already waiting on the phone are renamed once at start; a 422 from the request check itself (a point that can never be accepted) is set aside in `gps_sample_sync_errors` instead of stopping every point behind it.
+- **Recorder (Swift):** distance and violations were judged only when two fixes were at least 1.0 s apart. GPS times are not exactly one second apart, and a rule like that can discard nearly every pair of fixes. The test phone had 4217 recorded points and no violation at all, which fits. Distance now counts for any step up to 15 s (the displacement checks stay), violations are judged from 0.5 s (cornering from 0.7 s). This part is a reasoned fix that cannot be proven without driving: the new diagnostics line `IOS_TRIP_LIVE distance_m=.. step_s=.. speed_kmh=.. gps=.. fresh=..` (once a minute during a trip, numbers only) shows in Maintenance > App Diagnostics what the phone saw.
+- `backend/test_ios_upload_ids_contract.py` (9 tests; reads the server's real limits).
+
 ### Android: a notification when a manager sends a message, also with the app closed
 
 #### Added
