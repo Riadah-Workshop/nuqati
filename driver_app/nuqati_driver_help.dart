@@ -139,6 +139,7 @@ class NuqatiShortcutsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = nuqatiPick(language, 'Messages · My vehicle · My awards', 'الرسائل · مركبتي · جوائزي', 'پیغامات · میری گاڑی · میرے اعزازات');
+    // Said by a screen reader, not written on the screen: the arrow and the three words already tell what the bar does.
     final hint = open
         ? nuqatiPick(language, 'Swipe up to hide', 'اسحب للأعلى للإخفاء', 'چھپانے کے لیے اوپر سوائپ کریں')
         : nuqatiPick(language, 'Pull down to show', 'اسحب للأسفل للإظهار', 'دکھانے کے لیے نیچے کھینچیں');
@@ -196,8 +197,6 @@ class NuqatiShortcutsPanel extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(hint, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54, fontSize: 11)),
                   ],
                 ),
               ),

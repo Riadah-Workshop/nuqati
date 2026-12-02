@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-// Layout pieces that follow the phone they run on.
+// Layout pieces that follow the phone they run on (iPhone and Android alike).
 //
-// Android phones differ in width (280 to 600+ dp), in density and in the user's font-size and display-size settings. Nothing here has
+// Phones differ in width (280 to 600+ dp), in height (a small iPhone is 667 dp tall, a long Android phone 900+), in density and in the
+// user's font-size and display-size settings. [NuqatiScreen] turns the real width and height into one answer ("tight", normal, roomy) that
+// every gap, bar and big number follows, so the home screen gets what fits instead of a layout made for one phone. Nothing here has
 // a fixed height or a fixed pixel size: the ring is sized from the width it is given, text inside it shrinks to fit the circle, and
 // tiles in a row always share the height of the tallest one, so a long label (Arabic, Urdu, a large font) makes the row taller instead
 // of overflowing. driver_app/test/adaptive_layout_test.dart renders these on many screen sizes and font scales in CI.
@@ -26,9 +28,44 @@ Widget nuqatiClampTextScale(BuildContext context, Widget? child) {
 }
 
 /// Ring diameter for the width available: about half of it, never smaller than 132 or larger than 220 (and never wider than the space).
-double nuqatiRingDiameter(double availableWidth) {
-  final wanted = (availableWidth * 0.5).clamp(132.0, 220.0).toDouble();
+/// With [screenHeight] the ring is also kept to about a fifth of the screen's height (never below 112), so on a short screen (a small
+/// phone, a phone held sideways) the ring leaves room for the counters instead of filling the screen.
+double nuqatiRingDiameter(double availableWidth, {double? screenHeight}) {
+  var wanted = (availableWidth * 0.5).clamp(132.0, 220.0).toDouble();
+  if (screenHeight != null) {
+    final byHeight = (screenHeight * 0.22).clamp(112.0, 220.0).toDouble();
+    if (byHeight < wanted) wanted = byHeight;
+  }
   return wanted > availableWidth ? availableWidth : wanted;
+}
+
+/// How much room this phone gives the page, worked out from the real width and height of the screen (not from the name of the phone), so
+/// a small iPhone, a long Android phone with a gesture bar, a phone held sideways, a split screen and a tablet each get what fits.
+class NuqatiScreen {
+  const NuqatiScreen(this.width, this.height);
+
+  factory NuqatiScreen.of(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return NuqatiScreen(size.width, size.height);
+  }
+
+  final double width;
+  final double height;
+
+  /// Short or narrow: a small iPhone or Android phone, a phone held sideways, a split screen. Gaps shrink and the bars get slimmer.
+  bool get tight => height < 700 || width < 350;
+
+  /// A tablet (or any large screen) held upright: a little more air.
+  bool get roomy => !tight && width >= 600;
+
+  /// What a gap, a padding or a big number is multiplied by: 0.8 when tight, 1.15 when roomy, 1 otherwise.
+  double get scale => tight ? 0.8 : (roomy ? 1.15 : 1.0);
+
+  /// [value] (what suits a normal phone) made to suit this screen.
+  double fit(double value) => value * scale;
+
+  /// Minimum height of one item of the bottom bar.
+  double get navHeight => tight ? 56 : 64;
 }
 
 /// How many equal columns fit: each tile at least [minTileWidth] wide, at most [maxColumns], never more columns than tiles.
@@ -43,7 +80,10 @@ int nuqatiGridColumns({
   var columns = ((width + spacing) / (minTileWidth + spacing)).floor();
   if (columns > maxColumns) columns = maxColumns;
   if (columns > count) columns = count;
-  return columns < 1 ? 1 : columns;
+  if (columns < 1) columns = 1;
+  // Even rows: five tiles as four and one alone look like a mistake, three and two look intended.
+  final rows = (count + columns - 1) ~/ columns;
+  return (count + rows - 1) ~/ rows;
 }
 
 /// The driver's score as a ring with the points inside and a word (GREEN / AMBER / RED) below. The ring follows the width it is given.
@@ -68,7 +108,7 @@ class NuqatiScoreRing extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       final available = constraints.hasBoundedWidth ? constraints.maxWidth : 220.0;
-      final diameter = nuqatiRingDiameter(available);
+      final diameter = nuqatiRingDiameter(available, screenHeight: MediaQuery.sizeOf(context).height);
       final stroke = diameter * 0.078;
       final inner = diameter - 2 * stroke;
       // A rectangle whose corners stay inside the free circle: (0.78 w)^2 + (0.58 w)^2 < w^2.
@@ -149,7 +189,7 @@ class NuqatiMetricTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       alignment: Alignment.center,
-      constraints: BoxConstraints(minHeight: large ? 112 : 0),
+      constraints: BoxConstraints(minHeight: large ? NuqatiScreen.of(context).fit(112) : 0),
       padding: EdgeInsets.symmetric(vertical: large ? 12 : 8, horizontal: large ? 6 : 4),
       decoration: BoxDecoration(
         color: fill,
@@ -223,6 +263,84 @@ class NuqatiEqualGrid extends StatelessWidget {
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
     });
+  }
+}
+
+/// One thing known about the driver or the vehicle: a small icon in front of a short text, so no word such as "Company:" is needed.
+/// [label] is what a screen reader says for the icon.
+class NuqatiFact {
+  const NuqatiFact({required this.text, this.icon, this.label, this.color = Colors.white70, this.bold = false});
+
+  final String text;
+  final IconData? icon;
+  final String? label;
+  final Color color;
+  final bool bold;
+}
+
+/// The driver at the top of the home screen: a name, the facts below it (they flow onto a second line only when the width or the font
+/// size needs it) and whether the phone has a GPS fix. Few words: the icons say what each fact is.
+class NuqatiDriverCard extends StatelessWidget {
+  const NuqatiDriverCard({
+    super.key,
+    required this.name,
+    required this.facts,
+    required this.gpsReady,
+    this.gpsLabel,
+    this.accent = const Color(0xffa8d941),
+  });
+
+  final String name;
+  final List<NuqatiFact> facts;
+  final bool gpsReady;
+  final String? gpsLabel;
+  final Color accent;
+
+  Widget _fact(NuqatiFact fact) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (fact.icon != null) ...[
+          Icon(fact.icon, size: 14, color: fact.color, semanticLabel: fact.label),
+          const SizedBox(width: 4),
+        ],
+        Flexible(
+          child: Text(
+            fact.text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: fact.color, fontSize: 12, fontWeight: fact.bold ? FontWeight.bold : FontWeight.normal),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = NuqatiScreen.of(context);
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: screen.fit(18),
+          backgroundColor: accent,
+          child: Icon(Icons.person, color: const Color(0xff0b1c30), size: screen.fit(20)),
+        ),
+        SizedBox(width: screen.fit(10)),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+              const SizedBox(height: 3),
+              Wrap(spacing: screen.fit(12), runSpacing: 3, children: [for (final fact in facts) _fact(fact)]),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Icon(gpsReady ? Icons.gps_fixed : Icons.gps_off, color: gpsReady ? accent : Colors.orangeAccent, semanticLabel: gpsLabel),
+      ],
+    );
   }
 }
 

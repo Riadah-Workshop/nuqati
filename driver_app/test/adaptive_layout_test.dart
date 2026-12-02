@@ -12,8 +12,11 @@ const lime = Color(0xffa8d941);
 const navy = Color(0xff0b1c30);
 const blue = Color(0xff17334d);
 
-// Logical sizes: a very small phone / "largest display size", common phones, a large phone, a small tablet, a tablet.
-const screens = <Size>[Size(280, 500), Size(320, 568), Size(360, 640), Size(393, 852), Size(411, 891), Size(600, 960), Size(820, 1180)];
+// Logical sizes: a very small phone / "largest display size", a small iPhone (SE), common Android phones, a current iPhone, a large phone,
+// a phone held sideways, a small tablet, a tablet.
+const screens = <Size>[
+  Size(280, 500), Size(320, 568), Size(360, 640), Size(375, 667), Size(393, 852), Size(411, 891), Size(852, 393), Size(600, 960), Size(820, 1180),
+];
 // System font scales a user can pick (Android goes up to about 2.0); the app clamps them to 0.85 .. 1.35.
 const fontScales = <double>[0.85, 1.0, 1.15, 1.35, 1.8, 2.0];
 
@@ -105,6 +108,53 @@ void main() {
       expect(nuqatiGridColumns(width: 360, count: 4, minTileWidth: 140, spacing: 10, maxColumns: 2), 2);
     });
 
+    test('a balanced number of columns: no tile alone on the last row when it can be avoided', () {
+      expect(nuqatiGridColumns(width: 330, count: 5, minTileWidth: 72, spacing: 7), 3, reason: 'room for four: three and two');
+      expect(nuqatiGridColumns(width: 300, count: 4, minTileWidth: 72, spacing: 7), 2, reason: 'room for three: two and two');
+      expect(nuqatiGridColumns(width: 200, count: 5, minTileWidth: 72, spacing: 7), 2);
+      expect(nuqatiGridColumns(width: 900, count: 5, minTileWidth: 72, spacing: 7), 5, reason: 'one row when everything fits');
+    });
+
+    test('the ring also follows the height of the screen', () {
+      expect(nuqatiRingDiameter(400, screenHeight: 852), closeTo(187.44, 0.01));
+      expect(nuqatiRingDiameter(300, screenHeight: 852), 150, reason: 'the width is the smaller limit');
+      expect(nuqatiRingDiameter(400, screenHeight: 500), 112, reason: 'never below 112');
+      expect(nuqatiRingDiameter(100, screenHeight: 500), 100, reason: 'never wider than the space');
+    });
+
+    test('screen classes: a small or short screen is tight, a tablet is roomy', () {
+      expect(const NuqatiScreen(375, 667).tight, isTrue, reason: 'small iPhone');
+      expect(const NuqatiScreen(360, 640).tight, isTrue, reason: 'small Android phone');
+      expect(const NuqatiScreen(320, 568).tight, isTrue);
+      expect(const NuqatiScreen(852, 393).tight, isTrue, reason: 'a phone held sideways');
+      expect(const NuqatiScreen(393, 852).tight, isFalse);
+      expect(const NuqatiScreen(411, 891).tight, isFalse);
+      expect(const NuqatiScreen(375, 812).tight, isFalse, reason: 'iPhone mini');
+      expect(const NuqatiScreen(820, 1180).roomy, isTrue);
+      expect(const NuqatiScreen(393, 852).roomy, isFalse);
+      expect(const NuqatiScreen(852, 393).roomy, isFalse, reason: 'sideways is tight, never roomy');
+      expect(const NuqatiScreen(375, 667).fit(10), closeTo(8, 0.001));
+      expect(const NuqatiScreen(393, 852).fit(10), 10);
+      expect(const NuqatiScreen(820, 1180).fit(10), closeTo(11.5, 0.001));
+      expect(const NuqatiScreen(375, 667).navHeight, lessThan(const NuqatiScreen(393, 852).navHeight));
+    });
+
+    testWidgets('NuqatiScreen.of reads the real size of the screen', (tester) async {
+      NuqatiScreen? seen;
+      await pumpScreen(
+        tester,
+        size: const Size(360, 640),
+        fontScale: 1.0,
+        child: Builder(builder: (context) {
+          seen = NuqatiScreen.of(context);
+          return const SizedBox.shrink();
+        }),
+      );
+      expect(seen!.width, 360);
+      expect(seen!.height, 640);
+      expect(seen!.tight, isTrue);
+    });
+
     testWidgets('the app clamps the system font scale to 0.85 .. 1.35', (tester) async {
       Future<double> scaledTenAt(double systemScale) async {
         double? seen;
@@ -192,6 +242,66 @@ void main() {
         }
       }
     }
+  });
+
+  group('driver card', () {
+    // The longest realistic texts, in the three languages. The card shows icons, not words such as "Company:", so it is short; a name
+    // that does not fit is cut with "...", facts that do not fit on a line go to the next one, and nothing leaves the screen.
+    final cards = <String, (String, List<String>)>{
+      'en': ('Abdulrahman Al-Mohammed Al-Qahtani', ['Al-Riadah Solutions - 1', '5566', 'BMW X6 (2025)', '12', '≈ 326812.4 km']),
+      'ar': ('عبدالرحمن بن محمد القحطاني', ['حلول الريادة - 1', 'أ ب ج 5566', 'بي إم دبليو X6 (2025)', '12', '≈ 326812.4 km']),
+      'ur': ('عبدالرحمن محمد القحطانی', ['حلول الریادہ - 1', '5566', 'بی ایم ڈبلیو X6 (2025)', '12', '≈ 326812.4 km']),
+    };
+    for (final entry in cards.entries) {
+      for (final size in screens) {
+        for (final scale in fontScales) {
+          for (final gps in [true, false]) {
+            testWidgets('${entry.key} ${size.width.toInt()}x${size.height.toInt()} font ${scale}x gps ${gps ? 'on' : 'off'}', (tester) async {
+              final (name, texts) = entry.value;
+              await pumpScreen(
+                tester,
+                size: size,
+                fontScale: scale,
+                direction: entry.key == 'en' ? TextDirection.ltr : TextDirection.rtl,
+                child: NuqatiDriverCard(
+                  name: name,
+                  gpsReady: gps,
+                  facts: [
+                    NuqatiFact(icon: Icons.business, text: texts[0]),
+                    NuqatiFact(icon: Icons.directions_car, text: texts[1], color: lime, bold: true),
+                    NuqatiFact(text: texts[2]),
+                    NuqatiFact(icon: Icons.tag, text: texts[3]),
+                    NuqatiFact(icon: Icons.straighten, text: texts[4]),
+                  ],
+                ),
+              );
+              expectNoException(tester, '${entry.key} card at ${size.width.toInt()}x${size.height.toInt()}, font ${scale}x');
+              final card = tester.getRect(find.byType(NuqatiDriverCard));
+              expect(card.left, greaterThanOrEqualTo(0));
+              expect(card.right, lessThanOrEqualTo(size.width));
+              for (final text in [name, ...texts]) {
+                final r = tester.getRect(find.text(text));
+                expect(r.left, greaterThanOrEqualTo(card.left - 0.5), reason: '"$text" $r leaves the card $card on the left');
+                expect(r.right, lessThanOrEqualTo(card.right + 0.5), reason: '"$text" $r leaves the card $card on the right');
+              }
+              expect(find.byIcon(gps ? Icons.gps_fixed : Icons.gps_off), findsOneWidget);
+            });
+          }
+        }
+      }
+    }
+
+    testWidgets('a vehicle without model, door or company shows only what it has', (tester) async {
+      await pumpScreen(
+        tester,
+        size: const Size(393, 852),
+        fontScale: 1.0,
+        child: NuqatiDriverCard(name: 'Ali', gpsReady: true, facts: [NuqatiFact(icon: Icons.directions_car, text: '1234', color: lime)]),
+      );
+      expectNoException(tester, 'card with one fact');
+      expect(find.text('1234'), findsOneWidget);
+      expect(find.byIcon(Icons.business), findsNothing);
+    });
   });
 
   group('control (proves the checks can fail)', () {

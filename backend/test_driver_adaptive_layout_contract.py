@@ -72,7 +72,7 @@ def test_ring_text_is_fitted_to_the_circle_and_independent_of_the_system_font():
     ring = ADAPTIVE[ADAPTIVE.index("class NuqatiScoreRing"): ADAPTIVE.index("class NuqatiMetricTile")]
     assert "FittedBox(" in ring and "BoxFit.scaleDown" in ring
     assert ring.count("TextScaler.noScaling") == 2, "number and word follow the ring, not the system font"
-    assert "nuqatiRingDiameter(available)" in ring
+    assert "nuqatiRingDiameter(available, screenHeight: MediaQuery.sizeOf(context).height)" in ring, "the ring follows the height of the screen too"
     # The text box must stay inside the free circle: (w)^2 + (h)^2 < 1 for the fractions of its diameter.
     width, height = (float(x) for x in re.search(r"boxWidth = inner \* ([\d.]+);\s*final boxHeight = inner \* ([\d.]+);", ring).groups())
     assert width ** 2 + height ** 2 < 1.0, (width, height)
@@ -109,3 +109,73 @@ def test_ci_runs_the_layout_test():
     assert "lib/nuqati_adaptive.dart test/adaptive_layout_test.dart" in ci
     # Generating the Flutter project creates test/widget_test.dart (it refers to MyApp); it must be removed before the tests run.
     assert ci.index("rm -f test/widget_test.dart") < ci.index("flutter test --no-pub")
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# December 2026: the home screen follows the phone's width AND height, and says less (iPhone and Android: one code base).
+
+def _home_tab():
+    start = MAIN.index(" Widget homeTab()=>")
+    return MAIN[start: MAIN.index(" Future<void> getAssistanceContacts()", start)]
+
+
+def test_page_gaps_bars_and_big_numbers_follow_the_screen_class():
+    assert "class NuqatiScreen" in ADAPTIVE and "bool get tight => height < 700 || width < 350;" in ADAPTIVE
+    assert "double get navHeight => tight ? 56 : 64;" in ADAPTIVE
+    # panels, the page padding, the bottom bar and the big speed number all ask the screen
+    assert "padding:EdgeInsets.all(NuqatiScreen.of(context).fit(18))" in MAIN
+    assert "NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18)" in MAIN
+    assert "BoxConstraints(minHeight: NuqatiScreen.of(context).navHeight)" in MAIN
+    assert "fontSize:NuqatiScreen.of(context).fit(76)" in MAIN
+    assert "minHeight: large ? NuqatiScreen.of(context).fit(112) : 0" in ADAPTIVE
+    assert "minHeight: 74" not in MAIN and "fontSize:76" not in MAIN
+
+
+def test_home_driver_card_uses_icons_instead_of_labelled_lines():
+    home = _home_tab()
+    assert "NuqatiDriverCard(" in home and home.count("NuqatiFact(") == 5
+    for old in ("'${tr('Company','الشركة')}: $company'", "tr('Door number','رقم الباب')}: ", "(${tr('live estimate'"):
+        assert old not in home, old
+    assert "tripId!=null?'≈ ':''" in home, "a running trip is marked with ≈ in front of the odometer, not with words"
+    # what a screen reader says for each icon is still the old word
+    for word in ("tr('Company','الشركة')", "tr('Vehicle','المركبة')", "tr('Model','الطراز')", "tr('Door number','رقم الباب')", "tr('Odometer','عداد المركبة')"):
+        assert word in home, word
+
+
+def test_home_says_less():
+    home = _home_tab()
+    assert "MY SAFE TRIP" not in home, "the trip row above the ring already says which trip it is"
+    assert "LIVE POINTS" not in MAIN and "tr('2 pts per event · 3 severe','نقطتان للحدث · ٣ للشديد')" in home
+    assert "tr('Trip in progress'" not in MAIN and "tr('Waiting for trip'" not in MAIN
+    assert "tr('Live','جارية')" in MAIN and "tr('Ended','انتهت')" in MAIN and "tr('No trip','لا رحلة')" in MAIN
+    assert "tr('Trip ending in'" not in MAIN and "tr('Ends in','تنتهي خلال')" in MAIN
+    bar = re.search(r"appBar:AppBar\(.*?actions:", MAIN, re.S).group(0)
+    assert "By Al-Riadah Workshop" not in bar, "the attribution stays on the sign-in screen (brand()), not on every page"
+    assert "By Al-Riadah Workshop" in re.search(r"Widget brand\(\).*", MAIN).group(0)
+    footer = "GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings."
+    assert f"tr('{footer}'" in MAIN
+    assert "GPS is recorded by a foreground location service" not in MAIN
+    help_source = (APP / "nuqati_driver_help.dart").read_text(encoding="utf-8")
+    assert "Text(hint," not in help_source, "the 'pull down' hint is for the screen reader, not written on the screen"
+    assert "label: '$label. $hint'" in help_source
+
+
+def test_every_new_english_text_has_its_urdu_words():
+    # tr() finds the Urdu text through the English one (urduLabels); an English text without an entry would show Arabic to an Urdu reader.
+    block = MAIN[MAIN.index("static const Map<String,String> urduLabels={"): MAIN.index("String tr(String en,String ar)")]
+    for key in ("Ends in", "Trip", "Live", "Ended", "No trip", "2 pts per event · 3 severe",
+                "GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings."):
+        assert f"'{key}':'" in block, f"no Urdu text for {key!r}"
+
+
+def test_live_counters_are_narrow_tiles_in_even_rows():
+    assert "NuqatiEqualGrid(spacing:7,minTileWidth:72,children:[" in _home_tab()
+    columns = ADAPTIVE[ADAPTIVE.index("int nuqatiGridColumns("): ADAPTIVE.index("class NuqatiScoreRing")]
+    assert "final rows = (count + columns - 1) ~/ columns;" in columns and "return (count + rows - 1) ~/ rows;" in columns
+
+
+def test_layout_test_covers_a_small_iphone_a_phone_held_sideways_the_screen_classes_and_the_driver_card():
+    sizes = {(int(w), int(h)) for w, h in re.findall(r"Size\((\d+), (\d+)\)", LAYOUT_TEST.split("const fontScales")[0])}
+    assert (375, 667) in sizes and (852, 393) in sizes and (393, 852) in sizes, sizes
+    for needle in ("group('driver card'", "screen classes:", "the ring also follows the height of the screen", "NuqatiScreen.of reads the real size of the screen"):
+        assert needle in LAYOUT_TEST, needle
