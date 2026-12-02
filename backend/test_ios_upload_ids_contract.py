@@ -133,4 +133,5 @@ def test_the_recorder_reports_the_step_and_the_app_writes_a_numbers_only_line_on
     line = line[:line.index("\n")]
     assert "inSeconds>=60" in line and "IOS_TRIP_LIVE distance_m=" in line and "step_s=" in line
     message = re.search(r"nuqatiLog\('(IOS_TRIP_LIVE.*?)'\)\);", line).group(1)
-    assert re.findall(r"(\w+)=", message) == ["distance_m", "step_s", "speed_kmh", "gps", "fresh"], "only these numbers and words, never a place"
+    # numbers and words only, never a place; the last two say whether iOS lets the app show notifications and why the last warning failed
+    assert re.findall(r"(\w+)=", message) == ["distance_m", "step_s", "speed_kmh", "gps", "fresh", "notifications", "last_alert_error"]

@@ -69,8 +69,8 @@ def test_the_channel_method_and_the_server_paths_are_the_ones_on_the_other_side(
     paths = re.findall(r"@app\.post\('(/api/v1/mobile/push/[a-z]+)'", SERVER)
     assert sorted(paths) == ["/api/v1/mobile/push/register", "/api/v1/mobile/push/test", "/api/v1/mobile/push/unregister"]
     for path in paths:
-        if path.endswith("/test"):   # the platform travels in the address: older iPhone builds send none and the server reads that as iOS
-            assert f"call('{path}?platform=${{Platform.isAndroid?'android':'ios'}}',method:'POST'" in MAIN, path
+        if path.endswith("/test"):   # the route stays on the server (no button in the app calls it any more): the platform travels in the address
+            assert "platform: str = 'ios'" in SERVER, path
         else:
             assert f"call('{path}',method:'POST'" in MAIN, path
     # what Dart sends is what the server's models read
@@ -85,19 +85,17 @@ def test_signing_out_takes_the_phone_off_the_server_before_the_session_ends_and_
     logout = MAIN[MAIN.index(" Future<void> logout()async{"):]
     logout = logout[:logout.index("timer?.cancel();timer=null;inboxTimer")]
     assert logout.index("await unregisterPush();") < logout.index("await call('/api/v1/auth/driver-logout',method:'POST');")
-    method = MAIN[MAIN.index(" Future<void> unregisterPush() async {"):MAIN.index(" Future<void> sendTestNotification() async {")]
+    method = MAIN[MAIN.index(" Future<void> unregisterPush() async {"):MAIN.index(" void startInboxPolling(){")]
     assert "if(!(Platform.isIOS||Platform.isAndroid))return;" in method and "catch(e){await nuqatiLog('PUSH_UNREGISTER_FAILED',e);}" in method
     assert method.rindex("pushRegistrar.forget();") > method.index("catch(e)")   # forgotten whether or not the server answered
 
 
-def test_the_test_button_is_in_settings_on_both_phones_and_checks_permission_before_asking_the_server():
-    settings = MAIN[MAIN.index(" Widget settingsTab()=>Column("):MAIN.index("Refresh GPS acquisition")]
-    assert "if(Platform.isIOS||Platform.isAndroid)action(localizedAlert(language,'Send test notification','إرسال إشعار تجريبي','ٹیسٹ اطلاع بھیجیں'),sendTestNotification,secondary:true)," in settings
-    method = MAIN[MAIN.index(" Future<void> sendTestNotification() async {"):MAIN.index(" void startInboxPolling(){")]
-    assert method.index("ph.Permission.notification.status") < method.index("pushRegistrar.ensure(language,force:true)") < method.index("call('/api/v1/mobile/push/test?platform=")
-    assert "nuqatiPushTestMessage(language,answer,allowed:allowed,android:Platform.isAndroid)" in method
-    assert "Geolocator.openAppSettings()" in method and "if(!allowed)" in method   # a way to the iPhone's notification settings
-    assert method.count("setState(()=>busy=") == 2 and "if(busy)return;" in method
+def test_there_is_no_test_notification_button_any_more_on_either_phone():
+    # Removed at the owner's request (December 2026): a push is checked by sending a message from the dashboard to the driver.
+    # The server route (/api/v1/mobile/push/test) and the wording function stay; only the app's button and its method are gone.
+    assert "sendTestNotification" not in MAIN
+    assert "Send test notification" not in MAIN and "إرسال إشعار تجريبي" not in MAIN
+    assert "/api/v1/mobile/push/test" not in MAIN
 
 
 def test_the_dart_library_never_imports_the_app_or_a_plugin_so_every_build_can_compile_it():

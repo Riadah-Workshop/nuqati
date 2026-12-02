@@ -36,6 +36,17 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var distance = 0.0
     private var lastStepSeconds = 0.0   // time between the last two accepted fixes (shown in the app's diagnostics)
     private let endDelay: TimeInterval = 240
+    // The last time an accepted fix showed the vehicle moving (5 km/h or more). The trip ends endDelay after it, by the clock, so a phone
+    // whose fixes are all thrown away (inside a building, a basement, a tunnel) still ends its trip.
+    private var lastMovingAt: Date?
+    private var watchdog: Timer?
+    private var settingsCheckedAt = Date.distantPast
+    // What the driver's notification setting is, and what happened to the last warning (shown in the app's diagnostics).
+    private var notificationAuth = "unknown"
+    private var lastAlertError: String?
+    private var lastEventId = 0
+    private var lastEventKind = ""
+    private var lastEventEmittedAt: Date?
 
     private var driverId: Int { prefs.integer(forKey: "nuqati_driver_id") }
     private var companyId: Int { prefs.integer(forKey: "nuqati_company_id") }
@@ -80,6 +91,51 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         // Restarts only after the app itself launches or iOS delivers a permitted
         // location wakeup. Deliberate force-quit/phone reboot cannot be bypassed.
         if driverId > 0 && companyId > 0 && vehicleId > 0 && !privacy { startTracking() }
+        refreshNotificationSettings()
+        watchdog?.invalidate()
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(timer, forMode: .common)
+        watchdog = timer
+    }
+
+    // Every 5 seconds, with the app in the foreground or (through the location background mode) in the background.
+    private func tick() {
+        checkTripEnd()
+        if Date().timeIntervalSince(settingsCheckedAt) >= 60 { refreshNotificationSettings() }
+    }
+
+    // A trip normally ends from the accepted fixes: stopped for endDelay. Indoors the fixes are too inaccurate and are thrown away, and
+    // nothing ran that rule again after the last good fix: the countdown in the app reached 0 and the trip stayed open for ever. This
+    // runs on the clock instead, whether or not any fix arrives.
+    private func checkTripEnd(now: Date = Date()) {
+        guard activeTrip != 0 else { return }
+        if lastMovingAt == nil { lastMovingAt = now }   // a trip left open by a restart gets a whole delay before it is closed
+        if let since = stationarySince, now.timeIntervalSince(since) >= endDelay { endTrip(at: now); return }
+        if let moving = lastMovingAt, now.timeIntervalSince(moving) >= endDelay { endTrip(at: now) }
+    }
+
+    // When the trip will end if nothing moves: from the first accepted stopped fix, or, when no usable fix has come for 20 seconds, from
+    // the last moment the vehicle was seen moving. The app shows the countdown from this.
+    private func idleSince(now: Date = Date()) -> Date? {
+        if let since = stationarySince { return since }
+        guard activeTrip != 0, let moving = lastMovingAt else { return nil }
+        if let accepted = lastAccepted, now.timeIntervalSince(accepted) <= 20 { return nil }
+        return moving
+    }
+
+    private func refreshNotificationSettings() {
+        settingsCheckedAt = Date()
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
+            let name: String
+            switch settings.authorizationStatus {
+            case .notDetermined: name = "not_asked"
+            case .denied: name = "denied"
+            case .authorized: name = "allowed"
+            case .provisional: name = "provisional"
+            default: name = "other"
+            }
+            DispatchQueue.main.async { self?.notificationAuth = name }
+        }
     }
 
     private func onMethod(_ call: FlutterMethodCall, reply: @escaping FlutterResult) {
@@ -185,6 +241,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        checkTripEnd()
         for fix in locations { process(fix) }
     }
 
@@ -192,9 +249,12 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         lastCallback = Date()
         guard !privacy && driverId > 0 && companyId > 0 && vehicleId > 0 else { return }
         let age = abs(fix.timestamp.timeIntervalSinceNow)
-        guard age <= 12, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= 30,
-              fix.speed >= 0, fix.speed <= 75 else {
-            lastGpsState = "rejected_accuracy_or_spike"; return
+        // Why a fix is not used is told apart, so the app (and its diagnostics) can say what is wrong: "weak_signal" is the usual indoors
+        // answer (a position more than 30 m uncertain, or none), "no_speed" is a fix without a speed (CoreLocation answers -1 until it knows).
+        if fix.horizontalAccuracy < 0 || fix.horizontalAccuracy > 30 { lastGpsState = "weak_signal"; return }
+        if age > 12 { lastGpsState = "stale_fix"; return }
+        guard fix.speed >= 0, fix.speed <= 75 else {
+            lastGpsState = fix.speed < 0 ? "no_speed" : "speed_spike"; return
         }
         if let prev = lastValid {
             let dt = fix.timestamp.timeIntervalSince(prev.timestamp)
@@ -265,7 +325,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             if speed < 5 {
                 if stationarySince == nil { stationarySince = fix.timestamp }
                 if fix.timestamp.timeIntervalSince(stationarySince!) >= endDelay { endTrip(at: fix.timestamp) }
-            } else { stationarySince = nil }
+            } else { stationarySince = nil; lastMovingAt = fix.timestamp }
         }
         lastValid = fix
     }
@@ -281,7 +341,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         let id = Int(sqlite3_last_insert_rowid(database))
         guard id > 0 else { return }
         prefs.set(id, forKey: "nuqati_active_trip_id")
-        distance = 0; stationarySince = nil; resetMovementCandidate()
+        distance = 0; stationarySince = nil; lastMovingAt = time; resetMovementCandidate()
         speedingStarted = false; aggressiveStarted = false
     }
 
@@ -291,7 +351,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         execute("UPDATE trips SET ended_ms=?,distance_m=? WHERE id=?",
                 [Int(time.timeIntervalSince1970 * 1000),distance,id])
         prefs.removeObject(forKey: "nuqati_active_trip_id")
-        stationarySince = nil; lastValid = nil; resetMovementCandidate()
+        stationarySince = nil; lastMovingAt = nil; lastValid = nil; resetMovementCandidate()
         speedingStarted = false; aggressiveStarted = false
     }
 
@@ -371,19 +431,31 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         lastEventTimes[kind] = at
         execute("INSERT INTO events(trip_id,kind,value,at_ms) VALUES(?,?,?,?)",
                 [trip,kind,value,Int(at.timeIntervalSince1970*1000)])
+        // The app asks for these (status) so that, with the app open, it shows the warning itself: iOS does not show a notification posted
+        // by the recorder while the app is in the foreground.
+        lastEventId = Int(sqlite3_last_insert_rowid(database)); lastEventKind = kind; lastEventEmittedAt = Date()
         guard prefs.object(forKey:"nuqati_alerts") as? Bool != false else { return }
         let titles: [String: [String: String]] = [
             "speeding": ["en":"Speeding detected", "ar":"تم رصد تجاوز السرعة", "ur":"رفتار زیادہ ہے"],
             "harsh_braking": ["en":"Harsh braking", "ar":"فرملة حادة", "ur":"اچانک بریک"],
             "harsh_acceleration": ["en":"Harsh acceleration", "ar":"تسارع حاد", "ur":"تیز ایکسلریشن"],
-            "harsh_cornering": ["en":"Harsh cornering", "ar":"انعطاف حاد", "ur":"تیز موڑ"]
+            "harsh_cornering": ["en":"Harsh cornering", "ar":"انعطاف حاد", "ur":"تیز موڑ"],
+            "excessive_speeding": ["en":"Excessive speeding", "ar":"تجاوز شديد للسرعة", "ur":"بہت زیادہ رفتار"],
+            "excessive_harsh_braking": ["en":"Severe harsh braking", "ar":"فرملة حادة شديدة", "ur":"شدید اچانک بریک"],
+            "excessive_harsh_acceleration": ["en":"Severe harsh acceleration", "ar":"تسارع حاد شديد", "ur":"شدید تیز ایکسلریشن"]
         ]
         let language = prefs.string(forKey:"nuqati_language") ?? "en"
         let content = UNMutableNotificationContent()
         content.title = "Nuqati"
         content.body = titles[kind]?[language] ?? kind.replacingOccurrences(of:"_",with:" ")
         content.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:"nuqati-\(trip)-\(kind)-\(Int(at.timeIntervalSince1970))",content:content,trigger:nil))
+        // The identifier is the one the app uses when it shows the same warning itself (100000 + the event's number), so a warning is never
+        // shown twice. A failure (notifications switched off, for instance) is kept and shown in the app's diagnostics.
+        let request = UNNotificationRequest(identifier:String(100000 + lastEventId),content:content,trigger:nil)
+        UNUserNotificationCenter.current().add(request) { [weak self] error in
+            let problem = error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" }
+            DispatchQueue.main.async { self?.lastAlertError = problem }
+        }
     }
 
     private func status() -> [String: Any] {
@@ -393,8 +465,11 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             "last_accepted_fix_ms": fmt(lastAccepted), "last_gps_callback_ms": fmt(lastCallback),
             "last_speed_kmh": lastSpeedKmh, "last_acceleration_ms2": lastAcceleration,
             "last_acceleration_valid": accelerationValid, "last_acceleration_at_ms":fmt(lastAccelerationAt),
-            "stationary_since_ms":fmt(stationarySince), "trip_end_delay_s":Int(endDelay),
-            "gps_state":lastGpsState,"distance_m":distance,"last_step_s":lastStepSeconds
+            "stationary_since_ms":fmt(idleSince()), "trip_end_delay_s":Int(endDelay),
+            "gps_state":lastGpsState,"distance_m":distance,"last_step_s":lastStepSeconds,
+            "notification_auth":notificationAuth, "last_alert_error":lastAlertError ?? "",
+            "last_event_id":lastEventId, "last_event_kind":lastEventKind,
+            "last_event_age_s":lastEventEmittedAt.map { Int(Date().timeIntervalSince($0)) } ?? -1
         ]
     }
 

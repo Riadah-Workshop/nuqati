@@ -71,7 +71,7 @@ def test_both_login_paths_start_the_polling_and_logout_stops_it():
     assert MAIN.count("policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});startInboxPolling();") == 2
     logout = _block("Future<void> logout()async{", "String? _decodedLogoSource;")
     assert "inboxTimer?.cancel();inboxTimer=null;" in logout and "inboxUnread=0;" in logout
-    assert "inboxTimer?.cancel();" in MAIN[MAIN.index("@override void dispose()"): MAIN.index("Future<void> checkGps(")]
+    assert "inboxTimer?.cancel();" in MAIN[MAIN.index("@override void dispose()"): MAIN.index("void startGpsWatchdog(){")]
 
 
 def test_a_message_is_announced_once_per_driver():

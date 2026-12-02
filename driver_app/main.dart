@@ -695,6 +695,19 @@ Future<void> createNuqatiTrackingChannel() async {
 const nuqatiLanguageKey='nuqati_language';
 Future<String> nuqatiLanguage() async => (await nuqatiSecureStorage.read(key:nuqatiLanguageKey))??'en';
 String localizedAlert(String lang,String en,String ar,String ur)=>lang=='ar'?ar:lang=='ur'?ur:en;
+// The words of a driving warning: the same as the iPhone recorder's notification (ios_native_tracking/NuqatiIOSNativeTracking.swift, emit()).
+String nuqatiViolationText(String lang,String kind){
+ switch(kind){
+  case 'speeding':return localizedAlert(lang,'Speeding detected','تم رصد تجاوز السرعة','رفتار زیادہ ہے');
+  case 'excessive_speeding':return localizedAlert(lang,'Excessive speeding','تجاوز شديد للسرعة','بہت زیادہ رفتار');
+  case 'harsh_braking':return localizedAlert(lang,'Harsh braking','فرملة حادة','اچانک بریک');
+  case 'excessive_harsh_braking':return localizedAlert(lang,'Severe harsh braking','فرملة حادة شديدة','شدید اچانک بریک');
+  case 'harsh_acceleration':return localizedAlert(lang,'Harsh acceleration','تسارع حاد','تیز ایکسلریشن');
+  case 'excessive_harsh_acceleration':return localizedAlert(lang,'Severe harsh acceleration','تسارع حاد شديد','شدید تیز ایکسلریشن');
+  case 'harsh_cornering':return localizedAlert(lang,'Harsh cornering','انعطاف حاد','تیز موڑ');
+  default:return localizedAlert(lang,'Driving warning','تنبيه قيادة','ڈرائیونگ انتباہ');
+ }
+}
 Future<bool> trackingPermissionsReady() async {
  if(!await Geolocator.isLocationServiceEnabled())return false;
  final p=await Geolocator.checkPermission();
@@ -2026,7 +2039,7 @@ Future<void> checkTrackingRequirements() async {
    actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close')),TextButton(onPressed:(){Navigator.pop(ctx);Geolocator.openAppSettings();},child:const Text('App settings')),TextButton(onPressed:()async{Navigator.pop(ctx);await ph.Permission.notification.request();if(Platform.isAndroid)await ph.Permission.ignoreBatteryOptimizations.request();},child:const Text('Request permissions'))]));
  }
 
- bool gpsReady=false, gpsChecking=false; DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
+ bool gpsReady=false, gpsChecking=false; String nativeGpsState='waiting'; int lastAlertedNativeEventId=0; DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
  static const Map<String,String> urduLabels={
  'Periodic maintenance':'دوری دیکھ بھال','My Vehicle · Receive / Return':'میری گاڑی · وصولی / واپسی',
  'NUQATI · Driver':'نقاطی · ڈرائیور','A new version of Nuqati is ready':'نقاطی کا نیا ورژن تیار ہے','Restart to update':'اپ ڈیٹ کے لیے دوبارہ شروع کریں','My points':'میرے پوائنٹس','Driving':'ڈرائیونگ','Settings':'ترتیبات',
@@ -2271,9 +2284,22 @@ Future<void> checkTrackingRequirements() async {
  // This app never requests, converts, or validates a backend driver score.
  Future<void> _checkOfficialTripScore() async {}
  void _scheduleOfficialScoreCheck() {}
- @override void initState(){super.initState();updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) { if(mounted && token.isNotEmpty && !privacyMode) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
+ @override void initState(){super.initState();updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) { if(mounted && token.isNotEmpty && !privacyMode) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
       // One line a minute while a trip is recorded, numbers only (no position): shows in Maintenance > App Diagnostics whether the phone is counting distance and why not.
-      if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh'));}
+      if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh notifications=${state['notification_auth']} last_alert_error=${state['last_alert_error']}'));}
+      // A new driving warning from the recorder. With the app open iOS does not show the notification the recorder posts, so the app shows
+      // the warning itself, under the same notification number (100000 + the event's number): never twice. Only a warning from the last
+      // 20 seconds, so opening the app does not replay old ones. With the app in the background the recorder's own notification shows.
+      final eventId=(state['last_event_id'] as num?)?.toInt()??0;
+      if(Platform.isIOS&&eventId>0&&eventId!=lastAlertedNativeEventId){
+       lastAlertedNativeEventId=eventId;
+       final eventAge=(state['last_event_age_s'] as num?)?.toInt()??-1;
+       if(eventAge>=0&&eventAge<=20&&notificationsEnabled&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed){
+        final warning=nuqatiViolationText(language,(state['last_event_kind']??'').toString());
+        notifyDriver(warning,severe:true);
+        unawaited(showViolationAlert(warning,100000+eventId));
+       }
+      }
       if(!mounted)return;
       if(previousTrip!=null && id==null){
         if(displayedOdometer!=null){
@@ -2303,7 +2329,7 @@ Future<void> checkTrackingRequirements() async {
        unawaited(syncPendingTripsOnce());
        unawaited(remindNotificationsAtTripStart());
       }
-      setState((){tripId=id==null?null:nuqatiNativeIdOffset+id;speedKmh=fresh?nativeSpeed:0.0;accelerationKmhS=id!=null?nativeAcceleration:0.0;tripEndRemaining=nativeCountdown;liveTripKmId=id==null?null:nuqatiNativeIdOffset+id;liveTripKm=id==null?0.0:((state['distance_m'] as num?)?.toDouble()??0.0)/1000;});}catch(e){unawaited(nuqatiLog('NATIVE_STATUS_POLL_FAILED',e));}finally{nativeStatusPolling=false;}});scoreRefreshTimer=Timer.periodic(const Duration(seconds:5),(_){final id=tripId;if(mounted&&id!=null&&!privacyMode){unawaited(_loadSafetyCounts(id));unawaited(updateDisplayedTripNumber(id));}});careRefreshTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(refreshVehicleCare(askMonthly:false));});unawaited(_secureStore.read(key:'nuqati_pending_odometer_floor').then((v){final f=double.tryParse(v??'');if(mounted&&f!=null)setState(()=>pendingOdometerFloor=f);}));unawaited(restoreVehicleCareCache());FlutterBackgroundService().on('driverSafetyEvent').listen((data){unawaited(_onSafetyEvent(data));});FlutterBackgroundService().on('localTripEnded').listen((data){final id=(data?['trip_id'] as num?)?.toInt();if(id!=null)unawaited(showLocalTripResult(id));});FlutterBackgroundService().on('trackingError').listen((event){if(mounted)setState(()=>status='GPS tracking stopped: check location permission and settings');});FlutterBackgroundService().on('tripState').listen((event){if(false && mounted&&!privacyMode)setState((){final next=(event?['trip_id'] as num?)?.toInt();if(tripId!=null&&next==null){final endedId=tripId!;completedTrip=true;lastEndedAt=DateTime.now().toUtc();officialScoreReady=false;officialScoreBreakdown=null;WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(showLocalTripResult(endedId));});}if(next!=null&&tripId!=next){unawaited(remindNotificationsAtTripStart());completedTrip=false;score=100;localTripFeedback='';officialScoreReady=false;officialLowerBetter=false;officialScoreBreakdown=null;officialFeedback='';officialRag=null;officialPollTimer?.cancel();speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;lastLocalViolationAt=null;lastLocalHeading=null;lastLocalHeadingAt=null;unawaited(_restoreLocalTripScore(next).then((_)=>(_loadSafetyCounts(next))));}if(next!=tripId){liveTripKm=0;liveTripKmId=next;}tripId=next;tripEndRemaining=null;if(next!=null)FlutterBackgroundService().invoke('liveDistanceRequest');});});FlutterBackgroundService().on('liveDistance').listen((event){if(!mounted)return;final id=(event?['trip_id'] as num?)?.toInt();final km=(event?['km'] as num?)?.toDouble();if(id!=null&&km!=null&&id==tripId&&km>=0)setState((){liveTripKmId=id;liveTripKm=km;});});FlutterBackgroundService().on('tripCountdown').listen((event){if(mounted)setState(()=>tripEndRemaining=(event?['remaining'] as num?)?.toInt());});WidgetsBinding.instance.addObserver(this);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted){restoreLanguage();restorePrivacyState();restoreNotificationPreference();restoreCameraActivityMonitoring();unawaited(() async {await requestTrackingConsentIfNeeded();if(mounted)await restoreSavedSession();if(mounted&&token.isNotEmpty){unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());}}());}});}
+      setState((){if(Platform.isIOS)gpsReady=fresh;tripId=id==null?null:nuqatiNativeIdOffset+id;speedKmh=fresh?nativeSpeed:0.0;accelerationKmhS=id!=null?nativeAcceleration:0.0;tripEndRemaining=nativeCountdown;liveTripKmId=id==null?null:nuqatiNativeIdOffset+id;liveTripKm=id==null?0.0:((state['distance_m'] as num?)?.toDouble()??0.0)/1000;});}catch(e){unawaited(nuqatiLog('NATIVE_STATUS_POLL_FAILED',e));}finally{nativeStatusPolling=false;}});scoreRefreshTimer=Timer.periodic(const Duration(seconds:5),(_){final id=tripId;if(mounted&&id!=null&&!privacyMode){unawaited(_loadSafetyCounts(id));unawaited(updateDisplayedTripNumber(id));}});careRefreshTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(refreshVehicleCare(askMonthly:false));});unawaited(_secureStore.read(key:'nuqati_pending_odometer_floor').then((v){final f=double.tryParse(v??'');if(mounted&&f!=null)setState(()=>pendingOdometerFloor=f);}));unawaited(restoreVehicleCareCache());FlutterBackgroundService().on('driverSafetyEvent').listen((data){unawaited(_onSafetyEvent(data));});FlutterBackgroundService().on('localTripEnded').listen((data){final id=(data?['trip_id'] as num?)?.toInt();if(id!=null)unawaited(showLocalTripResult(id));});FlutterBackgroundService().on('trackingError').listen((event){if(mounted)setState(()=>status='GPS tracking stopped: check location permission and settings');});FlutterBackgroundService().on('tripState').listen((event){if(false && mounted&&!privacyMode)setState((){final next=(event?['trip_id'] as num?)?.toInt();if(tripId!=null&&next==null){final endedId=tripId!;completedTrip=true;lastEndedAt=DateTime.now().toUtc();officialScoreReady=false;officialScoreBreakdown=null;WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(showLocalTripResult(endedId));});}if(next!=null&&tripId!=next){unawaited(remindNotificationsAtTripStart());completedTrip=false;score=100;localTripFeedback='';officialScoreReady=false;officialLowerBetter=false;officialScoreBreakdown=null;officialFeedback='';officialRag=null;officialPollTimer?.cancel();speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;lastLocalViolationAt=null;lastLocalHeading=null;lastLocalHeadingAt=null;unawaited(_restoreLocalTripScore(next).then((_)=>(_loadSafetyCounts(next))));}if(next!=tripId){liveTripKm=0;liveTripKmId=next;}tripId=next;tripEndRemaining=null;if(next!=null)FlutterBackgroundService().invoke('liveDistanceRequest');});});FlutterBackgroundService().on('liveDistance').listen((event){if(!mounted)return;final id=(event?['trip_id'] as num?)?.toInt();final km=(event?['km'] as num?)?.toDouble();if(id!=null&&km!=null&&id==tripId&&km>=0)setState((){liveTripKmId=id;liveTripKm=km;});});FlutterBackgroundService().on('tripCountdown').listen((event){if(mounted)setState(()=>tripEndRemaining=(event?['remaining'] as num?)?.toInt());});WidgetsBinding.instance.addObserver(this);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted){restoreLanguage();restorePrivacyState();restoreNotificationPreference();restoreCameraActivityMonitoring();unawaited(() async {await requestTrackingConsentIfNeeded();if(mounted)await restoreSavedSession();if(mounted&&token.isNotEmpty){unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());}}());}});}
 
  // Asks Google Play whether a newer build exists. Called 20 seconds after the app starts, 8 seconds after it returns to the foreground
  // (the delay lets the trip state load first) and every 2 minutes while it is open; the 6-hour throttle makes most calls do nothing.
@@ -2377,45 +2403,23 @@ Future<void> checkTrackingRequirements() async {
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
  @override void dispose(){WidgetsBinding.instance.removeObserver(this);powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
- Future<void> checkGps({bool displayDialog=false}) async {
-   if(gpsChecking)return;
-   if(mounted)setState(()=>gpsChecking=true);
-   bool ready=false;String message='';
-   try {
-     if(!await Geolocator.isLocationServiceEnabled()){
-       message=tr('Phone location services are OFF. Turn on GPS to track your trip.','خدمات الموقع مغلقة. شغّل الموقع لتتبع رحلتك.');
-     }else{
-       var permission=await Geolocator.checkPermission();
-       if(permission==LocationPermission.denied){permission=await Geolocator.requestPermission();}
-       if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever){
-         message=tr('Allow location permission for Nuqati in Android settings.','اسمح لتطبيق نقاطي باستخدام الموقع من إعدادات الهاتف.');
-       }else{
-         final position=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.bestForNavigation,timeLimit:Duration(seconds:30)));
-         ready=position.accuracy<=50 && DateTime.now().difference(position.timestamp).inSeconds<=15;
-         if(ready){lastGpsFix=DateTime.now();}
-         else{message=tr('GPS signal is weak. Move outdoors and retry.','إشارة الموقع ضعيفة. انتقل إلى مكان مفتوح وأعد المحاولة.');}
-       }
-     }
-   }catch(_){message=tr('Could not obtain a GPS fix. Move outdoors and retry.','تعذر الحصول على موقع دقيق. انتقل إلى مكان مفتوح وأعد المحاولة.');}
-   if(!mounted)return;
-   setState((){gpsReady=ready;gpsChecking=false;if(!ready)status=message;});
-   if(displayDialog||!ready){
-     await showDialog<void>(context:context,builder:(dialogContext)=>AlertDialog(
-       title:Text(ready?tr('GPS is ready','الموقع جاهز'):tr('GPS required','الموقع مطلوب')),
-       content:Text(ready?tr('GPS is working. Keep location enabled throughout your trip. Tracking while the app is closed or locked requires background tracking support.','الموقع يعمل. أبقِ خدمات الموقع مفعلة طوال الرحلة. التتبع عند قفل الهاتف يتطلب دعم العمل في الخلفية.'):message),
-       actions:[
-         TextButton(onPressed:()=>Navigator.pop(dialogContext),child:Text(tr('Close','إغلاق'))),
-         if(!ready)TextButton(onPressed:(){Navigator.pop(dialogContext);Geolocator.openLocationSettings();},child:Text(tr('Location settings','إعدادات الموقع'))),
-         if(!ready)TextButton(onPressed:(){Navigator.pop(dialogContext);Geolocator.openAppSettings();},child:Text(tr('App permissions','صلاحيات التطبيق'))),
-         if(!ready)TextButton(onPressed:(){Navigator.pop(dialogContext);checkGps(displayDialog:true);},child:Text(tr('Retry','إعادة المحاولة'))),
-       ],
-     ));
-   }
+ // Tap on the GPS sign (iPhone): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
+ // orange means it has not, and this says what is missing.
+ void showGpsExplanation(){
+  final String text;
+  if(privacyMode){text=localizedAlert(language,'Privacy Mode is on: GPS is not recorded.','وضع الخصوصية مفعّل: لا يتم تسجيل GPS.','پرائیویسی موڈ آن ہے: GPS ریکارڈ نہیں ہوتا۔');}
+  else if(gpsReady){text=localizedAlert(language,'GPS locked: the position is accurate to 30 m or better and was updated in the last 15 seconds.','الموقع مثبّت: الدقة ٣٠ م أو أفضل وتم التحديث خلال آخر ١٥ ثانية.','GPS لاک ہے: درستگی 30 میٹر یا بہتر ہے اور پچھلے 15 سیکنڈ میں اپ ڈیٹ ہوا۔');}
+  else if(nativeGpsState=='location_error'){text=localizedAlert(language,'Location is unavailable. Check that Location Services are on and Nuqati is set to Always in Settings.','الموقع غير متاح. تأكد من تشغيل خدمات الموقع وأن نقاطي مضبوط على «دائماً» في الإعدادات.','لوکیشن دستیاب نہیں۔ لوکیشن سروسز آن ہوں اور سیٹنگز میں نقاطی «ہمیشہ» پر ہو۔');}
+  else if(nativeGpsState=='speed_spike'||nativeGpsState=='rejected_displacement_spike'){text=localizedAlert(language,'GPS is jumping. It turns green when the position is steady.','إشارة GPS غير مستقرة. تصبح خضراء عندما يثبت الموقع.','GPS غیر مستحکم ہے۔ پوزیشن مستحکم ہونے پر سبز ہو جائے گا۔');}
+  else{text=localizedAlert(language,'Waiting for GPS. It turns green when the signal is accurate to 30 m or better, which is usually not possible indoors: go outside or near a window.','بانتظار GPS. يصبح أخضر عندما تكون الدقة ٣٠ م أو أفضل، وهذا غالباً غير ممكن داخل المباني: اخرج أو اقترب من نافذة.','GPS کا انتظار ہے۔ جب سگنل 30 میٹر یا بہتر درست ہو تو سبز ہو جاتا ہے، عمارت کے اندر یہ عموماً ممکن نہیں: باہر جائیں یا کھڑکی کے قریب۔');}
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(text)));
  }
  void startGpsWatchdog(){
    gpsWatchdog?.cancel();gpsWarningShown=false;
    gpsWatchdog=Timer.periodic(const Duration(seconds:20),(_)async{
-     if(!mounted||tripId==null)return;
+     // iPhone: the recorder owns the GPS and the sign follows its status (every 2 seconds, see nativeStatusTimer); this watchdog only
+     // knows the fixes of the app's own position stream, which is not running there, and would turn the sign orange for good.
+     if(!mounted||tripId==null||Platform.isIOS)return;
      final enabled=await Geolocator.isLocationServiceEnabled();
      final stale=lastGpsFix==null||DateTime.now().difference(lastGpsFix!).inSeconds>45;
      if(!enabled||stale){
@@ -2423,29 +2427,6 @@ Future<void> checkTrackingRequirements() async {
        if(!gpsWarningShown){gpsWarningShown=true;if(mounted){setState(()=>status=tr('GPS signal lost during trip. Restore location services.','انقطعت إشارة الموقع أثناء الرحلة. أعد تشغيل الموقع.'));unawaited(nuqatiLog('GPS_WATCHDOG_STALE_FIX'));}}
      }else{gpsWarningShown=false;}
    });
- }
- Future<void> refreshGpsMonitor() async {
-  if(privacyMode){if(mounted)setState(()=>status=tr('Turn off Privacy Mode to acquire GPS.','أوقف وضع الخصوصية لالتقاط GPS.'));return;}
-  if(tripId!=null){
-   // Never cancel background capture during a trip, to avoid losing evidence.
-   if(mounted)setState(()=>status=tr('GPS recording continues. Move outdoors and check phone location settings.','يستمر تسجيل GPS. انتقل إلى مكان مفتوح وتحقق من إعدادات الموقع.'));
-   await checkGps(displayDialog:true);return;
-  }
-  await positionSubscription?.cancel();positionSubscription=null;
-  await nuqatiLog('GPS_MONITOR_REFRESH_REQUESTED');
-  if(!await Geolocator.isLocationServiceEnabled()){
-   if(mounted)setState(()=>status=tr('Phone location is OFF. Enable it in settings.','الموقع مغلق على الهاتف. شغّله من الإعدادات.'));
-   return;
-  }
-  final permission=await Geolocator.checkPermission();
-  if(permission!=LocationPermission.always&&permission!=LocationPermission.whileInUse){
-   await checkGps(displayDialog:true);return;
-  }
-  startLocalMonitoring();
-  await ensureAutomaticMonitoring();
-  if(mounted)setState(()=>status=tr('GPS monitor refreshed. Waiting for an accurate fix outdoors.','تم تحديث مراقبة GPS. جارٍ انتظار إشارة دقيقة في مكان مفتوح.'));
-  // Rechecking fix is informational; it never clears the SQLite queue.
-  unawaited(checkGps());
  }
  void startLocalMonitoring(){
    // Native service owns GPS; UI obtains read-only status instead of a second stream.
@@ -2495,7 +2476,7 @@ Future<void> checkTrackingRequirements() async {
     content:Text(tr('A trip has started. Enable safety notifications in Settings to receive driving warnings. GPS tracking and scoring continue when alerts are off.','بدأت رحلة. يمكنك تفعيل تنبيهات السلامة من الإعدادات لاستقبال التحذيرات. يستمر تتبع GPS واحتساب النقاط عند إيقاف التنبيهات.')),
     actions:[
       TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr('Later','لاحقاً'))),
-      TextButton(onPressed:()async{Navigator.pop(ctx);if(!optedIn)await setNotificationPreference(true);if(!allowed)await Geolocator.openAppSettings();},child:Text(tr('Enable alerts','تفعيل التنبيهات'))),
+      TextButton(onPressed:()async{Navigator.pop(ctx);if(!optedIn)await setNotificationPreference(true);if(!allowed){final asked=await ph.Permission.notification.request();if(!asked.isGranted)await Geolocator.openAppSettings();}},child:Text(tr('Enable alerts','تفعيل التنبيهات'))),
     ],
    ));
   }finally{notificationReminderShowing=false;}
@@ -3079,7 +3060,7 @@ Future<void> checkTrackingRequirements() async {
   if(Platform.isIOS)NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:inboxUnread,onToggle:()=>setState(()=>shortcutsOpen=!shortcutsOpen),children:[messagesAction(),awardsAction(),vehicleActions()])
   else ...[messagesAction(),awardsAction(),vehicleActions()],
   panel(child:Column(children:[
-   NuqatiDriverCard(name:name,gpsReady:gpsReady,gpsLabel:'GPS',facts:[
+   NuqatiDriverCard(name:name,gpsReady:gpsReady,gpsLabel:'GPS',onGpsTap:Platform.isIOS?showGpsExplanation:null,facts:[
     if(company.isNotEmpty)NuqatiFact(icon:Icons.business,label:tr('Company','الشركة'),text:company),
     NuqatiFact(icon:Icons.directions_car,label:tr('Vehicle','المركبة'),text:plate,color:lime,bold:true),
     if(vehicleModel.isNotEmpty||vehicleYear.isNotEmpty)NuqatiFact(label:tr('Model','الطراز'),text:'$vehicleModel${vehicleYear.isNotEmpty?' ($vehicleYear)':''}'),
@@ -3259,23 +3240,6 @@ Future<void> checkTrackingRequirements() async {
   }catch(e){await nuqatiLog('PUSH_UNREGISTER_FAILED',e);}
   pushRegistrar.forget();
  }
- // Settings > Send test notification: makes sure the server has this phone's address, asks it to send one notification through Apple
- // (iPhone) or Google (Android), and says in words what happened.
- Future<void> sendTestNotification() async {
-  if(busy)return;
-  setState(()=>busy=true);
-  Map<String,dynamic>? answer;var allowed=true;
-  try{
-   allowed=(await ph.Permission.notification.status).isGranted;
-   if(allowed){await pushRegistrar.ensure(language,force:true);answer=await call('/api/v1/mobile/push/test?platform=${Platform.isAndroid?'android':'ios'}',method:'POST');}
-  }catch(e){await nuqatiLog('PUSH_TEST_FAILED',e);answer=null;}
-  if(mounted)setState(()=>busy=false);
-  if(!mounted)return;
-  await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
-   content:Text(nuqatiPushTestMessage(language,answer,allowed:allowed,android:Platform.isAndroid)),
-   actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(localizedAlert(language,'Close','إغلاق','بند کریں'))),
-    if(!allowed)TextButton(onPressed:(){Navigator.pop(ctx);Geolocator.openAppSettings();},child:Text(localizedAlert(language,'App settings','إعدادات التطبيق','ایپ سیٹنگز')))]));
- }
  void startInboxPolling(){
   inboxTimer?.cancel();
   inboxTimer=Timer.periodic(const Duration(seconds:60),(_){unawaited(refreshInbox());});
@@ -3324,12 +3288,10 @@ Future<void> checkTrackingRequirements() async {
    title:Text(tr('Driving safety notifications','إشعارات سلامة القيادة'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
    subtitle:Text(tr('Mute driving warnings only. Trips, scores and GPS continue.','إيقاف تنبيهات القيادة فقط. يستمر تسجيل الرحلات والنقاط وGPS.'),style:const TextStyle(color:Colors.white70,fontSize:11)),
    value:notificationsEnabled,onChanged:(value)=>setNotificationPreference(value))),
-  if(Platform.isIOS||Platform.isAndroid)action(localizedAlert(language,'Send test notification','إرسال إشعار تجريبي','ٹیسٹ اطلاع بھیجیں'),sendTestNotification,secondary:true),
   panel(child:SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,activeColor:lime,
    title:Text(tr('Camera activity safety warning','تنبيه سلامة استخدام الكاميرا'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
    subtitle:Text(tr('Optional: while Nuqati is open, warn above 30 km/h if another app may be using a camera. No photos, calls or audio are accessed. Camera use is not proof of a video call.','اختياري: أثناء فتح نقاطي، التنبيه عند سرعة تتجاوز 30 كم/س مع احتمال استخدام تطبيق آخر للكاميرا. لا يتم الوصول إلى الصور أو المكالمات أو الصوت.'),style:const TextStyle(color:Colors.white70,fontSize:11)),
    value:cameraActivityMonitoring,onChanged:(value)=>setCameraActivityMonitoring(value))),
-  action(tr('Refresh GPS acquisition','إعادة تنشيط استقبال GPS'),refreshGpsMonitor,secondary:true),
   action(tr('Check tracking permissions' ,'فحص صلاحيات التتبع'),checkTrackingRequirements),
   panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
    InkWell(onTap:()=>setState(()=>changePasswordExpanded=!changePasswordExpanded),child:Row(children:[const Icon(Icons.lock_outline,color:lime,size:20),const SizedBox(width:10),Expanded(child:Text(tr('Change password','تغيير كلمة المرور'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold))),Icon(changePasswordExpanded?Icons.expand_less:Icons.expand_more,color:lime)])),
