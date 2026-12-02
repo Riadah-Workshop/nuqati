@@ -134,4 +134,6 @@ def test_the_recorder_reports_the_step_and_the_app_writes_a_numbers_only_line_on
     assert "inSeconds>=60" in line and "IOS_TRIP_LIVE distance_m=" in line and "step_s=" in line
     message = re.search(r"nuqatiLog\('(IOS_TRIP_LIVE.*?)'\)\);", line).group(1)
     # numbers and words only, never a place; the last two say whether iOS lets the app show notifications and why the last warning failed
-    assert re.findall(r"(\w+)=", message) == ["distance_m", "step_s", "speed_kmh", "gps", "fresh", "notifications", "last_alert_error"]
+    # ... and what the drive reached against the limits in force (the first thing to look at when a warning was expected and none came)
+    assert re.findall(r"(\w+)=", message) == ["distance_m", "step_s", "speed_kmh", "gps", "fresh", "notifications", "last_alert_error",
+                                              "limit_kmh", "peak_kmh", "brake_limit", "peak_brake", "accel_limit", "peak_accel", "policy", "zones"]

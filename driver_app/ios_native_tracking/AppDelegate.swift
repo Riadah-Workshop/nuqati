@@ -13,6 +13,9 @@ import Flutter
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     let launched = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    // When iOS starts the app in the background for a location event (the trip of a closed app begins) there is no screen, so no Flutter
+    // engine and no call to install() below: the recorder has to take its place here. It resumes the location updates and begins the trip.
+    NuqatiIOSNativeTracking.shared.launched(byLocationEvent: launchOptions?[.location] != nil)
     // Asks Apple for this phone's notification address. iOS issues it whether or not the driver has allowed notifications (showing them is
     // the driver's choice in Settings); the app then gives it to the server, which uses it when a manager sends a message.
     application.registerForRemoteNotifications()

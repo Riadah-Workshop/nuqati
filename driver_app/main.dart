@@ -708,6 +708,18 @@ String nuqatiViolationText(String lang,String kind){
   default:return localizedAlert(lang,'Driving warning','تنبيه قيادة','ڈرائیونگ انتباہ');
  }
 }
+// The words of a geofence crossing: the same as the iPhone recorder's notification (NuqatiIOSNativeTracking.swift, zoneText) and the Android
+// recorder's. limitKmh above 0: entering a zone faster than its own speed limit.
+String nuqatiGeofenceTitle(String lang)=>localizedAlert(lang,'Nuqati geofence','نقاطي - المنطقة الجغرافية','نقاطی - جغرافیائی علاقہ');
+String nuqatiGeofenceText(String lang,String name,bool inside,double limitKmh){
+ if(limitKmh>0){
+  final limit=limitKmh.round();
+  return localizedAlert(lang,'Entering $name. Speed limit $limit km/h. Reduce your speed.','دخول منطقة $name. الحد $limit كم/س. يرجى تخفيف السرعة.','$name میں داخل ہو رہے ہیں۔ رفتار کی حد $limit کلومیٹر فی گھنٹہ ہے۔ رفتار کم کریں۔');
+ }
+ return inside
+  ?localizedAlert(lang,'Entered: $name','دخول منطقة: $name','علاقے میں داخلہ: $name')
+  :localizedAlert(lang,'Exited: $name','خروج من منطقة: $name','علاقے سے خروج: $name');
+}
 Future<bool> trackingPermissionsReady() async {
  if(!await Geolocator.isLocationServiceEnabled())return false;
  final p=await Geolocator.checkPermission();
@@ -729,12 +741,12 @@ Future<void> initializeViolationAlerts({bool requestPermission=true}) async {
  try{await android?.createNotificationChannel(const AndroidNotificationChannel('nuqati_messages_v1','Messages from your company',description:'Announcements, meetings and offers sent by your fleet manager',importance:Importance.high));}catch(e){await nuqatiLog('MESSAGES_CHANNEL_INIT_FAILED',e);}
  if(requestPermission)await android?.requestNotificationsPermission();
 }
-Future<void> showViolationAlert(String message,int notificationId) async {
+Future<void> showViolationAlert(String message,int notificationId,{String? title}) async {
  if((await nuqatiSecureStorage.read(key:'nuqati_alerts_enabled'))=='0'){await nuqatiLog('VIOLATION_NOTIFICATION_MUTED');return;}
  await nuqatiLog('VIOLATION_NOTIFICATION_ATTEMPT');
  try {
   final lang=await nuqatiLanguage();
-  await nuqatiAlerts.show(notificationId,localizedAlert(lang,'Nuqati safety alert','تنبيه سلامة من نقاطي','نقاطی حفاظتی انتباہ'),message,
+  await nuqatiAlerts.show(notificationId,title??localizedAlert(lang,'Nuqati safety alert','تنبيه سلامة من نقاطي','نقاطی حفاظتی انتباہ'),message,
     const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',channelDescription:'Speeding, harsh braking and acceleration alerts',importance:Importance.high,priority:Priority.high,playSound:true,enableVibration:true),iOS:DarwinNotificationDetails(presentAlert:true,presentSound:true)));
  }catch(e,s){await nuqatiLog('VIOLATION_NOTIFICATION_FAILED',e,s);}
 }
@@ -2039,7 +2051,7 @@ Future<void> checkTrackingRequirements() async {
    actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close')),TextButton(onPressed:(){Navigator.pop(ctx);Geolocator.openAppSettings();},child:const Text('App settings')),TextButton(onPressed:()async{Navigator.pop(ctx);await ph.Permission.notification.request();if(Platform.isAndroid)await ph.Permission.ignoreBatteryOptimizations.request();},child:const Text('Request permissions'))]));
  }
 
- bool gpsReady=false, gpsChecking=false; String nativeGpsState='waiting'; int lastAlertedNativeEventId=0; DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
+ bool gpsReady=false, gpsChecking=false; String nativeGpsState='waiting'; int lastAlertedNativeEventId=0; int lastShownGeofenceSeq=0; int lastLoggedWakeCount=-1; DateTime lastIdleLogAt=DateTime.fromMillisecondsSinceEpoch(0); DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
  static const Map<String,String> urduLabels={
  'Periodic maintenance':'دوری دیکھ بھال','My Vehicle · Receive / Return':'میری گاڑی · وصولی / واپسی',
  'NUQATI · Driver':'نقاطی · ڈرائیور','A new version of Nuqati is ready':'نقاطی کا نیا ورژن تیار ہے','Restart to update':'اپ ڈیٹ کے لیے دوبارہ شروع کریں','My points':'میرے پوائنٹس','Driving':'ڈرائیونگ','Settings':'ترتیبات',
@@ -2286,18 +2298,42 @@ Future<void> checkTrackingRequirements() async {
  void _scheduleOfficialScoreCheck() {}
  @override void initState(){super.initState();updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) { if(mounted && token.isNotEmpty && !privacyMode) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
       // One line a minute while a trip is recorded, numbers only (no position): shows in Maintenance > App Diagnostics whether the phone is counting distance and why not.
-      if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh notifications=${state['notification_auth']} last_alert_error=${state['last_alert_error']}'));}
+      if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh notifications=${state['notification_auth']} last_alert_error=${state['last_alert_error']} limit_kmh=${state['limit_kmh']} peak_kmh=${((state['peak_speed_kmh'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} brake_limit=${state['brake_limit_ms2']} peak_brake=${((state['peak_brake_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} accel_limit=${state['accel_limit_ms2']} peak_accel=${((state['peak_accel_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} policy=${state['policy_loaded']} zones=${state['zone_count']}'));}
+      // With no trip: once in 5 minutes, what decides whether a closed app starts a trip by itself (numbers and words only, no position).
+      if(Platform.isIOS&&id==null&&DateTime.now().difference(lastIdleLogAt).inMinutes>=5){lastIdleLogAt=DateTime.now();unawaited(nuqatiLog('IOS_WAKE_STATE location=${state['location_auth']} fence=${state['fence']} fence_error=${state['fence_error']} regions=${state['regions']} started_by_ios=${state['launched_by_system']} wakes=${state['wake_count']} last_wake=${state['last_wake_source']} last_wake_age_s=${state['last_wake_age_s']}'));}
+      // A start by iOS itself (the app was closed) is written once, so the diagnostics show how often it happens.
+      final wakeCount=(state['wake_count'] as num?)?.toInt()??0;
+      if(Platform.isIOS&&wakeCount!=lastLoggedWakeCount){
+       if(lastLoggedWakeCount>=0)unawaited(nuqatiLog('IOS_WOKEN_BY_LOCATION source=${state['last_wake_source']} wakes=$wakeCount'));
+       lastLoggedWakeCount=wakeCount;
+      }
       // A new driving warning from the recorder. With the app open iOS does not show the notification the recorder posts, so the app shows
       // the warning itself, under the same notification number (100000 + the event's number): never twice. Only a warning from the last
       // 20 seconds, so opening the app does not replay old ones. With the app in the background the recorder's own notification shows.
-      final eventId=(state['last_event_id'] as num?)?.toInt()??0;
-      if(Platform.isIOS&&eventId>0&&eventId!=lastAlertedNativeEventId){
-       lastAlertedNativeEventId=eventId;
-       final eventAge=(state['last_event_age_s'] as num?)?.toInt()??-1;
-       if(eventAge>=0&&eventAge<=20&&notificationsEnabled&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed){
-        final warning=nuqatiViolationText(language,(state['last_event_kind']??'').toString());
-        notifyDriver(warning,severe:true);
-        unawaited(showViolationAlert(warning,100000+eventId));
+      final recent=state['recent_events'];
+      if(Platform.isIOS&&recent is List){
+       for(final raw in recent){
+        if(raw is! Map)continue;
+        final eventId=(raw['id'] as num?)?.toInt()??0;
+        if(eventId<=lastAlertedNativeEventId)continue;
+        lastAlertedNativeEventId=eventId;
+        final eventAge=(raw['age_s'] as num?)?.toInt()??-1;
+        if(eventAge>=0&&eventAge<=20&&notificationsEnabled&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed){
+         final warning=nuqatiViolationText(language,(raw['kind']??'').toString());
+         notifyDriver(warning,severe:true);
+         unawaited(showViolationAlert(warning,100000+eventId));
+        }
+       }
+      }
+      // A geofence crossing: shown the same way, under the notification number the recorder gave it (1,000,000 + its number).
+      final zoneSeq=(state['geofence_seq'] as num?)?.toInt()??0;
+      if(Platform.isIOS&&zoneSeq>0&&zoneSeq!=lastShownGeofenceSeq){
+       lastShownGeofenceSeq=zoneSeq;
+       final zoneAge=(state['geofence_age_s'] as num?)?.toInt()??-1;
+       if(zoneAge>=0&&zoneAge<=20&&notificationsEnabled&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed){
+        final zoneText=nuqatiGeofenceText(language,(state['geofence_name']??'').toString(),state['geofence_inside']==true,(state['geofence_limit_kmh'] as num?)?.toDouble()??0.0);
+        if(mounted)setState(()=>alert=zoneText);
+        unawaited(showViolationAlert(zoneText,1000000+zoneSeq,title:nuqatiGeofenceTitle(language)));
        }
       }
       if(!mounted)return;

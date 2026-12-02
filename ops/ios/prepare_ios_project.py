@@ -164,7 +164,8 @@ def write_app_delegate(ios_dir: Path) -> None:
     if "FlutterImplicitEngineDelegate" not in generated:
         raise ProjectError("the generated AppDelegate.swift is not the UIScene template (no FlutterImplicitEngineDelegate)")
     for needle in ("didInitializeImplicitFlutterEngine", "NuqatiIOSNativeTracking.shared.install", "@main",
-                   "didRegisterForRemoteNotificationsWithDeviceToken", "registerForRemoteNotifications()"):
+                   "didRegisterForRemoteNotificationsWithDeviceToken", "registerForRemoteNotifications()",
+                   "NuqatiIOSNativeTracking.shared.launched(byLocationEvent:"):
         if needle not in delegate:
             raise ProjectError(f"driver_app/ios_native_tracking/AppDelegate.swift lost '{needle}'")
     # One file, so no Xcode project registration is needed (AppDelegate.swift is already in the Runner target).
