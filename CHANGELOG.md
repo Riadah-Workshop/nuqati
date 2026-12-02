@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the Settings tab (profile, language, notifications) redesigned
+
+Asked for after a screenshot of the Settings tab (iPhone and Android, one code base).
+
+- **Explanations hidden.** "Driving safety notifications" and "Camera activity safety warning" were a title plus a long grey paragraph each. Each is now a row with an icon, the title, a small **"i"** and the switch. Pressing the "i" shows the explanation under the title (the "i" becomes a cross); it goes away again by itself after 8 seconds, or when the cross is pressed. Same words, English, Arabic and Urdu.
+- **Vehicle buttons hidden until the list is pulled down.** "Vehicle handover & inspection" and "Periodic maintenance" no longer sit at the top of Settings. A small handle ("My vehicle", with a grabber and an arrow) shows; pulling the list down (or pressing the handle) shows the two buttons, swiping up closes them, and changing tab puts them back to hidden. Same panel and gesture as the iPhone home screen, now also on the Settings tab of both phones (the home screen's own panel stays iPhone only). The list can always be pulled, also when its content is shorter than the screen. The buttons are the same two as on the home screen ("My Vehicle · Receive / Return", "Periodic maintenance").
+- **Language.** Three buttons in a row broke "English" into "Englis / h". It is now one rounded bar with three equal segments (English, العربية, اردو), the chosen one filled; each word is one line that shrinks to fit its segment, and the order is the same in every language. The sign-in screen had the same row and uses the same bar.
+- **Driver profile.** The profile was four plain lines ("Name: …", "Company: 1 - حلول الريادة" mixing two directions). It is now a card: a round avatar with the first letter of the name, the name, a "Driver" tag, and one line each for the identity number (••••1234), the phone and the company with an icon, a small word and the value on the right. The number and the phone are always read left to right; a long company name wraps instead of overflowing.
+- **Grouped cards and actions.** Language, the two switches and the actions sit in rounded cards with thin lines between rows; "Check tracking permissions" and "Change password" are rows with an icon and an arrow; "LOG OUT" is an outlined red button.
+- Tests: `driver_app/test/settings_widgets_test.dart` (profile card, language bar, switch row, action rows and the pull-down panel on 8 screen sizes x 4 font sizes x English, Arabic and Urdu; run by `ci-flutter.yml`) and `backend/test_driver_settings_layout_contract.py` (10); updated `test_driver_service_records_contract.py`, `test_ios_trip_end_alerts_gps_contract.py`, `test_driver_ios_fixes_contract.py`.
+- Not proven here (no Flutter in this workspace): how it looks and feels on a real iPhone and Android phone; CI renders the pieces.
 ### Fixed: the trip state after a trip, the end-of-trip countdown across a closed app, and geofence crossings on the iPhone
 
 Reported from the real iPhone: after a trip ends the state should go back to "Waiting for trip"; a geofence entry/exit still gave no notification; and a countdown that was running restarted from the beginning when the app was closed and opened.

@@ -57,9 +57,11 @@ def test_the_iphone_home_hides_messages_vehicle_and_awards_behind_the_pull_down_
     assert "unread:inboxUnread" in home
 
 
-def test_the_list_listens_for_the_pull_down_only_on_the_iphone_home_tab():
+def test_the_list_listens_for_the_pull_down_only_on_the_iphone_home_tab_and_the_settings_tab():
     body = _line(MAIN, "NuqatiPullRevealHost(reveal:pullReveal")
-    assert "enabled:Platform.isIOS&&token.isNotEmpty&&tab==0" in body
+    # the home screen's panel is iPhone only; the Settings tab has its own panel (the two vehicle buttons) on both phones
+    # (test_driver_settings_layout_contract.py)
+    assert "enabled:token.isNotEmpty&&((Platform.isIOS&&tab==0)||tab==2)," in body
     assert "onChanged:(v)=>setState(()=>shortcutsOpen=v)" in body
     assert "reveal:pullReveal,open:shortcutsOpen" in body
 

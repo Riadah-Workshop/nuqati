@@ -3343,30 +3343,52 @@ Future<void> checkTrackingRequirements() async {
    Expanded(child:half(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),()=>openAndCollapse(openVehicleHandover))),const SizedBox(width:8),
    Expanded(child:half(tr('Periodic maintenance','الصيانة الدورية'),()=>openAndCollapse(openVehicleMaintenance)))]));
  });
- Widget settingsTab()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-  action(tr('Vehicle handover & inspection','استلام وتسليم وفحص المركبة'),openVehicleHandover,secondary:true),
-  action(tr('Periodic maintenance','الصيانة الدورية'),openVehicleMaintenance,secondary:true),
-  panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Driver profile','الملف الشخصي'),style:const TextStyle(color:lime,fontSize:20,fontWeight:FontWeight.bold)),const SizedBox(height:12),Text('${tr('Name','الاسم')}: $name',style:const TextStyle(color:Colors.white)),const SizedBox(height:8),Text('${tr('Iqama / Saudi ID','الإقامة / الهوية')}: ••••${iqama.text.length>=4?iqama.text.substring(iqama.text.length-4):''}',style:const TextStyle(color:Colors.white)),const SizedBox(height:8),Text('${tr('Phone','الهاتف')}: ${phone.isEmpty?tr('Not provided','غير متوفر'):phone}',style:const TextStyle(color:Colors.white)),const SizedBox(height:8),Text('${tr('Company','الشركة')}: $company',style:const TextStyle(color:Colors.white))])),
-  panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(tr('Language','اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:10),Row(children:[Expanded(child:action('English',()=>changeLanguage('en'),secondary:language!='en')),const SizedBox(width:8),Expanded(child:action('العربية',()=>changeLanguage('ar'),secondary:language!='ar')),const SizedBox(width:8),Expanded(child:action('اردو',()=>changeLanguage('ur'),secondary:language!='ur'))])])),
-  panel(child:SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,activeColor:lime,
-   title:Text(tr('Driving safety notifications','إشعارات سلامة القيادة'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
-   subtitle:Text(tr('Mute driving warnings only. Trips, scores and GPS continue.','إيقاف تنبيهات القيادة فقط. يستمر تسجيل الرحلات والنقاط وGPS.'),style:const TextStyle(color:Colors.white70,fontSize:11)),
-   value:notificationsEnabled,onChanged:(value)=>setNotificationPreference(value))),
-  panel(child:SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,activeColor:lime,
-   title:Text(tr('Camera activity safety warning','تنبيه سلامة استخدام الكاميرا'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
-   subtitle:Text(tr('Optional: while Nuqati is open, warn above 30 km/h if another app may be using a camera. No photos, calls or audio are accessed. Camera use is not proof of a video call.','اختياري: أثناء فتح نقاطي، التنبيه عند سرعة تتجاوز 30 كم/س مع احتمال استخدام تطبيق آخر للكاميرا. لا يتم الوصول إلى الصور أو المكالمات أو الصوت.'),style:const TextStyle(color:Colors.white70,fontSize:11)),
-   value:cameraActivityMonitoring,onChanged:(value)=>setCameraActivityMonitoring(value))),
-  action(tr('Check tracking permissions' ,'فحص صلاحيات التتبع'),checkTrackingRequirements),
-  panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-   InkWell(onTap:()=>setState(()=>changePasswordExpanded=!changePasswordExpanded),child:Row(children:[const Icon(Icons.lock_outline,color:lime,size:20),const SizedBox(width:10),Expanded(child:Text(tr('Change password','تغيير كلمة المرور'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold))),Icon(changePasswordExpanded?Icons.expand_less:Icons.expand_more,color:lime)])),
-   if(changePasswordExpanded)...[const SizedBox(height:12),field(oldPassword,tr('Current password','كلمة المرور الحالية'),secret:true),const SizedBox(height:10),field(newPassword,tr('New password (12+ characters)','كلمة المرور الجديدة (12 حرفاً على الأقل)'),secret:true),const SizedBox(height:12),action(tr('Update password','تحديث كلمة المرور'),changePassword)]
-  ])),
-  action(tr('LOG OUT','تسجيل الخروج'),logout,secondary:true)
- ]);
+ // Settings: grouped cards (nuqati_adaptive.dart). The vehicle buttons are hidden until the driver pulls the list down (the same handle and
+ // gesture as the iPhone home screen), the two notification switches keep their explanation behind a small "i", and the language is one
+ // segmented bar whose words never wrap.
+ Widget settingsTab(){
+  final screen=NuqatiScreen.of(context);
+  final lastDigits=iqama.text.length>=4?iqama.text.substring(iqama.text.length-4):'';
+  Widget group(List<Widget> children)=>Container(width:double.infinity,margin:EdgeInsets.only(bottom:screen.fit(12)),padding:EdgeInsets.symmetric(horizontal:screen.fit(16),vertical:screen.fit(6)),decoration:BoxDecoration(color:blue.withOpacity(.9),borderRadius:BorderRadius.circular(22),border:Border.all(color:Colors.white12)),child:Material(type:MaterialType.transparency,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children)));
+  const hairline=Divider(height:1,thickness:1,color:Colors.white10);
+  return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:0,handleLabel:localizedAlert(language,'My vehicle','مركبتي','میری گاڑی'),onToggle:()=>setState(()=>shortcutsOpen=!shortcutsOpen),children:[vehicleActions()]),
+   NuqatiProfileCard(name:name,title:localizedAlert(language,'Driver','سائق','ڈرائیور'),rows:[
+    NuqatiProfileRow(icon:Icons.badge_outlined,label:tr('Iqama / Saudi ID','الإقامة / الهوية'),value:'••••$lastDigits',ltr:true),
+    NuqatiProfileRow(icon:Icons.phone_outlined,label:tr('Phone','الهاتف'),value:phone.isEmpty?tr('Not provided','غير متوفر'):phone,ltr:phone.isNotEmpty),
+    NuqatiProfileRow(icon:Icons.business,label:tr('Company','الشركة'),value:company.isEmpty?'—':company),
+   ]),
+   SizedBox(height:screen.fit(12)),
+   group([
+    Padding(padding:EdgeInsets.only(top:screen.fit(8),bottom:screen.fit(10)),child:Row(children:[const Icon(Icons.language,color:lime,size:20),const SizedBox(width:10),Text(tr('Language','اللغة'),style:const TextStyle(color:Colors.white,fontSize:15.5,fontWeight:FontWeight.w700))])),
+    NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index])),
+    SizedBox(height:screen.fit(10)),
+   ]),
+   group([
+    NuqatiSwitchRow(icon:Icons.notifications_active_outlined,title:tr('Driving safety notifications','إشعارات سلامة القيادة'),
+     description:tr('Mute driving warnings only. Trips, scores and GPS continue.','إيقاف تنبيهات القيادة فقط. يستمر تسجيل الرحلات والنقاط وGPS.'),
+     showLabel:localizedAlert(language,'Show details','عرض التفاصيل','تفصیل دکھائیں'),hideLabel:localizedAlert(language,'Hide details','إخفاء التفاصيل','تفصیل چھپائیں'),
+     value:notificationsEnabled,onChanged:(value)=>setNotificationPreference(value)),
+    hairline,
+    NuqatiSwitchRow(icon:Icons.photo_camera_outlined,title:tr('Camera activity safety warning','تنبيه سلامة استخدام الكاميرا'),
+     description:tr('Optional: while Nuqati is open, warn above 30 km/h if another app may be using a camera. No photos, calls or audio are accessed. Camera use is not proof of a video call.','اختياري: أثناء فتح نقاطي، التنبيه عند سرعة تتجاوز 30 كم/س مع احتمال استخدام تطبيق آخر للكاميرا. لا يتم الوصول إلى الصور أو المكالمات أو الصوت.'),
+     showLabel:localizedAlert(language,'Show details','عرض التفاصيل','تفصیل دکھائیں'),hideLabel:localizedAlert(language,'Hide details','إخفاء التفاصيل','تفصیل چھپائیں'),
+     value:cameraActivityMonitoring,onChanged:(value)=>setCameraActivityMonitoring(value)),
+   ]),
+   group([
+    NuqatiActionTile(icon:Icons.verified_user_outlined,title:tr('Check tracking permissions','فحص صلاحيات التتبع'),onTap:checkTrackingRequirements),
+    hairline,
+    NuqatiActionTile(icon:Icons.lock_outline,title:tr('Change password','تغيير كلمة المرور'),onTap:()=>setState(()=>changePasswordExpanded=!changePasswordExpanded),trailing:Icon(changePasswordExpanded?Icons.expand_less:Icons.expand_more,color:Colors.white54)),
+    if(changePasswordExpanded)...[const SizedBox(height:6),field(oldPassword,tr('Current password','كلمة المرور الحالية'),secret:true),const SizedBox(height:10),field(newPassword,tr('New password (12+ characters)','كلمة المرور الجديدة (12 حرفاً على الأقل)'),secret:true),const SizedBox(height:12),action(tr('Update password','تحديث كلمة المرور'),changePassword),SizedBox(height:screen.fit(10))],
+   ]),
+   SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:logout,icon:const Icon(Icons.logout,size:20),label:Text(tr('LOG OUT','تسجيل الخروج'),style:const TextStyle(fontWeight:FontWeight.w800)),
+    style:OutlinedButton.styleFrom(foregroundColor:Colors.redAccent,side:const BorderSide(color:Colors.redAccent,width:1.2),minimumSize:const Size(0,52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))))),
+  ]);
+ }
  Widget navItem(IconData icon, String title, int index) {
   return Expanded(
     child: InkWell(
-      onTap: () => setState(() => tab = index),
+      onTap: () => setState(() { tab = index; shortcutsOpen = false; }),
       borderRadius: BorderRadius.circular(18),
       child: Container(
         padding: EdgeInsets.symmetric(vertical: NuqatiScreen.of(context).fit(11)),
@@ -3415,6 +3437,6 @@ Future<void> checkTrackingRequirements() async {
  backgroundColor:navy,
  appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[IconButton(tooltip:'Diagnostics',onPressed:showDiagnostics,icon:const Icon(Icons.bug_report_outlined)),if(token.isNotEmpty)IconButton(tooltip:tr('Log out','خروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
  bottomNavigationBar:token.isEmpty?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
- body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:Platform.isIOS&&token.isNotEmpty&&tab==0,onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),Row(children:[Expanded(child:action('English',()=>changeLanguage('en'),secondary:language!='en')),const SizedBox(width:6),Expanded(child:action('العربية',()=>changeLanguage('ar'),secondary:language!='ar')),const SizedBox(width:6),Expanded(child:action('اردو',()=>changeLanguage('ur'),secondary:language!='ur'))])])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
+ body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&((Platform.isIOS&&tab==0)||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
 
 }

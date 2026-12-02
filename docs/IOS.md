@@ -119,6 +119,8 @@ Use one iPhone, a driver account, and a short drive. Keep the phone's *Settings 
 21. **The trip state returns to "Waiting for trip":** end a trip (stop for 4 minutes). The row under the driver card says "Ended" for about 10 seconds, then "Waiting for trip" by itself; the points of the trip you just finished stay on the screen below it.
 22. **The countdown survives closing the app:** stop the car, wait until "Ends in N s" shows (for example 150 s left), swipe the app away, open it again after about 30 seconds: it shows about 120 s, not 240 s. If you open it after more than 4 minutes, the trip has ended and the end time is 4 minutes after you stopped, not the moment you opened the app.
 
+23. **Settings tab:** at the top only a small handle "My vehicle" shows. Pull the list down (or press the handle): "My Vehicle · Receive / Return" and "Periodic maintenance" appear; swipe up, or open another tab and come back: hidden again. Under "Driving safety notifications" and "Camera activity safety warning" there is no paragraph; press the small "i": the explanation shows and goes away by itself after 8 seconds. "English" is on one line in the language bar (also on the sign-in screen), in every language and with the largest text size. Check the profile card in Arabic and Urdu (a long company name wraps) and on a small iPhone.
+
 Send me the diagnostics and screenshots of anything odd. iOS background behaviour differs by model and iOS version, so expect a round or two of fixes.
 
 ## 6. App Store review and distribution (when you go beyond TestFlight)

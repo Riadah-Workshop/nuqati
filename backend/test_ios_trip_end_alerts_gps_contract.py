@@ -173,5 +173,5 @@ def test_the_send_test_notification_and_refresh_gps_acquisition_buttons_and_thei
     for gone in ("sendTestNotification", "Send test notification", "إرسال إشعار تجريبي", "Refresh GPS acquisition", "إعادة تنشيط استقبال GPS",
                  "refreshGpsMonitor", "Future<void> checkGps("):
         assert gone not in MAIN, gone
-    settings = MAIN[MAIN.index(" Widget settingsTab()=>Column("):]
+    settings = MAIN[MAIN.index(" Widget settingsTab(){"):]
     assert "Check tracking permissions" in settings, "the permissions check stays"
