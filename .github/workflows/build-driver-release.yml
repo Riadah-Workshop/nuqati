@@ -3,6 +3,18 @@ name: Build Nuqati Driver signed AAB (Google Play)
 
 on:
   workflow_dispatch:
+    inputs:
+      play_track:
+        description: 'Where the bundle goes in Google Play. Needs the PLAY_SERVICE_ACCOUNT_JSON secret (docs/OPERATIONS.md section 15); without it, or with skip, the bundle only goes to the draft GitHub release. production is uploaded as a draft that you roll out in Play Console.'
+        required: true
+        default: internal
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+          - skip
 
 permissions:
   contents: write
@@ -351,6 +363,20 @@ jobs:
             --draft
           echo "Draft release created: ${TAG}"
           echo "Open GitHub > Releases > Drafts to download the signed AAB."
+
+      # After the bundle is saved above, so a refusal by Google never loses it. Does nothing, and succeeds, until the secret exists.
+      - name: Upload the signed AAB to Google Play
+        if: ${{ inputs.play_track != 'skip' }}
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          DRIVER_APPLICATION_ID: ${{ vars.DRIVER_APPLICATION_ID }}
+          PLAY_TRACK: ${{ inputs.play_track }}
+        run: |
+          python3 "$GITHUB_WORKSPACE/ops/android/play_upload.py" \
+            --package "$DRIVER_APPLICATION_ID" \
+            --aab build/app/outputs/bundle/release/app-release.aab \
+            --track "$PLAY_TRACK" \
+            --name "Nuqati Driver 1.0.0 (run ${GITHUB_RUN_NUMBER})"
 
       - name: Remove temporary keystore
         if: always()

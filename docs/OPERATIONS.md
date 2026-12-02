@@ -277,7 +277,9 @@ without the driver seeing Play's own screen: Android does not allow an app to up
 MDM can be updated with no notice at all.)
 
 **To release:** run the workflow **Build Nuqati Driver signed AAB (Google Play)**. Its version code is the run number, so every run is higher
-than the last. Upload the AAB in Play Console (production, or a testing track) and roll it out.
+than the last. With the upload set up (section 15) the build arrives in Google Play by itself, on the track you pick when you start the run
+(*internal* by default). Without it, download the AAB from the draft GitHub release and upload it in Play Console. Either way, a person rolls
+it out to drivers in Play Console.
 
 **What the driver sees**, from the first time Play has told the phone about the new build:
 
@@ -352,3 +354,55 @@ key, a phone's address or a message.
 **What is kept.** One row per phone (`push_devices`): the address Apple gave it, the driver, the app language, when it registered and when
 it was last used. It is deleted when the driver signs out of the app, when Apple says the app was removed, when the driver is deleted, and when
 the phone has not registered for 180 days. Rotating the key: [compliance/SECRET_ROTATION.md](compliance/SECRET_ROTATION.md).
+
+## 15. Releasing to Google Play without uploading by hand
+
+Both Android release workflows (**Build Nuqati Driver signed AAB (Google Play)** and **Build Nuqati Manager signed AAB (Google Play)**) build
+and sign the bundle, save a copy in a draft GitHub release, and then upload it to Google Play by themselves. The track is a choice when you
+press *Run workflow*:
+
+| Track | What happens |
+|---|---|
+| `internal` (default) | The build is live for your internal testers within minutes. |
+| `alpha`, `beta` | Live for the closed or open testing group. |
+| `production` | Uploaded as a **draft**. Nothing reaches drivers until you open Play Console > Production, check the release and press **Roll out**. |
+| `skip` | Only the draft GitHub release, as before. |
+
+Until the secret below exists the upload step does nothing and the run still succeeds, so releases work exactly as before. The upload is a
+small script, `ops/android/play_upload.py` (standard library only, no third-party action), tested against a fake Google in
+`backend/test_play_upload.py`.
+
+**One-time setup (about 20 minutes):**
+
+1. **The app must already exist in Play Console with one bundle uploaded by hand.** Google's API cannot make the first upload of a new app.
+   If a version of the driver (and later the manager) app is already in any track, you are past this.
+2. **Make the robot account.** In Google Cloud (console.cloud.google.com) use any project, or create one. *APIs & Services > Library*:
+   enable **Google Play Android Developer API**. *IAM & Admin > Service Accounts > Create service account*, name `nuqati-play-upload`; it needs
+   no Google Cloud role. Open it > *Keys > Add key > Create new key > JSON*: a file downloads. Note the account's e-mail address
+   (`nuqati-play-upload@<project>.iam.gserviceaccount.com`).
+3. **Let it into Play Console.** Play Console > *Users and permissions > Invite new users*: paste that e-mail address. Under *App permissions*
+   add the driver app (and the manager app); give it **Release apps to testing tracks**, and **Release to production, exclude devices, and use
+   Play App Signing** only if you will use the `production` track. Send the invitation. Google can take a few hours to apply new permissions;
+   if the first run says HTTP 403, wait and run again.
+4. **Give GitHub the key.** Repository > *Settings > Secrets and variables > Actions > New repository secret*: name
+   `PLAY_SERVICE_ACCOUNT_JSON`, value = the whole content of the downloaded JSON file (one line of base64 also works). Then delete the
+   downloaded file from your computer: the secret is the only copy that should exist.
+5. **Run the workflow.** The run summary gets a *Google Play* section with the version code; Play Console > *Testing > Internal testing*
+   shows the release.
+
+**If a run fails at *Upload the signed AAB to Google Play*:** the signed bundle is already in the draft GitHub release, so nothing is lost.
+The log says what Google answered and what to fix:
+
+| Message | Meaning |
+|---|---|
+| HTTP 403 / "does not have permission" | The robot account is not invited to this app with release rights (step 3), or Google has not applied it yet. |
+| HTTP 404 / "Package not found" | The package name is wrong (`DRIVER_APPLICATION_ID`), or the app has no first upload made by hand (step 1). |
+| "has not been used in project ... or it is disabled" | Enable the API of step 2 in the project that owns the robot account. |
+| "Google refused the service-account sign-in" | The secret is not the complete, current JSON key. Make a new key and replace the secret. |
+| "version code ... already" | That number was uploaded before. Start a new run (the driver's number is the run number; the manager's you type). |
+| "signed with a different key" | The bundle is signed with another key than Play expects for this app. |
+| "still a draft ... uploading it as a draft" | Not an error: a brand-new app that Google has not yet published accepts only draft releases. Roll it out in Play Console. |
+
+**Safety.** The key can publish to your store, so it lives only in the GitHub secret, is never printed, and the upload runs only when you
+start the workflow by hand. To replace it: make a new key in Google Cloud, update the secret, delete the old key (see
+`docs/compliance/SECRET_ROTATION.md`).
