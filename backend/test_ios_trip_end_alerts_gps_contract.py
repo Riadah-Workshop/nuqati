@@ -11,8 +11,9 @@ Causes found in the code, and what these tests pin (Swift and Flutter cannot run
    the countdown reached 0 and the trip stayed open. Now a 5-second timer ends the trip by the clock (checkTripEnd) from the last time a fix
    showed movement, and the countdown the app shows follows the same clock (idleSince).
 2. WARNINGS. The recorder posts a local notification for a warning, but iOS does not show a notification posted while the app is open (only
-   a delegate that asks for it does), so with the app open nothing appeared. Now the app shows the warning itself, under the same number as the
-   recorder's notification (never twice). The recorder also words all seven kinds (the "excessive_*" ones fell back to raw text), keeps why a
+   a delegate that asks for it does), so with the app open nothing appeared. The app first showed the warning itself; since the iPhone app got
+   a notification presenter (test_ios_foreground_notifications_contract.py) iOS shows the recorder's own notification with the app open, and the
+   app only keeps the warning card (a second notification under the same number would show twice). The recorder also words all seven kinds (the "excessive_*" ones fell back to raw text), keeps why a
    notification failed, and reports whether iOS allows notifications (shown in App Diagnostics). "Enable alerts" at the start of a trip asked
    the driver to open Settings without ever asking iOS (a phone that was never asked has nothing to switch on there).
 3. GPS SIGN. On the iPhone the recorder owns the GPS; the sign was fed by the app's own position stream, which does not run there (and a
@@ -125,8 +126,8 @@ def test_the_recorders_notification_has_the_number_the_app_uses_and_keeps_what_w
     emit = _swift_function("private func emit(")
     assert "lastEventId = Int(sqlite3_last_insert_rowid(database)); lastEventKind = kind; lastEventEmittedAt = Date()" in emit
     assert emit.index("lastEventId = Int(sqlite3_last_insert_rowid(database))") < emit.index('guard prefs.object(forKey:"nuqati_alerts") as? Bool != false else { return }')
-    assert "UNNotificationRequest(identifier:String(100000 + lastEventId)" in emit
-    assert "UNUserNotificationCenter.current().add(request) { [weak self] error in" in emit and "self?.lastAlertError = problem" in emit
+    # posted through the recorder's own helper (marks it, and lets iOS show it with the app open)
+    assert "deliver(content, identifier: String(100000 + lastEventId)) { [weak self] error in" in emit and "self?.lastAlertError = problem" in emit
 
 
 def test_the_status_reports_the_notification_setting_the_last_failure_and_the_last_warning():
@@ -140,7 +141,7 @@ def test_the_status_reports_the_notification_setting_the_last_failure_and_the_la
     assert "refreshNotificationSettings()\n        startWatchdog()" in SWIFT, "looked at once when the recorder is installed, then every minute"
 
 
-def test_with_the_app_open_the_app_shows_the_warning_itself_once_and_only_a_fresh_one():
+def test_with_the_app_open_the_app_shows_its_warning_card_once_and_only_for_a_fresh_one():
     poll = MAIN[MAIN.index(" @override void initState(){"): MAIN.index(" Future<void> checkForAppUpdate() async {")]
     # every recent warning not yet shown (the first version looked only at the last one, so a braking warning followed a second later by a
     # cornering warning was never shown)
@@ -149,7 +150,7 @@ def test_with_the_app_open_the_app_shows_the_warning_itself_once_and_only_a_fres
     assert "eventAge>=0&&eventAge<=20" in block, "opening the app does not replay old warnings"
     assert "WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed" in block, "in the background the recorder's own notification shows"
     assert "notificationsEnabled" in block
-    assert "showViolationAlert(warning,100000+eventId)" in block, "the same number as the recorder's notification"
+    assert "showViolationAlert(" not in block, "the recorder's notification is shown by iOS itself now: a second one would show twice"
     assert "notifyDriver(warning,severe:true);" in block
     # the app's own notification is shown with the alert and sound flags iOS needs in the foreground
     alert = MAIN[MAIN.index("Future<void> showViolationAlert("): MAIN.index("// Messages from the fleet manager.")]

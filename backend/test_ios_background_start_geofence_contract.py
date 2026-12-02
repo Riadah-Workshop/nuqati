@@ -166,7 +166,7 @@ def test_a_crossing_is_announced_with_a_notification_number_the_app_shares():
     assert "String(1_000_000 + seq)" in announce and "prefs.set(seq, forKey: \"nuqati_zone_seq\")" in announce
     assert 'prefs.object(forKey: "nuqati_alerts") as? Bool != false' in announce, "the driver's switch for alerts is honoured"
     assert "let over = inside && limit > 0 && speedKmh > limit" in announce, "entering a zone faster than its own limit gives the advice"
-    assert "showViolationAlert(zoneText,1000000+zoneSeq,title:nuqatiGeofenceTitle(language))" in MAIN
+    assert "deliver(content, identifier: String(1_000_000 + seq))" in announce, "posted through the recorder's own helper (the presenter shows it with the app open)"
 
 
 def _swift_literals(function_signature):
@@ -189,14 +189,14 @@ def test_the_geofence_words_are_the_same_in_the_recorder_the_app_and_the_android
         assert word in dart and word in MAIN
 
 
-def test_the_app_shows_a_fresh_crossing_itself_once_with_the_recorders_number():
+def test_the_app_shows_a_fresh_crossing_card_once():
     poll = MAIN[MAIN.index(" @override void initState(){"): MAIN.index(" Future<void> checkForAppUpdate() async {")]
     block = poll[poll.index("final zoneSeq="): poll.index("if(!mounted)return;", poll.index("final zoneSeq="))]
     assert "if(Platform.isIOS&&zoneSeq>0&&zoneSeq!=lastShownGeofenceSeq){" in block and "lastShownGeofenceSeq=zoneSeq;" in block
     assert "zoneAge>=0&&zoneAge<=20" in block and "notificationsEnabled" in block
     assert "WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed" in block
     assert "state['geofence_inside']==true" in block and "state['geofence_limit_kmh']" in block
-    assert "1000000+zoneSeq" in block
+    assert "showViolationAlert" not in block, "the notification is the recorder's; the app only fills its card"
     # a title of its own (the safety-alert title is for driving warnings)
     assert "Future<void> showViolationAlert(String message,int notificationId,{String? title}) async {" in MAIN
     assert "title??localizedAlert(lang,'Nuqati safety alert'" in MAIN

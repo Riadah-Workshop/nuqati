@@ -11,6 +11,42 @@ import CoreLocation
 import UserNotifications
 import SQLite3
 
+// iOS does not show a notification that arrives while its app is open, unless the app's notification-center delegate agrees (willPresent).
+// That is why a warning or a geofence alert posted while Nuqati was in front only appeared inside the app, never as a notification. The
+// presenter asks iOS to show every notification as a banner with its sound and to keep it in the list, exactly as with the screen locked.
+// The notification center has one delegate and the Flutter plugins may take it over, so the presenter remembers the one that was there,
+// hands taps to it, and is installed again before the recorder posts anything and on every status call of the app.
+final class NuqatiNotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NuqatiNotificationPresenter()
+    private var previous: UNUserNotificationCenterDelegate?
+
+    var isInstalled: Bool { UNUserNotificationCenter.current().delegate === self }
+
+    func install() {
+        let center = UNUserNotificationCenter.current()
+        if center.delegate === self { return }
+        previous = center.delegate
+        center.delegate = self
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if #available(iOS 14.0, *) { completionHandler([.banner, .list, .sound]) } else { completionHandler([.alert, .sound]) }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        // A notification of the recorder carries nothing for the app: a tap only opens it. Any other one is handed to the delegate that was
+        // here before (the notification plugin of the app), which knows what its payload means.
+        if response.notification.request.content.userInfo["nuqati_native"] != nil { completionHandler(); return }
+        guard let previous = previous,
+              previous.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:))) else {
+            completionHandler(); return
+        }
+        previous.userNotificationCenter?(center, didReceive: response, withCompletionHandler: completionHandler)
+    }
+}
+
 final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     static let shared = NuqatiIOSNativeTracking()
     private let location = CLLocationManager()
@@ -44,6 +80,11 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var lastMovingAt: Date? { didSet { if oldValue != lastMovingAt { persistStopTimes() } } }
     private var persistedMovingMs = 0
     private var watchdog: Timer?
+    // True from startTracking() to stopTracking(): the notice "the recorder stopped" only makes sense while the recorder is meant to run.
+    private var tracking = false
+    private let stoppedNoticeId = "nuqati-recorder-stopped"
+    private var stoppedNoticeSetAt = Date.distantPast
+    private var tripNoticeCount = 0
     private var settingsCheckedAt = Date.distantPast
     // What the driver's notification setting is, and what happened to the last warning (shown in the app's diagnostics).
     private var notificationAuth = "unknown"
@@ -145,6 +186,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     }
 
     func install(messenger: FlutterBinaryMessenger) {
+        NuqatiNotificationPresenter.shared.install()
         channel = FlutterMethodChannel(name: "nuqati/native_tracking", binaryMessenger: messenger)
         channel?.setMethodCallHandler { [weak self] call, reply in
             guard let self = self else { reply(FlutterError(code: "NATIVE_UNAVAILABLE", message: nil, details: nil)); return }
@@ -154,17 +196,20 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         resumeIfOwned()
         refreshNotificationSettings()
         startWatchdog()
+        if activeTrip == 0 { clearStoppedNotice() }
     }
 
     // Called by the app delegate as soon as the app starts, before any screen or Flutter engine exists. When iOS starts the app in the
     // background for a location event (the trip of a closed app begins), nothing else would run: the screen is never created, so install()
     // is never called. The recorder takes its place here, resumes the location updates, and begins the trip once the vehicle moves.
     func launched(byLocationEvent: Bool) {
+        NuqatiNotificationPresenter.shared.install()
         launchedBySystem = byLocationEvent && UIApplication.shared.applicationState != .active
         if launchedBySystem { noteWake("relaunch") }
         resumeIfOwned()
         refreshNotificationSettings()
         startWatchdog()
+        if activeTrip == 0 { clearStoppedNotice() }
     }
 
     private func resumeIfOwned() {
@@ -188,6 +233,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     // Every 5 seconds, with the app in the foreground or (through the location background mode) in the background.
     private func tick() {
         checkTripEnd()
+        refreshStoppedNotice()
         if Date().timeIntervalSince(settingsCheckedAt) >= 60 { refreshNotificationSettings() }
     }
 
@@ -308,6 +354,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         guard !privacy && driverId > 0 && companyId > 0 && vehicleId > 0 else { return }
         // CLLocationManager requires authorization and background location mode.
         location.requestAlwaysAuthorization()
+        tracking = true
         if CLLocationManager.locationServicesEnabled() {
             location.allowsBackgroundLocationUpdates = true
             location.showsBackgroundLocationIndicator = true
@@ -320,6 +367,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
 
     // Everything that can start the app by itself is switched off together (privacy mode, sign-out, the recorder stopped).
     private func stopTracking() {
+        tracking = false
+        clearStoppedNotice()
         location.stopUpdatingLocation()
         location.stopMonitoringSignificantLocationChanges()
         for region in location.monitoredRegions where region.identifier == wakeRegionId { location.stopMonitoring(for: region) }
@@ -489,6 +538,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         // A trip that begins while the app is closed (iOS started it for the location event): the driver is told, because nothing on
         // the screen can say so.
         if launchedBySystem && UIApplication.shared.applicationState != .active { notifyTripStarted() }
+        refreshStoppedNotice(force: true)
     }
 
     private func notifyTripStarted() {
@@ -496,7 +546,19 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         let content = UNMutableNotificationContent()
         content.title = "Nuqati"
         content.body = NuqatiIOSNativeTracking.tripStartedText(language: prefs.string(forKey: "nuqati_language") ?? "en")
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "nuqati-trip-started", content: content, trigger: nil))
+        deliver(content, identifier: "nuqati-trip-started")
+    }
+
+    // Every notification of the recorder goes through here: iOS may show it while the app is open (NuqatiNotificationPresenter), and it is
+    // marked as the recorder's own, so a tap on it only opens the app. A positive delay makes iOS itself deliver it later, which works even
+    // when the app is no longer running (refreshStoppedNotice).
+    private func deliver(_ content: UNMutableNotificationContent, identifier: String, after seconds: TimeInterval = 0,
+                         completion: ((Error?) -> Void)? = nil) {
+        content.userInfo = ["nuqati_native": true]
+        NuqatiNotificationPresenter.shared.install()
+        let trigger: UNNotificationTrigger? = seconds > 0 ? UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false) : nil
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger),
+                                               withCompletionHandler: completion)
     }
 
     static func tripStartedText(language: String) -> String {
@@ -515,6 +577,78 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         prefs.removeObject(forKey: "nuqati_active_trip_id")
         stationarySince = nil; lastMovingAt = nil; lastValid = nil; resetMovementCandidate()
         speedingStarted = false; aggressiveStarted = false
+        clearStoppedNotice()
+        notifyTripCompleted(endedAt: time)
+    }
+
+    // The driver is told that the trip has ended, with the screen off or the app closed (or open: it is shown as a banner too), and is asked
+    // to open Nuqati for the score: the app uploads the trip when it opens. The words are those of the Android recorder (notifyTripCompleted
+    // in NuqatiNativeTrackingService.kt). A trip that ended long ago (the app was closed for hours and has just been opened) is not
+    // announced: it would be news about the past.
+    private func notifyTripCompleted(endedAt: Date) {
+        guard prefs.object(forKey: "nuqati_alerts") as? Bool != false, Date().timeIntervalSince(endedAt) <= 900 else { return }
+        let language = prefs.string(forKey: "nuqati_language") ?? "en"
+        let content = UNMutableNotificationContent()
+        content.title = NuqatiIOSNativeTracking.tripCompletedTitle(language: language)
+        content.body = NuqatiIOSNativeTracking.tripCompletedText(language: language)
+        content.sound = .default
+        deliver(content, identifier: "nuqati-trip-completed")
+        tripNoticeCount += 1
+    }
+
+    static func tripCompletedTitle(language: String) -> String {
+        switch language {
+        case "ar": return "نقاطي - انتهت الرحلة"
+        case "ur": return "نقاطی - سفر مکمل"
+        default: return "Nuqati - Trip completed"
+        }
+    }
+
+    static func tripCompletedText(language: String) -> String {
+        switch language {
+        case "ar": return "انتهت رحلتك. افتح نقاطي لمراجعة تقييم القيادة."
+        case "ur": return "آپ کا سفر مکمل ہو گیا۔ ڈرائیونگ اسکور دیکھنے کے لیے نقاطی کھولیں۔"
+        default: return "Your trip has ended. Open Nuqati to review your driving score."
+        }
+    }
+
+    // If the app is ended while a trip is open (the driver swipes it away, or iOS ends it), none of the app runs any more, and iOS does not
+    // start a swiped-away app again for a location event. A notification that iOS delivers by itself does not need the app: while a trip is
+    // open the recorder keeps one scheduled a few minutes ahead and moves it forward every 30 seconds, so while the recorder runs it never
+    // appears. When the app is ended it stops being moved and appears: the driver opens Nuqati and the recording goes on. It is removed when
+    // the trip ends, the recorder is stopped, or the driver has turned the alerts off.
+    private func refreshStoppedNotice(force: Bool = false) {
+        guard activeTrip != 0, tracking, driverId > 0, !privacy, prefs.object(forKey: "nuqati_alerts") as? Bool != false else {
+            if stoppedNoticeSetAt != .distantPast { clearStoppedNotice() }
+            return
+        }
+        let now = Date()
+        guard force || now.timeIntervalSince(stoppedNoticeSetAt) >= 30 else { return }
+        stoppedNoticeSetAt = now
+        // Stopped at a light or in a queue the trip stays open for endDelay: wait longer then, so a parked phone is not nagged.
+        let wait: TimeInterval = stationarySince == nil ? 180 : endDelay + 90
+        let content = UNMutableNotificationContent()
+        content.title = "Nuqati"
+        content.body = NuqatiIOSNativeTracking.recorderStoppedText(language: prefs.string(forKey: "nuqati_language") ?? "en")
+        content.sound = .default
+        // An earlier one that was shown (the app was ended, then opened again) goes away now that the recorder runs.
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [stoppedNoticeId])
+        deliver(content, identifier: stoppedNoticeId, after: wait)
+    }
+
+    private func clearStoppedNotice() {
+        stoppedNoticeSetAt = .distantPast
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [stoppedNoticeId])
+        center.removeDeliveredNotifications(withIdentifiers: [stoppedNoticeId])
+    }
+
+    static func recorderStoppedText(language: String) -> String {
+        switch language {
+        case "ar": return "توقفت نقاطي عن تسجيل رحلتك. افتح نقاطي ليستمر التسجيل."
+        case "ur": return "نقاطی نے آپ کا سفر ریکارڈ کرنا بند کر دیا۔ ریکارڈنگ جاری رکھنے کے لیے نقاطی کھولیں۔"
+        default: return "Nuqati stopped recording your trip. Open Nuqati to keep it recording."
+        }
     }
 
     private func policy() -> [String: Any] {
@@ -674,7 +808,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         content.title = NuqatiIOSNativeTracking.zoneTitle(language: language)
         content.body = NuqatiIOSNativeTracking.zoneText(language: language, name: name, inside: inside, limitKmh: over ? limit : 0)
         content.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: String(1_000_000 + seq), content: content, trigger: nil))
+        deliver(content, identifier: String(1_000_000 + seq))
     }
 
     // The words are those of the Android recorder (NuqatiNativeTrackingService.kt) and of the app (nuqatiGeofenceText in main.dart).
@@ -717,7 +851,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         content.title = "Nuqati"
         content.body = texts[language] ?? texts["en"] ?? ""
         content.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "nuqati-low-power-mode", content: content, trigger: nil))
+        deliver(content, identifier: "nuqati-low-power-mode")
     }
 
     private func emit(_ kind: String, value: Double, trip: Int, at: Date) {
@@ -725,8 +859,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         lastEventTimes[kind] = at
         execute("INSERT INTO events(trip_id,kind,value,at_ms) VALUES(?,?,?,?)",
                 [trip,kind,value,Int(at.timeIntervalSince1970*1000)])
-        // The app asks for these (status) so that, with the app open, it shows the warning itself: iOS does not show a notification posted
-        // by the recorder while the app is in the foreground.
+        // The app asks for these (status) to show the warning inside its own screen as well; the notification below is shown by iOS even with
+        // the app open (NuqatiNotificationPresenter).
         lastEventId = Int(sqlite3_last_insert_rowid(database)); lastEventKind = kind; lastEventEmittedAt = Date()
         recentEvents.append((id: lastEventId, kind: kind, at: Date()))
         if recentEvents.count > 8 { recentEvents.removeFirst(recentEvents.count - 8) }
@@ -745,10 +879,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         content.title = "Nuqati"
         content.body = titles[kind]?[language] ?? kind.replacingOccurrences(of:"_",with:" ")
         content.sound = .default
-        // The identifier is the one the app uses when it shows the same warning itself (100000 + the event's number), so a warning is never
-        // shown twice. A failure (notifications switched off, for instance) is kept and shown in the app's diagnostics.
-        let request = UNNotificationRequest(identifier:String(100000 + lastEventId),content:content,trigger:nil)
-        UNUserNotificationCenter.current().add(request) { [weak self] error in
+        // A failure (notifications switched off, for instance) is kept and shown in the app's diagnostics.
+        deliver(content, identifier: String(100000 + lastEventId)) { [weak self] error in
             let problem = error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" }
             DispatchQueue.main.async { self?.lastAlertError = problem }
         }
@@ -779,6 +911,9 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     }
 
     private func status() -> [String: Any] {
+        // The Flutter notification plugin may have taken the notification center over since the last call: take it back (it keeps the plugin
+        // as the delegate that receives the taps).
+        NuqatiNotificationPresenter.shared.install()
         let fmt: (Date?) -> Int = { value in value.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0 }
         let p = policy()
         let wakeMs = prefs.integer(forKey: "nuqati_last_wake_ms")
@@ -816,6 +951,11 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         result["zones_inside"] = zoneInside.filter { $0.value }.count
         result["zone_checked_age_s"] = zoneEvaluatedAt.map { Int(Date().timeIntervalSince($0)) } ?? -1
         result["zone_skipped_accuracy"] = zoneSkippedAccuracy
+        // Notifications while the app is open and after it has been ended: the presenter is in place, a "recorder stopped" notice is
+        // scheduled, and how many "trip completed" notices were posted since the app started.
+        result["presenter"] = NuqatiNotificationPresenter.shared.isInstalled
+        result["stopped_notice"] = stoppedNoticeSetAt != .distantPast
+        result["trip_notices"] = tripNoticeCount
         // Starting by itself: the location permission it needs, whether iOS has started the app on its own, and the fence.
         result["location_auth"] = locationAuthName()
         result["launched_by_system"] = launchedBySystem
