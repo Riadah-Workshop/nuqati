@@ -428,8 +428,8 @@ class NuqatiDrivingBoard extends StatelessWidget {
   static const TextStyle _footerStyle = TextStyle(fontSize: 10.5);
   static const double _tileSpacing = 8;
   // The smallest the gauge panel and the two rows of counters are allowed to get before the page scrolls instead.
-  static const double _minSpeedPanel = 170;
-  static const double _minTiles = 2 * 52 + _tileSpacing;
+  static const double _minSpeedPanel = 150;
+  static const double _minTiles = 2 * 48 + _tileSpacing;
   static const double _maxTiles = 2 * 112 + _tileSpacing;
 
   /// Height of [text] in [style] at [width], with the system font scale and the font the screen uses (so the page can give the notes
