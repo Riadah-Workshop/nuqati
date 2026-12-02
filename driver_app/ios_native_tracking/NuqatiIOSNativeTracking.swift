@@ -1,8 +1,9 @@
 // iOS companion to Android's NuqatiNativeTrackingService.
 // CoreLocation owns location sampling in the background; SQLite retains native
 // trips/fixes/events until Flutter imports them using durable ID cursors.
-// iOS cannot relaunch a force-quit application after reboot; app relaunch and
-// operating-system background-location delivery are controlled by iOS.
+// If iOS ends the app (memory, a crash, a restart of the phone), two location services ask it to start the app again in the background:
+// significant-change updates and a fence around where the phone is parked. The recorder then resumes at once and begins the trip by
+// itself. Whether iOS also does this after the driver swipes the app away depends on the iOS version (see docs/IOS.md, item 19).
 import Foundation
 import UIKit
 import Flutter
@@ -47,6 +48,26 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var lastEventId = 0
     private var lastEventKind = ""
     private var lastEventEmittedAt: Date?
+    // The last few warnings (number, kind, time). The app shows every one it has not shown yet, so a braking warning is not lost
+    // when a cornering warning follows it a second later.
+    private var recentEvents: [(id: Int, kind: String, at: Date)] = []
+    // The highest values seen during the trip, with the limits in force: the diagnostics show whether a drive reached them.
+    private var peakBrake = 0.0
+    private var peakAccel = 0.0
+    private var peakSpeedKmh = 0.0
+    // Starting by itself. launchedBySystem: this run of the app was begun by iOS for a location event (the driver did not open it).
+    private var launchedBySystem = false
+    private let wakeRegionId = "nuqati-wake-fence"
+    private var fenceCenter: CLLocation?
+    private var fenceSetAt = Date.distantPast
+    private var fenceError: String?
+    // Geofences from the company policy: inside or not at the last accurate fix, and the last crossing (shown by the app while it is open).
+    private var zoneInside: [String: Bool] = [:]
+    private var lastZoneSeq: Int { prefs.integer(forKey: "nuqati_zone_seq") }
+    private var lastZoneName = ""
+    private var lastZoneInside = false
+    private var lastZoneLimitKmh = 0.0
+    private var lastZoneAt: Date?
 
     private var driverId: Int { prefs.integer(forKey: "nuqati_driver_id") }
     private var companyId: Int { prefs.integer(forKey: "nuqati_company_id") }
@@ -88,14 +109,39 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             guard let self = self else { reply(FlutterError(code: "NATIVE_UNAVAILABLE", message: nil, details: nil)); return }
             self.onMethod(call, reply: reply)
         }
-        // Restarts only after the app itself launches or iOS delivers a permitted
-        // location wakeup. Deliberate force-quit/phone reboot cannot be bypassed.
-        if driverId > 0 && companyId > 0 && vehicleId > 0 && !privacy { startTracking() }
+        // Restarts only after the app itself launches or iOS delivers a permitted location wakeup.
+        resumeIfOwned()
         refreshNotificationSettings()
-        watchdog?.invalidate()
+        startWatchdog()
+    }
+
+    // Called by the app delegate as soon as the app starts, before any screen or Flutter engine exists. When iOS starts the app in the
+    // background for a location event (the trip of a closed app begins), nothing else would run: the screen is never created, so install()
+    // is never called. The recorder takes its place here, resumes the location updates, and begins the trip once the vehicle moves.
+    func launched(byLocationEvent: Bool) {
+        launchedBySystem = byLocationEvent && UIApplication.shared.applicationState != .active
+        if launchedBySystem { noteWake("relaunch") }
+        resumeIfOwned()
+        refreshNotificationSettings()
+        startWatchdog()
+    }
+
+    private func resumeIfOwned() {
+        if driverId > 0 && companyId > 0 && vehicleId > 0 && !privacy { startTracking() }
+    }
+
+    private func startWatchdog() {
+        guard watchdog == nil else { return }
         let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer, forMode: .common)
         watchdog = timer
+    }
+
+    // What woke the app, kept so the diagnostics can show whether iOS starts it again (and how often).
+    private func noteWake(_ source: String) {
+        prefs.set(Int(Date().timeIntervalSince1970 * 1000), forKey: "nuqati_last_wake_ms")
+        prefs.set(source, forKey: "nuqati_last_wake_source")
+        prefs.set(prefs.integer(forKey: "nuqati_wake_count") + 1, forKey: "nuqati_wake_count")
     }
 
     // Every 5 seconds, with the app in the foreground or (through the location background mode) in the background.
@@ -153,7 +199,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             reply(true)
         case "clearRecordingOwner":
             if activeTrip != 0 { reply(FlutterError(code: "ACTIVE_TRIP", message: "Finish active trip first", details: nil)); return }
-            location.stopUpdatingLocation()
+            stopTracking()
             for key in ["nuqati_driver_id", "nuqati_company_id", "nuqati_vehicle_id"] { prefs.removeObject(forKey: key) }
             reply(true)
         case "setPolicy":
@@ -186,7 +232,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 reply(FlutterError(code: "TRACKING_UNAVAILABLE", message: "Sign in and disable Privacy Mode first", details: nil)); return
             }
             startTracking(); reply(true)
-        case "stop": location.stopUpdatingLocation(); reply(true)
+        case "stop": stopTracking(); reply(true)
         case "authorizePrivacy": prefs.set(true, forKey: "nuqati_privacy_approved"); reply(true)
         case "privacyOn":
             guard prefs.bool(forKey: "nuqati_privacy_approved") else {
@@ -195,7 +241,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             guard activeTrip == 0 else {
                 reply(FlutterError(code: "ACTIVE_TRIP", message: "Cannot enable Privacy Mode during a trip", details: nil)); return
             }
-            prefs.set(true, forKey: "nuqati_privacy"); location.stopUpdatingLocation(); reply(true)
+            prefs.set(true, forKey: "nuqati_privacy"); stopTracking(); reply(true)
         case "privacyOff":
             prefs.set(false, forKey: "nuqati_privacy")
             prefs.set(false, forKey: "nuqati_privacy_approved")
@@ -224,7 +270,52 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             location.allowsBackgroundLocationUpdates = true
             location.showsBackgroundLocationIndicator = true
             location.startUpdatingLocation()
+            // If iOS ends the app, this service starts it again (about every 500 m the phone moves). The parked-phone fence below is
+            // the faster of the two. Both need "Always" location access.
+            if CLLocationManager.significantLocationChangeMonitoringAvailable() { location.startMonitoringSignificantLocationChanges() }
         }
+    }
+
+    // Everything that can start the app by itself is switched off together (privacy mode, sign-out, the recorder stopped).
+    private func stopTracking() {
+        location.stopUpdatingLocation()
+        location.stopMonitoringSignificantLocationChanges()
+        for region in location.monitoredRegions where region.identifier == wakeRegionId { location.stopMonitoring(for: region) }
+        fenceCenter = nil
+    }
+
+    private var locationAuth: CLAuthorizationStatus {
+        if #available(iOS 14.0, *) { return location.authorizationStatus }
+        return CLLocationManager.authorizationStatus()
+    }
+
+    // A circle of 150 m around where the phone is parked. When the phone leaves it, iOS starts the app again if it had been ended, and the
+    // recorder begins the trip as soon as the vehicle is moving. Placed again at every stop, so it is always where the vehicle is.
+    private func refreshWakeFence(around fix: CLLocation) {
+        guard !privacy, driverId > 0, locationAuth == .authorizedAlways,
+              CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
+        if let center = fenceCenter, fix.distance(from: center) < 80 { return }
+        guard Date().timeIntervalSince(fenceSetAt) >= 30 else { return }
+        for region in location.monitoredRegions where region.identifier == wakeRegionId { location.stopMonitoring(for: region) }
+        let region = CLCircularRegion(center: fix.coordinate, radius: 150, identifier: wakeRegionId)
+        region.notifyOnEntry = false
+        region.notifyOnExit = true
+        location.startMonitoring(for: region)
+        fenceCenter = fix
+        fenceSetAt = Date()
+        fenceError = nil
+    }
+
+    func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+        guard region.identifier == wakeRegionId else { return }
+        noteWake("region_exit")
+        fenceCenter = nil   // the next stop places a new fence
+        resumeIfOwned()
+    }
+
+    func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {
+        fenceError = "\((error as NSError).domain) \((error as NSError).code)"
+        fenceCenter = nil
     }
 
     @available(iOS 14.0, *)
@@ -267,6 +358,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         lastGpsState = "valid"
         lastAccepted = Date(); lastSpeedKmh = fix.speed * 3.6
         let speed = lastSpeedKmh
+        evaluateZones(fix: fix, speedKmh: speed)
         if activeTrip == 0 {
             // Require sustained speed + coherent displacement, never GPS speed
             // alone (which can spike when stationary in a building).
@@ -290,7 +382,10 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                    net >= 12 && movementDistance <= net * 1.8 + 12 {
                     beginTrip(at: fix.timestamp)
                 }
-            } else { resetMovementCandidate() }
+            } else {
+                resetMovementCandidate()
+                if speed < 5 { refreshWakeFence(around: fix) }   // parked: the fence goes where the vehicle is
+            }
         }
         let tid = activeTrip
         if tid != 0 {
@@ -316,6 +411,10 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 }
             }
             accelerationValid = acceleration != nil
+            peakSpeedKmh = max(peakSpeedKmh, speed)
+            if let measured = acceleration {
+                if measured < 0 { peakBrake = max(peakBrake, -measured) } else { peakAccel = max(peakAccel, measured) }
+            }
             lastAcceleration = acceleration ?? 0
             lastAccelerationAt = fix.timestamp
             distance += acceptedMeters
@@ -343,6 +442,26 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         prefs.set(id, forKey: "nuqati_active_trip_id")
         distance = 0; stationarySince = nil; lastMovingAt = time; resetMovementCandidate()
         speedingStarted = false; aggressiveStarted = false
+        peakBrake = 0; peakAccel = 0; peakSpeedKmh = 0
+        // A trip that begins while the app is closed (iOS started it for the location event): the driver is told, because nothing on
+        // the screen can say so.
+        if launchedBySystem && UIApplication.shared.applicationState != .active { notifyTripStarted() }
+    }
+
+    private func notifyTripStarted() {
+        guard prefs.object(forKey: "nuqati_alerts") as? Bool != false else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Nuqati"
+        content.body = NuqatiIOSNativeTracking.tripStartedText(language: prefs.string(forKey: "nuqati_language") ?? "en")
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "nuqati-trip-started", content: content, trigger: nil))
+    }
+
+    static func tripStartedText(language: String) -> String {
+        switch language {
+        case "ar": return "بدأت نقاطي تسجيل رحلتك."
+        case "ur": return "نقاطی نے آپ کا سفر ریکارڈ کرنا شروع کر دیا۔"
+        default: return "Nuqati started recording your trip."
+        }
     }
 
     private func endTrip(at time: Date) {
@@ -408,6 +527,101 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    // Geofences from the company policy (geofence_speed_zones), judged as the Android recorder does: the real shape (circle or polygon),
+    // accurate fixes only (20 m), the first fix only sets the starting state, and a crossing is announced while a trip is recorded.
+    private func evaluateZones(fix: CLLocation, speedKmh: Double) {
+        guard fix.horizontalAccuracy > 0, fix.horizontalAccuracy <= 20 else { return }
+        guard let zones = policy()["geofence_speed_zones"] as? [[String: Any]], !zones.isEmpty else { zoneInside.removeAll(); return }
+        var known = Set<String>()
+        for zone in zones {
+            let identifier: String
+            if let text = zone["id"] as? String { identifier = text }
+            else if let number = zone["id"] as? NSNumber { identifier = number.stringValue }
+            else { continue }
+            if identifier.isEmpty { continue }
+            known.insert(identifier)
+            let inside = zoneContains(zone, latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
+            let before = zoneInside[identifier]
+            zoneInside[identifier] = inside
+            if let before = before, before != inside, activeTrip != 0 {
+                announceZone(zone, inside: inside, speedKmh: speedKmh)
+            }
+        }
+        zoneInside = zoneInside.filter { known.contains($0.key) }
+    }
+
+    // Polygon points are [latitude, longitude]; the test is the same ray casting as the Android recorder and the dashboard.
+    private func zoneContains(_ zone: [String: Any], latitude: Double, longitude: Double) -> Bool {
+        let shape = (zone["shape"] as? String) ?? "circle"
+        if shape == "circle" {
+            guard let lat = (zone["latitude"] as? NSNumber)?.doubleValue,
+                  let lon = (zone["longitude"] as? NSNumber)?.doubleValue,
+                  let radius = (zone["radius_m"] as? NSNumber)?.doubleValue,
+                  lat.isFinite, lon.isFinite, radius > 0 else { return false }
+            return CLLocation(latitude: latitude, longitude: longitude).distance(from: CLLocation(latitude: lat, longitude: lon)) <= radius
+        }
+        guard let points = zone["polygon_points"] as? [[Any]], points.count >= 3 else { return false }
+        var inside = false
+        var j = points.count - 1
+        for i in 0..<points.count {
+            let a = points[i]
+            let b = points[j]
+            if a.count >= 2, b.count >= 2,
+               let y1 = (a[0] as? NSNumber)?.doubleValue, let x1 = (a[1] as? NSNumber)?.doubleValue,
+               let y2 = (b[0] as? NSNumber)?.doubleValue, let x2 = (b[1] as? NSNumber)?.doubleValue,
+               (y1 > latitude) != (y2 > latitude),
+               longitude < x1 + (latitude - y1) * (x2 - x1) / (y2 - y1) {
+                inside.toggle()
+            }
+            j = i
+        }
+        return inside
+    }
+
+    // The notification has a number of its own (1,000,000 + the crossing's number), the same the app uses when it shows the crossing itself
+    // while it is open, so a crossing is never shown twice.
+    private func announceZone(_ zone: [String: Any], inside: Bool, speedKmh: Double) {
+        let name = String(((zone["name"] as? String) ?? "Geofence").prefix(60))
+        let limit = (zone["speed_limit_kmh"] as? NSNumber)?.doubleValue ?? 0
+        // Entering a zone with its own speed limit faster than that limit: the advice replaces the plain "Entered".
+        let over = inside && limit > 0 && speedKmh > limit
+        let seq = lastZoneSeq + 1
+        prefs.set(seq, forKey: "nuqati_zone_seq")
+        lastZoneName = name; lastZoneInside = inside; lastZoneLimitKmh = over ? limit : 0; lastZoneAt = Date()
+        guard prefs.object(forKey: "nuqati_alerts") as? Bool != false else { return }
+        let language = prefs.string(forKey: "nuqati_language") ?? "en"
+        let content = UNMutableNotificationContent()
+        content.title = NuqatiIOSNativeTracking.zoneTitle(language: language)
+        content.body = NuqatiIOSNativeTracking.zoneText(language: language, name: name, inside: inside, limitKmh: over ? limit : 0)
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: String(1_000_000 + seq), content: content, trigger: nil))
+    }
+
+    // The words are those of the Android recorder (NuqatiNativeTrackingService.kt) and of the app (nuqatiGeofenceText in main.dart).
+    static func zoneTitle(language: String) -> String {
+        switch language {
+        case "ar": return "نقاطي - المنطقة الجغرافية"
+        case "ur": return "نقاطی - جغرافیائی علاقہ"
+        default: return "Nuqati geofence"
+        }
+    }
+
+    static func zoneText(language: String, name: String, inside: Bool, limitKmh: Double) -> String {
+        if limitKmh > 0 {
+            let limit = Int(limitKmh.rounded())
+            switch language {
+            case "ar": return "دخول منطقة \(name). الحد \(limit) كم/س. يرجى تخفيف السرعة."
+            case "ur": return "\(name) میں داخل ہو رہے ہیں۔ رفتار کی حد \(limit) کلومیٹر فی گھنٹہ ہے۔ رفتار کم کریں۔"
+            default: return "Entering \(name). Speed limit \(limit) km/h. Reduce your speed."
+            }
+        }
+        switch language {
+        case "ar": return (inside ? "دخول منطقة: " : "خروج من منطقة: ") + name
+        case "ur": return (inside ? "علاقے میں داخلہ: " : "علاقے سے خروج: ") + name
+        default: return (inside ? "Entered: " : "Exited: ") + name
+        }
+    }
+
     // Low Power Mode makes iOS slow background work down. iOS has no call that turns it off for an app, so the recorder (which keeps running in
     // the background through its location updates) tells the driver at once, even with the screen off. While the app is open, Flutter shows a
     // banner and a prompt (nuqati_driver_help.dart). The identifier is fixed, so a second notice replaces the first instead of piling up.
@@ -434,6 +648,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         // The app asks for these (status) so that, with the app open, it shows the warning itself: iOS does not show a notification posted
         // by the recorder while the app is in the foreground.
         lastEventId = Int(sqlite3_last_insert_rowid(database)); lastEventKind = kind; lastEventEmittedAt = Date()
+        recentEvents.append((id: lastEventId, kind: kind, at: Date()))
+        if recentEvents.count > 8 { recentEvents.removeFirst(recentEvents.count - 8) }
         guard prefs.object(forKey:"nuqati_alerts") as? Bool != false else { return }
         let titles: [String: [String: String]] = [
             "speeding": ["en":"Speeding detected", "ar":"تم رصد تجاوز السرعة", "ur":"رفتار زیادہ ہے"],
@@ -458,9 +674,35 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    private func recentEventsForApp() -> [[String: Any]] {
+        let now = Date()
+        var list: [[String: Any]] = []
+        for event in recentEvents where now.timeIntervalSince(event.at) <= 30 {
+            var entry: [String: Any] = [:]
+            entry["id"] = event.id
+            entry["kind"] = event.kind
+            entry["age_s"] = Int(now.timeIntervalSince(event.at))
+            list.append(entry)
+        }
+        return list
+    }
+
+    private func locationAuthName() -> String {
+        switch locationAuth {
+        case .authorizedAlways: return "always"
+        case .authorizedWhenInUse: return "when_in_use"
+        case .denied: return "denied"
+        case .restricted: return "restricted"
+        case .notDetermined: return "not_asked"
+        @unknown default: return "other"
+        }
+    }
+
     private func status() -> [String: Any] {
         let fmt: (Date?) -> Int = { value in value.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0 }
-        return [
+        let p = policy()
+        let wakeMs = prefs.integer(forKey: "nuqati_last_wake_ms")
+        var result: [String: Any] = [
             "active_trip_id": activeTrip == 0 ? NSNull() : activeTrip as Any,
             "last_accepted_fix_ms": fmt(lastAccepted), "last_gps_callback_ms": fmt(lastCallback),
             "last_speed_kmh": lastSpeedKmh, "last_acceleration_ms2": lastAcceleration,
@@ -471,6 +713,32 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             "last_event_id":lastEventId, "last_event_kind":lastEventKind,
             "last_event_age_s":lastEventEmittedAt.map { Int(Date().timeIntervalSince($0)) } ?? -1
         ]
+        result["recent_events"] = recentEventsForApp()
+        // What the drive reached, and the limits it is judged against (the values the company set, or the defaults when none arrived).
+        result["peak_speed_kmh"] = peakSpeedKmh
+        result["peak_brake_ms2"] = peakBrake
+        result["peak_accel_ms2"] = peakAccel
+        result["limit_kmh"] = threshold("speeding_kmh", 100, from: p)
+        result["brake_limit_ms2"] = threshold("harsh_brake_ms2", 3, from: p)
+        result["accel_limit_ms2"] = threshold("harsh_accel_ms2", 3, from: p)
+        result["policy_loaded"] = prefs.string(forKey: "nuqati_policy") != nil
+        result["zone_count"] = (p["geofence_speed_zones"] as? [Any])?.count ?? 0
+        // The last geofence crossing (the app shows it while it is open).
+        result["geofence_seq"] = lastZoneAt == nil ? 0 : lastZoneSeq
+        result["geofence_name"] = lastZoneName
+        result["geofence_inside"] = lastZoneInside
+        result["geofence_limit_kmh"] = lastZoneLimitKmh
+        result["geofence_age_s"] = lastZoneAt.map { Int(Date().timeIntervalSince($0)) } ?? -1
+        // Starting by itself: the location permission it needs, whether iOS has started the app on its own, and the fence.
+        result["location_auth"] = locationAuthName()
+        result["launched_by_system"] = launchedBySystem
+        result["wake_count"] = prefs.integer(forKey: "nuqati_wake_count")
+        result["last_wake_source"] = prefs.string(forKey: "nuqati_last_wake_source") ?? ""
+        result["last_wake_age_s"] = wakeMs > 0 ? max(0, Int(Date().timeIntervalSince1970) - wakeMs / 1000) : -1
+        result["fence"] = fenceCenter == nil ? "none" : "set"
+        result["fence_error"] = fenceError ?? ""
+        result["regions"] = location.monitoredRegions.count
+        return result
     }
 
     private func openStore() {

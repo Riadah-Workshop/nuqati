@@ -136,13 +136,15 @@ def test_the_status_reports_the_notification_setting_the_last_failure_and_the_la
     for name in ("not_asked", "denied", "allowed", "provisional"):
         assert f'"{name}"' in refresh
     assert "getNotificationSettings" in refresh
-    assert "refreshNotificationSettings()\n        watchdog?.invalidate()" in SWIFT, "looked at once when the recorder is installed, then every minute"
+    assert "refreshNotificationSettings()\n        startWatchdog()" in SWIFT, "looked at once when the recorder is installed, then every minute"
 
 
 def test_with_the_app_open_the_app_shows_the_warning_itself_once_and_only_a_fresh_one():
     poll = MAIN[MAIN.index(" @override void initState(){"): MAIN.index(" Future<void> checkForAppUpdate() async {")]
-    block = poll[poll.index("final eventId="): poll.index("if(!mounted)return;", poll.index("final eventId="))]
-    assert "if(Platform.isIOS&&eventId>0&&eventId!=lastAlertedNativeEventId){" in block and "lastAlertedNativeEventId=eventId;" in block
+    # every recent warning not yet shown (the first version looked only at the last one, so a braking warning followed a second later by a
+    # cornering warning was never shown)
+    block = poll[poll.index("final recent=state['recent_events'];"): poll.index("// A geofence crossing:")]
+    assert "if(eventId<=lastAlertedNativeEventId)continue;" in block and "lastAlertedNativeEventId=eventId;" in block
     assert "eventAge>=0&&eventAge<=20" in block, "opening the app does not replay old warnings"
     assert "WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed" in block, "in the background the recorder's own notification shows"
     assert "notificationsEnabled" in block
