@@ -149,7 +149,8 @@ def test_home_says_less():
     assert "LIVE POINTS" not in MAIN and "tr('2 pts per event · 3 severe','نقطتان للحدث · ٣ للشديد')" in home
     assert "tr('Trip in progress'" not in MAIN
     # the one-word state of the trip row: "In trip" while a trip is recorded (it was "Live"), "Waiting for trip" before one (it was "No trip")
-    assert "tripId!=null?tr('In trip','في رحلة'):completedTrip?tr('Ended','انتهت'):tr('Waiting for trip','بانتظار رحلة')" in MAIN
+    # ("Ended" shows only for a few seconds after a trip ends: test_driver_trip_end_session_contract.py)
+    assert "tripId!=null?tr('In trip','في رحلة'):tripJustEnded?tr('Ended','انتهت'):tr('Waiting for trip','بانتظار رحلة')" in MAIN
     assert "tr('Live'" not in MAIN and "tr('No trip'" not in MAIN
     assert "tr('Trip ending in'" not in MAIN and "tr('Ends in','تنتهي خلال')" in MAIN
     bar = re.search(r"appBar:AppBar\(.*?actions:", MAIN, re.S).group(0)

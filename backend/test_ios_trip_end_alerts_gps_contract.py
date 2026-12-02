@@ -40,8 +40,9 @@ def test_the_recorder_ends_a_trip_by_the_clock_not_only_when_a_good_fix_arrives(
     check = _swift_function("private func checkTripEnd(")
     assert "guard activeTrip != 0 else { return }" in check
     assert "if lastMovingAt == nil { lastMovingAt = now }" in check, "a trip left open by a restart gets a whole delay"
-    assert "now.timeIntervalSince(since) >= endDelay { endTrip(at: now)" in check
-    assert "now.timeIntervalSince(moving) >= endDelay { endTrip(at: now)" in check
+    # the trip ended endDelay after the vehicle stopped, not at the moment this runs (see test_driver_trip_end_session_contract.py)
+    assert "now.timeIntervalSince(since) >= endDelay { endTrip(at: since.addingTimeInterval(endDelay))" in check
+    assert "now.timeIntervalSince(moving) >= endDelay { endTrip(at: moving.addingTimeInterval(endDelay))" in check
     install = SWIFT[SWIFT.index("func install(messenger"): SWIFT.index("// Every 5 seconds")]
     assert "Timer(timeInterval: 5, repeats: true)" in install and "RunLoop.main.add(timer, forMode: .common)" in install
     assert "private func tick() {\n        checkTripEnd()" in SWIFT
