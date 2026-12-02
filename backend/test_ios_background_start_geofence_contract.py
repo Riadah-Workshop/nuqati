@@ -144,9 +144,10 @@ def test_the_recorder_judges_the_zones_of_the_company_policy_for_every_accepted_
     zones = _swift_function("private func evaluateZones(fix: CLLocation, speedKmh: Double) {")
     assert "fix.horizontalAccuracy > 0, fix.horizontalAccuracy <= 20" in zones, "accurate fixes only, as on Android"
     assert 'policy()["geofence_speed_zones"] as? [[String: Any]]' in zones
-    # a crossing needs a known earlier state and a trip; the first fix only sets the state
-    assert "if let before = before, before != inside, activeTrip != 0 {" in zones
-    assert "zoneInside = zoneInside.filter { known.contains($0.key) }" in zones, "a zone removed from the policy is forgotten"
+    # a crossing needs a known earlier state; the first fix only sets the state. Whether it is announced is decided in crossed()
+    # (a recorded trip, or driving: test_driver_geofence_alerts_contract.py)
+    assert "if let before = before, before != inside { crossed(zone, inside: inside, speedKmh: speedKmh) }" in zones
+    assert "let remaining = zoneInside.filter { known.contains($0.key) }" in zones and "zoneInside = remaining" in zones, "a zone removed from the policy is forgotten"
 
 
 def test_a_zone_is_a_circle_or_a_polygon_as_on_android_and_the_dashboard():

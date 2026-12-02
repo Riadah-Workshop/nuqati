@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: the trip state after a trip, the end-of-trip countdown across a closed app, and geofence crossings on the iPhone
+
+Reported from the real iPhone: after a trip ends the state should go back to "Waiting for trip"; a geofence entry/exit still gave no notification; and a countdown that was running restarted from the beginning when the app was closed and opened.
+
+- **"Ended" for 10 seconds, then "Waiting for trip".** The state under the driver card stayed on "Ended" until the next trip. It now shows "Ended" for 10 seconds after a trip ends and then returns to "Waiting for trip" by itself. The points and events of the trip just finished stay below it.
+- **The countdown survives closing the app (iPhone).** "Ends in N s" runs from two moments the recorder kept only in memory (when the vehicle stopped, and when it was last seen moving); a closed app lost them and the recorder gave the open trip a whole new 240 seconds. Both are now kept on disk (the moving moment at most every 5 seconds) and read back when the recorder starts, so the countdown goes on from the same moment. A trip found overdue when the app is opened ends at the moment it should have ended (4 minutes after the stop), not at the moment the app was opened. Android already kept its moment (`stationary_since_ms`).
+- **Geofence crossings (iPhone).** A crossing was announced only while a trip was recorded, but a trip begins after about 10 seconds of steady movement, so leaving a yard or a gate was dropped. It is now announced when a trip is recorded or the vehicle moved at 10 km/h or more in the last 2 minutes. The inside/outside state is kept on disk (used if under 10 minutes old), so a crossing that happened while the app was closed is reported when the recorder restarts.
+- **The phone now says why a crossing did not show.** The recorder counts crossings, keeps the last result (`announced`, `not_driving`, `alerts_off`), counts fixes skipped for accuracy (over 20 m) and the time of the last zone check. App Diagnostics gets `IOS_GEOFENCE_CROSSING n= name= inside= result= trip= notifications=` for every crossing and `IOS_GEOFENCE_STATE zones= inside= checked_age_s= skipped_accuracy= crossings= trip= policy=` once a minute. The cause of the missing notification could not be proven without the phone; these lines settle it on the next report.
+- Tests: `backend/test_driver_trip_end_session_contract.py` (7) and `backend/test_driver_geofence_alerts_contract.py` (5); updated `test_ios_trip_end_alerts_gps_contract.py`, `test_ios_background_start_geofence_contract.py`, `test_driver_adaptive_layout_contract.py`.
+- Not proven here (no phone, no Swift/Flutter): `docs/IOS.md` section 5 items 20 to 22.
+
 ### Changed: the Driving tab is one page that fits the phone, with a speed gauge
 
 Asked for after two iPhone screenshots: the Driving tab was a list that had to be scrolled, with a mixed-direction line ("Company speed threshold · <company name>: 100 km/h") under the speed. It is now **one page without scrolling**, on iPhone and Android (one code base), sized from the phone's real width and height.

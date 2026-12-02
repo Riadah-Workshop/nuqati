@@ -23,7 +23,9 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var movementAnchor: CLLocation?
     private var movementDistance = 0.0
     private var confirmedMovingSegments = 0
-    private var stationarySince: Date?
+    // The moments the countdown to the end of the trip runs from. They are kept on disk as well (persistStopTimes): an app that was closed
+    // and opened again goes on counting from the same moment, it does not start a whole new delay.
+    private var stationarySince: Date? { didSet { if oldValue != stationarySince { persistStopTimes() } } }
     private var lastAcceleration = 0.0
     private var accelerationValid = false
     private var lastAccelerationAt: Date?
@@ -39,7 +41,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private let endDelay: TimeInterval = 240
     // The last time an accepted fix showed the vehicle moving (5 km/h or more). The trip ends endDelay after it, by the clock, so a phone
     // whose fixes are all thrown away (inside a building, a basement, a tunnel) still ends its trip.
-    private var lastMovingAt: Date?
+    private var lastMovingAt: Date? { didSet { if oldValue != lastMovingAt { persistStopTimes() } } }
+    private var persistedMovingMs = 0
     private var watchdog: Timer?
     private var settingsCheckedAt = Date.distantPast
     // What the driver's notification setting is, and what happened to the last warning (shown in the app's diagnostics).
@@ -68,6 +71,17 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var lastZoneInside = false
     private var lastZoneLimitKmh = 0.0
     private var lastZoneAt: Date?
+    // Why a crossing was or was not announced, and how often the zones were really checked: shown in the app's diagnostics, so a missing
+    // notification can be explained from the phone (no accurate fix, not driving, notifications off) instead of guessed.
+    private var lastDrivingAt: Date?
+    private var zoneCrossings = 0
+    private var lastZoneNote = ""
+    private var lastCrossingName = ""
+    private var lastCrossingInside = false
+    private var zoneEvaluatedAt: Date?
+    private var zoneSkippedAccuracy = 0
+    private var zoneStateLoaded = false
+    private var zoneStateSavedAt = Date.distantPast
 
     private var driverId: Int { prefs.integer(forKey: "nuqati_driver_id") }
     private var companyId: Int { prefs.integer(forKey: "nuqati_company_id") }
@@ -86,6 +100,33 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(powerStateChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         if activeTrip != 0 {
             distance = (query("SELECT distance_m FROM trips WHERE id=?", [activeTrip]).first?["distance_m"] as? Double) ?? 0
+            let stoppedMs = prefs.integer(forKey: "nuqati_stationary_since_ms")
+            if stoppedMs > 0 { stationarySince = Date(timeIntervalSince1970: Double(stoppedMs) / 1000) }
+            let movingMs = prefs.integer(forKey: "nuqati_last_moving_ms")
+            if movingMs > 0 { lastMovingAt = Date(timeIntervalSince1970: Double(movingMs) / 1000); persistedMovingMs = movingMs }
+        }
+    }
+
+    // Writes the two moments above to disk. The last-moving moment moves every second while driving, so it is written at most every
+    // 5 seconds (the countdown is 240 s: a 5 s difference does not matter). With no open trip both are removed.
+    private func persistStopTimes() {
+        guard activeTrip != 0 else {
+            prefs.removeObject(forKey: "nuqati_stationary_since_ms")
+            prefs.removeObject(forKey: "nuqati_last_moving_ms")
+            persistedMovingMs = 0
+            return
+        }
+        if let since = stationarySince {
+            prefs.set(Int(since.timeIntervalSince1970 * 1000), forKey: "nuqati_stationary_since_ms")
+        } else {
+            prefs.removeObject(forKey: "nuqati_stationary_since_ms")
+        }
+        if let moving = lastMovingAt {
+            let ms = Int(moving.timeIntervalSince1970 * 1000)
+            if abs(ms - persistedMovingMs) >= 5000 { prefs.set(ms, forKey: "nuqati_last_moving_ms"); persistedMovingMs = ms }
+        } else {
+            prefs.removeObject(forKey: "nuqati_last_moving_ms")
+            persistedMovingMs = 0
         }
     }
 
@@ -156,8 +197,9 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private func checkTripEnd(now: Date = Date()) {
         guard activeTrip != 0 else { return }
         if lastMovingAt == nil { lastMovingAt = now }   // a trip left open by a restart gets a whole delay before it is closed
-        if let since = stationarySince, now.timeIntervalSince(since) >= endDelay { endTrip(at: now); return }
-        if let moving = lastMovingAt, now.timeIntervalSince(moving) >= endDelay { endTrip(at: now) }
+        // The trip ended endDelay after the vehicle stopped, even if this runs much later (the app was closed and opened again).
+        if let since = stationarySince, now.timeIntervalSince(since) >= endDelay { endTrip(at: since.addingTimeInterval(endDelay)); return }
+        if let moving = lastMovingAt, now.timeIntervalSince(moving) >= endDelay { endTrip(at: moving.addingTimeInterval(endDelay)) }
     }
 
     // When the trip will end if nothing moves: from the first accepted stopped fix, or, when no usable fix has come for 20 seconds, from
@@ -358,6 +400,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         lastGpsState = "valid"
         lastAccepted = Date(); lastSpeedKmh = fix.speed * 3.6
         let speed = lastSpeedKmh
+        if speed >= 10 { lastDrivingAt = Date() }
         evaluateZones(fix: fix, speedKmh: speed)
         if activeTrip == 0 {
             // Require sustained speed + coherent displacement, never GPS speed
@@ -528,11 +571,20 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     }
 
     // Geofences from the company policy (geofence_speed_zones), judged as the Android recorder does: the real shape (circle or polygon),
-    // accurate fixes only (20 m), the first fix only sets the starting state, and a crossing is announced while a trip is recorded.
+    // accurate fixes only (20 m), the first fix only sets the starting state. A crossing is announced while a trip is recorded and also
+    // while the vehicle is moving before the trip is recorded (leaving a yard or a gate is the first thing a driver does, a few seconds
+    // before the trip starts: it used to be dropped). The inside/outside state is kept on disk for a few minutes, so a recorder that was
+    // restarted (the app was closed) still reports the crossing that happened meanwhile.
     private func evaluateZones(fix: CLLocation, speedKmh: Double) {
-        guard fix.horizontalAccuracy > 0, fix.horizontalAccuracy <= 20 else { return }
-        guard let zones = policy()["geofence_speed_zones"] as? [[String: Any]], !zones.isEmpty else { zoneInside.removeAll(); return }
+        guard fix.horizontalAccuracy > 0, fix.horizontalAccuracy <= 20 else { zoneSkippedAccuracy += 1; return }
+        guard let zones = policy()["geofence_speed_zones"] as? [[String: Any]], !zones.isEmpty else {
+            if !zoneInside.isEmpty { zoneInside.removeAll(); prefs.removeObject(forKey: "nuqati_zone_state") }
+            return
+        }
+        if !zoneStateLoaded { loadZoneState() }
+        zoneEvaluatedAt = Date()
         var known = Set<String>()
+        var changed = false
         for zone in zones {
             let identifier: String
             if let text = zone["id"] as? String { identifier = text }
@@ -543,11 +595,38 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             let inside = zoneContains(zone, latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
             let before = zoneInside[identifier]
             zoneInside[identifier] = inside
-            if let before = before, before != inside, activeTrip != 0 {
-                announceZone(zone, inside: inside, speedKmh: speedKmh)
-            }
+            if before != inside { changed = true }
+            if let before = before, before != inside { crossed(zone, inside: inside, speedKmh: speedKmh) }
         }
-        zoneInside = zoneInside.filter { known.contains($0.key) }
+        let remaining = zoneInside.filter { known.contains($0.key) }
+        if remaining.count != zoneInside.count { changed = true }
+        zoneInside = remaining
+        if changed || Date().timeIntervalSince(zoneStateSavedAt) >= 30 { saveZoneState() }
+    }
+
+    private func crossed(_ zone: [String: Any], inside: Bool, speedKmh: Double) {
+        zoneCrossings += 1
+        lastCrossingName = String(((zone["name"] as? String) ?? "Geofence").prefix(60)); lastCrossingInside = inside
+        let driving = activeTrip != 0 || (lastDrivingAt.map { Date().timeIntervalSince($0) <= 120 } ?? false)
+        if driving { announceZone(zone, inside: inside, speedKmh: speedKmh) } else { lastZoneNote = "not_driving" }
+    }
+
+    private func saveZoneState() {
+        zoneStateSavedAt = Date()
+        let state: [String: Any] = ["at": Int(Date().timeIntervalSince1970 * 1000), "inside": zoneInside]
+        if let data = try? JSONSerialization.data(withJSONObject: state), let text = String(data: data, encoding: .utf8) {
+            prefs.set(text, forKey: "nuqati_zone_state")
+        }
+    }
+
+    private func loadZoneState() {
+        zoneStateLoaded = true
+        guard let text = prefs.string(forKey: "nuqati_zone_state"), let data = text.data(using: .utf8),
+              let state = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let at = (state["at"] as? NSNumber)?.doubleValue,
+              Date().timeIntervalSince1970 - at / 1000 <= 600,
+              let inside = state["inside"] as? [String: Bool] else { return }
+        zoneInside = inside
     }
 
     // Polygon points are [latitude, longitude]; the test is the same ray casting as the Android recorder and the dashboard.
@@ -588,7 +667,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         let seq = lastZoneSeq + 1
         prefs.set(seq, forKey: "nuqati_zone_seq")
         lastZoneName = name; lastZoneInside = inside; lastZoneLimitKmh = over ? limit : 0; lastZoneAt = Date()
-        guard prefs.object(forKey: "nuqati_alerts") as? Bool != false else { return }
+        guard prefs.object(forKey: "nuqati_alerts") as? Bool != false else { lastZoneNote = "alerts_off"; return }
+        lastZoneNote = "announced"
         let language = prefs.string(forKey: "nuqati_language") ?? "en"
         let content = UNMutableNotificationContent()
         content.title = NuqatiIOSNativeTracking.zoneTitle(language: language)
@@ -729,6 +809,13 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         result["geofence_inside"] = lastZoneInside
         result["geofence_limit_kmh"] = lastZoneLimitKmh
         result["geofence_age_s"] = lastZoneAt.map { Int(Date().timeIntervalSince($0)) } ?? -1
+        result["geofence_crossings"] = zoneCrossings
+        result["geofence_note"] = lastZoneNote
+        result["geofence_crossing_name"] = lastCrossingName
+        result["geofence_crossing_inside"] = lastCrossingInside
+        result["zones_inside"] = zoneInside.filter { $0.value }.count
+        result["zone_checked_age_s"] = zoneEvaluatedAt.map { Int(Date().timeIntervalSince($0)) } ?? -1
+        result["zone_skipped_accuracy"] = zoneSkippedAccuracy
         // Starting by itself: the location permission it needs, whether iOS has started the app on its own, and the fence.
         result["location_auth"] = locationAuthName()
         result["launched_by_system"] = launchedBySystem

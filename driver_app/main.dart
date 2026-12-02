@@ -2051,7 +2051,7 @@ Future<void> checkTrackingRequirements() async {
    actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close')),TextButton(onPressed:(){Navigator.pop(ctx);Geolocator.openAppSettings();},child:const Text('App settings')),TextButton(onPressed:()async{Navigator.pop(ctx);await ph.Permission.notification.request();if(Platform.isAndroid)await ph.Permission.ignoreBatteryOptimizations.request();},child:const Text('Request permissions'))]));
  }
 
- bool gpsReady=false, gpsChecking=false; String nativeGpsState='waiting'; int lastAlertedNativeEventId=0; int lastShownGeofenceSeq=0; int lastLoggedWakeCount=-1; DateTime lastIdleLogAt=DateTime.fromMillisecondsSinceEpoch(0); DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
+ bool gpsReady=false, gpsChecking=false; String nativeGpsState='waiting'; int lastAlertedNativeEventId=0; int lastShownGeofenceSeq=0; int lastLoggedZoneCrossings=0; DateTime lastGeofenceLogAt=DateTime.fromMillisecondsSinceEpoch(0); int lastLoggedWakeCount=-1; DateTime lastIdleLogAt=DateTime.fromMillisecondsSinceEpoch(0); DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
  static const Map<String,String> urduLabels={
  'Periodic maintenance':'دوری دیکھ بھال','My Vehicle · Receive / Return':'میری گاڑی · وصولی / واپسی',
  'NUQATI · Driver':'نقاطی · ڈرائیور','A new version of Nuqati is ready':'نقاطی کا نیا ورژن تیار ہے','Restart to update':'اپ ڈیٹ کے لیے دوبارہ شروع کریں','My points':'میرے پوائنٹس','Driving':'ڈرائیونگ','Settings':'ترتیبات',
@@ -2102,7 +2102,7 @@ Future<void> checkTrackingRequirements() async {
  'For urgent danger, stop safely and call emergency services. Offline requests cannot be delivered; call directly.':'فوری خطرے میں محفوظ مقام پر رکیں اور ایمرجنسی خدمات کو کال کریں۔ آف لائن درخواست نہیں پہنچ سکتی؛ براہ راست فون کریں۔',
  };
  String tr(String en,String ar)=>language=='ur'?(urduLabels[en]??ar):language=='ar'?ar:en;
- String get tripStateLabel=>privacyMode?tr('Privacy Mode ON','وضع الخصوصية مفعّل'):tripId!=null?tr('In trip','في رحلة'):completedTrip?tr('Ended','انتهت'):tr('Waiting for trip','بانتظار رحلة');
+ String get tripStateLabel=>privacyMode?tr('Privacy Mode ON','وضع الخصوصية مفعّل'):tripId!=null?tr('In trip','في رحلة'):tripJustEnded?tr('Ended','انتهت'):tr('Waiting for trip','بانتظار رحلة');
  Color get scoreColor=>officialScoreReady?(officialRag=='green'?const Color(0xff62df96):officialRag=='amber'?const Color(0xffffc45b):officialRag=='red'?const Color(0xffff6675):Colors.white54):(score>=90?const Color(0xff62df96):score>=60?const Color(0xffffc45b):const Color(0xffff6675));
  String get rating=>officialScoreReady?(officialRag??'NO DATA').toUpperCase():(score>=90?'GREEN':score>=60?'AMBER':'RED');
  // Driver's live trip points are calculated on-device, including without internet.
@@ -2261,6 +2261,11 @@ Future<void> checkTrackingRequirements() async {
    if(mounted)setState(()=>alert=tr('Safety event saved · live coaching points updated','تم حفظ حدث السلامة وتحديث نقاط القيادة')); 
  }
  DateTime? lastEndedAt;
+ // "Ended" is shown for 10 seconds after a trip ends, then the state goes back to "Waiting for trip" by itself (the last trip's result stays below).
+ Timer? endedLabelTimer;
+ static const int endedLabelSeconds=10;
+ bool get tripJustEnded=>completedTrip&&lastEndedAt!=null&&DateTime.now().toUtc().difference(lastEndedAt!).inSeconds<endedLabelSeconds;
+ void showEndedThenWaiting(){endedLabelTimer?.cancel();endedLabelTimer=Timer(const Duration(seconds:endedLabelSeconds),(){if(mounted)setState((){});});}
  int? lastOfficialTripId;
  double? previousOfficialScore;
  String officialFeedback='';
@@ -2336,6 +2341,19 @@ Future<void> checkTrackingRequirements() async {
         unawaited(showViolationAlert(zoneText,1000000+zoneSeq,title:nuqatiGeofenceTitle(language)));
        }
       }
+      // What the recorder did with the company's geofences, written to App Diagnostics: a crossing (and whether it was announced or why not),
+      // and once a minute how many zones are known, how many the phone is inside, and when an accurate fix last checked them.
+      if(Platform.isIOS){
+       final crossings=(state['geofence_crossings'] as num?)?.toInt()??0;
+       if(crossings>lastLoggedZoneCrossings){
+        lastLoggedZoneCrossings=crossings;
+        unawaited(nuqatiLog('IOS_GEOFENCE_CROSSING n=$crossings name=${state['geofence_crossing_name']} inside=${state['geofence_crossing_inside']} result=${state['geofence_note']} trip=${id!=null} notifications=${state['notification_auth']}'));
+       }
+       if(DateTime.now().difference(lastGeofenceLogAt).inSeconds>=60&&(state['zone_count'] as num?)!=null&&((state['zone_count'] as num).toInt()>0)){
+        lastGeofenceLogAt=DateTime.now();
+        unawaited(nuqatiLog('IOS_GEOFENCE_STATE zones=${state['zone_count']} inside=${state['zones_inside']} checked_age_s=${state['zone_checked_age_s']} skipped_accuracy=${state['zone_skipped_accuracy']} crossings=$crossings trip=${id!=null} policy=${state['policy_loaded']}'));
+       }
+      }
       if(!mounted)return;
       if(previousTrip!=null && id==null){
         if(displayedOdometer!=null){
@@ -2345,7 +2363,7 @@ Future<void> checkTrackingRequirements() async {
           unawaited(_secureStore.write(key:'nuqati_pending_odometer_floor',value:floor.toString()));
          }
         }
-        completedTrip=true;lastEndedAt=DateTime.now().toUtc();
+        completedTrip=true;lastEndedAt=DateTime.now().toUtc();showEndedThenWaiting();
         // Native tracking does not emit Flutter's old trip-ended event. Import
         // and finalize local history ourselves for reliable previous-trip scores.
         unawaited(() async {
@@ -2438,7 +2456,7 @@ Future<void> checkTrackingRequirements() async {
  @override void didChangeAppLifecycleState(AppLifecycleState state){
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  // Tap on the GPS sign (iPhone): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
  // orange means it has not, and this says what is missing.
  void showGpsExplanation(){
@@ -3033,7 +3051,7 @@ Future<void> checkTrackingRequirements() async {
    await stopBackgroundTrip();
    timer?.cancel();timer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;
    await positionSubscription?.cancel();positionSubscription=null;
-   if(mounted)setState((){tripId=null;completedTrip=true;lastEndedAt=DateTime.now().toUtc();tripEndRemaining=null;officialScoreReady=false;officialScoreBreakdown=null;status='Trip stopped and saved on phone. Pending data will sync when online.';});
+   if(mounted)setState((){tripId=null;completedTrip=true;lastEndedAt=DateTime.now().toUtc();showEndedThenWaiting();tripEndRemaining=null;officialScoreReady=false;officialScoreBreakdown=null;status='Trip stopped and saved on phone. Pending data will sync when online.';});
    // A short-lived sync attempt is optional; local Stop never waits for internet.
    unawaited(syncPendingTripsOnce());
    // Locally persist the finished-trip score even without a backend connection.
