@@ -5,6 +5,13 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: the iPhone stopped uploading with the screen locked
+
+- **Cause.** The app keeps its sign-in token, the driver and vehicle it records for, the driving policy and its switches in the iPhone keychain, and the plugin's default there is "readable only while the phone is unlocked". The recorder keeps the app running in the background, so the upload service and the heartbeat did run with the screen locked, but every keychain read failed: no token and no recording owner, so nothing was sent (the dashboard showed the driver as stale) until the phone was unlocked. With the phone unlocked and the app in the background everything worked, so the first test looked fine.
+- **Fix.** All of the driver app's storage now uses "after first unlock" (`nuqatiSecureStorage`; no effect on Android). Entries saved by earlier builds are moved once at the first start (`nuqatiMoveKeychainToFirstUnlock`: take out, save again, read back, put back the old way on failure, so the worst case is signing in again). The iOS simulator job checks the move on a real keychain (`integration_test/ios_smoke_test.dart`).
+- **Not provable here.** That a locked phone can now read the entries needs a real drive with the phone locked: `docs/IOS.md` section 5 item 14. Still true and unchanged: iOS never relaunches an app the driver force-quit, and nothing runs after a restart until the phone has been unlocked once.
+- `backend/test_ios_locked_screen_contract.py` (5 tests).
+
 ### Fixed: the iPhone never uploaded anything (queued points and trips, no distance, no violations)
 
 - **Cause.** The iPhone numbered its GPS points and events "ios_1", "ios_2" ... and the server wants an id of at least 8 characters, so the first 999 were refused with 422. The phone treated that as "try again" and sent the first point for ever, so nothing was uploaded, no trip could finish, and the dashboard showed queued points and trips (4217 and 4 on the first test phone) with no distance, odometer change or violations. Android's "native_1" is long enough, so it never showed there.
