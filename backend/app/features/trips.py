@@ -136,7 +136,10 @@ def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(ge
 # This additive table does not modify existing trip/location schemas.
 
 class Sample(BaseModel):
-    sample_id: str | None = Field(default=None, min_length=8, max_length=80)
+    # An id may be as short as 4 characters. iPhone builds before December 2026 numbered their points "ios_1", "ios_2" ... and the first 999
+    # were refused with 422 under the old minimum of 8, which stopped the whole upload queue of the phone: nothing ever reached the server.
+    # Ids stay unique per trip (receipts are keyed by trip and id), so a shorter minimum loses nothing.
+    sample_id: str | None = Field(default=None, min_length=4, max_length=80)
     captured_at: datetime | None = None
     latitude: float = Field(ge=-90,le=90)
     longitude: float = Field(ge=-180,le=180)
@@ -271,7 +274,7 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
 # Stable receipts for locally detected events. Each receipt is scoped to the authenticated driver.
 
 class LocalSafetyEvent(BaseModel):
-    event_id: str = Field(min_length=8,max_length=160)
+    event_id: str = Field(min_length=4,max_length=160)   # 4, like Sample.sample_id: the same iPhone ids ("ios_7") must be accepted
     event_type: str
     recorded_at: datetime
     value: float | None = None

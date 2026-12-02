@@ -34,6 +34,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var aggressiveStarted = false
     private var lastGpsState = "waiting"
     private var distance = 0.0
+    private var lastStepSeconds = 0.0   // time between the last two accepted fixes (shown in the app's diagnostics)
     private let endDelay: TimeInterval = 240
 
     private var driverId: Int { prefs.integer(forKey: "nuqati_driver_id") }
@@ -238,14 +239,20 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             var acceleration: Double? = nil
             if let previous = lastValid {
                 let dt = fix.timestamp.timeIntervalSince(previous.timestamp)
-                if dt >= 1 && dt <= 15 {
+                lastStepSeconds = dt
+                // The distance counts whatever the step between two fixes (the displacement check below keeps noise out), and the
+                // events are judged from 0.5 s: GPS times are not exactly one second apart, and a rule that needed "1 s or more"
+                // could discard nearly every pair of fixes, leaving the odometer at zero and no violation ever detected.
+                if dt > 0 && dt <= 15 {
                     let meters = fix.distance(from: previous)
                     if meters > 1 && meters < max(30, fix.speed * dt * 1.8 + 35) && fix.speed >= 1.5 {
                         acceptedMeters = meters
                     }
-                    let measured = (fix.speed - previous.speed) / dt
-                    if measured.isFinite && abs(measured) <= 8 { acceleration = measured }
-                    evaluateEvents(trip: tid, fix: fix, previous: previous, dt: dt, acceleration: acceleration)
+                    if dt >= 0.5 {
+                        let measured = (fix.speed - previous.speed) / dt
+                        if measured.isFinite && abs(measured) <= 8 { acceleration = measured }
+                        evaluateEvents(trip: tid, fix: fix, previous: previous, dt: dt, acceleration: acceleration)
+                    }
                 }
             }
             accelerationValid = acceleration != nil
@@ -331,7 +338,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         let phase4 = p["phase4"] as? [String: Any] ?? [:]
         let minSpeed = threshold("min_cornering_speed_kmh",20,from:phase4)
         let corner = threshold("cornering_ms2",3.5,from:phase4)
-        if speed >= minSpeed && dt >= 1 && dt <= 8 && fix.course >= 0 && previous.course >= 0 && enabled("harsh_cornering",from:p) {
+        if speed >= minSpeed && dt >= 0.7 && dt <= 8 && fix.course >= 0 && previous.course >= 0 && enabled("harsh_cornering",from:p) {
             let headingDifference = abs((fix.course - previous.course + 540).truncatingRemainder(dividingBy:360)-180)
             let degreesPerSecond = headingDifference / dt
             let lateral = fix.speed * degreesPerSecond * Double.pi / 180
@@ -387,7 +394,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             "last_speed_kmh": lastSpeedKmh, "last_acceleration_ms2": lastAcceleration,
             "last_acceleration_valid": accelerationValid, "last_acceleration_at_ms":fmt(lastAccelerationAt),
             "stationary_since_ms":fmt(stationarySince), "trip_end_delay_s":Int(endDelay),
-            "gps_state":lastGpsState,"distance_m":distance
+            "gps_state":lastGpsState,"distance_m":distance,"last_step_s":lastStepSeconds
         ]
     }
 

@@ -80,6 +80,47 @@ Future<void> nuqatiStartNative() async {
  }finally{_nuqatiNativeStartInProgress=false;}
 }
 bool _nuqatiImportBusy = false;
+// The server refuses a GPS point or an event whose id is shorter than 4 characters (and the first iPhone builds, against a server that wanted 8,
+// never got a single point through: "ios_1" ... "ios_999" were answered with 422 and the first point was retried for ever). The id of an iPhone
+// record is now the number padded to 4 digits: ios_0001 ... ios_0999, and from 1000 on exactly what it always was (ios_1000), so an id the server
+// already holds never changes (a changed id would store the point twice).
+String nuqatiIOSRecordId(int nativeId)=>'ios_${nativeId.toString().padLeft(4,'0')}';
+// A 422 that comes from the request check itself (FastAPI lists what is wrong under "detail" with "loc" and "msg") says that this exact point can
+// never be accepted. Sending it again changes nothing, so it is set aside like the other refusals instead of stopping every point behind it.
+bool nuqatiIsValidationRefusal(int status,String body)=>status==422&&body.contains('"loc"')&&body.contains('"msg"');
+bool _nuqatiShortIOSIdsRepaired=false;
+// Points and events that an earlier build already put in the queue still carry the short ids. None of them reached the server (that was the
+// fault), so renaming them is safe. Runs once per start of the app, before anything is imported or sent.
+Future<void> nuqatiRepairShortIOSIds(Database db) async {
+ if(_nuqatiShortIOSIdsRepaired||!Platform.isIOS)return;
+ try{
+  final points=await db.rawQuery("SELECT sample_id,payload FROM gps_queue WHERE substr(sample_id,1,4)='ios_' AND length(sample_id)<8");
+  for(final row in points){
+   final old=row['sample_id'] as String;
+   final number=int.tryParse(old.substring(4));
+   if(number==null)continue;
+   final fresh=nuqatiIOSRecordId(number);
+   final payload=Map<String,dynamic>.from(jsonDecode(row['payload'] as String) as Map);
+   payload['sample_id']=fresh;
+   await db.update('gps_queue',{'sample_id':fresh,'payload':jsonEncode(payload)},where:'sample_id = ?',whereArgs:[old]);
+  }
+  await db.execute('CREATE TABLE IF NOT EXISTS safety_event_gps_replay_attempts (event_id TEXT PRIMARY KEY)');
+  final events=await db.rawQuery("SELECT event_id FROM safety_live_events WHERE substr(event_id,1,4)='ios_' AND length(event_id)<8");
+  for(final row in events){
+   final old=row['event_id'] as String;
+   final number=int.tryParse(old.substring(4));
+   if(number==null)continue;
+   final fresh=nuqatiIOSRecordId(number);
+   await db.transaction((txn)async{
+    for(final table in const ['safety_live_events','safety_event_receipts','safety_event_sync_errors','safety_event_gps_replay_attempts']){
+     await txn.update(table,{'event_id':fresh},where:'event_id = ?',whereArgs:[old]);
+    }
+   });
+  }
+  _nuqatiShortIOSIdsRepaired=true;
+  if(points.isNotEmpty||events.isNotEmpty)await nuqatiLog('IOS_SHORT_IDS_RENAMED points=${points.length} events=${events.length}');
+ }catch(e){await nuqatiLog('IOS_SHORT_IDS_REPAIR_FAILED',e);}
+}
 // iOS has its own CoreLocation + SQLite recorder. Flutter only imports copies
 // from its append-only native store. Cursors advance in the SAME transaction
 // as each persisted item, so a process kill cannot lose unsent GPS evidence.
@@ -91,6 +132,7 @@ Future<void> nuqatiImportIOSRecords() async {
   final rows=await db.query('native_import_cursor',where:'name=?',whereArgs:[name],limit:1);
   return rows.isEmpty?0:(rows.first['last_id'] as num).toInt();
  }
+ await nuqatiRepairShortIOSIds(db);
  final response=await nuqatiNative.invokeMapMethod<String,dynamic>('getRecords',{
   'after_fix_id':await cursor('ios_fixes'),
   'after_event_id':await cursor('ios_events'),
@@ -116,12 +158,13 @@ Future<void> nuqatiImportIOSRecords() async {
   final nativeId=(fix['id'] as num).toInt();
   final tripId=nuqatiNativeIdOffset+(fix['trip_id'] as num).toInt();
   final captured=DateTime.fromMillisecondsSinceEpoch((fix['at_ms'] as num).toInt(),isUtc:true).toIso8601String();
-  final payload=jsonEncode({'sample_id':'ios_$nativeId','captured_at':captured,
+  final sampleId=nuqatiIOSRecordId(nativeId);
+  final payload=jsonEncode({'sample_id':sampleId,'captured_at':captured,
    'latitude':fix['lat'],'longitude':fix['lon'],'accuracy_m':fix['accuracy'],
    'speed_kmh':(fix['speed_ms'] as num).toDouble()*3.6,
    'acceleration_ms2':fix['acceleration_ms2'],'gps_age_seconds':fix['gps_age_seconds']});
   await db.transaction((txn)async{
-   await txn.insert('gps_queue',{'sample_id':'ios_$nativeId','trip_id':tripId,
+   await txn.insert('gps_queue',{'sample_id':sampleId,'trip_id':tripId,
      'captured_at':captured,'payload':payload},conflictAlgorithm:ConflictAlgorithm.ignore);
    await txn.insert('native_import_cursor',{'name':'ios_fixes','last_id':nativeId},conflictAlgorithm:ConflictAlgorithm.replace);
   });
@@ -132,7 +175,7 @@ Future<void> nuqatiImportIOSRecords() async {
   final tripId=nuqatiNativeIdOffset+(event['trip_id'] as num).toInt();
   final captured=DateTime.fromMillisecondsSinceEpoch((event['at_ms'] as num).toInt(),isUtc:true).toIso8601String();
   await db.transaction((txn)async{
-   await txn.insert('safety_live_events',{'event_id':'ios_$nativeId','trip_id':tripId,
+   await txn.insert('safety_live_events',{'event_id':nuqatiIOSRecordId(nativeId),'trip_id':tripId,
      'event_type':event['kind'],'recorded_at':captured,'value':event['value']},conflictAlgorithm:ConflictAlgorithm.ignore);
    await txn.insert('native_import_cursor',{'name':'ios_events','last_id':nativeId},conflictAlgorithm:ConflictAlgorithm.replace);
   });
@@ -899,6 +942,7 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
       final responseDetail=r.body.length>350?r.body.substring(0,350):r.body;
       await nuqatiLog('SYNC_HTTP_ERROR stage=gps_sample status=${r.statusCode} local_trip=$localId remote_trip=$remoteId sample_id=${row['sample_id']} response=$responseDetail');
       final knownNonRetryableGpsSample =
+          nuqatiIsValidationRefusal(r.statusCode,r.body) ||
           (r.statusCode==422 && (
             r.body.contains('GPS capture time outside accepted range') ||
             r.body.contains('GPS capture time outside completed trip interval') ||
@@ -1727,7 +1771,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  final iqama=TextEditingController(),password=TextEditingController(),oldPassword=TextEditingController(),newPassword=TextEditingController();
  String token='',name='',plate='',company='',vehicleModel='',vehicleDoor='',vehicleYear='',logoData='',status='Sign in with your Iqama / Saudi ID';
  static const _secureStore=FlutterSecureStorage();
- bool privacyMode=false; String privacyRequestStatus='none'; int? privacyRequestId; Timer? privacyApprovalTimer; Timer? permissionAuditTimer; bool permissionWarningOpen=false; DateTime? lastPermissionWarning; bool coachExpanded=false; Timer? nativeStatusTimer; Timer? nativeSyncTimer; bool nativeStatusPolling=false; String? lastNativeGpsState;
+ bool privacyMode=false; String privacyRequestStatus='none'; int? privacyRequestId; Timer? privacyApprovalTimer; Timer? permissionAuditTimer; bool permissionWarningOpen=false; DateTime? lastPermissionWarning; bool coachExpanded=false; Timer? nativeStatusTimer; Timer? nativeSyncTimer; bool nativeStatusPolling=false; String? lastNativeGpsState; DateTime lastNativeLiveLogAt=DateTime.fromMillisecondsSinceEpoch(0);
  int? displayedTripNumber; int? displayedNumberForTrip;
  Future<void> updateDisplayedTripNumber(int id) async {
   try {
@@ -2191,7 +2235,10 @@ Future<void> checkTrackingRequirements() async {
  // This app never requests, converts, or validates a backend driver score.
  Future<void> _checkOfficialTripScore() async {}
  void _scheduleOfficialScoreCheck() {}
- @override void initState(){super.initState();updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) { if(mounted && token.isNotEmpty && !privacyMode) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}if(!mounted)return;
+ @override void initState(){super.initState();updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) { if(mounted && token.isNotEmpty && !privacyMode) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
+      // One line a minute while a trip is recorded, numbers only (no position): shows in Maintenance > App Diagnostics whether the phone is counting distance and why not.
+      if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh'));}
+      if(!mounted)return;
       if(previousTrip!=null && id==null){
         if(displayedOdometer!=null){
          final floor=displayedOdometer!+previousKm;
