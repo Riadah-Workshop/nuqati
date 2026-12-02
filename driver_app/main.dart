@@ -2078,7 +2078,7 @@ Future<void> checkTrackingRequirements() async {
  'Location settings':'مقام کی ترتیبات','App permissions':'ایپ کی اجازتیں',
  'GPS signal lost during trip. Restore location services.':'سفر کے دوران جی پی ایس سگنل ختم ہو گیا۔',
  'Trip in progress':'سفر جاری ہے','Trip ended':'سفر ختم ہوا','Waiting for trip':'سفر کا انتظار',
- 'Trip ending in':'سفر ختم ہونے میں','Ends in':'ختم ہونے میں','Trip':'سفر','Live':'جاری','Ended':'ختم','No trip':'کوئی سفر نہیں','2 pts per event · 3 severe':'واقعہ 2 پوائنٹس · شدید 3','GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.':'سفر کے دوران مقام ریکارڈ ہوتا ہے اور آن لائن ہونے پر اپ لوڈ ہوتا ہے۔ پوائنٹس تجرباتی اشارے ہیں، مصدقہ ریٹنگ نہیں۔','Driver':'ڈرائیور','Vehicle':'گاڑی',
+ 'Trip ending in':'سفر ختم ہونے میں','Ends in':'ختم ہونے میں','Trip':'سفر','In trip':'سفر میں','Ended':'ختم','2 pts per event · 3 severe':'واقعہ 2 پوائنٹس · شدید 3','GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.':'سفر کے دوران مقام ریکارڈ ہوتا ہے اور آن لائن ہونے پر اپ لوڈ ہوتا ہے۔ پوائنٹس تجرباتی اشارے ہیں، مصدقہ ریٹنگ نہیں۔','Driver':'ڈرائیور','Vehicle':'گاڑی',
  'Privacy Mode ON':'پرائیویسی موڈ فعال','Privacy Mode OFF':'پرائیویسی موڈ بند',
  'Fleet Driver Companion':'فلیٹ ڈرائیور ساتھی',
  'Select language':'زبان منتخب کریں','Show password':'پاس ورڈ دکھائیں','Hide password':'پاس ورڈ چھپائیں',
@@ -2102,7 +2102,7 @@ Future<void> checkTrackingRequirements() async {
  'For urgent danger, stop safely and call emergency services. Offline requests cannot be delivered; call directly.':'فوری خطرے میں محفوظ مقام پر رکیں اور ایمرجنسی خدمات کو کال کریں۔ آف لائن درخواست نہیں پہنچ سکتی؛ براہ راست فون کریں۔',
  };
  String tr(String en,String ar)=>language=='ur'?(urduLabels[en]??ar):language=='ar'?ar:en;
- String get tripStateLabel=>privacyMode?tr('Privacy Mode ON','وضع الخصوصية مفعّل'):tripId!=null?tr('Live','جارية'):completedTrip?tr('Ended','انتهت'):tr('No trip','لا رحلة');
+ String get tripStateLabel=>privacyMode?tr('Privacy Mode ON','وضع الخصوصية مفعّل'):tripId!=null?tr('In trip','في رحلة'):completedTrip?tr('Ended','انتهت'):tr('Waiting for trip','بانتظار رحلة');
  Color get scoreColor=>officialScoreReady?(officialRag=='green'?const Color(0xff62df96):officialRag=='amber'?const Color(0xffffc45b):officialRag=='red'?const Color(0xffff6675):Colors.white54):(score>=90?const Color(0xff62df96):score>=60?const Color(0xffffc45b):const Color(0xffff6675));
  String get rating=>officialScoreReady?(officialRag??'NO DATA').toUpperCase():(score>=90?'GREEN':score>=60?'AMBER':'RED');
  // Driver's live trip points are calculated on-device, including without internet.

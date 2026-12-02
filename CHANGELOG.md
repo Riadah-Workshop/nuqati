@@ -5,6 +5,10 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the trip row of the driver home screen says "In trip" and "Waiting for trip"
+
+- The one-word state next to the trip number was "Live" while a trip is recorded and "No trip" before one. It now reads **"In trip"** (Arabic "في رحلة", Urdu "سفر میں") and **"Waiting for trip"** (Arabic "بانتظار رحلة", Urdu "سفر کا انتظار"). "Ended" and "Privacy Mode ON" are unchanged. Both phones (the screen is shared). `backend/test_driver_adaptive_layout_contract.py` pins the words and their Urdu entries.
+
 ### Fixed: the iPhone does not start a trip when the app is closed, geofence crossings never showed, warnings were lost
 
 Reported from the real iPhone after the previous fixes: only harsh cornering notifications arrived (not speeding, harsh braking, harsh acceleration), a geofence entry or exit never showed in the iPhone app, and the trip must start by itself with the app closed or the screen locked.

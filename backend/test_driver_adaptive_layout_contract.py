@@ -146,8 +146,10 @@ def test_home_says_less():
     home = _home_tab()
     assert "MY SAFE TRIP" not in home, "the trip row above the ring already says which trip it is"
     assert "LIVE POINTS" not in MAIN and "tr('2 pts per event · 3 severe','نقطتان للحدث · ٣ للشديد')" in home
-    assert "tr('Trip in progress'" not in MAIN and "tr('Waiting for trip'" not in MAIN
-    assert "tr('Live','جارية')" in MAIN and "tr('Ended','انتهت')" in MAIN and "tr('No trip','لا رحلة')" in MAIN
+    assert "tr('Trip in progress'" not in MAIN
+    # the one-word state of the trip row: "In trip" while a trip is recorded (it was "Live"), "Waiting for trip" before one (it was "No trip")
+    assert "tripId!=null?tr('In trip','في رحلة'):completedTrip?tr('Ended','انتهت'):tr('Waiting for trip','بانتظار رحلة')" in MAIN
+    assert "tr('Live'" not in MAIN and "tr('No trip'" not in MAIN
     assert "tr('Trip ending in'" not in MAIN and "tr('Ends in','تنتهي خلال')" in MAIN
     bar = re.search(r"appBar:AppBar\(.*?actions:", MAIN, re.S).group(0)
     assert "By Al-Riadah Workshop" not in bar, "the attribution stays on the sign-in screen (brand()), not on every page"
@@ -163,7 +165,7 @@ def test_home_says_less():
 def test_every_new_english_text_has_its_urdu_words():
     # tr() finds the Urdu text through the English one (urduLabels); an English text without an entry would show Arabic to an Urdu reader.
     block = MAIN[MAIN.index("static const Map<String,String> urduLabels={"): MAIN.index("String tr(String en,String ar)")]
-    for key in ("Ends in", "Trip", "Live", "Ended", "No trip", "2 pts per event · 3 severe",
+    for key in ("Ends in", "Trip", "In trip", "Ended", "Waiting for trip", "2 pts per event · 3 severe",
                 "GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings."):
         assert f"'{key}':'" in block, f"no Urdu text for {key!r}"
 
