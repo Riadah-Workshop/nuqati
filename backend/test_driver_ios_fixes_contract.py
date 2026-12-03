@@ -45,23 +45,23 @@ def test_the_new_library_is_copied_and_analysed_by_every_build_and_tested_in_ci(
 
 # ---- 3: messages, vehicle handover and my awards are hidden on the iPhone until the driver pulls down -------------------------------
 
-def test_the_iphone_home_hides_messages_vehicle_and_awards_behind_the_pull_down_panel():
+def test_the_home_hides_messages_vehicle_and_awards_behind_the_pull_down_panel_on_iphone_and_android():
     home = MAIN[MAIN.index(" Widget homeTab()"):MAIN.index(" Widget homeTab()") + 3000]
-    assert "if(Platform.isIOS)NuqatiShortcutsPanel(" in home
+    assert "  NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:inboxUnread," in home
     assert "children:[messagesAction(),awardsAction(),vehicleActions()]" in home
-    # Android is unchanged: the same three entries, shown as before.
-    assert "else ...[messagesAction(),awardsAction(),vehicleActions()]" in home
+    # Since December 2026 Android has the same panel (test_driver_android_matches_ios_contract.py); no platform test is left around it.
+    assert "if(Platform.isIOS)NuqatiShortcutsPanel(" not in home and "else ...[messagesAction()" not in home
     # They are not also shown outside the panel.
-    assert home.count("messagesAction()") == 2 and home.count("awardsAction()") == 2 and home.count("vehicleActions()") == 2
+    assert home.count("messagesAction()") == 1 and home.count("awardsAction()") == 1 and home.count("vehicleActions()") == 1
     # The number of unread messages stays visible on the handle.
     assert "unread:inboxUnread" in home
 
 
-def test_the_list_listens_for_the_pull_down_only_on_the_iphone_home_tab_and_the_settings_tab():
+def test_the_list_listens_for_the_pull_down_on_the_home_tab_and_the_settings_tab_of_both_phones():
     body = _line(MAIN, "NuqatiPullRevealHost(reveal:pullReveal")
-    # the home screen's panel is iPhone only; the Settings tab has its own panel (the two vehicle buttons) on both phones
-    # (test_driver_settings_layout_contract.py)
-    assert "enabled:token.isNotEmpty&&((Platform.isIOS&&tab==0)||tab==2)," in body
+    # the home screen's panel and the Settings tab's own panel (the two vehicle buttons) are on both phones
+    # (test_driver_settings_layout_contract.py, test_driver_android_matches_ios_contract.py)
+    assert "enabled:token.isNotEmpty&&(tab==0||tab==2)," in body
     assert "onChanged:(v)=>setState(()=>shortcutsOpen=v)" in body
     assert "reveal:pullReveal,open:shortcutsOpen" in body
 
@@ -86,11 +86,12 @@ def test_the_pull_down_rules_are_finger_drags_only_and_have_both_scroll_kinds():
 # ---- 4: Low Power Mode ---------------------------------------------------------------------------------------------------------------
 
 def test_low_power_mode_is_watched_shown_on_every_screen_and_asked_about_but_never_while_driving():
-    assert "if(Platform.isIOS){startPowerSaveWatch();}else{await checkBatterySaverWarning();}" in MAIN, "Android keeps its own dialog"
+    assert "startPowerSaveWatch();if(!Platform.isIOS){await checkBatterySaverWarning();}" in MAIN, "Android keeps its own one-time dialog and gets the banner"
     refresh = MAIN[MAIN.index(" Future<void> refreshPowerSave()"):MAIN.index(" Future<void> openPowerSaveSettings()")]
     assert "invokeMethod<bool>('isPowerSaveMode')" in refresh
     assert "tripId==null" in refresh, "no dialog while the driver is on a trip"
     assert "const Duration(minutes:10)" in refresh, "the prompt returns while the mode stays on"
+    assert "if(Platform.isIOS&&token.isNotEmpty&&tripId==null" in refresh, "only the iPhone is asked again and again; Android gets the banner"
     assert "Duration(seconds:8)" in MAIN
     assert "if(token.isNotEmpty&&powerSaveOn)powerSaveBanner()" in MAIN, "the banner is on top of every screen once signed in"
     assert "powerSaveTimer?.cancel();timer?.cancel();" in MAIN, "stopped in dispose"

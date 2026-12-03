@@ -59,8 +59,8 @@ def test_the_vehicle_buttons_are_in_the_pull_down_panel_and_come_back_hidden():
     assert "NuqatiShortcutsPanel(open:shortcutsOpen" in settings and "children:[vehicleActions()]" in settings
     assert "handleLabel:localizedAlert(language,'My vehicle','مركبتي','میری گاڑی')" in settings
     assert "Vehicle handover & inspection" not in MAIN, "the two full-width buttons at the top are gone"
-    # the list reacts to a pull on the Settings tab on both phones (the home screen's panel stays iPhone only)
-    assert "enabled:token.isNotEmpty&&((Platform.isIOS&&tab==0)||tab==2)," in MAIN
+    # the list reacts to a pull on the home and the Settings tab on both phones
+    assert "enabled:token.isNotEmpty&&(tab==0||tab==2)," in MAIN
     # a list shorter than the screen can still be pulled
     assert "ListView(physics:const AlwaysScrollableScrollPhysics(),padding:" in MAIN
     # leaving the tab puts the panel back to hidden ("returned as default")
