@@ -376,7 +376,8 @@ class HttpVehicleServiceApi implements VehicleServiceApi {
 /// One photo from the camera, never stored: the temporary file is deleted as soon as it has been read.
 Future<Uint8List?> pickInvoicePhotoFromCamera(String language) async {
   final picker = ImagePicker();
-  final file = await picker.pickImage(source: ImageSource.camera, imageQuality: 60, maxWidth: 1500, maxHeight: 1500);
+  // Quality 55 at 1500 px keeps an invoice readable at about 100-250 KB; the server makes it smaller still if needed.
+  final file = await picker.pickImage(source: ImageSource.camera, imageQuality: 55, maxWidth: 1500, maxHeight: 1500);
   if (file == null) return null;
   Uint8List bytes;
   try {

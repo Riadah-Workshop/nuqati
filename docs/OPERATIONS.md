@@ -482,3 +482,31 @@ driver and after 180 days. Because Firebase gives the app an installation identi
 collects *Device or other IDs*, used for *App functionality*, not shared for advertising. Rotating the key:
 [compliance/SECRET_ROTATION.md](compliance/SECRET_ROTATION.md).
 
+
+## 17. Photos and invoices: how big they are stored, and shrinking the old ones
+
+Every handover photo and every invoice or warranty picture is made smaller by the server before it is stored
+(`backend/app/image_shrink.py`), whatever sent it (the driver app, an older app, the dashboard):
+
+| Picture | Longest side | JPEG quality | Typical size |
+|---|---|---|---|
+| Handover photo (8 to 20 per inspection) | 1280 px | 60 | 40 to 150 KB |
+| Invoice, warranty card | 1600 px (text stays readable) | 62 | 100 to 250 KB |
+
+It is turned upright, its metadata is removed (camera model, GPS position, thumbnail), and a PNG becomes a JPEG when that is
+smaller. A picture that is already small and clean is stored as it came. PDFs are never changed. The driver app also takes
+smaller pictures to begin with (handover 1100 x 850 at quality 42, invoices 1500 px at quality 55), so uploads are fast.
+
+**Pictures stored before this change** stay as they were until you shrink them once (take a backup first):
+
+```
+docker compose exec api python -m app.shrink_stored_images            # dry run: prints how many and how many MB, changes nothing
+docker compose exec api python -m app.shrink_stored_images --apply    # rewrites them, 50 per transaction; safe to stop and rerun
+```
+
+A second run finds nothing to do. PostgreSQL reuses the freed space for new rows on its own. To make the database file itself
+smaller, run at a quiet hour (it locks each table while it runs):
+
+```
+docker compose exec db psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c 'VACUUM FULL handover_photos; VACUUM FULL vehicle_service_attachments;'
+```

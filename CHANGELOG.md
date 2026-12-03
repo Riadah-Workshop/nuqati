@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: handover photos and invoice pictures are stored much smaller
+
+Asked for: compress the photos of a vehicle receipt or return, and keep battery and tyre invoices small.
+
+- **The server shrinks every picture before storing it** (`backend/app/image_shrink.py`): upright, at most 1280 px for handover photos (quality 60) and 1600 px for invoices and warranty cards (quality 62, text stays readable), no metadata (camera model, GPS position, thumbnail), a PNG becomes a JPEG when smaller. A picture that is already small and clean is kept as it came; a picture it cannot read is kept as it came (the type and size checks before it are unchanged); PDFs are never touched. This covers every sender: the driver app, an older app version and the dashboard (which sent files under 950 KB unchanged).
+- Synthetic examples (gradients, shapes and camera noise; real photos vary): a full-size 4032 x 3024 camera photo of about 2.8 MB is stored at about 35 KB as a handover photo and about 134 KB as an invoice. What today's app sends (already 1100 x 850 at quality 42) barely changes: it only loses its metadata.
+- **Driver app:** invoice photos are taken at quality 55 instead of 60 (1500 px, as before), so the upload is lighter too. Handover photos were already small (1100 x 850, quality 42).
+- **Pictures stored before this change:** `python -m app.shrink_stored_images` (dry run) and `--apply` shrink them once, 50 per transaction, only when the result is smaller; a second run changes nothing. `docs/OPERATIONS.md` section 17, including how to give the space back to the disk.
+- Pillow (already installed for PDF reports) is now a direct requirement (`backend/requirements.in`).
+- Tests: `backend/test_image_shrink.py` (size, orientation, metadata removed, small pictures kept, transparent PNG on white, unreadable pictures and PDFs kept, oversized pictures not decoded, invoice intake), `backend/test_shrink_stored_images.py` (dry run, apply, PDFs kept, second run), and a handover intake test in `backend/test_vehicle_handover.py` (a full-size photo is stored upright at 1280 px without metadata).
+
 ### Changed: an offline phone uploads its GPS backlog in seconds, so the odometer moves soon after it reconnects
 
 Fix 2 of 3 from the trip-calculation investigation (`claude/nuqati-trip-calculation-android-vs-ios`).
