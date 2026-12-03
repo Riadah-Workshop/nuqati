@@ -5,6 +5,13 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: a refused production release now says why (Google Play "Precondition check failed")
+
+A driver release started with the track `production` built and signed the bundle, then failed at *Upload the signed AAB to Google Play* with Google's plain "HTTP 400: Precondition check failed". A promotion of build 19 (live on closed testing) from *Google Play tracks* failed the same way, so it is not the bundle: Google refuses production for this app, and the answer does not say why.
+
+- The error now explains it: on production the usual cause is a personal developer account made after 13 November 2023 that has not yet run a closed test with 12 testers opted in for 14 days in a row and applied for production access (Play Console Dashboard); the other causes are an unfinished app setup. It says to open Release > Production > Create new release in Play Console (that page names exactly what is missing), to use `alpha` meanwhile, and where the signed bundle is (the draft GitHub release). Google's status word is kept next to its message ("... (FAILED_PRECONDITION)"). Nothing changes in Play when this happens (the edit is deleted).
+- Tests in `backend/test_play_upload.py` (a refused new upload and a refused promotion, both with Google's real wording); `docs/OPERATIONS.md` section 15 has the row in the failure table.
+
 ### Changed: the designs that only the iPhone had are on Android too
 
 Asked for: "apply all designs of the iOS to the Android, any changes for design layout".

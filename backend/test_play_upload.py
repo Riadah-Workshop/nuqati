@@ -394,12 +394,31 @@ def test_the_newest_live_release_is_the_one_promoted(keys):
     assert codes == [17], "a draft is not live, and the higher live version code wins"
 
 
-def test_a_refused_promotion_to_production_mentions_production_access(keys, capsys):
-    fake = FakeGoogle(keys, tracks=ON_THE_STORE, fail={("PUT", "/tracks/production"): [(400, "You must apply for production access first")]})
+def test_a_refused_promotion_to_production_explains_the_plain_precondition_error(keys, capsys):
+    # This is what Google really answered on 2026-12-03 for both a new upload and a promotion of a build that is live on closed testing.
+    fake = FakeGoogle(keys, tracks=ON_THE_STORE, fail={("PUT", "/tracks/production"): [(400, "Precondition check failed.")]})
     assert _run(["--package", PACKAGE, "--promote-from", "alpha", "--track", "production"], env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys)}, fake=fake) == 1
     out = capsys.readouterr().out
-    assert "::error::Google Play promotion failed" in out and "production access" in out
+    assert "::error::Google Play promotion failed" in out and "Precondition check failed." in out
+    assert "production access" in out and "12 testers" in out and "Create new release" in out and "alpha" in out
     assert fake.committed == [] and len(fake.deleted) == 1
+
+
+def test_a_new_upload_that_production_refuses_says_the_same_and_where_the_bundle_is(keys, aab, capsys):
+    fake = FakeGoogle(keys, fail={("PUT", "/tracks/production"): [(400, "Precondition check failed.")]})
+    code = _run(["--package", PACKAGE, "--aab", str(aab), "--track", "production"], env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys)}, fake=fake)
+    assert code == 1
+    out = capsys.readouterr().out
+    assert "::error::Google Play upload failed" in out and "HTTP 400" in out
+    assert "Apply for production access" in out and "draft GitHub release" in out
+    assert fake.committed == [] and len(fake.deleted) == 1, "the edit is deleted: nothing changed in Play"
+
+
+def test_the_status_word_google_adds_is_kept_next_to_its_message():
+    body = json.dumps({"error": {"code": 400, "message": "Precondition check failed.", "status": "FAILED_PRECONDITION"}}).encode()
+    assert play_upload._google_message(body) == "Precondition check failed. (FAILED_PRECONDITION)"
+    assert play_upload._google_message(json.dumps({"error": {"status": "NOT_FOUND"}}).encode()) == "NOT_FOUND"
+    assert play_upload._google_message(json.dumps({"error": {"message": "Track not found (NOT_FOUND)", "status": "NOT_FOUND"}}).encode()) == "Track not found (NOT_FOUND)"
 
 
 def test_promoting_a_track_to_itself_or_without_a_bundle_flag_is_a_usage_error(keys, aab):
