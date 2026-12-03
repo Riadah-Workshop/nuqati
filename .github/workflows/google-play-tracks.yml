@@ -1,0 +1,95 @@
+name: Google Play tracks (show, promote to production)
+
+# Two jobs that need no new build:
+#   show     lists what is on every track (internal, closed testing = alpha, open testing = beta, production, and your own closed tracks).
+#            It changes nothing.
+#   promote  puts the live release of one track on another: the same bundle and the same version code that the testers already have,
+#            like "Promote release" in Play Console. The normal use is closed testing (alpha) -> production.
+# Production gets a DRAFT that you roll out in Play Console (Release > Production), unless you tick roll_out_now.
+# Needs the PLAY_SERVICE_ACCOUNT_JSON secret (docs/OPERATIONS.md section 15). New personal Google Play accounts must first pass the
+# closed-test requirement before Google accepts anything on production; the run says so if Google refuses.
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'Which app'
+        required: true
+        default: driver
+        type: choice
+        options:
+          - driver
+          - manager
+      action:
+        description: 'show = list the tracks and what is on them (changes nothing). promote = copy the live release of from_track to to_track.'
+        required: true
+        default: show
+        type: choice
+        options:
+          - show
+          - promote
+      from_track:
+        description: 'promote only: the track that holds the tested build. alpha = closed testing, internal, beta = open testing, or the exact name of your own closed track.'
+        required: false
+        default: alpha
+        type: string
+      to_track:
+        description: 'promote only: where the build goes. Normally production.'
+        required: false
+        default: production
+        type: string
+      roll_out_now:
+        description: 'promote to production only: tick to make it live for everyone at once. Unticked, it becomes a draft that you roll out in Play Console.'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+# Two edits of the same app at once would only get in each other's way.
+concurrency:
+  group: google-play-tracks
+  cancel-in-progress: false
+
+jobs:
+  tracks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Show or promote
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          DRIVER_APPLICATION_ID: ${{ vars.DRIVER_APPLICATION_ID }}
+          APP: ${{ inputs.app }}
+          ACTION: ${{ inputs.action }}
+          FROM_TRACK: ${{ inputs.from_track }}
+          TO_TRACK: ${{ inputs.to_track }}
+          ROLL_OUT_NOW: ${{ inputs.roll_out_now }}
+        run: |
+          set -euo pipefail
+          if [ "$APP" = "manager" ]; then
+            PACKAGE="sa.alriadah.nuqati.manager"
+          else
+            PACKAGE="$DRIVER_APPLICATION_ID"
+          fi
+          if [ -z "$PACKAGE" ]; then
+            echo "::error::Set the repository variable DRIVER_APPLICATION_ID to the exact Google Play package name"
+            exit 1
+          fi
+          if [ "$ACTION" = "promote" ]; then
+            STATUS_ARGS=()
+            if [ "$ROLL_OUT_NOW" = "true" ]; then
+              STATUS_ARGS=(--status completed)
+            fi
+            python3 "$GITHUB_WORKSPACE/ops/android/play_upload.py" \
+              --package "$PACKAGE" \
+              --promote-from "$FROM_TRACK" \
+              --track "$TO_TRACK" \
+              "${STATUS_ARGS[@]}"
+            # The new state, so the run page shows what is where now.
+            python3 "$GITHUB_WORKSPACE/ops/android/play_upload.py" --package "$PACKAGE" --list-tracks
+          else
+            python3 "$GITHUB_WORKSPACE/ops/android/play_upload.py" --package "$PACKAGE" --list-tracks
+          fi

@@ -13,16 +13,21 @@ on:
         default: '1.0.1'
         type: string
       play_track:
-        description: 'Where the bundle goes in Google Play. Needs the PLAY_SERVICE_ACCOUNT_JSON secret (docs/OPERATIONS.md section 15); without it, or with skip, the bundle only goes to the draft GitHub release. production is uploaded as a draft that you roll out in Play Console.'
+        description: 'Where the bundle goes in Google Play: alpha = CLOSED testing (the normal choice), internal = internal testing, beta = open testing, production = a draft you roll out in Play Console. Needs the PLAY_SERVICE_ACCOUNT_JSON secret (docs/OPERATIONS.md section 15); without it, or with skip, the bundle only goes to the draft GitHub release. To move a tested build to production without rebuilding, use the "Google Play tracks" workflow.'
         required: true
-        default: internal
+        default: alpha
         type: choice
         options:
-          - internal
           - alpha
+          - internal
           - beta
           - production
           - skip
+      custom_track:
+        description: 'Optional. Only if you made your own closed testing track in Play Console: its exact name. Leave empty to use the choice above.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -201,7 +206,7 @@ jobs:
           tag="nuqati-manager-internal-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" "$aab#nuqati-manager-app-release.aab" \
             --title "Nuqati Manager v${VERSION_NAME} (code ${VERSION_CODE}) - Run ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
-            --notes "Signed Nuqati Manager AAB for Google Play internal testing. Package: sa.alriadah.nuqati.manager. Version name: ${VERSION_NAME}. Version code: ${VERSION_CODE}. Built from ${GITHUB_SHA}." \
+            --notes "Signed Nuqati Manager AAB for Google Play. Package: sa.alriadah.nuqati.manager. Version name: ${VERSION_NAME}. Version code: ${VERSION_CODE}. Built from ${GITHUB_SHA}." \
             --target "$GITHUB_SHA" \
             --draft \
             --prerelease
@@ -212,7 +217,7 @@ jobs:
         if: ${{ inputs.play_track != 'skip' }}
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          PLAY_TRACK: ${{ inputs.play_track }}
+          PLAY_TRACK: ${{ inputs.custom_track != '' && inputs.custom_track || inputs.play_track }}
           VERSION_CODE: ${{ inputs.version_code }}
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
