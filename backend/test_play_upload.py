@@ -54,8 +54,9 @@ def aab(tmp_path):
 class FakeGoogle:
     """Remembers every call; fail = {(method, path-suffix): [(status, body), ...]} answers the first calls that match with an error."""
 
-    def __init__(self, keys, fail=None):
+    def __init__(self, keys, fail=None, tracks=None):
         self.public = keys[1]
+        self.tracks = {name: [dict(r) for r in releases] for name, releases in (tracks or {}).items()}  # what is on each track now
         self.calls = []
         self.fail = {k: list(v) for k, v in (fail or {}).items()}
         self.edit_counter = 0
@@ -78,7 +79,17 @@ class FakeGoogle:
         if method == "POST" and "/bundles" in path:
             assert "uploadType=media" in path and headers["Content-Type"] == "application/octet-stream"
             return 200, json.dumps({"versionCode": 57, "sha256": "x"}).encode()
+        if method == "GET" and path.endswith("/tracks"):
+            return 200, json.dumps({"kind": "androidpublisher#tracksListResponse",
+                                    "tracks": [{"track": name, "releases": releases} for name, releases in self.tracks.items()]}).encode()
+        if method == "GET" and "/tracks/" in path:
+            name = urllib.parse.unquote(path.rsplit("/tracks/", 1)[1])
+            if name not in self.tracks:
+                return 404, json.dumps({"error": {"message": f"Track not found: {name}"}}).encode()
+            return 200, json.dumps({"track": name, "releases": self.tracks[name]}).encode()
         if method == "PUT" and "/tracks/" in path:
+            sent = json.loads(body)
+            self.tracks[urllib.parse.unquote(path.rsplit("/tracks/", 1)[1])] = sent["releases"]
             return 200, body
         if method == "POST" and path.endswith(":commit"):
             self.committed.append(path)
@@ -213,9 +224,28 @@ def test_something_that_is_not_a_bundle_is_not_sent(keys, tmp_path):
     assert fake.calls == [], "nothing is sent to Google for a file that is not a bundle"
 
 
-def test_an_unknown_track_is_refused(keys, aab):
-    with pytest.raises(play_upload.PlayError):
-        play_upload.publish(_play(keys, FakeGoogle(keys)), PACKAGE, str(aab), "everyone", "completed")
+def test_a_track_name_that_could_change_the_address_is_refused(keys, aab):
+    for bad in ("", "../production", "alpha/../x", "a?b", "a#b", "x" * 61, " alpha", "-alpha"):
+        fake = FakeGoogle(keys)
+        with pytest.raises(play_upload.PlayError):
+            play_upload.publish(_play(keys, fake), PACKAGE, str(aab), bad, "completed")
+        assert fake.calls == [], f"{bad!r}: nothing is sent to Google"
+
+
+def test_a_closed_testing_track_you_made_yourself_is_allowed_and_quoted_in_the_address(keys, aab):
+    fake = FakeGoogle(keys)
+    code, _ = play_upload.publish(_play(keys, fake), PACKAGE, str(aab), "Drivers beta 1", "completed")
+    assert code == 57
+    put = [c for c in fake.calls if c[0] == "PUT"][0]
+    assert put[1].endswith("/tracks/Drivers%20beta%201")
+    assert json.loads(put[3])["track"] == "Drivers beta 1"
+
+
+def test_an_unknown_track_name_from_google_points_to_the_show_action(keys, aab):
+    fake = FakeGoogle(keys, fail={("PUT", "/tracks/Nope"): [(400, "Track not found: Nope")]})
+    with pytest.raises(play_upload.PlayError) as problem:
+        play_upload.publish(_play(keys, fake), PACKAGE, str(aab), "Nope", "completed")
+    assert "Google Play tracks" in str(problem.value) and "alpha" in str(problem.value)
 
 
 def test_a_refused_sign_in_asks_for_the_current_key(keys, aab):
@@ -259,8 +289,127 @@ def test_a_good_run_reports_the_version_code_and_writes_the_step_summary(keys, a
 def test_a_failed_run_exits_1_and_never_prints_the_key_or_the_token(keys, aab, capsys):
     fake = FakeGoogle(keys, fail={("PUT", "/tracks/internal"): [(403, "The caller does not have permission")]})
     env = {"PLAY_SERVICE_ACCOUNT_JSON": base64.b64encode(_key_file(keys).encode()).decode()}
-    assert _run(["--package", PACKAGE, "--aab", str(aab)], env=env, fake=fake) == 1
+    assert _run(["--package", PACKAGE, "--aab", str(aab), "--track", "internal"], env=env, fake=fake) == 1
     out = capsys.readouterr().out
     assert "::error::Google Play upload failed" in out
     body = keys[0].splitlines()[1]
     assert body not in out and TOKEN not in out and env["PLAY_SERVICE_ACCOUNT_JSON"] not in out
+
+
+def test_the_default_track_is_closed_testing_not_internal(keys, aab, capsys):
+    fake = FakeGoogle(keys)
+    assert _run(["--package", PACKAGE, "--aab", str(aab)], env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys)}, fake=fake) == 0
+    assert "to the alpha track as a completed release" in capsys.readouterr().out
+    assert [c for c in fake.calls if c[0] == "PUT"][0][1].endswith("/tracks/alpha")
+
+
+# --- showing the tracks -----------------------------------------------------------------------------------------------------------------
+
+ON_THE_STORE = {
+    "internal": [{"versionCodes": ["18"], "status": "completed", "name": "Nuqati Driver 1.0.0 (run 18)"}],
+    "alpha": [{"versionCodes": ["17"], "status": "completed", "name": "Nuqati Driver 1.0.0 (run 17)"}],
+    "beta": [],
+    "production": [{"versionCodes": ["12"], "status": "inProgress", "userFraction": 0.2, "name": "old"}],
+    "Drivers beta 1": [{"versionCodes": ["16"], "status": "completed"}],
+}
+
+
+def test_showing_the_tracks_changes_nothing_and_says_what_is_where(keys, capsys, tmp_path):
+    fake = FakeGoogle(keys, tracks=ON_THE_STORE)
+    summary = tmp_path / "s.md"
+    code = _run(["--package", PACKAGE, "--list-tracks"], env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys), "GITHUB_STEP_SUMMARY": str(summary)}, fake=fake)
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "internal | Internal testing | 18 | completed" in out
+    assert "alpha | Closed testing (default track) | 17 | completed" in out
+    assert "beta | Open testing | - | no release" in out
+    assert "production | Production | 12 | inProgress (20% of users)" in out
+    assert "Drivers beta 1 | Closed testing track (yours) | 16 | completed" in out
+    assert [m for m, _ in _paths(fake)] == ["POST", "POST", "GET", "DELETE"], "an edit is opened only to read, then deleted; no commit"
+    assert fake.committed == [] and fake.tracks == ON_THE_STORE
+    assert "| alpha |" in summary.read_text()
+
+
+def test_showing_the_tracks_without_the_key_is_an_error_not_a_silent_skip(capsys):
+    assert _run(["--package", PACKAGE, "--list-tracks"], env={}) == 1
+    assert "::error::" in capsys.readouterr().out
+
+
+def test_tracks_are_listed_in_a_stable_order_with_your_own_after_the_four():
+    lines = play_upload.describe_tracks([{"track": "production", "releases": []}, {"track": "Zed", "releases": []},
+                                         {"track": "alpha", "releases": []}, {"track": "internal", "releases": []}])
+    assert [line.split(" | ")[0] for line in lines] == ["internal", "alpha", "production", "Zed"]
+
+
+# --- promoting a tested build ---------------------------------------------------------------------------------------------------------
+
+def test_a_closed_testing_build_is_promoted_to_production_as_a_draft_without_uploading(keys, capsys):
+    fake = FakeGoogle(keys, tracks=ON_THE_STORE)
+    code = _run(["--package", PACKAGE, "--promote-from", "alpha", "--track", "production"], env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys)}, fake=fake)
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Promoted" in out and "version code 17 from alpha to production as a draft release" in out and "Roll out" in out
+    assert not any("/bundles" in p for _, p in _paths(fake)), "no bundle is uploaded: the same build moves"
+    assert fake.tracks["production"] == [{"versionCodes": ["17"], "status": "draft", "name": "Nuqati Driver 1.0.0 (run 17)"}]
+    assert len(fake.committed) == 1 and fake.deleted == []
+    assert fake.tracks["alpha"] == ON_THE_STORE["alpha"], "the source track is left as it was"
+
+
+def test_roll_out_now_makes_the_promoted_release_live(keys, capsys):
+    fake = FakeGoogle(keys, tracks=ON_THE_STORE)
+    code = _run(["--package", PACKAGE, "--promote-from", "alpha", "--track", "production", "--status", "completed"],
+                env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys)}, fake=fake)
+    assert code == 0
+    assert fake.tracks["production"][0]["status"] == "completed"
+    assert "as a completed release" in capsys.readouterr().out
+
+
+def test_promoting_what_is_already_there_does_nothing(keys, capsys):
+    store = dict(ON_THE_STORE, production=[{"versionCodes": ["17"], "status": "draft"}])
+    fake = FakeGoogle(keys, tracks=store)
+    assert _run(["--package", PACKAGE, "--promote-from", "alpha", "--track", "production"], env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys)}, fake=fake) == 0
+    assert "already on the production track" in capsys.readouterr().out
+    assert fake.committed == [] and not any(m == "PUT" for m, _ in _paths(fake))
+
+
+def test_promoting_into_an_empty_track_the_api_has_not_listed_works(keys):
+    store = {"alpha": ON_THE_STORE["alpha"]}  # production does not exist yet: Google answers 404 for it
+    fake = FakeGoogle(keys, tracks=store)
+    codes, used, already = play_upload.promote(_play(keys, fake), PACKAGE, "alpha", "production", "draft")
+    assert (codes, used, already) == ([17], "draft", False)
+
+
+def test_a_draft_only_source_cannot_be_promoted(keys, capsys):
+    store = {"alpha": [{"versionCodes": ["19"], "status": "draft"}], "production": []}
+    fake = FakeGoogle(keys, tracks=store)
+    assert _run(["--package", PACKAGE, "--promote-from", "alpha", "--track", "production"], env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys)}, fake=fake) == 1
+    assert "nothing to promote" in capsys.readouterr().out
+    assert fake.committed == [] and len(fake.deleted) == 1 and store["production"] == []
+
+
+def test_the_newest_live_release_is_the_one_promoted(keys):
+    store = {"alpha": [{"versionCodes": ["15"], "status": "completed"}, {"versionCodes": ["17"], "status": "completed"},
+                       {"versionCodes": ["20"], "status": "draft"}]}
+    codes, _, _ = play_upload.promote(_play(keys, FakeGoogle(keys, tracks=store)), PACKAGE, "alpha", "production", "draft")
+    assert codes == [17], "a draft is not live, and the higher live version code wins"
+
+
+def test_a_refused_promotion_to_production_mentions_production_access(keys, capsys):
+    fake = FakeGoogle(keys, tracks=ON_THE_STORE, fail={("PUT", "/tracks/production"): [(400, "You must apply for production access first")]})
+    assert _run(["--package", PACKAGE, "--promote-from", "alpha", "--track", "production"], env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys)}, fake=fake) == 1
+    out = capsys.readouterr().out
+    assert "::error::Google Play promotion failed" in out and "production access" in out
+    assert fake.committed == [] and len(fake.deleted) == 1
+
+
+def test_promoting_a_track_to_itself_or_without_a_bundle_flag_is_a_usage_error(keys, aab):
+    fake = FakeGoogle(keys, tracks=ON_THE_STORE)
+    with pytest.raises(play_upload.PlayError):
+        play_upload.promote(_play(keys, fake), PACKAGE, "alpha", "alpha", "draft")
+    with pytest.raises(SystemExit):
+        _run(["--package", PACKAGE], env={"PLAY_SERVICE_ACCOUNT_JSON": _key_file(keys)}, fake=fake)  # no --aab, nothing to do
+    with pytest.raises(SystemExit):
+        _run(["--package", PACKAGE, "--list-tracks", "--promote-from", "alpha"], env={}, fake=fake)
+    with pytest.raises(SystemExit):
+        _run(["--package", PACKAGE, "--aab", str(aab), "--track", "../production"], env={}, fake=fake)
+    assert fake.calls == []

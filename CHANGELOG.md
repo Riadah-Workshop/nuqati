@@ -5,6 +5,16 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: Google Play releases go to closed testing, and a tested build can move to production without a rebuild
+
+Asked for: "for closed testing, not internal, to move to production".
+
+- **Closed testing is now the default.** Both Android release workflows (driver and manager) upload to the `alpha` track, which is Google Play's default **closed testing** track, instead of `internal`. The choice list starts with it (`alpha`, `internal`, `beta`, `production`, `skip`). A new optional input `custom_track` takes the exact name of a closed testing track you made yourself; it wins over the list.
+- **New workflow "Google Play tracks (show, promote to production)".** `show` lists every track with its version code and state and changes nothing (it opens an edit only to read and deletes it). `promote` puts the live release of one track (default `alpha`) on another (default `production`): the same bundle and version code the testers already have, no build. Production still gets a **draft** that a person rolls out in Play Console; `roll_out_now` makes it live at once. It does nothing when the build is already there, refuses a source that has only a draft, and says so when Google refuses production because the account has not got production access yet (new personal accounts need a closed test first).
+- **`ops/android/play_upload.py`:** `--list-tracks`, `--promote-from TRACK`, `--track` now defaults to `alpha` and accepts a custom closed-track name (letters, digits, space, dot, dash, underscore; at most 60; quoted in the address, so a name cannot change which address is called); `--aab` is needed only to upload. Listing or promoting without the secret is an error (uploading without it still skips quietly, as before). An unknown track name gets a hint that points to `show`.
+- Tests: `backend/test_play_upload.py` (default track, custom names, listing, promoting, draft-only source, already-there, newest live release, production-access hint, usage errors) and `backend/test_play_upload_contract.py` (new defaults, the new workflow reads everything from the environment and can only read the repository). `docs/OPERATIONS.md` section 15 describes both.
+- Not proven here: what Google does with the real account (which tracks exist, whether production access is granted); the first run of "Google Play tracks" with `show` tells.
+
 ### Changed: the Periodic maintenance and Vehicle handover screens redesigned for drivers
 
 Asked for after screenshots of both screens (English and Arabic): long, plain stacks of boxes and buttons; the handover form was one very long list of identical outlined buttons.

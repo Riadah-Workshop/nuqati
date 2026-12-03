@@ -1,4 +1,5 @@
-"""The wiring of the Google Play upload into the two Android release workflows (.github/workflows/build-{driver,manager}-release*.yml).
+"""The wiring of the Google Play upload into the two Android release workflows (.github/workflows/build-{driver,manager}-release*.yml)
+and of the "Google Play tracks" workflow (show what is on each track, promote closed testing to production).
 
 These read the files: the upload itself is tested against a fake Google in test_play_upload.py, and a real run needs the Play Console
 setup of docs/OPERATIONS.md section 15.
@@ -26,13 +27,20 @@ def _index(steps, fragment):
     return hits[0]
 
 
-def test_both_releases_offer_the_same_track_choice_and_default_to_internal_testing():
+def _inputs(name):
+    workflow = _workflow(name)
+    return (workflow.get(True) or workflow.get("on"))["workflow_dispatch"]["inputs"]
+
+
+def test_both_releases_offer_the_same_track_choice_and_default_to_closed_testing():
     for name in RELEASES.values():
-        workflow = _workflow(name)
-        inputs = (workflow.get(True) or workflow.get("on"))["workflow_dispatch"]["inputs"]
-        track = inputs["play_track"]
-        assert track["type"] == "choice" and track["default"] == "internal"
-        assert track["options"] == ["internal", "alpha", "beta", "production", "skip"]
+        track = _inputs(name)["play_track"]
+        # alpha is the name Google Play gives the default CLOSED testing track; internal is no longer the default
+        assert track["type"] == "choice" and track["default"] == "alpha"
+        assert track["options"] == ["alpha", "internal", "beta", "production", "skip"]
+        assert "CLOSED" in track["description"] and "Google Play tracks" in track["description"]
+        custom = _inputs(name)["custom_track"]
+        assert custom["type"] == "string" and custom["default"] == "" and custom["required"] is False
 
 
 def test_the_upload_comes_after_the_bundle_is_saved_and_before_the_keystore_is_removed():
@@ -49,6 +57,7 @@ def test_the_secret_reaches_the_script_only_through_the_environment():
         assert "secrets." not in step["run"] and "inputs." not in step["run"], "no expression is pasted into the shell text"
         assert step["if"] == "${{ inputs.play_track != 'skip' }}"
         assert '--track "$PLAY_TRACK"' in step["run"]
+        assert step["env"]["PLAY_TRACK"] == "${{ inputs.custom_track != '' && inputs.custom_track || inputs.play_track }}"
         assert "ops/android/play_upload.py" in step["run"]
         assert "--require" not in step["run"], "without the secret the run must still succeed (releases worked before it existed)"
 
@@ -74,3 +83,50 @@ def test_the_docs_describe_the_setup():
     for needle in ("PLAY_SERVICE_ACCOUNT_JSON", "Google Play Android Developer API", "Release apps to testing tracks", "first upload of a new app"):
         assert needle in docs, needle
     assert "PLAY_SERVICE_ACCOUNT_JSON" in (ROOT / "docs" / "compliance" / "SECRET_ROTATION.md").read_text(encoding="utf-8")
+
+
+# --- the "Google Play tracks" workflow --------------------------------------------------------------------------------------------------
+
+TRACKS_WORKFLOW = "google-play-tracks.yml"
+
+
+def _tracks_step():
+    steps = _workflow(TRACKS_WORKFLOW)["jobs"]["tracks"]["steps"]
+    return next(step for step in steps if step.get("name") == "Show or promote")
+
+
+def test_the_tracks_workflow_shows_by_default_and_never_rolls_out_by_default():
+    inputs = _inputs(TRACKS_WORKFLOW)
+    assert inputs["action"]["default"] == "show" and inputs["action"]["options"] == ["show", "promote"]
+    assert inputs["app"]["options"] == ["driver", "manager"]
+    assert inputs["from_track"]["default"] == "alpha", "closed testing is where the tested build is"
+    assert inputs["to_track"]["default"] == "production"
+    assert inputs["roll_out_now"]["type"] == "boolean" and inputs["roll_out_now"]["default"] is False, "production stays a draft unless a person ticks the box"
+
+
+def test_the_tracks_workflow_takes_everything_through_the_environment_and_can_only_read_the_repository():
+    workflow = _workflow(TRACKS_WORKFLOW)
+    assert workflow["permissions"] == {"contents": "read"}
+    step = _tracks_step()
+    assert step["env"]["PLAY_SERVICE_ACCOUNT_JSON"] == "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}"
+    assert step["env"]["DRIVER_APPLICATION_ID"] == "${{ vars.DRIVER_APPLICATION_ID }}"
+    for name, source in (("APP", "app"), ("ACTION", "action"), ("FROM_TRACK", "from_track"), ("TO_TRACK", "to_track"), ("ROLL_OUT_NOW", "roll_out_now")):
+        assert step["env"][name] == "${{ inputs." + source + " }}"
+    assert "${{" not in step["run"], "no expression is pasted into the shell text (the track names are typed by a person)"
+    assert '--promote-from "$FROM_TRACK"' in step["run"] and '--track "$TO_TRACK"' in step["run"] and "--list-tracks" in step["run"]
+    assert "--status completed" in step["run"] and '"$ROLL_OUT_NOW" = "true"' in step["run"]
+    assert "sa.alriadah.nuqati.manager" in step["run"] and '"$DRIVER_APPLICATION_ID"' in step["run"]
+    assert "--aab" not in step["run"], "promoting needs no build and no bundle"
+
+
+def test_the_tracks_workflow_does_not_run_two_edits_at_once_and_holds_no_third_party_action():
+    workflow = _workflow(TRACKS_WORKFLOW)
+    assert workflow["concurrency"]["group"] == "google-play-tracks" and workflow["concurrency"]["cancel-in-progress"] is False
+    for step in workflow["jobs"]["tracks"]["steps"]:
+        assert not str(step.get("uses", "")).startswith(("r0adkll/", "google-github-actions/")), step
+
+
+def test_the_docs_describe_closed_testing_and_the_promotion_to_production():
+    docs = (ROOT / "docs" / "OPERATIONS.md").read_text(encoding="utf-8")
+    for needle in ("Google Play tracks", "alpha", "closed testing", "roll_out_now", "production access"):
+        assert needle in docs, needle

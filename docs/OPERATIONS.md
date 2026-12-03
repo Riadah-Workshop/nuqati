@@ -366,10 +366,31 @@ press *Run workflow*:
 
 | Track | What happens |
 |---|---|
-| `internal` (default) | The build is live for your internal testers within minutes. |
-| `alpha`, `beta` | Live for the closed or open testing group. |
+| `alpha` (default) | **Closed testing.** The build is live for your closed testing group (the track Google Play names `alpha`). |
+| `internal` | Internal testing: live for your internal testers within minutes. |
+| `beta` | Open testing. |
 | `production` | Uploaded as a **draft**. Nothing reaches drivers until you open Play Console > Production, check the release and press **Roll out**. |
 | `skip` | Only the draft GitHub release, as before. |
+
+If you made your own closed testing track in Play Console (not the default one), type its exact name in *custom_track*; it wins over the
+choice above. Leave it empty otherwise.
+
+### Moving a tested build from closed testing to production
+
+Do not rebuild. Run **Google Play tracks (show, promote to production)** from the Actions page:
+
+1. *action* `show` lists every track with its version code and state, and changes nothing. Look at it first: the build you tested should be
+   on `alpha`.
+2. *action* `promote`, *from_track* `alpha`, *to_track* `production` puts that same build (same version code) on production as a **draft**.
+   Then open Play Console > Release > Production, check it and press **Roll out**, as for any production release.
+3. Tick *roll_out_now* only if you want it live for everyone at once without that last look. Unticked is the safe default.
+
+The workflow can do the same for the manager app (*app* `manager`). It needs the same `PLAY_SERVICE_ACCOUNT_JSON` secret and, for production,
+the permission **Release to production, exclude devices, and use Play App Signing**.
+
+**Production access.** A new personal Google Play developer account must first run a closed test (Google asks for a minimum number of
+testers for a minimum number of days) and then apply under Play Console > Dashboard > *Apply for production access*. Until Google grants
+it, a promotion to production is refused; the run says so, and nothing changes. The workflow cannot apply for it for you.
 
 Until the secret below exists the upload step does nothing and the run still succeeds, so releases work exactly as before. The upload is a
 small script, `ops/android/play_upload.py` (standard library only, no third-party action), tested against a fake Google in
@@ -390,8 +411,8 @@ small script, `ops/android/play_upload.py` (standard library only, no third-part
 4. **Give GitHub the key.** Repository > *Settings > Secrets and variables > Actions > New repository secret*: name
    `PLAY_SERVICE_ACCOUNT_JSON`, value = the whole content of the downloaded JSON file (one line of base64 also works). Then delete the
    downloaded file from your computer: the secret is the only copy that should exist.
-5. **Run the workflow.** The run summary gets a *Google Play* section with the version code; Play Console > *Testing > Internal testing*
-   shows the release.
+5. **Run the workflow.** The run summary gets a *Google Play* section with the version code; Play Console > *Testing > Closed testing*
+   shows the release (with the default track).
 
 **If a run fails at *Upload the signed AAB to Google Play*:** the signed bundle is already in the draft GitHub release, so nothing is lost.
 The log says what Google answered and what to fix:
@@ -404,6 +425,8 @@ The log says what Google answered and what to fix:
 | "Google refused the service-account sign-in" | The secret is not the complete, current JSON key. Make a new key and replace the secret. |
 | "version code ... already" | That number was uploaded before. Start a new run (the driver's number is the run number; the manager's you type). |
 | "signed with a different key" | The bundle is signed with another key than Play expects for this app. |
+| "This app has no track with that name" | The track name is wrong. Run *Google Play tracks* with action `show` and copy the name (closed testing is `alpha`). |
+| "nothing to promote" | The source track has no live release (a draft there has to be rolled out first). Run `show` to see what is where. |
 | "still a draft ... uploading it as a draft" | Not an error: a brand-new app that Google has not yet published accepts only draft releases. Roll it out in Play Console. |
 
 **Safety.** The key can publish to your store, so it lives only in the GitHub secret, is never printed, and the upload runs only when you

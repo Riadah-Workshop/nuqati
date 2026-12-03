@@ -5,16 +5,21 @@ on:
   workflow_dispatch:
     inputs:
       play_track:
-        description: 'Where the bundle goes in Google Play. Needs the PLAY_SERVICE_ACCOUNT_JSON secret (docs/OPERATIONS.md section 15); without it, or with skip, the bundle only goes to the draft GitHub release. production is uploaded as a draft that you roll out in Play Console.'
+        description: 'Where the bundle goes in Google Play: alpha = CLOSED testing (the normal choice), internal = internal testing, beta = open testing, production = a draft you roll out in Play Console. Needs the PLAY_SERVICE_ACCOUNT_JSON secret (docs/OPERATIONS.md section 15); without it, or with skip, the bundle only goes to the draft GitHub release. To move a tested build to production without rebuilding, use the "Google Play tracks" workflow.'
         required: true
-        default: internal
+        default: alpha
         type: choice
         options:
-          - internal
           - alpha
+          - internal
           - beta
           - production
           - skip
+      custom_track:
+        description: 'Optional. Only if you made your own closed testing track in Play Console: its exact name. Leave empty to use the choice above.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -379,7 +384,7 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           DRIVER_APPLICATION_ID: ${{ vars.DRIVER_APPLICATION_ID }}
-          PLAY_TRACK: ${{ inputs.play_track }}
+          PLAY_TRACK: ${{ inputs.custom_track != '' && inputs.custom_track || inputs.play_track }}
         run: |
           python3 "$GITHUB_WORKSPACE/ops/android/play_upload.py" \
             --package "$DRIVER_APPLICATION_ID" \
