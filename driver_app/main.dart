@@ -123,6 +123,34 @@ String nuqatiIOSRecordId(int nativeId)=>'ios_${nativeId.toString().padLeft(4,'0'
 // A 422 that comes from the request check itself (FastAPI lists what is wrong under "detail" with "loc" and "msg") says that this exact point can
 // never be accepted. Sending it again changes nothing, so it is set aside like the other refusals instead of stopping every point behind it.
 bool nuqatiIsValidationRefusal(int status,String body)=>status==422&&body.contains('"loc"')&&body.contains('"msg"');
+// GPS backlog in batches (POST /mobile/trips/{id}/samples, up to 200 per request). The server answers one result per sample with
+// the status and body the one-sample endpoint would have given, so each is handled exactly like before. A server without the
+// batch endpoint (404 "Not Found" / 405) switches this phone back to one sample per request until the app restarts.
+const int nuqatiBulkSamplesMax=200;
+bool nuqatiBulkSamplesSupported=true;
+Future<List<http.Response>?> nuqatiUploadSampleBatch(String api,Map<String,String> headers,int remoteId,List<Map<String,Object?>> rows,int localId) async {
+ final body='{"samples":[${rows.map((row)=>row['payload'] as String).join(',')}]}';
+ final r=await nuqatiHttpPost(Uri.parse('$api/api/v1/mobile/trips/$remoteId/samples'),headers:headers,body:body,timeout:const Duration(seconds:60));
+ if(r.statusCode==405||(r.statusCode==404&&r.body.contains('"Not Found"'))){
+  nuqatiBulkSamplesSupported=false;
+  await nuqatiLog('SYNC_GPS_BATCH_UNSUPPORTED status=${r.statusCode}; one sample per request until restart');
+  return null;
+ }
+ if(r.statusCode==422){
+  await nuqatiLog('SYNC_GPS_BATCH_REFUSED local_trip=$localId; this batch goes one sample at a time');
+  return null;
+ }
+ if(r.statusCode<200||r.statusCode>=300)return [r];  // a trip-level answer (404 trip, 401, 429, 5xx): handled as the first sample's
+ try{
+  final results=(jsonDecode(r.body) as Map)['results'] as List;
+  if(results.length!=rows.length)throw const FormatException('result count');
+  await nuqatiLog('SYNC_GPS_BATCH local_trip=$localId remote_trip=$remoteId samples=${rows.length} accepted=${results.where((x)=>(x as Map)['status']==200).length}');
+  return [for(final x in results) http.Response(jsonEncode((x as Map)['body']),(x['status'] as num).toInt(),headers:const {'content-type':'application/json; charset=utf-8'})];
+ }catch(e){
+  await nuqatiLog('SYNC_GPS_BATCH_UNREADABLE local_trip=$localId; this batch goes one sample at a time',e);
+  return null;
+ }
+}
 bool _nuqatiShortIOSIdsRepaired=false;
 // Points and events that an earlier build already put in the queue still carry the short ids. None of them reached the server (that was the
 // fault), so renaming them is safe. Runs once per start of the app, before anything is imported or sent.
@@ -995,10 +1023,18 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
      await db.update('local_trips',{'remote_id':remoteId,'trip_number':allocated},where:'local_id = ?',whereArgs:[localId]);
      await nuqatiLog('SYNC_TRIP_ALLOCATED local_trip=$localId remote_trip=$remoteId trip_number=$allocated');
     }
-    final rows=await db.query('gps_queue',where:'trip_id = ?',whereArgs:[localId],orderBy:'captured_at ASC, sample_id ASC',limit:100);
     bool failed=false;
-    for(final row in rows){
-     final r=await nuqatiHttpPost(Uri.parse('$api/api/v1/mobile/trips/$remoteId/sample'),headers:headers,body:row['payload'] as String);
+    // The whole GPS backlog now, batch after batch (up to two minutes per sync), instead of 100 samples per sync: an offline trip
+    // is finished, and the odometer moves, soon after the phone reconnects. Oldest first, as the server requires.
+    final gpsUntil=DateTime.now().add(const Duration(seconds:120));
+    while(!failed){
+    final rows=await db.query('gps_queue',where:'trip_id = ?',whereArgs:[localId],orderBy:'captured_at ASC, sample_id ASC',limit:nuqatiBulkSamplesSupported?nuqatiBulkSamplesMax:100);
+    if(rows.isEmpty)break;
+    final answers=nuqatiBulkSamplesSupported?await nuqatiUploadSampleBatch(api,headers,remoteId!,rows,localId):null;
+    for(var index=0;index<rows.length;index++){
+     final row=rows[index];
+     if(answers!=null&&index>=answers.length)break;  // a trip-level answer covers the first sample only; the rest stay queued
+     final r=answers!=null?answers[index]:await nuqatiHttpPost(Uri.parse('$api/api/v1/mobile/trips/$remoteId/sample'),headers:headers,body:row['payload'] as String);
      if(r.statusCode<200||r.statusCode>=300){
       final responseDetail=r.body.length>350?r.body.substring(0,350):r.body;
       await nuqatiLog('SYNC_HTTP_ERROR stage=gps_sample status=${r.statusCode} local_trip=$localId remote_trip=$remoteId sample_id=${row['sample_id']} response=$responseDetail');
@@ -1066,6 +1102,9 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
       await nuqatiLog('SYNC_HISTORICAL_GPS_ACCEPTED local_trip=$localId remote_trip=$remoteId sample_id=${row['sample_id']}');
      }
      await db.delete('gps_queue',where:'sample_id = ?',whereArgs:[row['sample_id']]);
+    }
+    if(answers!=null&&answers.length<rows.length&&!failed)failed=true;  // defensive: never loop on a partial answer
+    if(failed||DateTime.now().isAfter(gpsUntil))break;
     }
     if(failed)break;
     final outstandingGps=Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM gps_queue WHERE trip_id=?',[localId]))??0;

@@ -5,6 +5,16 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: an offline phone uploads its GPS backlog in seconds, so the odometer moves soon after it reconnects
+
+Fix 2 of 3 from the trip-calculation investigation (`claude/nuqati-trip-calculation-android-vs-ios`).
+
+- **Before:** the app sent one GPS point per request, at most 100 per sync, and a sync ran every 30-60 seconds. A trip is finished on the server (and added to the odometer) only after all its points are there, so a 30-minute offline trip (about 1800 points on an iPhone) needed 9 to 18 minutes after reconnecting, several trips much longer.
+- **Server:** `POST /api/v1/mobile/trips/{id}/samples` takes up to 200 points. Each goes through the one-point endpoint's own code, unchanged (checks, receipts, distance, events, one commit each, oldest first), and the answer has one result per point with the status and body it would have got alone. Points are validated one by one, so one bad point cannot refuse the rest; a trip-level refusal (trip deleted or closed meanwhile) stops the rest, which stay on the phone. Every point needs its `sample_id`, so a batch retried after a lost answer stores nothing twice. Rate limit `gps_samples_bulk`: 40, then 1 a second (log only, like the other GPS limits).
+- **App (iPhone and Android):** the sync sends batches of 200 back to back until the trip's points are all sent (up to two minutes per sync), then its events and the finish, in the same sync. Each result is handled exactly like a one-point answer before (set aside when refused, mapping repair on a missing trip, deleted on success). A server without the new endpoint (404 "Not Found" or 405) puts the phone back on one point per request until the app restarts; a refused or unreadable batch goes one point at a time.
+- Tests: `backend/test_driver_bulk_gps_upload_contract.py` (app source) and a PostgreSQL test in `backend/test_class_thresholds_postgres.py` (per-point results in order, a bad point and a point without id do not stop the batch, distance as if sent one by one, a retried batch changes nothing, other driver's trip, empty and oversized batches, a finished trip keeps its distance). `docs/OPERATIONS.md` section 7 lists the new limit.
+- Not proven here: timing on real phones and networks. Test: aeroplane mode for a 30-minute trip, reconnect, and time how long until the odometer changes on the dashboard (expected: well under a minute on a normal connection).
+
 ### Fixed: slow traffic counts toward the trip and the odometer, the same on iPhone and Android
 
 Asked for: the best solution for trip kilometres on Android vs iPhone (investigation `claude/nuqati-trip-calculation-android-vs-ios`), fix 1 of 3.

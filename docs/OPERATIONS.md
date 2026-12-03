@@ -103,6 +103,7 @@ looser. A restart resets all counters.
 | What | Burst, then per second | Setting | Default |
 |---|---|---|---|
 | GPS samples (`/mobile/trips/{id}/sample`) | 300, then 5 | `NUQATI_RATE_LIMIT_INGEST` | `log` |
+| GPS samples in batches (`/mobile/trips/{id}/samples`, up to 200 per request; the phone's offline backlog) | 40, then 1 | `NUQATI_RATE_LIMIT_INGEST` | `log` |
 | Safety events | 100, then 2 | same | `log` |
 | Tracking heartbeats | 20, then 0.5 | same | `log` |
 | Exports (xlsx, csv, pdf, handover PDF) | 10, then 0.2 (12 per minute) | `NUQATI_RATE_LIMIT_REPORTS` | `enforce` |

@@ -33,7 +33,7 @@ bool _canRetryPost(Uri uri) {
       path == '/api/v1/auth/driver-refresh' ||
       path == '/api/v1/mobile/trips/start' ||
       (path.startsWith('/api/v1/mobile/trips/') &&
-          (path.endsWith('/sample') || path.endsWith('/safety-event') ||
+          (path.endsWith('/sample') || path.endsWith('/samples') || path.endsWith('/safety-event') ||
            path.endsWith('/finish'))) ||
       path == '/api/v1/mobile/privacy-evidence' ||
       path == '/api/v1/mobile/notification-evidence' ||

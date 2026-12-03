@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import Depends, HTTPException
-from pydantic import BaseModel, Field
+from fastapi.encoders import jsonable_encoder
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
@@ -279,6 +280,48 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
         db.execute(text('INSERT INTO mobile_gps_sample_receipts (trip_id,sample_id,captured_at) VALUES (:t,:s,:c)'),
                    {'t':trip.id,'s':data.sample_id,'c':captured})
     db.commit();return {'accepted':True,'events': [x[0] for x in qualified], 'rejected_events': rejected}
+
+# Many GPS samples in one request: a phone that was offline uploads its backlog in seconds instead of one sample per request
+# (100 per sync, every 30-60 s), so the trip is finished and the odometer moves soon after it reconnects. Each sample goes
+# through submit_sample above, unchanged: the same checks, receipts, distance and events, one commit each, oldest first.
+# The answer has one result per sample with the status and body the single-sample endpoint would have given, so the phone
+# handles each exactly as before.
+BULK_SAMPLES_MAX = 200
+
+class SampleBatch(BaseModel):
+    samples: list[dict] = Field(min_length=1, max_length=BULK_SAMPLES_MAX)   # validated one by one, so one bad sample cannot refuse the rest
+
+@app.post('/api/v1/mobile/trips/{trip_id}/samples',dependencies=[Depends(limit('gps_samples_bulk'))])
+def submit_samples(trip_id:int,batch:SampleBatch,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    d=own_driver(db,user);trip=db.get(Trip,trip_id)
+    if not trip or trip.driver_id!=d.id or trip.company_id!=d.company_id: raise HTTPException(404,'Trip not found')
+    if trip.status not in ('active','completed'): raise HTTPException(409,'Trip is not eligible for GPS samples')
+    results=[]
+    stopped=None
+    for raw in batch.samples:
+        if stopped is not None:
+            # A trip-level refusal (the trip was deleted or closed meanwhile): the rest is not processed and stays on the phone.
+            results.append({'status':409,'body':{'detail':'Not processed: an earlier sample in this batch was refused with '+str(stopped)}})
+            continue
+        try:
+            sample=Sample.model_validate(raw)
+        except ValidationError as error:
+            results.append({'status':422,'body':{'detail':jsonable_encoder(error.errors(include_url=False,include_context=False))}})
+            continue
+        if not sample.sample_id:
+            # Retrying a batch after a lost answer must not store a point twice: only samples with a stable id.
+            results.append({'status':422,'body':{'detail':'sample_id required for batch upload'}})
+            continue
+        try:
+            body=submit_sample(trip_id,sample,db=db,user=user)
+            results.append({'status':200,'body':body})
+        except HTTPException as error:
+            db.rollback()
+            results.append({'status':error.status_code,'body':{'detail':error.detail}})
+            if error.status_code!=422:
+                stopped=error.status_code
+    accepted=sum(1 for r in results if r['status']==200)
+    return {'results':results,'accepted':accepted,'refused':len(results)-accepted}
 
 # Stable receipts for locally detected events. Each receipt is scoped to the authenticated driver.
 
