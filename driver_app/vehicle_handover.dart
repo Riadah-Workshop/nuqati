@@ -383,45 +383,15 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     }
   }
   Future<void> addDamage() async {
-    final area = TextEditingController(), description = TextEditingController();
-    String type = 'scratch', state = receiving ? 'existing' : 'new';
-    String? problem;
-    await showDialog<void>(context: context, builder: (ctx) => Directionality(
-      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-      child: StatefulBuilder(builder: (ctx, redraw) => AlertDialog(
-        backgroundColor: blue,
-        title: Text(tr('Report damage', 'توثيق الضرر', 'نقصان درج کریں'), style: const TextStyle(color: Colors.white)),
-        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(key: const Key('damage-area'), controller: area, style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(labelText: tr('Where? (door, bumper...)', 'الموقع (باب، صدام...)', 'کہاں؟ (دروازہ، بمپر...)'))),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(value: type, isExpanded: true, dropdownColor: blue, style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(labelText: tr('What happened?', 'نوع الضرر', 'کیا ہوا؟')),
-              items: conditionOptions(_damageKinds), onChanged: (v) => redraw(() => type = v ?? type)),
-          const SizedBox(height: 8),
-          TextField(key: const Key('damage-description'), controller: description, maxLines: 3, style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(labelText: tr('Short description', 'الوصف', 'مختصر تفصیل'))),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(value: state, isExpanded: true, dropdownColor: blue, style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(labelText: tr('Is it new?', 'حالة الضرر', 'کیا یہ نیا ہے؟')),
-              items: conditionOptions(const ['existing', 'new']), onChanged: (v) => redraw(() => state = v ?? state)),
-          if (problem != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(problem!, style: const TextStyle(color: Colors.orangeAccent))),
-        ])),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel', 'إلغاء', 'منسوخ'))),
-          TextButton(key: const Key('damage-add'), onPressed: () {
-            if (area.text.trim().length < 2 || description.text.trim().length < 3) {
-              redraw(() => problem = tr('Write where it is and a short description.', 'اكتب الموقع ووصفًا قصيرًا.', 'جگہ اور مختصر تفصیل لکھیں۔'));
-              return;
-            }
-            if (damage.length >= 10) return;
-            setState(() => damage.add({'area': area.text.trim(), 'description': description.text.trim(), 'kind': type, 'status': state}));
-            Navigator.pop(ctx);
-          }, child: Text(tr('Add', 'إضافة', 'شامل کریں'))),
-        ],
-      ))));
-    area.dispose();
-    description.dispose();
+    final added = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+        child: _DamageDialog(language: widget.language, initialState: receiving ? 'existing' : 'new'),
+      ),
+    );
+    if (added == null || !mounted || damage.length >= 10) return;
+    setState(() => damage.add(added));
   }
   /// Remove a reported damage and keep the photos of the others with the right ones (the photo of the second damage becomes the first).
   void removeDamage(int index) {
@@ -523,13 +493,6 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       if (mounted) setState(() => submitting = false);
     }
   }
-  // Keep dropdown entries strongly typed for DropdownButtonFormField<String>.
-  List<DropdownMenuItem<String>> conditionOptions(List<String> values) =>
-      values.map((value) => DropdownMenuItem<String>(
-        value: value,
-        child: Text(word(value)),
-      )).toList();
-
   // ---- layout -------------------------------------------------------------------------------------------------------------
 
   Widget label(String text) => Padding(
@@ -768,11 +731,15 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
   }
 
   Widget confirmStep(int number) => step('confirm', number, tr('Confirm', 'التأكيد', 'تصدیق'), done: acknowledged, children: [
-    CheckboxListTile(
-      key: const Key('confirm-box'), contentPadding: EdgeInsets.zero, activeColor: lime, checkColor: navy,
-      controlAffinity: ListTileControlAffinity.leading,
-      title: Text(tr('I confirm the condition and photographs are accurate.', 'أقر بصحة بيانات الفحص والصور المرفقة.', 'میں تصدیق کرتا ہوں کہ حالت اور تصاویر درست ہیں۔'), style: const TextStyle(color: Colors.white, fontSize: 15.5)),
-      value: acknowledged, onChanged: submitting ? null : (v) => setState(() => acknowledged = v ?? false),
+    // A ListTile paints its tap ripple on the nearest Material; the coloured panel would hide it, so it gets a clear one of its own.
+    Material(
+      type: MaterialType.transparency,
+      child: CheckboxListTile(
+        key: const Key('confirm-box'), contentPadding: EdgeInsets.zero, activeColor: lime, checkColor: navy,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text(tr('I confirm the condition and photographs are accurate.', 'أقر بصحة بيانات الفحص والصور المرفقة.', 'میں تصدیق کرتا ہوں کہ حالت اور تصاویر درست ہیں۔'), style: const TextStyle(color: Colors.white, fontSize: 15.5)),
+        value: acknowledged, onChanged: submitting ? null : (v) => setState(() => acknowledged = v ?? false),
+      ),
     ),
     hint(tr('A clean inspection is approved automatically; discrepancies require supervisor review.',
         'يتم اعتماد الفحص السليم تلقائياً؛ والأضرار أو الفروقات تتطلب مراجعة المشرف.',
@@ -809,7 +776,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
       child: NuqatiBottomBar(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          line,
+          Material(type: MaterialType.transparency, child: line),
           const SizedBox(height: 8),
           ElevatedButton.icon(
             key: const Key('submit'),
@@ -906,6 +873,84 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// "Report damage": where, what, a short description, and whether it is new. It owns its text controllers, so they are released only
+/// when the dialog has finished closing (disposing them right after the route is popped, while it is still fading out, throws).
+class _DamageDialog extends StatefulWidget {
+  const _DamageDialog({required this.language, required this.initialState});
+
+  final String language;
+  final String initialState;
+
+  @override
+  State<_DamageDialog> createState() => _DamageDialogState();
+}
+
+class _DamageDialogState extends State<_DamageDialog> {
+  static const blue = Color(0xff1b3548);
+  final area = TextEditingController(), description = TextEditingController();
+  String type = 'scratch';
+  late String state = widget.initialState;
+  String? problem;
+
+  String tr(String en, String ar, String ur) => widget.language == 'ar' ? ar : (widget.language == 'ur' ? ur : en);
+
+  @override
+  void dispose() {
+    area.dispose();
+    description.dispose();
+    super.dispose();
+  }
+
+  List<DropdownMenuItem<String>> options(List<String> values) =>
+      values.map((value) => DropdownMenuItem<String>(value: value, child: Text(handoverWord(widget.language, value)))).toList();
+
+  void add() {
+    if (area.text.trim().length < 2 || description.text.trim().length < 3) {
+      setState(() => problem = tr('Write where it is and a short description.', 'اكتب الموقع ووصفًا قصيرًا.', 'جگہ اور مختصر تفصیل لکھیں۔'));
+      return;
+    }
+    Navigator.pop(context, <String, String>{'area': area.text.trim(), 'description': description.text.trim(), 'kind': type, 'status': state});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: blue,
+      title: Text(tr('Report damage', 'توثيق الضرر', 'نقصان درج کریں'), style: const TextStyle(color: Colors.white)),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            key: const Key('damage-area'), controller: area, style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(labelText: tr('Where? (door, bumper...)', 'الموقع (باب، صدام...)', 'کہاں؟ (دروازہ، بمپر...)')),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: type, isExpanded: true, dropdownColor: blue, style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(labelText: tr('What happened?', 'نوع الضرر', 'کیا ہوا؟')),
+            items: options(_damageKinds), onChanged: (v) => setState(() => type = v ?? type),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const Key('damage-description'), controller: description, maxLines: 3, style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(labelText: tr('Short description', 'الوصف', 'مختصر تفصیل')),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: state, isExpanded: true, dropdownColor: blue, style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(labelText: tr('Is it new?', 'حالة الضرر', 'کیا یہ نیا ہے؟')),
+            items: options(const ['existing', 'new']), onChanged: (v) => setState(() => state = v ?? state),
+          ),
+          if (problem != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(problem!, style: const TextStyle(color: Colors.orangeAccent))),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel', 'إلغاء', 'منسوخ'))),
+        TextButton(key: const Key('damage-add'), onPressed: add, child: Text(tr('Add', 'إضافة', 'شامل کریں'))),
+      ],
     );
   }
 }

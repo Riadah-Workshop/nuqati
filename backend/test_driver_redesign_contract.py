@@ -89,7 +89,7 @@ def test_the_choices_are_exactly_the_servers_values():
     assert set(dart_list("_engineValues")) == server_literal("engine_status")
     assert set(dart_list("_interiorValues")) == server_literal("interior_status")
     assert set(dart_list("_damageKinds")) == server_literal("kind")
-    assert set(re.findall(r"'(\w+)'", re.search(r"conditionOptions\(const \[([^\]]*)\]\)", HANDOVER).group(1))) == server_literal("status")
+    assert set(re.findall(r"'(\w+)'", re.search(r"options\(const \[([^\]]*)\]\)", HANDOVER).group(1))) == server_literal("status")
     required = set(re.search(r"REQUIRED_PHOTOS = \{([^}]*)\}", SERVER).group(1).replace("'", "").replace(" ", "").split(","))
     assert set(dart_list("handoverRequiredPhotos")) == required
     assert len(dart_list("handoverRequiredPhotos")) == 8
@@ -146,7 +146,7 @@ def test_the_message_is_not_hidden_below_the_form():
 
 def test_the_handover_rules_are_one_function_used_by_the_page_and_the_button():
     assert "HandoverTodo handoverTodo(" in HANDOVER
-    submit = HANDOVER[HANDOVER.index("Future<void> submit()"):HANDOVER.index("// Keep dropdown entries")]
+    submit = HANDOVER[HANDOVER.index("Future<void> submit()"):HANDOVER.index("// ---- layout")]
     assert "todo()" in submit, "submit() validates with the same rules as the line above the button"
     assert "handoverTodoText(" in HANDOVER
 
