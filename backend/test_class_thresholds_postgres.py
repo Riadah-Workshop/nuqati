@@ -395,6 +395,52 @@ def test_slow_traffic_counts_toward_the_trip_and_the_odometer_and_a_parked_phone
             assert abs(db.get(Vehicle, world['veh_lv']).odometer_km - (before + moved / 1000)) < 1e-6
 
 
+# ---- many GPS samples in one request (POST /mobile/trips/{id}/samples) --------------------------------------------------------
+
+def test_a_batch_gives_each_sample_the_answer_it_would_get_alone_and_a_retry_changes_nothing(world):
+    with TestClient(app) as client:
+        lv, hv = driver_login(client, world, 'lv'), driver_login(client, world, 'hv')
+        trip_id = client.post('/api/v1/mobile/trips/start', headers=lv).json()['trip_id']
+        first = datetime.now(timezone.utc) - timedelta(seconds=25)
+
+        def point(n, north_m, speed=36.0, **extra):
+            body = {'sample_id': f'bulk-{world["suffix"]}-{n}', 'captured_at': (first + timedelta(seconds=n)).isoformat(),
+                    'latitude': 24.7136 + north_m / 111320.0, 'longitude': 46.6753, 'accuracy_m': 5, 'speed_kmh': speed,
+                    'acceleration_ms2': 0, 'gps_age_seconds': 0.5}
+            body.update(extra)
+            return body
+
+        good = [point(n, n * 10.0) for n in range(10)]                          # 10 m a second: 90 m in all
+        batch = good[:5] + [point(50, 45.0, speed=999)] + [dict(point(51, 46.0), sample_id=None)] + good[5:] \
+            + [point(2, 20.0, sample_id=f'bulk-{world["suffix"]}-late')]         # older than the newest: refused, the rest goes on
+        reply = client.post(f'/api/v1/mobile/trips/{trip_id}/samples', headers=lv, json={'samples': batch})
+        assert reply.status_code == 200, reply.text
+        results = reply.json()['results']
+        assert [r['status'] for r in results] == [200] * 5 + [422, 422] + [200] * 5 + [422]
+        assert '"loc"' in json.dumps(results[5]['body']) and '"msg"' in json.dumps(results[5]['body']), 'shaped like the one-sample 422, so the phone sets it aside'
+        assert 'sample_id required' in results[6]['body']['detail']
+        assert 'older than latest accepted sample' in results[12]['body']['detail']
+        assert all(r['body']['accepted'] is True for r in results if r['status'] == 200)
+        with SessionLocal() as db:
+            counted = db.get(Trip, trip_id).distance_km
+        assert abs(counted * 1000 - 90) < 1.5, counted
+        again = client.post(f'/api/v1/mobile/trips/{trip_id}/samples', headers=lv, json={'samples': good}).json()['results']
+        assert all(r['status'] == 200 and r['body'].get('duplicate') is True for r in again), 'a retried batch stores nothing twice'
+        with SessionLocal() as db:
+            assert db.get(Trip, trip_id).distance_km == counted
+        # whole-request refusals: someone else's trip, an empty or oversized batch
+        assert client.post(f'/api/v1/mobile/trips/{trip_id}/samples', headers=hv, json={'samples': good}).status_code == 404
+        assert client.post(f'/api/v1/mobile/trips/{trip_id}/samples', headers=lv, json={'samples': []}).status_code == 422
+        assert client.post(f'/api/v1/mobile/trips/{trip_id}/samples', headers=lv, json={'samples': [good[0]] * 201}).status_code == 422
+        # a finished trip: points inside it are kept as history, distance and odometer stay as they were
+        assert client.post(f'/api/v1/mobile/trips/{trip_id}/finish', headers=lv).status_code == 200
+        late = client.post(f'/api/v1/mobile/trips/{trip_id}/samples', headers=lv,
+                           json={'samples': [point(11, 9.5, sample_id=f'bulk-{world["suffix"]}-hist')]}).json()['results']
+        assert late[0]['status'] in (200, 422)
+        with SessionLocal() as db:
+            assert db.get(Trip, trip_id).distance_km == counted
+
+
 # ---- how scores classify excessive speeding ------------------------------------------------------------------------------------
 
 def test_scores_use_the_limit_of_each_trips_vehicle(world):

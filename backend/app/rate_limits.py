@@ -54,6 +54,7 @@ class Rule:
 # while driving, up to 100 in a row when replaying a backlog, one heartbeat per minute.
 RULES: dict[str, Rule] = {
     'gps_sample':   Rule(capacity=300, refill_per_second=5.0, group='ingest'),
+    'gps_samples_bulk': Rule(capacity=40, refill_per_second=1.0, group='ingest'),  # up to 200 samples each: a 2-hour offline backlog is about 36 requests
     'safety_event': Rule(capacity=100, refill_per_second=2.0, group='ingest'),
     'heartbeat':    Rule(capacity=20,  refill_per_second=0.5, group='ingest'),
     'export':       Rule(capacity=10,  refill_per_second=0.2, group='reports'),    # file generation is CPU heavy
