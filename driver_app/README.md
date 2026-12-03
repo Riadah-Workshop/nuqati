@@ -15,11 +15,11 @@ shows the driver's score, and runs the online vehicle **handover / inspection** 
 |---|---|
 | `main.dart` | The app: UI, sign-in (phone / Iqama), local SQLite queue, sync, privacy mode |
 | `nuqati_network.dart` | HTTPS client wrapper with an optional, domain-pinned backup host (`NUQATI_FALLBACK_API`) |
-| `vehicle_handover.dart` | Vehicle receive / return inspection screens (camera, 8 photos, online only) |
+| `vehicle_handover.dart` | Vehicle receive / return inspection as one short flow in steps (vehicle, 8 photo tiles with thumbnails, condition, missing items or damage, confirm) with a bottom bar showing what is left and the button (camera, online only) |
 | `driver_inbox.dart` | Message inbox (what the fleet manager sends): the page, and the check that raises a phone notification for each new message |
 | `driver_push.dart` | iPhone notifications from the server: gives the server the phone's Apple address (and again only when it changed), and the sentence the (removed) test button showed, kept with its tests (`test/driver_push_test.dart`) |
 | `driver_awards.dart` | My awards page: the driver's own awards (gold, silver, bronze, most improved), the company's honour roll by month and the "hide my name" switch |
-| `vehicle_maintenance.dart` | Periodic maintenance page next to the handover button: service history, reminders, warranties and the new battery / new tyres buttons with the invoice photos (online only) |
+| `vehicle_maintenance.dart` | Periodic maintenance page next to the handover button: one status banner, reminders (most urgent first, with progress bars), warranties, history and the new battery / new tyres tiles with the invoice photos (online only) |
 | `nuqati_adaptive.dart` | Screen classes (`NuqatiScreen`: tight / normal / roomy from the real width and height), score ring, tiles, driver card and font-size limit that follow the phone's screen and font settings (tested by `test/adaptive_layout_test.dart`) |
 | `nuqati_home_test.dart` | Home-screen simulator library (compiled into the app despite its name) |
 | `android_camera_activity/MainActivity.kt` | Android entry point, `nuqati/native_tracking` platform channel, camera-activity observer |
