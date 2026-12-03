@@ -14,6 +14,7 @@ from ..auth import allow, current_user, scope
 from ..db import engine, get_db
 from ..models import Driver, DriverLocation, DrivingEvent, OdometerReading, Trip, User, Vehicle
 from ..rate_limits import limit
+from .. import trip_distance
 from .driving_policy import event_condition_view, gps_compare
 from .fleet_settings import event_policy, event_values_for_vehicle, speed_limits_for_trips
 from .geofence_zones import phase4_candidates, phase4_settings
@@ -209,16 +210,24 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
             return {'accepted':True,'duplicate':True,'filtered_short_interval':True,'events':[],'rejected_events':{}}
     row=DriverLocation(company_id=d.company_id,driver_id=d.id,trip_id=trip.id,latitude=data.latitude,longitude=data.longitude,accuracy_m=data.accuracy_m,speed_kmh=data.speed_kmh,recorded_at=captured)
     db.add(row)
-    # Accumulate plausible point-to-point distance; ignore GPS jumps and stationary jitter.
-    if previous and previous.accuracy_m is not None and previous.accuracy_m<=30 and data.accuracy_m<=30:
-        elapsed=(captured-previous.recorded_at.replace(tzinfo=timezone.utc)).total_seconds()
-        a1,a2=math.radians(previous.latitude),math.radians(data.latitude)
-        da=a2-a1; dl=math.radians(data.longitude-previous.longitude)
-        h=math.sin(da/2)**2+math.cos(a1)*math.cos(a2)*math.sin(dl/2)**2
-        metres=6371000*2*math.asin(min(1.0,math.sqrt(max(0.0,h))))
-        # Avoid counting stationary GPS noise; reject impossible jumps.
-        if elapsed>0 and 5<=metres<=min(80*elapsed,1000) and (metres/elapsed)<=max(12.0,data.speed_kmh/3.6+8.0):
-            trip.distance_km=(trip.distance_km or 0.0)+metres/1000
+    # Distance: measured from the last counted point (the anchor), so slow traffic adds up the same at any sampling rate,
+    # while parked GPS drift, jumps and gaps do not count (app/trip_distance.py). A trip with no anchor yet (or one running
+    # when this rule was deployed) starts from its latest good sample.
+    anchor=db.get(DriverLocation,trip.distance_anchor_id) if trip.distance_anchor_id else None
+    if anchor is None or anchor.trip_id!=trip.id:
+        anchor=previous
+    if anchor is not None and (anchor.accuracy_m is None or anchor.accuracy_m>trip_distance.GOOD_ACCURACY_M):
+        anchor=None
+    def utc(value):
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    here=trip_distance.Point(data.latitude,data.longitude,data.accuracy_m,data.speed_kmh,captured.timestamp())
+    counted=trip_distance.step(None if anchor is None else trip_distance.Point(anchor.latitude,anchor.longitude,anchor.accuracy_m,
+                               anchor.speed_kmh or 0.0,utc(anchor.recorded_at).timestamp()),here)
+    if counted.counted_m>0:
+        trip.distance_km=(trip.distance_km or 0.0)+counted.counted_m/1000
+    if counted.new_anchor:
+        db.flush()
+        trip.distance_anchor_id=row.id
     # the values of the class (LV light / HV heavy) of this trip's vehicle, or the company-wide ones
     cfg=event_values_for_vehicle(db,d.company_id,trip.vehicle_id); policy=event_policy(db,d.company_id); kinds=[]
     if policy['enabled']['speeding'] and data.speed_kmh>cfg.speeding_kmh:

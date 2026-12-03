@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: slow traffic counts toward the trip and the odometer, the same on iPhone and Android
+
+Asked for: the best solution for trip kilometres on Android vs iPhone (investigation `claude/nuqati-trip-calculation-android-vs-ios`), fix 1 of 3.
+
+- **The server measures a trip from its last counted point (the anchor)** instead of from the sample just before (`backend/app/trip_distance.py`, used by `POST /api/v1/mobile/trips/{id}/sample`). The old rule needed 5 m between two samples: at one sample a second (iPhone) that is about 18 km/h, at one every two seconds (Android) about 9 km/h, so slow traffic counted almost nothing and the same drive gave different kilometres on the two phones. Now a sample counts the whole stretch since the anchor once it is 8 m away (more for poor accuracy, at most 25 m); a closer one leaves the anchor where it is, so creeping adds up.
+- **Parked GPS drift still adds nothing:** below 40 m a stretch counts only if the phone reports at least 3 km/h *and* it was covered at 1.8 km/h or more on average. Spikes, impossible speeds and gaps over 1 km are not counted (as before), samples worse than 30 m never count.
+- In a simulation of 300 drives each (GPS error 3 m, slowly changing): city stop-and-go -1.5 % Android / -3.8 % iPhone before, +0.2 % / +0.5 % now; a traffic jam -46 % / -96 % before, +3 % / +4 % now; motorway unchanged; 30 minutes parked 0 m (indoors with poor GPS about 0.1 km instead of about 5.5 km before).
+- **Database:** revision `0013` adds `trips.distance_anchor_id` (nullable, nothing rewritten). Trips running at the deploy start from their latest sample, kilometres already counted do not change. CI pins moved to `0013` (probe revisions `0014`).
+- Unchanged: the phones, the upload, finishing (still adds the trip's kilometres to the odometer once), replays of a finished trip (history only).
+- Tests: `backend/test_trip_distance.py` (slow traffic at 1 and 2 s, both phones agree, normal and fast driving, parked, drift with a wrong speed, spike, gap, poor accuracy, order) and a PostgreSQL test in `backend/test_class_thresholds_postgres.py` (slow samples through the real endpoint, parked drift and a re-sent sample add nothing, finishing moves the odometer).
+- Not proven here: real roads and phones. Before relying on it: one iPhone and one Android in the same car, a city loop and a slow stretch, compared with the car's trip meter.
 ### Fixed: a refused production release now says why (Google Play "Precondition check failed")
 
 A driver release started with the track `production` built and signed the bundle, then failed at *Upload the signed AAB to Google Play* with Google's plain "HTTP 400: Precondition check failed". A promotion of build 19 (live on closed testing) from *Google Play tracks* failed the same way, so it is not the bundle: Google refuses production for this app, and the answer does not say why.
