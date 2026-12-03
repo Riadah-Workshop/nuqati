@@ -464,4 +464,118 @@ void main() {
       expect(tester.getRect(find.byType(NuqatiShortcutsPanel)).width, greaterThan(700));
     });
   });
+
+  // ---------------------------------------------------------------------------------------------------------------------------------
+  // Android gets the same designs as the iPhone: the home screen's pull-down shortcuts and the orange banner (Battery Saver there).
+
+  group('Android: Battery Saver banner and prompt', () {
+    test('every text exists in English, Arabic and Urdu, names Battery Saver and differs from the iPhone words', () {
+      final seen = <String>{};
+      for (final language in languages) {
+        final words = nuqatiPowerSaveWords(language, android: true);
+        for (final text in [words.title, words.message, words.tip, words.openSettings, words.check, words.later]) {
+          expect(text.trim(), isNotEmpty, reason: language);
+        }
+        expect(seen.add(words.message), isTrue, reason: '$language must not repeat another language');
+        expect(words.message, isNot(nuqatiPowerSaveWords(language).message), reason: '$language: Android is not told about the iPhone');
+      }
+      expect(nuqatiPowerSaveWords('en', android: true).title, 'Battery Saver is on');
+      expect(nuqatiPowerSaveWords('en', android: true).message, contains('Settings > Battery > Battery Saver'));
+      expect(nuqatiPowerSaveWords('en', android: true).message, isNot(contains('iPhone')));
+      expect(nuqatiPowerSaveWords('en', android: true).tip, isNot(contains('Shortcuts')));
+      expect(nuqatiPowerSaveWords('ar', android: true).title, contains('توفير الطاقة'));
+      expect(nuqatiPowerSaveWords('ur', android: true).title, contains('بیٹری سیور'));
+      expect(nuqatiPowerSaveWords('xx', android: true).title, 'Battery Saver is on', reason: 'an unknown language is English');
+    });
+
+    testWidgets('the banner says Battery Saver, cannot be dismissed, and its two buttons work', (tester) async {
+      var opened = 0, checked = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: NuqatiPowerSaveBanner(language: 'en', android: true, onOpenSettings: () => opened++, onCheck: () => checked++)),
+      ));
+      expect(find.text('Battery Saver is on'), findsOneWidget);
+      expect(find.text('Low Power Mode is on'), findsNothing);
+      expect(find.byType(Dismissible), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('nuqati-power-save-open-settings')));
+      await tester.tap(find.byKey(const ValueKey('nuqati-power-save-check')));
+      expect(opened, 1);
+      expect(checked, 1);
+    });
+
+    testWidgets('without the flag the banner is still the iPhone one (nothing changed for the iPhone)', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: NuqatiPowerSaveBanner(language: 'en', onOpenSettings: () {}, onCheck: () {})),
+      ));
+      expect(find.text('Low Power Mode is on'), findsOneWidget);
+      expect(find.text('Battery Saver is on'), findsNothing);
+    });
+
+    testWidgets('the prompt can say Battery Saver too', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showNuqatiPowerSavePrompt(context, language: 'en', android: true, onOpenSettings: () {}),
+                child: const Text('go'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(find.text('Battery Saver is on'), findsOneWidget);
+      expect(find.textContaining('phone makes'), findsOneWidget);
+    });
+  });
+
+  group('every Android screen', () {
+    // Logical sizes (dp) of common Android phones, from small to large, portrait and sideways, and a small tablet.
+    const androids = <String, Size>{
+      'small 360x640': Size(360, 640),
+      'common 360x800': Size(360, 800),
+      'Pixel 384x854': Size(384, 854),
+      'Samsung 412x915': Size(412, 915),
+      'large 448x998': Size(448, 998),
+      'sideways 800x360': Size(800, 360),
+      'sideways 915x412': Size(915, 412),
+      'small tablet 600x960': Size(600, 960),
+    };
+    for (final entry in androids.entries) {
+      final size = entry.value;
+      for (final scale in fontScales) {
+        for (final language in languages) {
+          for (final open in [false, true]) {
+            testWidgets('home shortcuts ${open ? 'open' : 'hidden'}: ${entry.key}, font ${scale}x, $language', (tester) async {
+              await pumpPhone(tester, size: size, fontScale: scale, language: language, content: () => panelWith(open: open, language: language, unread: 12));
+              expectNoException(tester, 'the shortcuts on ${entry.key}');
+              final rect = tester.getRect(find.byType(NuqatiShortcutsPanel));
+              expect(rect.left, greaterThanOrEqualTo(0));
+              expect(rect.right, lessThanOrEqualTo(size.width));
+              expect(rect.width, lessThanOrEqualTo(math.max(600.0, size.width - 36) + 0.01));
+              if (open) {
+                expect(find.byType(ElevatedButton), findsNWidgets(3));
+              }
+            });
+          }
+
+          testWidgets('Battery Saver banner: ${entry.key}, font ${scale}x, $language', (tester) async {
+            await pumpPhone(
+              tester,
+              size: size,
+              fontScale: scale,
+              language: language,
+              content: () => NuqatiPowerSaveBanner(language: language, android: true, onOpenSettings: () {}, onCheck: () {}),
+            );
+            expectNoException(tester, 'the banner on ${entry.key}');
+            final rect = tester.getRect(find.byType(NuqatiPowerSaveBanner));
+            expect(rect.left, greaterThanOrEqualTo(0));
+            expect(rect.right, lessThanOrEqualTo(size.width));
+            expect(rect.width, lessThanOrEqualTo(math.max(600.0, size.width - 36) + 0.01));
+          });
+        }
+      }
+    }
+  });
 }

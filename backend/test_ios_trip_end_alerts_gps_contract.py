@@ -79,15 +79,16 @@ def test_the_recorder_tells_apart_why_a_fix_is_not_used():
     assert 'lastGpsState = "valid"' in process
 
 
-def test_on_the_iphone_the_gps_sign_follows_the_recorder_and_nothing_turns_it_orange_behind_its_back():
-    assert "setState((){if(Platform.isIOS)gpsReady=fresh;tripId=" in MAIN
+def test_the_gps_sign_follows_the_recorder_and_nothing_turns_it_orange_behind_its_back():
+    # iPhone and, since December 2026, Android: the recorder owns the GPS on both (test_driver_android_matches_ios_contract.py)
+    assert "setState((){gpsReady=fresh;tripId=" in MAIN
     assert "final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;" in MAIN
     watchdog = MAIN[MAIN.index(" void startGpsWatchdog(){"): MAIN.index(" Future<void> refreshInbox()") if " Future<void> refreshInbox()" in MAIN else None]
-    assert "if(!mounted||tripId==null||Platform.isIOS)return;" in watchdog
+    assert "if(!mounted||tripId==null||Platform.isIOS||Platform.isAndroid)return;" in watchdog
 
 
-def test_a_tap_on_the_sign_says_what_the_colour_means_on_the_iphone():
-    assert "onGpsTap:Platform.isIOS?showGpsExplanation:null" in MAIN
+def test_a_tap_on_the_sign_says_what_the_colour_means_on_the_iphone_and_on_android():
+    assert "onGpsTap:showGpsExplanation," in MAIN
     explanation = MAIN[MAIN.index(" void showGpsExplanation(){"): MAIN.index(" void startGpsWatchdog(){")]
     for needle in ("30 m or better", "15 seconds", "Privacy Mode is on", "Location is unavailable", "go outside or near a window"):
         assert needle in explanation, needle

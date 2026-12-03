@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the designs that only the iPhone had are on Android too
+
+Asked for: "apply all designs of the iOS to the Android, any changes for design layout".
+
+Both phones run one Flutter code base, so almost every screen was already the same (the maintenance and handover redesign, Settings, the driver card, the score ring, the page width and safe area). I went through every place where the code decided the look by platform; three designs were written for the iPhone only, and now Android has them:
+
+- **Home: Messages, My awards and the vehicle buttons behind the pull-down.** A slim handle shows the number of unread messages; pulling the list down (or pressing the handle) shows the three entries, swiping up hides them, choosing one hides them again. Android showed three plain buttons at the top. The list listens for the pull on the home and the Settings tab on both phones.
+- **The GPS sign in the driver card.** It can be tapped on Android now and says what its colour means (locked, waiting, jumping, privacy mode, location unavailable; the last one names Android's own setting, "All the time"). More important, it now follows the recorder's status (a fresh accepted fix in the last 15 seconds) like on the iPhone: on Android it was driven by a position stream that is not running there (the recorder owns the GPS), so the sign never turned green. For the same reason the app's own GPS watchdog, which would have turned the sign orange and written "GPS signal lost during trip" 20 seconds into a trip started from the app, no longer runs on Android.
+- **The orange banner while the phone's power saving is on**, on every screen once signed in: "Battery Saver is on" with the way to turn it off and an *Open Settings* button that opens Android's Battery Saver page, in English, Arabic and Urdu. It cannot be dismissed and goes away when Battery Saver is turned off. Android keeps its own one-time dialog and is not asked again every ten minutes (that stays an iPhone thing).
+- **Unchanged:** every iPhone screen and word (the banner without the new flag is the iPhone one); what is sent to the server; the Android recorder.
+- **Not copied, because it is not a design:** the iPhone's native notification handling with the app open, the geofence banner and the Swift recorder's own notices. Android phones show notifications with the app open by themselves. There is no iPhone-style start screen to copy: iOS uses the plain template one, and Android 11 and older still show a plain screen at start (listed before, not built).
+- Tests: `driver_app/test/driver_help_test.dart` (Android words in three languages, the banner and prompt, the shortcuts panel and the banner on 8 Android screens from 360x640 to a small tablet and sideways x 4 font sizes x English, Arabic and Urdu) and `backend/test_driver_android_matches_ios_contract.py` (no page decides its layout by platform, the GPS sign and watchdog, the power-saving banner; mutation-checked against the old sources); two older contract tests that pinned "Android unchanged" were updated.
+- Not proven here (no Flutter in this workspace): how it looks and feels on real Android phones, and that the GPS sign turns green on a real trip. CI compiles and renders it; the first Android build tells.
+
 ### Changed: Google Play releases go to closed testing, and a tested build can move to production without a rebuild
 
 Asked for: "for closed testing, not internal, to move to production".

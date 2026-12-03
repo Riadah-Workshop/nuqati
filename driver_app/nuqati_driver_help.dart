@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 // Pieces of the driver app that are tested on their own (driver_app/test/driver_help_test.dart) instead of inside main.dart:
-//   * the "pull down for Messages, My vehicle and My awards" panel of the iPhone home screen,
+//   * the "pull down for Messages, My vehicle and My awards" panel of the home screen (iPhone and Android),
 //   * the page padding that keeps one readable column on a wide screen (a phone held sideways),
-//   * the Low Power Mode banner and prompt (iPhone),
+//   * the Low Power Mode banner and prompt (iPhone) and the same banner for Battery Saver (Android),
 //   * how a workshop request finds the phone's position without asking the driver.
 // Nothing here has a fixed height or width taller or wider than the screen, so every piece follows the phone it runs on.
 
@@ -223,10 +223,11 @@ class NuqatiShortcutsPanel extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// Low Power Mode (iPhone)
+// Low Power Mode (iPhone) and Battery Saver (Android)
 
 /// What the banner and the prompt say. iOS cannot switch Low Power Mode off for the app (there is no such call, and Apple does not allow
-/// opening the Battery page of Settings), so the app asks the driver, shows how, and keeps asking while it is on.
+/// opening the Battery page of Settings), so the app asks the driver, shows how, and keeps asking while it is on. Android's Battery Saver
+/// does the same to background work, so the same banner (same look, same place) says it in Android's words.
 class NuqatiPowerSaveWords {
   const NuqatiPowerSaveWords({
     required this.title,
@@ -245,7 +246,27 @@ class NuqatiPowerSaveWords {
   final String later;
 }
 
-NuqatiPowerSaveWords nuqatiPowerSaveWords(String language) {
+NuqatiPowerSaveWords nuqatiPowerSaveWords(String language, {bool android = false}) {
+  if (android) {
+    return NuqatiPowerSaveWords(
+      title: nuqatiPick(language, 'Battery Saver is on', 'وضع توفير الطاقة مفعّل', 'بیٹری سیور آن ہے'),
+      message: nuqatiPick(
+        language,
+        'Battery Saver makes the phone pause background work, so Nuqati can miss trips and messages. Turn it off: Settings > Battery > Battery Saver, or from the quick settings.',
+        'يجعل وضع توفير الطاقة الهاتف يوقف العمل في الخلفية، فقد تفوت نقاطي رحلات ورسائل. أوقفه من الإعدادات > البطارية > توفير الطاقة، أو من الإعدادات السريعة.',
+        'بیٹری سیور فون کو پس منظر کا کام روکنے پر لگا دیتا ہے، اس لیے نقاطی سفر اور پیغامات سے محروم ہو سکتی ہے۔ اسے سیٹنگز > بیٹری > بیٹری سیور یا کوئیک سیٹنگز سے بند کریں۔',
+      ),
+      tip: nuqatiPick(
+        language,
+        'The name and place of this setting differ a little between phone makes.',
+        'يختلف اسم هذا الإعداد ومكانه قليلاً بين الهواتف.',
+        'اس سیٹنگ کا نام اور جگہ فون کے برانڈ کے مطابق تھوڑی مختلف ہو سکتی ہے۔',
+      ),
+      openSettings: nuqatiPick(language, 'Open Settings', 'فتح الإعدادات', 'سیٹنگز کھولیں'),
+      check: nuqatiPick(language, 'I turned it off', 'أوقفته', 'میں نے بند کر دیا'),
+      later: nuqatiPick(language, 'Later', 'لاحقاً', 'بعد میں'),
+    );
+  }
   return NuqatiPowerSaveWords(
     title: nuqatiPick(language, 'Low Power Mode is on', 'وضع الطاقة المنخفضة مفعّل', 'لو پاور موڈ آن ہے'),
     message: nuqatiPick(
@@ -266,22 +287,25 @@ NuqatiPowerSaveWords nuqatiPowerSaveWords(String language) {
   );
 }
 
-/// Shown at the top of every screen while Low Power Mode is on. It cannot be dismissed: it goes away when the mode is turned off.
+/// Shown at the top of every screen while Low Power Mode (iPhone) or Battery Saver ([android]) is on. It cannot be dismissed: it goes
+/// away when the mode is turned off.
 class NuqatiPowerSaveBanner extends StatelessWidget {
   const NuqatiPowerSaveBanner({
     super.key,
     required this.language,
     required this.onOpenSettings,
     required this.onCheck,
+    this.android = false,
   });
 
   final String language;
   final VoidCallback onOpenSettings;
   final VoidCallback onCheck;
+  final bool android;
 
   @override
   Widget build(BuildContext context) {
-    final words = nuqatiPowerSaveWords(language);
+    final words = nuqatiPowerSaveWords(language, android: android);
     return Directionality(
       textDirection: nuqatiDirection(language),
       child: Container(
@@ -349,8 +373,9 @@ Future<void> showNuqatiPowerSavePrompt(
   BuildContext context, {
   required String language,
   required VoidCallback onOpenSettings,
+  bool android = false,
 }) {
-  final words = nuqatiPowerSaveWords(language);
+  final words = nuqatiPowerSaveWords(language, android: android);
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
