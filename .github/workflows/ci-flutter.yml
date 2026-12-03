@@ -85,6 +85,13 @@ jobs:
       - name: Periodic maintenance page tests
         run: flutter test --no-pub test/vehicle_maintenance_test.dart
 
+      # The vehicle handover page and the building blocks it shares with the maintenance page (status banner, vehicle card, reminder row,
+      # step header, photo tiles and grid, toggle chips): the rules of what is left to do, the words in three languages, the page against a
+      # fake server and camera (receive, return, supervisor wait, offline, damage, missing equipment, engine photo) and the layout on small
+      # phones, large fonts, Arabic and Urdu.
+      - name: Vehicle handover page tests
+        run: flutter test --no-pub test/vehicle_handover_test.dart
+
       # The message inbox: what the phone announces and when (the cursor), the check against a fake server, the page (read one, read
       # all, errors) and the layout on small phones, large fonts, Arabic and Urdu.
       - name: Message inbox tests

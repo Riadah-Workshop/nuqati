@@ -438,6 +438,255 @@ void main() {
     });
   });
 
+  group('the reminders in plain words', () {
+    Map<String, dynamic> sched(String type, String status, num? remaining) => <String, dynamic>{
+          'service_type': type,
+          'status': status,
+          'remaining_km': remaining,
+          'interval_km': 10000,
+          'last_service_km': 80000,
+          'current_odometer_km': 84000,
+          'next_due_km': 90000,
+          'warning_before_km': 1000,
+        };
+    final arabic = RegExp(r'[؀-ۿ]');
+
+    test('every status gets one of the four levels, and the colours are the same everywhere', () {
+      expect(scheduleLevel('OK'), NuqatiLevel.ok);
+      expect(scheduleLevel('DUE_SOON'), NuqatiLevel.soon);
+      expect(scheduleLevel('OVERDUE'), NuqatiLevel.overdue);
+      expect(scheduleLevel('UNKNOWN'), NuqatiLevel.info);
+      expect(warrantyLevel('active'), NuqatiLevel.ok);
+      expect(warrantyLevel('expiring'), NuqatiLevel.soon);
+      expect(warrantyLevel('expired'), NuqatiLevel.overdue);
+      expect(warrantyLevel('none'), NuqatiLevel.info);
+      expect({for (final level in NuqatiLevel.values) nuqatiLevelColor(level)}.length, NuqatiLevel.values.length);
+    });
+
+    test('the bar shows how much of the interval is driven, from 0 to 1, and nothing without numbers', () {
+      expect(serviceProgress(sched('ENGINE_OIL', 'OK', 6000)), closeTo(0.4, 0.0001));
+      final overdue = sched('SPARK_PLUGS', 'OVERDUE', -4000)
+        ..['interval_km'] = 30000
+        ..['last_service_km'] = 50000;
+      expect(serviceProgress(overdue), 1.0, reason: 'more than the whole interval is a full bar, not a bar that runs out of its frame');
+      expect(serviceProgress(sched('X', 'OK', 1)..['current_odometer_km'] = 79000), 0.0, reason: 'never below empty');
+      expect(serviceProgress(sched('X', 'UNKNOWN', null)..['last_service_km'] = null), isNull);
+      expect(serviceProgress(sched('X', 'OK', 1)..['interval_km'] = 0), isNull);
+      expect(serviceProgress(<String, dynamic>{}), isNull);
+    });
+
+    test('what is left is one short sentence in each language', () {
+      expect(remainingText('en', 6000), '6,000 km left');
+      expect(remainingText('en', -4000), 'Overdue by 4,000 km');
+      expect(remainingText('en', 0), 'Overdue by 0 km', reason: 'exactly at the limit counts as due now');
+      expect(remainingText('en', null), 'Enter the odometer to see this');
+      expect(remainingText('ar', 6000), contains('كم'));
+      expect(remainingText('ar', -4000), contains('متأخرة'));
+      expect(remainingText('ur', 6000), contains('کلومیٹر'));
+      expect(remainingText('ur', -4000), contains('تاخیر'));
+      expect(arabic.hasMatch(remainingText('ar', null)), isTrue);
+      expect(arabic.hasMatch(remainingText('ur', null)), isTrue);
+    });
+
+    test('the most urgent comes first: overdue, due soon, fine, unknown; the nearest first inside a group; the input is left alone', () {
+      final input = [
+        sched('A_OK_FAR', 'OK', 6000),
+        sched('B_UNKNOWN', 'UNKNOWN', null),
+        sched('C_OVERDUE', 'OVERDUE', -100),
+        sched('D_SOON', 'DUE_SOON', 500),
+        sched('E_OK_NEAR', 'OK', 2000),
+        sched('F_OVERDUE_MORE', 'OVERDUE', -4000),
+      ];
+      final sorted = sortSchedules(input).map((s) => s['service_type']).toList();
+      expect(sorted, ['F_OVERDUE_MORE', 'C_OVERDUE', 'D_SOON', 'E_OK_NEAR', 'A_OK_FAR', 'B_UNKNOWN']);
+      expect(input.first['service_type'], 'A_OK_FAR');
+    });
+
+    test('the answer at the top of the page', () {
+      expect(maintenanceSummary('en', const []), isNull);
+
+      final one = maintenanceSummary('en', [sched('ENGINE_OIL', 'OK', 6000), sched('SPARK_PLUGS', 'OVERDUE', -4000)])!;
+      expect(one.level, NuqatiLevel.overdue);
+      expect(one.title, 'Overdue: Spark plugs');
+      expect(one.subtitle, 'Overdue by 4,000 km');
+
+      final two = maintenanceSummary('en', [sched('ENGINE_OIL', 'OVERDUE', -100), sched('SPARK_PLUGS', 'OVERDUE', -4000), sched('TRANSMISSION_OIL', 'OK', 9000)])!;
+      expect(two.level, NuqatiLevel.overdue);
+      expect(two.title, '2 services are overdue');
+      expect(two.subtitle, contains('Engine oil'));
+      expect(two.subtitle, contains('Spark plugs'));
+
+      final soon = maintenanceSummary('en', [sched('ENGINE_OIL', 'DUE_SOON', 800), sched('SPARK_PLUGS', 'OK', 9000)])!;
+      expect(soon.level, NuqatiLevel.soon);
+      expect(soon.title, 'Due soon: Engine oil');
+      expect(soon.subtitle, '800 km left');
+
+      final soonMany = maintenanceSummary('en', [sched('ENGINE_OIL', 'DUE_SOON', 800), sched('SPARK_PLUGS', 'DUE_SOON', 900)])!;
+      expect(soonMany.title, '2 services are due soon');
+
+      final fine = maintenanceSummary('en', [sched('ENGINE_OIL', 'OK', 6000), sched('SPARK_PLUGS', 'OK', 9000)])!;
+      expect(fine.level, NuqatiLevel.ok);
+      expect(fine.title, 'All services are up to date');
+      expect(fine.subtitle, 'Next: Engine oil in 6,000 km');
+
+      final unknown = maintenanceSummary('en', [sched('ENGINE_OIL', 'UNKNOWN', null)])!;
+      expect(unknown.level, NuqatiLevel.info);
+      expect(unknown.title, 'Waiting for the odometer reading');
+    });
+
+    test('the same answers exist in Arabic and Urdu', () {
+      for (final language in ['ar', 'ur']) {
+        for (final schedules in [
+          [sched('ENGINE_OIL', 'OVERDUE', -4000)],
+          [sched('ENGINE_OIL', 'OVERDUE', -4000), sched('SPARK_PLUGS', 'OVERDUE', -5000)],
+          [sched('ENGINE_OIL', 'DUE_SOON', 500)],
+          [sched('ENGINE_OIL', 'DUE_SOON', 500), sched('SPARK_PLUGS', 'DUE_SOON', 600)],
+          [sched('ENGINE_OIL', 'OK', 6000)],
+          [sched('ENGINE_OIL', 'UNKNOWN', null)],
+        ]) {
+          final summary = maintenanceSummary(language, schedules)!;
+          expect(arabic.hasMatch(summary.title), isTrue, reason: '$language ${summary.title}');
+          expect(summary.title, isNot(contains('services')), reason: language);
+        }
+      }
+    });
+  });
+
+  group('the page is read top to bottom: vehicle, answer, reminders, then the rare actions', () {
+    Map<String, dynamic> manyRecords(int count) {
+      final data = sampleHistory();
+      data['records'] = [
+        for (var i = 0; i < count; i++)
+          <String, dynamic>{
+            'id': 21 + i,
+            'vehicle_id': 7,
+            'kind': i.isEven ? 'BATTERY' : 'TYRES',
+            'odometer_km': 70000 + i * 1000,
+            'serviced_on': '2026-0${9 - i}-01',
+            'warranty_months': null,
+            'warranty_until': null,
+            'warranty_status': 'none',
+            'detail': '',
+            'files': 0,
+            'invoices': 1,
+            'needs_invoice': false,
+            'recorded_by_role': 'driver',
+            'created_at': '2026-09-01T08:00:00Z',
+            'voided': false,
+            'mine': true,
+          },
+      ];
+      return data;
+    }
+
+    testWidgets('the answer is a banner in the colour of the worst reminder', (tester) async {
+      await pumpPage(tester, FakeService());
+      final banner = tester.widget<NuqatiStatusBanner>(find.byKey(const Key('summary')));
+      expect(banner.level, NuqatiLevel.overdue);
+      expect(banner.title, 'Overdue: Spark plugs');
+
+      final fine = sampleHistory();
+      fine['schedules'] = [
+        {'service_type': 'ENGINE_OIL', 'interval_km': 10000, 'last_service_km': 80000, 'next_due_km': 90000, 'current_odometer_km': 84000, 'remaining_km': 6000, 'status': 'OK'},
+      ];
+      await pumpPage(tester, FakeService(data: fine));
+      expect(tester.widget<NuqatiStatusBanner>(find.byKey(const Key('summary'))).level, NuqatiLevel.ok);
+      expect(find.text('All services are up to date'), findsOneWidget);
+    });
+
+    testWidgets('reminders show what is left in km and a progress bar, the overdue one first', (tester) async {
+      await pumpPage(tester, FakeService());
+      expect(find.text('6,000 km left'), findsOneWidget);
+      expect(find.text('Overdue by 4,000 km'), findsWidgets, reason: 'in the banner and in the reminder');
+      expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+      expect(tester.getTopLeft(find.text('Spark plugs')).dy, lessThan(tester.getTopLeft(find.text('Engine oil')).dy));
+    });
+
+    testWidgets('the order on the screen', (tester) async {
+      await pumpPage(tester, FakeService());
+      final vehicle = tester.getTopLeft(find.text('ABC 1234')).dy;
+      final banner = tester.getTopLeft(find.byKey(const Key('summary'))).dy;
+      final reminders = tester.getTopLeft(find.text('Service reminders')).dy;
+      final actions = tester.getTopLeft(find.byKey(const Key('add-battery'))).dy;
+      final history = tester.getTopLeft(find.text('Service history')).dy;
+      expect(vehicle, lessThan(banner));
+      expect(banner, lessThan(reminders));
+      expect(reminders, lessThan(actions));
+      expect(actions, lessThan(history));
+    });
+
+    testWidgets('new battery and new tyres are two tiles side by side, about the same size', (tester) async {
+      await pumpPage(tester, FakeService());
+      final battery = tester.getRect(find.byKey(const Key('add-battery')));
+      final tyres = tester.getRect(find.byKey(const Key('add-tyres')));
+      expect(battery.top, tyres.top);
+      expect(battery.height, tyres.height);
+      expect((battery.width - tyres.width).abs(), lessThan(1));
+      expect(battery.left, isNot(tyres.left));
+      expect(battery.height, greaterThanOrEqualTo(48), reason: 'big enough for a thumb');
+    });
+
+    testWidgets('the history shows the newest three; "Show all" shows the rest and "Show fewer" folds it again', (tester) async {
+      await pumpPage(tester, FakeService(data: manyRecords(5)));
+      for (final id in [21, 22, 23]) {
+        expect(find.byKey(Key('add-invoice-$id')), findsOneWidget, reason: 'his own newest records');
+      }
+      for (final id in [24, 25]) {
+        expect(find.byKey(Key('add-invoice-$id')), findsNothing, reason: 'older records are folded');
+      }
+      expect(find.textContaining('2026-09-01'), findsOneWidget);
+      expect(find.textContaining('2026-08-01'), findsOneWidget);
+      expect(find.textContaining('2026-07-01'), findsOneWidget);
+      expect(find.textContaining('2026-06-01'), findsNothing);
+      expect(find.textContaining('2026-05-01'), findsNothing);
+      expect(find.text('Show all (5)'), findsOneWidget);
+      await tapKey(tester, 'toggle-history');
+      expect(find.textContaining('2026-06-01'), findsOneWidget);
+      expect(find.textContaining('2026-05-01'), findsOneWidget);
+      expect(find.text('Show fewer'), findsOneWidget);
+      await tapKey(tester, 'toggle-history');
+      expect(find.textContaining('2026-05-01'), findsNothing);
+    });
+
+    testWidgets('three records or fewer have nothing to fold', (tester) async {
+      await pumpPage(tester, FakeService(data: manyRecords(3)));
+      expect(find.byKey(const Key('toggle-history')), findsNothing);
+    });
+
+    testWidgets('a record that needs an invoice is marked, and the button to add it is right there', (tester) async {
+      await pumpPage(tester, FakeService());
+      expect(find.text('Needs invoice'), findsOneWidget);
+      expect(find.byKey(const Key('add-invoice-11')), findsOneWidget);
+    });
+
+    testWidgets('the "online only" note is a quiet line at the bottom, not a headline', (tester) async {
+      await pumpPage(tester, FakeService());
+      expect(find.text('ONLINE ONLY · verified with Nuqati'), findsNothing);
+      expect(find.text('Online only · verified with Nuqati'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Online only · verified with Nuqati')).dy, greaterThan(tester.getTopLeft(find.text('Service history')).dy));
+    });
+
+    testWidgets('arabic and urdu say the answer in their own words', (tester) async {
+      await pumpPage(tester, FakeService(), language: 'ar');
+      expect(find.textContaining('متأخرة'), findsWidgets);
+      expect(find.text('Overdue: Spark plugs'), findsNothing);
+      await pumpPage(tester, FakeService(), language: 'ur');
+      expect(find.textContaining('تاخیر'), findsWidgets);
+    });
+
+    testWidgets('long histories and long lists never overflow on a small phone at a large font', (tester) async {
+      for (final size in const [Size(280, 4000), Size(360, 4000)]) {
+        for (final scale in const [1.0, 1.35, 2.0]) {
+          for (final language in const ['en', 'ar', 'ur']) {
+            await pumpPage(tester, FakeService(data: manyRecords(6)), language: language, size: size, fontScale: scale);
+            await tapKey(tester, 'toggle-history');
+            expect(tester.takeException(), isNull, reason: '${size.width.toInt()}px x$scale $language');
+          }
+        }
+      }
+    });
+  });
+
   group('the new battery / new tyres form', () {
     Future<void> openBattery(WidgetTester tester, FakeService service, {String language = 'en'}) async {
       await pumpPage(tester, service, language: language);

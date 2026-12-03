@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'nuqati_adaptive.dart';
 import 'nuqati_network.dart';
 
 const Color _navy = Color(0xff0d1d2c);
@@ -76,6 +77,118 @@ String scheduleStatusName(String language, String status) {
 String formatKm(num? value) {
   if (value == null) return '—';
   return value.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => ',');
+}
+
+/// The colour level of a service reminder's status word.
+NuqatiLevel scheduleLevel(String status) {
+  switch (status) {
+    case 'OK':
+      return NuqatiLevel.ok;
+    case 'DUE_SOON':
+      return NuqatiLevel.soon;
+    case 'OVERDUE':
+      return NuqatiLevel.overdue;
+    default:
+      return NuqatiLevel.info;
+  }
+}
+
+/// The colour level of a warranty's status word.
+NuqatiLevel warrantyLevel(String status) {
+  switch (status) {
+    case 'active':
+      return NuqatiLevel.ok;
+    case 'expiring':
+      return NuqatiLevel.soon;
+    case 'expired':
+      return NuqatiLevel.overdue;
+    default:
+      return NuqatiLevel.info;
+  }
+}
+
+/// How much of a service interval has been driven, 0 to 1 (a bar): null when the reminder has no usable numbers.
+double? serviceProgress(Map<String, dynamic> schedule) {
+  final interval = _num(schedule['interval_km']);
+  final last = _num(schedule['last_service_km']);
+  final current = _num(schedule['current_odometer_km']);
+  if (interval == null || interval <= 0 || last == null || current == null) return null;
+  return ((current - last) / interval).clamp(0.0, 1.0).toDouble();
+}
+
+/// "8,027 km left" / "Overdue by 4,000 km": the one number a driver needs from a reminder.
+String remainingText(String language, num? remaining) {
+  String t(String en, String ar, [String? ur]) => maintenanceText(language, en, ar, ur);
+  if (remaining == null) return t('Enter the odometer to see this', 'أدخل العداد لعرض هذا', 'یہ دیکھنے کے لیے اوڈومیٹر درج کریں');
+  final km = formatKm(remaining.abs());
+  if (remaining <= 0) return t('Overdue by $km km', 'متأخرة بمقدار $km كم', '$km کلومیٹر کی تاخیر');
+  return t('$km km left', 'المتبقي $km كم', '$km کلومیٹر باقی');
+}
+
+/// Most urgent first: overdue, then due soon, then fine, then unknown; inside a group the one with the least distance left first.
+List<Map<String, dynamic>> sortSchedules(List<Map<String, dynamic>> schedules) {
+  int rank(Map<String, dynamic> s) {
+    switch ('${s['status']}') {
+      case 'OVERDUE':
+        return 0;
+      case 'DUE_SOON':
+        return 1;
+      case 'OK':
+        return 2;
+      default:
+        return 3;
+    }
+  }
+
+  final sorted = List<Map<String, dynamic>>.of(schedules);
+  sorted.sort((a, b) {
+    final byRank = rank(a).compareTo(rank(b));
+    if (byRank != 0) return byRank;
+    return (_num(a['remaining_km']) ?? double.infinity).compareTo(_num(b['remaining_km']) ?? double.infinity);
+  });
+  return sorted;
+}
+
+/// The one answer at the top of the page.
+class MaintenanceSummary {
+  const MaintenanceSummary(this.level, this.title, this.subtitle);
+  final NuqatiLevel level;
+  final String title;
+  final String? subtitle;
+}
+
+/// "All services are up to date" / "Engine oil is overdue" / "2 services are due soon", with the nearest one named. Null when there
+/// are no reminders at all.
+MaintenanceSummary? maintenanceSummary(String language, List<Map<String, dynamic>> schedules) {
+  if (schedules.isEmpty) return null;
+  String t(String en, String ar, [String? ur]) => maintenanceText(language, en, ar, ur);
+  String name(Map<String, dynamic> s) => serviceKindName(language, '${s['service_type']}');
+  final sorted = sortSchedules(schedules);
+  final overdue = sorted.where((s) => s['status'] == 'OVERDUE').toList();
+  final soon = sorted.where((s) => s['status'] == 'DUE_SOON').toList();
+  final known = sorted.where((s) => s['status'] == 'OK').toList();
+  if (overdue.isNotEmpty) {
+    final names = overdue.take(3).map(name).join(' · ');
+    if (overdue.length == 1) {
+      return MaintenanceSummary(NuqatiLevel.overdue, t('Overdue: ${name(overdue.first)}', 'متأخرة: ${name(overdue.first)}', 'تاخیر: ${name(overdue.first)}'), remainingText(language, _num(overdue.first['remaining_km'])));
+    }
+    return MaintenanceSummary(NuqatiLevel.overdue, t('${overdue.length} services are overdue', '${overdue.length} صيانات متأخرة', '${overdue.length} سروسز کا وقت گزر چکا'), names);
+  }
+  if (soon.isNotEmpty) {
+    if (soon.length == 1) {
+      return MaintenanceSummary(NuqatiLevel.soon, t('Due soon: ${name(soon.first)}', 'قريبة: ${name(soon.first)}', 'جلد واجب: ${name(soon.first)}'), remainingText(language, _num(soon.first['remaining_km'])));
+    }
+    return MaintenanceSummary(NuqatiLevel.soon, t('${soon.length} services are due soon', '${soon.length} صيانات قريبة', '${soon.length} سروسز جلد واجب ہیں'), soon.take(3).map(name).join(' · '));
+  }
+  if (known.isEmpty) {
+    return MaintenanceSummary(NuqatiLevel.info, t('Waiting for the odometer reading', 'بانتظار قراءة العداد', 'اوڈومیٹر ریڈنگ کا انتظار'), null);
+  }
+  final next = known.first;
+  final km = formatKm(_num(next['remaining_km']));
+  return MaintenanceSummary(
+      NuqatiLevel.ok,
+      t('All services are up to date', 'جميع الصيانات في موعدها', 'تمام سروسز وقت پر ہیں'),
+      t('Next: ${name(next)} in $km km', 'التالي: ${name(next)} بعد $km كم', 'اگلی: ${name(next)} — $km کلومیٹر بعد'));
 }
 
 String isoDay(DateTime day) =>
@@ -299,12 +412,6 @@ Widget _heading(String text) => Padding(
       child: Text(text, style: const TextStyle(color: _lime, fontSize: 16, fontWeight: FontWeight.bold)),
     );
 
-Widget _chip(String text, Color color) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(border: Border.all(color: color), borderRadius: BorderRadius.circular(20)),
-      child: Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
-    );
-
 /// A wide button whose label wraps instead of overflowing, on a small phone and at a large font size.
 Widget _bigButton({required IconData icon, required String label, required VoidCallback? onPressed, bool primary = true, Key? key}) {
   return ElevatedButton(
@@ -347,22 +454,6 @@ Widget _rowButton({required Key key, required IconData icon, required String lab
       ],
     ),
   );
-}
-
-Color _statusColor(String status) {
-  switch (status) {
-    case 'OK':
-    case 'active':
-      return _lime;
-    case 'DUE_SOON':
-    case 'expiring':
-      return Colors.orangeAccent;
-    case 'OVERDUE':
-    case 'expired':
-      return Colors.redAccent;
-    default:
-      return Colors.white70;
-  }
 }
 
 IconData _kindIcon(String kind) {
@@ -553,23 +644,32 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
 
   Widget vehiclePanel() {
     final vehicle = _map(data?['vehicle']);
-    final model = '${vehicle['make_model'] ?? ''}';
-    return _panel(Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(t('Your vehicle', 'مركبتك', 'آپ کی گاڑی'), style: const TextStyle(color: _lime, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 6),
-        Text('${vehicle['plate_number'] ?? ''}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-        if (model.isNotEmpty) Text(model, style: const TextStyle(color: Colors.white70)),
-        const SizedBox(height: 6),
-        Text('${t('Current odometer', 'العداد الحالي', 'موجودہ اوڈومیٹر')}: ${formatKm(_num(vehicle['odometer_km']))} ${t('km', 'كم', 'کلومیٹر')}',
-            style: const TextStyle(color: Colors.white)),
-      ],
-    ));
+    return NuqatiVehicleCard(
+      caption: t('Your vehicle', 'مركبتك', 'آپ کی گاڑی'),
+      plate: '${vehicle['plate_number'] ?? ''}',
+      model: '${vehicle['make_model'] ?? ''}',
+      odometerLabel: t('Odometer', 'العداد', 'اوڈومیٹر'),
+      odometer: '${formatKm(_num(vehicle['odometer_km']))} ${t('km', 'كم', 'کلومیٹر')}',
+    );
   }
 
+  Widget summaryBanner() {
+    final summary = maintenanceSummary(widget.language, _maps(data?['schedules']));
+    if (summary == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: NuqatiStatusBanner(key: const Key('summary'), level: summary.level, title: summary.title, subtitle: summary.subtitle),
+    );
+  }
+
+  /// "I changed the battery / the tyres": two tiles side by side. Rarely needed, so it comes after the reminders, and small.
   Widget addButtons() {
     final kinds = (data?['can_add'] is List) ? List<String>.from((data!['can_add'] as List).map((e) => '$e')) : <String>['BATTERY', 'TYRES'];
+    final tiles = <Widget>[
+      if (kinds.contains('BATTERY')) _changeTile(key: const Key('add-battery'), kind: 'BATTERY', onTap: busy ? null : () => openForm('BATTERY')),
+      if (kinds.contains('TYRES')) _changeTile(key: const Key('add-tyres'), kind: 'TYRES', onTap: busy ? null : () => openForm('TYRES')),
+    ];
+    if (tiles.isEmpty) return const SizedBox.shrink();
     return _panel(Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -577,25 +677,52 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
         Text(
             t('Add the invoice and the warranty with the current odometer reading.',
                 'أضف الفاتورة والضمان مع قراءة العداد الحالية.', 'انوائس اور وارنٹی موجودہ اوڈومیٹر ریڈنگ کے ساتھ شامل کریں۔'),
-            style: const TextStyle(color: Colors.white70, fontSize: 13)),
-        const SizedBox(height: 10),
-        if (kinds.contains('BATTERY'))
-          _bigButton(
-            key: const Key('add-battery'),
-            icon: Icons.battery_charging_full,
-            label: t('New battery · invoice / warranty', 'بطارية جديدة · فاتورة / ضمان', 'نئی بیٹری · انوائس / وارنٹی'),
-            onPressed: busy ? null : () => openForm('BATTERY'),
+            style: const TextStyle(color: Colors.white70, fontSize: 13.5)),
+        const SizedBox(height: 12),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < tiles.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: tiles[i]),
+              ],
+            ],
           ),
-        if (kinds.contains('BATTERY') && kinds.contains('TYRES')) const SizedBox(height: 8),
-        if (kinds.contains('TYRES'))
-          _bigButton(
-            key: const Key('add-tyres'),
-            icon: Icons.album,
-            label: t('New tyres · invoice / warranty', 'إطارات جديدة · فاتورة / ضمان', 'نئے ٹائر · انوائس / وارنٹی'),
-            onPressed: busy ? null : () => openForm('TYRES'),
-          ),
+        ),
       ],
     ));
+  }
+
+  Widget _changeTile({required Key key, required String kind, required VoidCallback? onTap}) {
+    return Material(
+      color: _lime,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(_kindIcon(kind), color: _navy, size: 30),
+              const SizedBox(height: 6),
+              Text(
+                  kind == 'BATTERY'
+                      ? t('New battery', 'بطارية جديدة', 'نئی بیٹری')
+                      : t('New tyres', 'إطارات جديدة', 'نئے ٹائر'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: _navy, fontSize: 16, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 2),
+              Text(t('invoice · warranty', 'فاتورة · ضمان', 'انوائس · وارنٹی'),
+                  textAlign: TextAlign.center, style: const TextStyle(color: Color(0xff2d4a12), fontSize: 12.5, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget warrantyPanel() {
@@ -605,42 +732,53 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _heading(t('Warranties', 'الضمانات', 'وارنٹیاں')),
-        for (final w in warranties)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              '${serviceKindName(widget.language, '${w['kind']}')}: ${t('until', 'حتى', 'تک')} ${w['warranty_until']} · ${warrantyStatusName(widget.language, '${w['status']}')}',
-              style: TextStyle(color: _statusColor('${w['status']}')),
-            ),
+        for (var i = 0; i < warranties.length; i++) ...[
+          if (i > 0) const Divider(color: Colors.white12, height: 18),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(_kindIcon('${warranties[i]['kind']}'), color: nuqatiLevelColor(warrantyLevel('${warranties[i]['status']}')), size: 24),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(serviceKindName(widget.language, '${warranties[i]['kind']}'),
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      Text('${t('until', 'حتى', 'تک')} ${warranties[i]['warranty_until']}', style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                      NuqatiChip(text: warrantyStatusName(widget.language, '${warranties[i]['status']}'), color: nuqatiLevelColor(warrantyLevel('${warranties[i]['status']}'))),
+                    ]),
+                  ],
+                ),
+              ),
+            ],
           ),
+        ],
       ],
     ));
   }
 
   Widget schedulesPanel() {
-    final schedules = _maps(data?['schedules']);
+    final schedules = sortSchedules(_maps(data?['schedules']));
     if (schedules.isEmpty) return const SizedBox.shrink();
     return _panel(Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _heading(t('Service reminders', 'تذكيرات الصيانة', 'سروس کی یاد دہانیاں')),
-        for (final s in schedules)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(serviceKindName(widget.language, '${s['service_type']}'),
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 2),
-                Text(
-                    '${t('Next due', 'الموعد القادم', 'اگلی بار')}: ${formatKm(_num(s['next_due_km']))} ${t('km', 'كم', 'کلومیٹر')} · ${t('Remaining', 'المتبقي', 'باقی')}: ${formatKm(_num(s['remaining_km']))} ${t('km', 'كم', 'کلومیٹر')}',
-                    style: const TextStyle(color: Colors.white70, fontSize: 13)),
-                const SizedBox(height: 4),
-                _chip(scheduleStatusName(widget.language, '${s['status']}'), _statusColor('${s['status']}')),
-              ],
-            ),
+        for (var i = 0; i < schedules.length; i++) ...[
+          if (i > 0) const Divider(color: Colors.white12, height: 22),
+          NuqatiReminderRow(
+            icon: _kindIcon('${schedules[i]['service_type']}'),
+            name: serviceKindName(widget.language, '${schedules[i]['service_type']}'),
+            status: scheduleStatusName(widget.language, '${schedules[i]['status']}'),
+            level: scheduleLevel('${schedules[i]['status']}'),
+            remaining: remainingText(widget.language, _num(schedules[i]['remaining_km'])),
+            detail: '${t('Due at', 'موعده عند', 'واجب ہونے پر')} ${formatKm(_num(schedules[i]['next_due_km']))} ${t('km', 'كم', 'کلومیٹر')}',
+            progress: serviceProgress(schedules[i]),
           ),
+        ],
       ],
     ));
   }
@@ -654,57 +792,84 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
     final until = record['warranty_until'];
     final status = '${record['warranty_status']}';
     final note = '${record['detail'] ?? ''}';
-    return _panel(Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          Icon(_kindIcon(kind), color: _lime),
-          const SizedBox(width: 8),
-          Expanded(
-              child: Text(serviceKindName(widget.language, kind),
-                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold))),
-        ]),
-        const SizedBox(height: 4),
-        Text('${record['serviced_on']} · ${formatKm(_num(record['odometer_km']))} ${t('km', 'كم', 'کلومیٹر')}',
-            style: const TextStyle(color: Colors.white)),
-        if (until != null)
-          Text('${t('Warranty until', 'الضمان حتى', 'وارنٹی تک')} $until · ${warrantyStatusName(widget.language, status)}',
-              style: TextStyle(color: _statusColor(status))),
-        if (note.isNotEmpty) Text(note, style: const TextStyle(color: Colors.white70)),
-        const SizedBox(height: 6),
-        Wrap(spacing: 8, runSpacing: 6, children: [
-          if (needsInvoice)
-            _chip(t('Needs invoice', 'بلا فاتورة', 'انوائس چاہیے'), Colors.orangeAccent)
-          else if (invoices > 0)
-            _chip(t('Invoice attached', 'الفاتورة مرفقة', 'انوائس لگی ہے'), _lime),
-          if (record['recorded_by_role'] != 'driver') _chip(t('Recorded by the company', 'سجّلتها الشركة', 'کمپنی نے درج کیا'), Colors.white70),
-        ]),
-        if (mine && files < 6) ...[
+    final attention = needsInvoice && mine;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: _blue,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: attention ? nuqatiLevelColor(NuqatiLevel.soon).withOpacity(0.7) : Colors.white12, width: attention ? 1.6 : 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: _lime.withOpacity(0.14)),
+              child: Icon(_kindIcon(kind), color: _lime, size: 21),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(serviceKindName(widget.language, kind), style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text('${record['serviced_on']} · ${formatKm(_num(record['odometer_km']))} ${t('km', 'كم', 'کلومیٹر')}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 14)),
+              ]),
+            ),
+          ]),
+          if (until != null) ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text('${t('Warranty until', 'الضمان حتى', 'وارنٹی تک')} $until', style: const TextStyle(color: Colors.white70, fontSize: 14)),
+              NuqatiChip(text: warrantyStatusName(widget.language, status), color: nuqatiLevelColor(warrantyLevel(status))),
+            ]),
+          ],
+          if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(note, style: const TextStyle(color: Colors.white70))),
           const SizedBox(height: 8),
-          _rowButton(
-            key: Key('add-invoice-${record['id']}'),
-            icon: Icons.camera_alt,
-            label: t('Add invoice / warranty photo', 'إضافة صورة فاتورة / ضمان', 'انوائس / وارنٹی کی تصویر شامل کریں'),
-            onPressed: busy ? null : () => addInvoiceLater(record),
-          ),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            if (needsInvoice)
+              NuqatiChip(text: t('Needs invoice', 'بلا فاتورة', 'انوائس چاہیے'), color: nuqatiLevelColor(NuqatiLevel.soon), icon: Icons.receipt_long_outlined)
+            else if (invoices > 0)
+              NuqatiChip(text: t('Invoice attached', 'الفاتورة مرفقة', 'انوائس لگی ہے'), color: _lime, icon: Icons.check_rounded),
+            if (record['recorded_by_role'] != 'driver')
+              NuqatiChip(text: t('Recorded by the company', 'سجّلتها الشركة', 'کمپنی نے درج کیا'), color: Colors.white70),
+          ]),
+          if (mine && files < 6) ...[
+            const SizedBox(height: 10),
+            _rowButton(
+              key: Key('add-invoice-${record['id']}'),
+              icon: Icons.camera_alt,
+              label: t('Add invoice / warranty photo', 'إضافة صورة فاتورة / ضمان', 'انوائس / وارنٹی کی تصویر شامل کریں'),
+              onPressed: busy ? null : () => addInvoiceLater(record),
+            ),
+          ],
+          // The papers belong to the vehicle: the driver who has it now opens the invoices and warranty cards of every record,
+          // whoever made it. Only his own records can get new files (the server enforces both).
+          if (files > 0) ...[
+            const SizedBox(height: 6),
+            _rowButton(
+              key: Key('view-files-${record['id']}'),
+              icon: Icons.photo_library_outlined,
+              label: t('View invoice and warranty files', 'عرض ملفات الفاتورة والضمان', 'انوائس اور وارنٹی فائلیں دیکھیں'),
+              onPressed: busy ? null : () => viewFiles(record),
+            ),
+          ],
         ],
-        // The papers belong to the vehicle: the driver who has it now opens the invoices and warranty cards of every record,
-        // whoever made it. Only his own records can get new files (the server enforces both).
-        if (files > 0) ...[
-          const SizedBox(height: 6),
-          _rowButton(
-            key: Key('view-files-${record['id']}'),
-            icon: Icons.photo_library_outlined,
-            label: t('View invoice and warranty files', 'عرض ملفات الفاتورة والضمان', 'انوائس اور وارنٹی فائلیں دیکھیں'),
-            onPressed: busy ? null : () => viewFiles(record),
-          ),
-        ],
-      ],
-    ));
+      ),
+    );
   }
+
+  /// The newest three records; the rest behind "Show all".
+  static const int shortHistory = 3;
+  bool showAllHistory = false;
 
   Widget historyPanel() {
     final records = _maps(data?['records']);
+    final shown = showAllHistory ? records : records.take(shortHistory).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -715,7 +880,17 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
                   'لا يوجد شيء مسجل بعد. عند تغيير البطارية أو الإطارات أضفها من الأعلى.',
                   'ابھی کچھ درج نہیں۔ بیٹری یا ٹائر بدلنے پر اوپر سے شامل کریں۔'),
               style: const TextStyle(color: Colors.white70))),
-        for (final record in records) recordCard(record),
+        for (final record in shown) recordCard(record),
+        if (records.length > shortHistory)
+          TextButton(
+            key: const Key('toggle-history'),
+            onPressed: () => setState(() => showAllHistory = !showAllHistory),
+            child: Text(
+                showAllHistory
+                    ? t('Show fewer', 'عرض أقل', 'کم دکھائیں')
+                    : t('Show all (${records.length})', 'عرض الكل (${records.length})', 'سب دکھائیں (${records.length})'),
+                style: const TextStyle(color: _lime, fontSize: 15, fontWeight: FontWeight.w800)),
+          ),
       ],
     );
   }
@@ -742,9 +917,6 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(t('ONLINE ONLY · verified with Nuqati', 'يتطلب الإنترنت · تحقق مباشر من الخادم', 'صرف انٹرنیٹ پر'),
-                style: const TextStyle(color: _lime, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
             if (loading && data == null) const Center(child: CircularProgressIndicator(color: _lime)),
             if (loading && data != null) const Padding(padding: EdgeInsets.only(bottom: 10), child: LinearProgressIndicator(color: _lime)),
             if (message.isNotEmpty)
@@ -770,10 +942,22 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
               )),
             if (data != null) ...[
               vehiclePanel(),
+              const SizedBox(height: 12),
+              summaryBanner(),
+              schedulesPanel(),
               addButtons(),
               warrantyPanel(),
-              schedulesPanel(),
               historyPanel(),
+              const SizedBox(height: 4),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Icon(Icons.cloud_done_outlined, size: 16, color: Colors.white38),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(t('Online only · verified with Nuqati', 'يتطلب الإنترنت · تحقق مباشر من الخادم', 'صرف انٹرنیٹ پر'),
+                      textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 12.5)),
+                ),
+              ]),
+              const SizedBox(height: 8),
             ],
           ],
         ),

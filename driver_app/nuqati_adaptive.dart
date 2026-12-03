@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -1176,6 +1177,466 @@ class NuqatiActionTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// How serious something is: the colour of a banner, a bar or a chip. The same four colours on every screen, so a driver learns them once:
+/// green = fine, amber = soon, red = now, blue = for your information.
+enum NuqatiLevel { ok, soon, overdue, info }
+
+Color nuqatiLevelColor(NuqatiLevel level) {
+  switch (level) {
+    case NuqatiLevel.ok:
+      return const Color(0xffc3ec61);
+    case NuqatiLevel.soon:
+      return const Color(0xffffb454);
+    case NuqatiLevel.overdue:
+      return const Color(0xffff6b6b);
+    case NuqatiLevel.info:
+      return const Color(0xff7cc4ff);
+  }
+}
+
+IconData nuqatiLevelIcon(NuqatiLevel level) {
+  switch (level) {
+    case NuqatiLevel.ok:
+      return Icons.check_circle_rounded;
+    case NuqatiLevel.soon:
+      return Icons.schedule_rounded;
+    case NuqatiLevel.overdue:
+      return Icons.error_rounded;
+    case NuqatiLevel.info:
+      return Icons.info_rounded;
+  }
+}
+
+/// A small rounded word: a status ("OK", "Needs invoice"). Its text wraps rather than overflowing.
+class NuqatiChip extends StatelessWidget {
+  const NuqatiChip({super.key, required this.text, required this.color, this.icon});
+
+  final String text;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: color.withOpacity(0.10), border: Border.all(color: color.withOpacity(0.85)), borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 4)],
+          Flexible(child: Text(text, style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w700))),
+        ],
+      ),
+    );
+  }
+}
+
+/// One answer at the top of a screen, in one glance: an icon, a short title in the colour of the level, and one line under it
+/// ("All services are up to date", "Engine oil is overdue"). Grows with its text; nothing in it has a fixed height.
+class NuqatiStatusBanner extends StatelessWidget {
+  const NuqatiStatusBanner({super.key, required this.level, required this.title, this.subtitle, this.icon});
+
+  final NuqatiLevel level;
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = nuqatiLevelColor(level);
+    final screen = NuqatiScreen.of(context);
+    return Semantics(
+      container: true,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(screen.fit(14)),
+        decoration: BoxDecoration(color: color.withOpacity(0.12), border: Border.all(color: color.withOpacity(0.6)), borderRadius: BorderRadius.circular(18)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon ?? nuqatiLevelIcon(level), color: color, size: screen.fit(30)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: TextStyle(color: color, fontSize: 17, fontWeight: FontWeight.w800, height: 1.25)),
+                  if (subtitle != null && subtitle!.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(subtitle!, style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.3)),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The vehicle the driver holds, as a card: a small caption, the plate in a plate-shaped frame (always left-to-right, in every language),
+/// the model, and the odometer. [badge] is a status word at the top (for the handover: "Waiting for approval").
+class NuqatiVehicleCard extends StatelessWidget {
+  const NuqatiVehicleCard({
+    super.key,
+    required this.caption,
+    required this.plate,
+    this.model = '',
+    this.odometerLabel,
+    this.odometer,
+    this.badge,
+    this.badgeLevel = NuqatiLevel.info,
+    this.footer,
+  });
+
+  final String caption;
+  final String plate;
+  final String model;
+  final String? odometerLabel;
+  final String? odometer;
+  final String? badge;
+  final NuqatiLevel badgeLevel;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = NuqatiScreen.of(context);
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(screen.fit(16)),
+      decoration: BoxDecoration(color: const Color(0xff1b3548), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(caption, style: const TextStyle(color: Color(0xffc3ec61), fontSize: 13.5, fontWeight: FontWeight.w800)),
+              if (badge != null && badge!.isNotEmpty) NuqatiChip(text: badge!, color: nuqatiLevelColor(badgeLevel)),
+            ],
+          ),
+          SizedBox(height: screen.fit(10)),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(color: const Color(0x44000000), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white24, width: 1.4)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(plate, maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                ),
+              ),
+            ),
+          ),
+          if (model.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Directionality(textDirection: TextDirection.ltr, child: Align(alignment: AlignmentDirectional.centerStart, child: Text(model, style: const TextStyle(color: Colors.white70, fontSize: 14.5, fontWeight: FontWeight.w600)))),
+          ],
+          if (odometer != null) ...[
+            SizedBox(height: screen.fit(10)),
+            Row(
+              children: [
+                const Icon(Icons.speed_rounded, color: Colors.white54, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: '${odometerLabel ?? ''}  ', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w500)),
+                      TextSpan(text: odometer, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                    ]),
+                    style: const TextStyle(fontSize: 15.5),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (footer != null) ...[SizedBox(height: screen.fit(10)), footer!],
+        ],
+      ),
+    );
+  }
+}
+
+/// One service reminder as a row: the service, its status word, a bar of how much of the interval is used, and the one number that
+/// matters: what is left ("8,027 km left", "Overdue by 4,000 km"). The line under it says where it falls due.
+class NuqatiReminderRow extends StatelessWidget {
+  const NuqatiReminderRow({
+    super.key,
+    required this.icon,
+    required this.name,
+    required this.status,
+    required this.level,
+    required this.remaining,
+    this.detail,
+    this.progress,
+  });
+
+  final IconData icon;
+  final String name;
+  final String status;
+  final NuqatiLevel level;
+  final String remaining;
+  final String? detail;
+
+  /// 0 to 1: how much of the interval has been driven. Null = no bar.
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = nuqatiLevelColor(level);
+    final screen = NuqatiScreen.of(context);
+    final chip = screen.fit(40);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: chip,
+          height: chip,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color.withOpacity(0.14)),
+          child: Icon(icon, size: chip * 0.52, color: color),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(name, style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w800)),
+                  NuqatiChip(text: status, color: color),
+                ],
+              ),
+              if (progress != null) ...[
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(value: progress!.clamp(0.0, 1.0).toDouble(), minHeight: 8, backgroundColor: Colors.white12, valueColor: AlwaysStoppedAnimation<Color>(color)),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Text(remaining, style: TextStyle(color: level == NuqatiLevel.ok ? Colors.white : color, fontSize: 15.5, fontWeight: FontWeight.w800)),
+              if (detail != null && detail!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(detail!, style: const TextStyle(color: Colors.white60, fontSize: 12.5))),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A numbered step of a long form: a round number (a tick when the step is done), the title, and a short count on the far side ("5 / 8").
+class NuqatiStepHeader extends StatelessWidget {
+  const NuqatiStepHeader({super.key, required this.number, required this.title, this.done = false, this.trailing});
+
+  final int number;
+  final String title;
+  final bool done;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    const lime = Color(0xffc3ec61);
+    final screen = NuqatiScreen.of(context);
+    final size = screen.fit(32);
+    return Row(
+      children: [
+        Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: done ? lime : Colors.transparent, border: Border.all(color: lime, width: 2)),
+          child: done ? Icon(Icons.check_rounded, size: size * 0.64, color: const Color(0xff0b1c30)) : Text('$number', style: const TextStyle(color: lime, fontSize: 15, fontWeight: FontWeight.w900)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 17.5, fontWeight: FontWeight.w800))),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          // "5 / 8" reads the same in every language: forced left-to-right so it never turns into "8 / 5" in Arabic or Urdu.
+          Directionality(textDirection: TextDirection.ltr, child: Text(trailing!, style: TextStyle(color: done ? lime : Colors.white70, fontSize: 15, fontWeight: FontWeight.w800))),
+        ],
+      ],
+    );
+  }
+}
+
+/// A photo to take: before it is taken a camera and the name of the picture; after it, the picture itself with a tick and the name over
+/// it. Tapping either one opens the camera (again). Its height follows the font size so a two-line name fits.
+class NuqatiPhotoTile extends StatelessWidget {
+  const NuqatiPhotoTile({super.key, required this.label, required this.onTap, this.bytes, this.highlight = false});
+
+  final String label;
+  final Uint8List? bytes;
+  final VoidCallback? onTap;
+
+  /// A tile the driver must still fill, drawn with an amber frame (a damage or engine photo that is missing).
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    const lime = Color(0xffc3ec61);
+    final scale = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, nuqatiMaxTextScale).toDouble();
+    final height = 104 * scale;
+    final done = bytes != null;
+    final frame = done ? lime : (highlight ? nuqatiLevelColor(NuqatiLevel.soon) : Colors.white24);
+    return Semantics(
+      button: true,
+      label: done ? '$label ✓' : label,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Material(
+          color: const Color(0x330b1c30),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: frame, width: done || highlight ? 2 : 1.4)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: height,
+              child: done
+                  ? Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.memory(bytes!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (c, e, s) => const Center(child: Icon(Icons.image_not_supported_outlined, color: Colors.white38))),
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
+                            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xcc000000)])),
+                            child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                        PositionedDirectional(
+                          top: 6,
+                          end: 6,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: const BoxDecoration(shape: BoxShape.circle, color: lime),
+                            child: const Icon(Icons.check_rounded, size: 16, color: Color(0xff0b1c30)),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.photo_camera_outlined, size: 28, color: highlight ? frame : lime),
+                          const SizedBox(height: 6),
+                          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Photo tiles in rows of equal width: two on a phone, four on a wide screen. The last row is filled with space so a lone tile keeps its size.
+class NuqatiPhotoGrid extends StatelessWidget {
+  const NuqatiPhotoGrid({super.key, required this.children, this.spacing = 10});
+
+  final List<Widget> children;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final columns = box.maxWidth >= 560 ? 4 : 2;
+        final rows = <Widget>[];
+        for (var i = 0; i < children.length; i += columns) {
+          if (rows.isNotEmpty) rows.add(SizedBox(height: spacing));
+          rows.add(Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var j = 0; j < columns; j++) ...[
+                if (j > 0) SizedBox(width: spacing),
+                Expanded(child: i + j < children.length ? children[i + j] : const SizedBox.shrink()),
+              ],
+            ],
+          ));
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+      },
+    );
+  }
+}
+
+/// A word the driver taps to mark it (a missing item): outlined when off, amber with a tick when on. Wraps its words; at least 44 dp tall.
+class NuqatiToggleChip extends StatelessWidget {
+  const NuqatiToggleChip({super.key, required this.label, required this.selected, required this.onTap, this.selectedColor = const Color(0xffffb454)});
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final Color selectedColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? selectedColor : Colors.white70;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Material(
+          color: selected ? selectedColor.withOpacity(0.16) : Colors.transparent,
+          shape: StadiumBorder(side: BorderSide(color: selected ? selectedColor : Colors.white24, width: 1.4)),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(selected ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded, size: 20, color: color),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(label, style: TextStyle(color: selected ? Colors.white : Colors.white70, fontSize: 14.5, fontWeight: FontWeight.w700))),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The bar that stays at the bottom of a long form: what is left to do, and the button. Keeps clear of the home indicator.
+class NuqatiBottomBar extends StatelessWidget {
+  const NuqatiBottomBar({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(color: Color(0xff0f2233), border: Border(top: BorderSide(color: Colors.white12))),
+      child: SafeArea(
+        top: false,
+        child: Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 10), child: child),
       ),
     );
   }
