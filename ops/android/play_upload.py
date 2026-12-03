@@ -142,7 +142,8 @@ def _google_message(body: bytes) -> str:
         data = json.loads(body.decode("utf-8", "replace"))
         error = data.get("error")
         if isinstance(error, dict):
-            return str(error.get("message") or error.get("status") or "")
+            message, code = str(error.get("message") or ""), str(error.get("status") or "")
+            return f"{message} ({code})" if message and code and code not in message else (message or code)
         if isinstance(error, str):
             return f"{error}: {data.get('error_description', '')}".strip(": ")
     except (ValueError, AttributeError):
@@ -158,6 +159,13 @@ def hint(status: int, message: str) -> str:
     if status in (401, 403) or "permission" in low:
         return ("The service account has no right to release this app. In Play Console > Users and permissions, invite the service account's "
                 "e-mail address and give it access to this app with the permissions to release to testing tracks (and to production if you use it).")
+    if "precondition" in low or "production access" in low:
+        return ("Google refuses this release and does not say why. The upload itself is fine (a bundle that is live on closed testing is refused the "
+                "same way). On production the usual cause is that this app may not go to production yet: a personal developer account made after "
+                "13 November 2023 must first run a closed test with at least 12 testers opted in for 14 days in a row, then press 'Apply for "
+                "production access' on the Play Console Dashboard. The other causes are an unfinished app setup (store listing, content "
+                "declarations, countries). In Play Console open Release > Production > Create new release: it names exactly what is missing. "
+                "Until then release to alpha (closed testing); the signed bundle is also in the draft GitHub release.")
     if "track" in low and ("not found" in low or "does not exist" in low or "invalid" in low or "unknown" in low) and "package" not in low:
         return ("This app has no track with that name. Run the 'Google Play tracks' workflow with action 'show' to see the track names "
                 "(the default closed testing track is called alpha; a closed track you made yourself has the name you gave it).")
@@ -366,11 +374,8 @@ def promote(play: Play, package: str, source: str, target: str, status: str) -> 
         play.call("PUT", _track_path(base, target), {"track": target, "releases": [promoted]})
         play.call("POST", f"{base}:commit")
         return codes, status, False
-    except PlayError as problem:
+    except PlayError:
         _drop_edit(play, base)
-        if target == "production":
-            raise PlayError(str(problem) + "\n  -> A new developer account may not release to production yet: Google asks for a closed test "
-                            "first. See Play Console > Dashboard > 'Apply for production access'.", status=problem.status) from None
         raise
 
 
