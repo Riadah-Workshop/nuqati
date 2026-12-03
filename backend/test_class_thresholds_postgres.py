@@ -357,6 +357,44 @@ def test_the_server_judges_speed_by_the_class_of_the_trips_vehicle(world):
     assert kinds.get(hv_trip) == 'speeding,excessive_speeding' and kinds.get(lv_trip) == 'speeding'
 
 
+# ---- how the server counts a trip's kilometres (app/trip_distance.py) ----------------------------------------------------------
+
+def test_slow_traffic_counts_toward_the_trip_and_the_odometer_and_a_parked_phone_does_not(world):
+    """40 samples 0.75 s apart, 1.5 m each at 7.2 km/h (a phone in a jam): the old rule (5 m from the previous sample) counted
+    nothing, the anchor rule counts about 54 m of the 58. Then 30 s parked with small GPS drift: nothing more. A re-sent sample changes nothing.
+    Finishing adds the trip to the vehicle's odometer."""
+    with TestClient(app) as client:
+        lv = driver_login(client, world, 'lv')
+        trip_id = client.post('/api/v1/mobile/trips/start', headers=lv).json()['trip_id']
+        first = datetime.now(timezone.utc) - timedelta(seconds=28)
+
+        def send(n, north_m, east_m, speed, sample_id=None):
+            body = {'sample_id': sample_id or f'dist-{world["suffix"]}-{n}', 'captured_at': (first + timedelta(seconds=n * 0.75)).isoformat(),
+                    'latitude': 24.7136 + north_m / 111320.0, 'longitude': 46.6753 + east_m / 101170.0, 'accuracy_m': 5,
+                    'speed_kmh': speed, 'acceleration_ms2': 0, 'gps_age_seconds': 0.5}
+            reply = client.post(f'/api/v1/mobile/trips/{trip_id}/sample', headers=lv, json=body)
+            assert reply.status_code == 200, reply.text
+            return reply.json()
+
+        for n in range(40):                          # 0.75 s apart (above the 0.7 s floor), 1.5 m each: 7.2 km/h
+            send(n, n * 1.5, 0, 7.2)
+        with SessionLocal() as db:
+            trip = db.get(Trip, trip_id)
+            moved = trip.distance_km * 1000
+            assert trip.distance_anchor_id is not None
+        assert 45 <= moved <= 60, f'about 54 m of the 58 m driven should count, got {moved:.1f} m'
+        for n in range(40, 75):                      # parked: drift of up to 3 m, no speed
+            send(n, 39 * 1.5 + (n % 3) - 1, (n % 2) * 2 - 1, 0.0)
+        assert send(5, 999, 999, 7.2, sample_id=f'dist-{world["suffix"]}-5').get('duplicate') is True
+        with SessionLocal() as db:
+            assert abs(db.get(Trip, trip_id).distance_km * 1000 - moved) < 0.01, 'parked drift and a re-sent sample add nothing'
+            before = db.get(Vehicle, world['veh_lv']).odometer_km
+        finished = client.post(f'/api/v1/mobile/trips/{trip_id}/finish', headers=lv)
+        assert finished.status_code == 200, finished.text
+        with SessionLocal() as db:
+            assert abs(db.get(Vehicle, world['veh_lv']).odometer_km - (before + moved / 1000)) < 1e-6
+
+
 # ---- how scores classify excessive speeding ------------------------------------------------------------------------------------
 
 def test_scores_use_the_limit_of_each_trips_vehicle(world):
