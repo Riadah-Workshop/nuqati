@@ -19,6 +19,12 @@ What was found, and what these tests pin (Swift and Flutter cannot run here; CI 
    cannot be made to run. What can be done: while a trip is open the recorder keeps a notification scheduled a few minutes ahead and moves
    it forward every 30 seconds, so iOS itself delivers it once the recorder has stopped moving it: "Nuqati stopped recording your trip.
    Open Nuqati to keep it recording."
+4. STARTING AGAIN LIKE ANDROID (asked for next). Everything Apple offers to start an ended app is now used together: significant-change
+   updates, two exit circles around the parked phone (150 m and 500 m), the visit service, and on iOS 17+ a background activity session
+   with the live-updates stream (iOS 18+: a service session for "Always"), all created again at every start of the app, also a start in
+   the background. Apple's engineers state that these services start an app the driver removed from the app switcher (plain continuous
+   updates alone do not) and after a restart of the phone once it has been unlocked; one report says iOS 26 no longer does the first.
+   The diagnostics show which service woke the app, so the phone answers the question.
 """
 import re
 from pathlib import Path
@@ -172,3 +178,46 @@ def test_a_notice_is_removed_when_the_trip_ends_or_the_recorder_stops():
     assert "removePendingNotificationRequests(withIdentifiers: [stoppedNoticeId])" in clear
     assert "removeDeliveredNotifications(withIdentifiers: [stoppedNoticeId])" in clear
     assert "stoppedNoticeSetAt = .distantPast" in clear
+
+
+# ---- 4. starting again after the app was ended or the phone restarted ---------------------------------------------------------------------
+
+def test_tracking_holds_every_service_that_can_start_an_ended_app():
+    start = _swift_function("private func startTracking() {")
+    for call in ("location.startUpdatingLocation()", "location.startMonitoringSignificantLocationChanges()", "location.startMonitoringVisits()", "holdSessions()"):
+        assert call in start, call
+    hold = SWIFT[SWIFT.index("private func holdSessions() {"): SWIFT.index("private func releaseSessions() {")]
+    assert "if #available(iOS 17.0, *) {" in hold and "if #available(iOS 18.0, *) {" in hold, "older iPhones keep the older services only"
+    assert "if backgroundSession == nil { backgroundSession = CLBackgroundActivitySession() }" in hold, "never replaced while it is held"
+    assert "CLLocationUpdate.liveUpdates(.automotiveNavigation)" in hold
+    assert "if serviceSession == nil { serviceSession = CLServiceSession(authorization: .always) }" in hold
+    assert "self" not in hold[hold.index("liveTask = Task {"):hold.index("if #available(iOS 18.0, *)")], "the stream's task keeps no reference to the recorder"
+
+
+def test_the_sessions_are_made_again_at_every_start_also_in_the_background():
+    # install() (the screen) and launched() (the app delegate, before any screen) both resume the recorder, which holds the sessions
+    for signature in ("func install(messenger: FlutterBinaryMessenger) {", "func launched(byLocationEvent: Bool) {"):
+        assert "resumeIfOwned()" in _swift_function(signature), signature
+    assert "startTracking()" in _swift_function("private func resumeIfOwned() {")
+
+
+def test_stopping_the_recorder_releases_everything_that_could_start_the_app():
+    stop = _swift_function("private func stopTracking() {")
+    for call in ("location.stopUpdatingLocation()", "location.stopMonitoringSignificantLocationChanges()", "location.stopMonitoringVisits()", "releaseSessions()"):
+        assert call in stop, call
+    assert "region.identifier == wakeRegionId || region.identifier == wideRegionId" in stop
+    release = _swift_function("private func releaseSessions() {")
+    assert "(backgroundSession as? CLBackgroundActivitySession)?.invalidate()" in release
+    assert "(serviceSession as? CLServiceSession)?.invalidate()" in release
+    assert "(liveTask as? Task<Void, Never>)?.cancel()" in release
+    assert "liveTask = nil; backgroundSession = nil; serviceSession = nil" in release
+
+
+def test_every_wake_is_named_for_the_diagnostics():
+    exit_ = _swift_function("func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {")
+    assert 'noteWake(region.identifier == wideRegionId ? "wide_region_exit" : "region_exit")' in exit_ and "resumeIfOwned()" in exit_
+    visit = _swift_function("func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {")
+    assert 'noteWake("visit")' in visit and "resumeIfOwned()" in visit
+    status = _swift_function("private func status() -> [String: Any] {")
+    for key in ('result["bg_session"] = backgroundSession != nil', 'result["service_session"] = serviceSession != nil', 'result["live_update_age_s"]', 'result["live_update_error"]'):
+        assert key in status, key

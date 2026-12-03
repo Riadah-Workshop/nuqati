@@ -102,6 +102,14 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     // Starting by itself. launchedBySystem: this run of the app was begun by iOS for a location event (the driver did not open it).
     private var launchedBySystem = false
     private let wakeRegionId = "nuqati-wake-fence"
+    // A second, wider circle around the same place. Apple's engineers say a circle under a few hundred metres may be reported late or not
+    // at all where the phone only has mobile-network positions; the wide one is the backup.
+    private let wideRegionId = "nuqati-wake-fence-wide"
+    // What Apple offers since iOS 17/18 to keep an app receiving locations and to start it again after it was ended: a background
+    // activity session, the live-updates stream and a service session. Kept as Any because the types do not exist before iOS 17/18.
+    private var backgroundSession: Any?
+    private var serviceSession: Any?
+    private var liveTask: Any?
     private var fenceCenter: CLLocation?
     private var fenceSetAt = Date.distantPast
     private var fenceError: String?
@@ -204,8 +212,11 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     // is never called. The recorder takes its place here, resumes the location updates, and begins the trip once the vehicle moves.
     func launched(byLocationEvent: Bool) {
         NuqatiNotificationPresenter.shared.install()
-        launchedBySystem = byLocationEvent && UIApplication.shared.applicationState != .active
-        if launchedBySystem { noteWake("relaunch") }
+        // Apple's engineers say the location key is not present on every launch iOS makes by itself: an app that starts in the
+        // background was not opened by the driver, whatever the key says.
+        let inBackground = UIApplication.shared.applicationState == .background
+        launchedBySystem = inBackground || (byLocationEvent && UIApplication.shared.applicationState != .active)
+        if launchedBySystem { noteWake(byLocationEvent ? "relaunch" : "relaunch_no_key") }
         resumeIfOwned()
         refreshNotificationSettings()
         startWatchdog()
@@ -362,7 +373,48 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             // If iOS ends the app, this service starts it again (about every 500 m the phone moves). The parked-phone fence below is
             // the faster of the two. Both need "Always" location access.
             if CLLocationManager.significantLocationChangeMonitoringAvailable() { location.startMonitoringSignificantLocationChanges() }
+            // Arrivals and departures as iOS itself sees them: one more service that starts an ended app (leaving the parking place).
+            location.startMonitoringVisits()
+            holdSessions()
         }
+    }
+
+    // iOS 17 and later. Apple's guidance for an app that must go on after it was ended: hold a background activity session and the
+    // live-updates stream, and create both again at every start of the app (also a start in the background, which "rejoins" the session
+    // that was begun while the app was open); iOS then starts the app again when there are updates. iOS 18 adds the service session,
+    // which states that the app needs "Always" location although no screen is open. The fixes themselves still come from the location
+    // manager above: the stream is only read so that iOS keeps it (and the app) alive, and the time of its last update is kept for the
+    // diagnostics. Whether this also brings back an app the driver swiped away differs by iOS version; the diagnostics show it.
+    private func holdSessions() {
+        if #available(iOS 17.0, *) {
+            if backgroundSession == nil { backgroundSession = CLBackgroundActivitySession() }
+            if liveTask == nil {
+                liveTask = Task {
+                    do {
+                        for try await update in CLLocationUpdate.liveUpdates(.automotiveNavigation) {
+                            if Task.isCancelled { break }
+                            if update.location != nil {
+                                UserDefaults.standard.set(Int(Date().timeIntervalSince1970), forKey: "nuqati_live_update_s")
+                            }
+                        }
+                    } catch {
+                        UserDefaults.standard.set("\((error as NSError).domain) \((error as NSError).code)", forKey: "nuqati_live_update_error")
+                    }
+                }
+            }
+        }
+        if #available(iOS 18.0, *) {
+            if serviceSession == nil { serviceSession = CLServiceSession(authorization: .always) }
+        }
+    }
+
+    private func releaseSessions() {
+        if #available(iOS 17.0, *) {
+            (liveTask as? Task<Void, Never>)?.cancel()
+            (backgroundSession as? CLBackgroundActivitySession)?.invalidate()
+        }
+        if #available(iOS 18.0, *) { (serviceSession as? CLServiceSession)?.invalidate() }
+        liveTask = nil; backgroundSession = nil; serviceSession = nil
     }
 
     // Everything that can start the app by itself is switched off together (privacy mode, sign-out, the recorder stopped).
@@ -371,7 +423,11 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         clearStoppedNotice()
         location.stopUpdatingLocation()
         location.stopMonitoringSignificantLocationChanges()
-        for region in location.monitoredRegions where region.identifier == wakeRegionId { location.stopMonitoring(for: region) }
+        location.stopMonitoringVisits()
+        releaseSessions()
+        for region in location.monitoredRegions where region.identifier == wakeRegionId || region.identifier == wideRegionId {
+            location.stopMonitoring(for: region)
+        }
         fenceCenter = nil
     }
 
@@ -387,20 +443,30 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
               CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
         if let center = fenceCenter, fix.distance(from: center) < 80 { return }
         guard Date().timeIntervalSince(fenceSetAt) >= 30 else { return }
-        for region in location.monitoredRegions where region.identifier == wakeRegionId { location.stopMonitoring(for: region) }
-        let region = CLCircularRegion(center: fix.coordinate, radius: 150, identifier: wakeRegionId)
-        region.notifyOnEntry = false
-        region.notifyOnExit = true
-        location.startMonitoring(for: region)
+        for region in location.monitoredRegions where region.identifier == wakeRegionId || region.identifier == wideRegionId {
+            location.stopMonitoring(for: region)
+        }
+        for (identifier, radius) in [(wakeRegionId, 150.0), (wideRegionId, 500.0)] {
+            let region = CLCircularRegion(center: fix.coordinate, radius: radius, identifier: identifier)
+            region.notifyOnEntry = false
+            region.notifyOnExit = true
+            location.startMonitoring(for: region)
+        }
         fenceCenter = fix
         fenceSetAt = Date()
         fenceError = nil
     }
 
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
-        guard region.identifier == wakeRegionId else { return }
-        noteWake("region_exit")
+        guard region.identifier == wakeRegionId || region.identifier == wideRegionId else { return }
+        noteWake(region.identifier == wideRegionId ? "wide_region_exit" : "region_exit")
         fenceCenter = nil   // the next stop places a new fence
+        resumeIfOwned()
+    }
+
+    // A departure (or an arrival) reported by the visit service: the app may just have been started for it.
+    func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
+        if UIApplication.shared.applicationState == .background { noteWake("visit") }
         resumeIfOwned()
     }
 
@@ -954,6 +1020,12 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         // Notifications while the app is open and after it has been ended: the presenter is in place, a "recorder stopped" notice is
         // scheduled, and how many "trip completed" notices were posted since the app started.
         result["presenter"] = NuqatiNotificationPresenter.shared.isInstalled
+        // The iOS 17/18 sessions that ask iOS to start an ended app again, and how long ago the live-updates stream last delivered.
+        result["bg_session"] = backgroundSession != nil
+        result["service_session"] = serviceSession != nil
+        let liveS = prefs.integer(forKey: "nuqati_live_update_s")
+        result["live_update_age_s"] = liveS > 0 ? Int(Date().timeIntervalSince1970) - liveS : -1
+        result["live_update_error"] = prefs.string(forKey: "nuqati_live_update_error") ?? ""
         result["stopped_notice"] = stoppedNoticeSetAt != .distantPast
         result["trip_notices"] = tripNoticeCount
         // Starting by itself: the location permission it needs, whether iOS has started the app on its own, and the fence.
