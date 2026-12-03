@@ -104,6 +104,8 @@ REVIEWED_SQL_INTERPOLATIONS = {
     "features/mobile_audit.py": {"clause", "where"},
     "features/security_audit_log.py": {"where"},
     "features/trips.py": {"table"},
+    # the two table names come from the literal TABLES tuple and the column list from literals, values are bound
+    "shrink_stored_images.py": {"table", "sets"},
 }
 # SQL assembled by string concatenation (reviewed): file -> number of call sites.
 REVIEWED_SQL_CONCATENATIONS = {"features/diagnostics.py": 1}

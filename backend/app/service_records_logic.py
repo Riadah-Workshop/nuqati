@@ -15,6 +15,7 @@ import hashlib
 from dataclasses import dataclass
 from datetime import date
 
+from . import image_shrink
 from .announcement_logic import MessageError, clean_text
 
 KINDS = ('ENGINE_OIL', 'SPARK_PLUGS', 'TRANSMISSION_OIL', 'TYRES', 'BATTERY')
@@ -150,7 +151,9 @@ def decode_attachment(category: str, mime_type: str, data_base64: str) -> Attach
         raise RecordError('Each file must be under 950 KB; reduce the picture quality or the PDF size')
     if not _matches_type(mime_type, data):
         raise RecordError(f'The file does not look like a {mime_type.split("/")[1].upper()}')
-    return Attachment(category, mime_type, data, hashlib.sha256(data).hexdigest())
+    # Pictures are stored smaller: upright, at most 1600 px (text stays readable), no metadata (app/image_shrink.py). PDFs as they came.
+    small = image_shrink.shrink(data, mime_type, max_side=image_shrink.DOCUMENT_MAX_SIDE, quality=image_shrink.DOCUMENT_QUALITY)
+    return Attachment(category, small.mime_type, small.data, hashlib.sha256(small.data).hexdigest())
 
 
 def check_attachment_count(existing: int, incoming: int) -> None:

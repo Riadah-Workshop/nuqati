@@ -205,3 +205,26 @@ def test_return_undocumented_damage_requires_supervisor_even_if_marked_existing(
         assert result.json()['status'] == 'pending_return'
         with SessionLocal() as db:
             assert db.get(Vehicle, 1).assigned_driver_id == 1
+
+
+def test_handover_photos_are_stored_smaller_upright_and_without_metadata():
+    """A full-size camera photo (an older app, another phone) is stored at most 1280 px, upright, with no metadata."""
+    big = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x0112] = 6                         # held upright: the picture must be turned
+    exif[0x010F] = 'PhoneMaker'
+    Image.linear_gradient('L').resize((2400, 1800)).convert('RGB').save(big, 'JPEG', quality=95, exif=exif.tobytes())
+    raw = big.getvalue()
+    assert len(raw) <= 950_000
+    data = payload()
+    data['photos'][0] = dict(category='front', data_base64=base64.b64encode(raw).decode('ascii'), mime_type='image/jpeg')
+    with TestClient(app) as c:
+        act(1)
+        r = c.post('/api/v1/handover/driver/receive', json=data)
+        assert r.status_code == 201, r.text
+    with SessionLocal() as db:
+        front = db.scalars(select(HandoverPhoto).where(HandoverPhoto.category == 'front')).one()
+        stored = Image.open(io.BytesIO(front.data))
+        assert front.mime_type == 'image/jpeg' and len(front.data) < len(raw)
+        assert stored.size == (960, 1280), 'upright and at most 1280 px'
+        assert not stored.getexif(), 'no camera metadata'
