@@ -260,7 +260,8 @@ class SafetyObservation(BaseModel):
 def record_safety_observation(payload:SafetyObservation,db:Session=Depends(get_db),user:User=Depends(current_user)):
     driver=own_driver(db,user)
     # This only reports camera-in-use observations, NOT confirmed video calls.
-    if payload.event_type!='possible_camera_use_driving':
+    # Android: another app opened a camera. iPhone: a call is in progress (iOS reports calls, never camera use by other apps).
+    if payload.event_type not in ('possible_camera_use_driving','call_active_driving'):
         raise HTTPException(422,'Unsupported observation type')
     # The speed is the company's own setting (phase4 camera_use_speed_kmh, 5 to 120 km/h); anything a phone can drive is accepted.
     if payload.speed_kmh is None or not math.isfinite(payload.speed_kmh) or not 5<=payload.speed_kmh<=250:

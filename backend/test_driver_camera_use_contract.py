@@ -49,3 +49,22 @@ def test_privacy_mode_is_in_settings_and_not_on_my_points():
     assert "tr(privacyMode?'Privacy Mode ON':'Privacy Mode OFF'" not in MAIN, 'the panel on My points is gone'
     tapped = part(' Future<void> privacySwitchTapped() async {', ' Future<void> togglePrivacy() async {')
     assert 'Trip in progress' in tapped and 'await togglePrivacy();' in tapped
+
+
+SWIFT = (ROOT / 'driver_app' / 'ios_native_tracking' / 'NuqatiIOSNativeTracking.swift').read_text(encoding='utf-8')
+
+
+def test_the_check_runs_during_native_trips_on_both_phones():
+    # startLocalMonitoring() returns at once on Android and iPhone (the native recorder owns GPS), so the check must run from the
+    # 2-second native status poll, or it never runs on a phone (it did not before December 2026).
+    assert ';});evaluateCameraActivity(fresh?nativeSpeed:0.0);' in MAIN
+
+
+def test_iphone_reports_an_active_call_on_the_same_channel():
+    assert 'import CallKit' in SWIFT
+    assert 'FlutterEventChannel(name: "nuqati/camera_activity", binaryMessenger: messenger).setStreamHandler(NuqatiCallObserver.shared)' in SWIFT
+    assert 'observer.calls.contains { $0.hasConnected && !$0.hasEnded }' in SWIFT
+    assert "Platform.isIOS?'call_active_driving':'possible_camera_use_driving'" in MAIN
+    assert "('possible_camera_use_driving','call_active_driving')" in AUDIT
+    assert 'Do not use calls or video calls while driving. It is dangerous.' in MAIN
+    assert 'Call while driving (iPhone)' in WEB
