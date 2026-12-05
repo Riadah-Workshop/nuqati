@@ -62,6 +62,36 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security),
             if not locked or not payload.get('sid') or not hmac.compare_digest(str(payload['sid']),locked.session_id): raise ValueError()
         return user
     except (ValueError, KeyError, TypeError, json.JSONDecodeError): raise HTTPException(401,'Invalid or expired session')
+# An upload pass: what a driver's phone keeps after signing out (or handing the car back) so the trips it recorded before can still
+# be uploaded. It is not a session: it opens no screen and reads nothing, it is accepted only by the trip upload routes
+# (trip_upload_user below) and only for trips that began before it was issued. It lasts 14 days and stops working at once when
+# the account is disabled or its sign-in is reset (auth_version), like every other token.
+UPLOAD_PASS_SECONDS = 14*24*3600
+def encode_upload_pass(user: User) -> str:
+    now = int(time.time())
+    claims = {'sub': user.id, 'exp': now+UPLOAD_PASS_SECONDS, 'iat': now, 'ver': int(getattr(user,'auth_version',0)), 'typ': 'upload'}
+    body = base64.urlsafe_b64encode(json.dumps(claims, separators=(',',':')).encode()).rstrip(b'=').decode()
+    return body+'.'+hmac.new(secret(),body.encode(),hashlib.sha256).hexdigest()
+def trip_upload_user(creds: HTTPAuthorizationCredentials | None = Depends(security), db:Session=Depends(get_db)) -> User:
+    """The trip upload routes: a normal driver session, or an upload pass. With a pass, `user.upload_pass_issued_at` is set
+    (seconds since 1970) and the routes refuse trips that began after it; with a session it is None."""
+    if creds is None: raise HTTPException(401, 'Login required', headers={'WWW-Authenticate':'Bearer'})
+    try:
+        body,sig=creds.credentials.split('.')
+        payload=json.loads(base64.urlsafe_b64decode(body+'='*(-len(body)%4)))
+    except (ValueError, TypeError, json.JSONDecodeError): raise HTTPException(401,'Invalid or expired session')
+    if not isinstance(payload,dict) or payload.get('typ')!='upload':
+        user=current_user(creds,db)
+        user.upload_pass_issued_at=None
+        return user
+    try:
+        if not signature_valid(body,sig) or payload['exp']<time.time(): raise ValueError()
+        user=db.get(User,int(payload['sub']))
+        if not user or not user.is_active or user.role!='driver': raise ValueError()
+        if int(payload.get('ver',0))!=int(getattr(user,'auth_version',0)): raise ValueError()
+        user.upload_pass_issued_at=int(payload['iat'])
+        return user
+    except (ValueError, KeyError, TypeError): raise HTTPException(401,'Upload pass expired or revoked')
 def allow(user:User, *roles):
     if user.role not in roles: raise HTTPException(403,'Insufficient permissions')
 def scope(user:User, company_id:int):

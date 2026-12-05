@@ -561,6 +561,26 @@ bool nuqatiZoneContains(Map<String,dynamic> zone,double lat,double lon){
 // Phase 1B: the Android foreground service owns GPS capture and durable delivery.
 // Samples are written to SQLite BEFORE attempting HTTP upload.
 // Immutable recording ownership. Unknown legacy records remain quarantined.
+// Upload passes: kept after a driver signs out with trips still to upload (POST /auth/driver-logout keep_uploading). Each one
+// lets the uploader send that driver's earlier trips, and nothing else, until they are all sent or it expires (14 days).
+const String nuqatiUploadPassesKey='nuqati_upload_passes';
+Future<List<Map<String,dynamic>>> nuqatiUploadPasses() async {
+ try{
+  final raw=await nuqatiSecureStorage.read(key:nuqatiUploadPassesKey);
+  if(raw==null||raw.isEmpty)return [];
+  final now=DateTime.now().millisecondsSinceEpoch;
+  return [for(final x in jsonDecode(raw) as List) if(x is Map&&(x['expires_ms'] as num? ?? 0)>now) Map<String,dynamic>.from(x)];
+ }catch(e){await nuqatiLog('UPLOAD_PASSES_UNREADABLE',e);return [];}
+}
+Future<void> nuqatiSaveUploadPass(int driverId,int companyId,String token,int seconds) async {
+ final passes=(await nuqatiUploadPasses()).where((x)=>!(x['driver_id']==driverId&&x['company_id']==companyId)).toList();
+ passes.add({'driver_id':driverId,'company_id':companyId,'token':token,'expires_ms':DateTime.now().add(Duration(seconds:seconds)).millisecondsSinceEpoch});
+ await nuqatiSecureStorage.write(key:nuqatiUploadPassesKey,value:jsonEncode(passes));
+}
+Future<void> nuqatiDropUploadPass(int driverId,int companyId) async {
+ final passes=(await nuqatiUploadPasses()).where((x)=>!(x['driver_id']==driverId&&x['company_id']==companyId)).toList();
+ await nuqatiSecureStorage.write(key:nuqatiUploadPassesKey,value:jsonEncode(passes));
+}
 Future<Map<String,int>?> recordingOwner() async {
  final secure=nuqatiSecureStorage;
  final d=int.tryParse(await secure.read(key:'nuqati_driver_id')??'');
@@ -992,21 +1012,38 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
   if(flushing || (nextSyncAttempt!=null && DateTime.now().isBefore(nextSyncAttempt!)))return;
   flushing=true;
   try {
+   // Whose trips go up: the signed-in driver's (their session), then each earlier driver of this phone who signed out with trips
+   // still to upload (their upload pass, which the server accepts only for those earlier trips).
    final access=await nuqatiValidDriverToken(api);
-   if(access==null||access.isEmpty)return;
-   final headers={'Content-Type':'application/json','Authorization':'Bearer $access'};
+   final signedIn=(access==null||access.isEmpty)?null:await recordingOwner();
+   final uploaders=<Map<String,Object>>[];
+   if(signedIn!=null)uploaders.add({'driver_id':signedIn['driver_id']!,'company_id':signedIn['company_id']!,'token':access!,'pass':false});
+   for(final pass in await nuqatiUploadPasses()){
+    if(signedIn!=null&&pass['driver_id']==signedIn['driver_id']&&pass['company_id']==signedIn['company_id'])continue;  // their session covers it
+    uploaders.add({'driver_id':pass['driver_id'] as int,'company_id':pass['company_id'] as int,'token':pass['token'] as String,'pass':true});
+   }
+   if(uploaders.isEmpty){if(access!=null&&access.isNotEmpty)await nuqatiLog('SYNC_BLOCKED_NO_VERIFIED_OWNER');return;}
    await db.execute('CREATE TABLE IF NOT EXISTS safety_event_sync_errors (event_id TEXT PRIMARY KEY, status INTEGER NOT NULL, reason TEXT NOT NULL, recorded_at TEXT NOT NULL)');
    await db.execute('CREATE TABLE IF NOT EXISTS gps_sample_sync_errors (sample_id TEXT PRIMARY KEY, trip_id INTEGER NOT NULL, captured_at TEXT NOT NULL, payload TEXT NOT NULL, status INTEGER NOT NULL, reason TEXT NOT NULL, recorded_at TEXT NOT NULL)');
    await db.execute('CREATE TABLE IF NOT EXISTS admin_deleted_trip_sync_block (local_id INTEGER PRIMARY KEY, blocked_at TEXT NOT NULL)');
-   final owner=await recordingOwner();
-   if(owner==null){await nuqatiLog('SYNC_BLOCKED_NO_VERIFIED_OWNER');return;}
+   for(final uploader in uploaders){
+   final usingPass=uploader['pass']==true;
+   final headers={'Content-Type':'application/json','Authorization':'Bearer ${uploader['token']}'};
+   final owner={'driver_id':uploader['driver_id'] as int,'company_id':uploader['company_id'] as int};
    final trips=await db.query('local_trips',where:'driver_id=? AND company_id=? AND vehicle_id IS NOT NULL',whereArgs:[owner['driver_id'],owner['company_id']],orderBy:'started_at ASC');
+   if(usingPass&&trips.isEmpty){
+    await nuqatiDropUploadPass(owner['driver_id']!,owner['company_id']!);
+    await nuqatiLog('UPLOAD_PASS_DONE driver=${owner['driver_id']}');
+    continue;
+   }
    for(final trip in trips){
     final localId=trip['local_id'] as int;
     if((await db.query('admin_deleted_trip_sync_block',where:'local_id=?',whereArgs:[localId],limit:1)).isNotEmpty)continue;
-    if(trip['vehicle_id']!=owner['vehicle_id']){await nuqatiLog('SYNC_VEHICLE_CHANGED_REQUIRES_REVIEW trip=$localId');continue;}
-    final current=await recordingOwner();
-    if(current==null||current['driver_id']!=owner['driver_id']||current['company_id']!=owner['company_id'])return;
+    // A trip recorded on a car the driver has since handed back is uploaded too: the server checks the handover records.
+    if(!usingPass){
+     final current=await recordingOwner();
+     if(current==null||current['driver_id']!=owner['driver_id']||current['company_id']!=owner['company_id'])return;
+    }
     final clientTripId=await stableClientTripId(localId);
     int? remoteId=trip['remote_id'] as int?;
     if(remoteId==null){
@@ -1016,12 +1053,28 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
       await nuqatiLog('TRIP_ADMIN_DELETED_UPLOAD_BLOCKED local_trip=$localId');
       continue; // Preserve local history; stop all retry uploads for this deleted trip.
      }
+     if(usingPass&&r.statusCode==401){
+      // The pass expired or was revoked (account disabled or its sign-in reset): the trips stay on the phone.
+      await nuqatiDropUploadPass(owner['driver_id']!,owner['company_id']!);
+      await nuqatiLog('UPLOAD_PASS_REFUSED driver=${owner['driver_id']}; trips kept on the phone');
+      break;
+     }
+     if(r.statusCode==403||r.statusCode==409){
+      // Manual review (no handover record for the car it was recorded on) or outside the pass: keep it, go on with the others.
+      await nuqatiLog('SYNC_TRIP_START_NEEDS_REVIEW local_trip=$localId status=${r.statusCode} response=${r.body.length>200?r.body.substring(0,200):r.body}');
+      continue;
+     }
      if(r.statusCode<200||r.statusCode>=300){await nuqatiLog('SYNC_HTTP_ERROR stage=trip_start status=${r.statusCode}');return;}
      final data=jsonDecode(r.body) as Map;
      remoteId=(data['trip_id'] as num).toInt();
      final allocated=(data['trip_number'] as num?)?.toInt();
      await db.update('local_trips',{'remote_id':remoteId,'trip_number':allocated},where:'local_id = ?',whereArgs:[localId]);
      await nuqatiLog('SYNC_TRIP_ALLOCATED local_trip=$localId remote_trip=$remoteId trip_number=$allocated');
+     if(trip['ended_at']!=null){
+      // Tell the server at once that it ended, so it does not hold the car while its points upload.
+      try{await nuqatiHttpPost(Uri.parse('$api/api/v1/mobile/trips/$remoteId/ended'),headers:headers,body:jsonEncode({'ended_at':trip['ended_at']}));}
+      catch(e){await nuqatiLog('SYNC_TRIP_ENDED_NOT_REPORTED local_trip=$localId',e);}
+     }
     }
     bool failed=false;
     // The whole GPS backlog now, batch after batch (up to two minutes per sync), instead of 100 samples per sync: an offline trip
@@ -1172,6 +1225,7 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
      // Keep recent live-coaching history briefly for UI; older acknowledged trips are pruned.
      unawaited(pruneAcknowledgedLocalMetadata(db));
     }
+   }
    }
    syncFailureCount=0;nextSyncAttempt=null;
   }catch(e,s){
@@ -2342,7 +2396,7 @@ Future<void> checkTrackingRequirements() async {
  // This app never requests, converts, or validates a backend driver score.
  Future<void> _checkOfficialTripScore() async {}
  void _scheduleOfficialScoreCheck() {}
- @override void initState(){super.initState();updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) { if(mounted && token.isNotEmpty && !privacyMode) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
+ @override void initState(){super.initState();updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) async { if(!mounted || privacyMode) return; if(token.isNotEmpty || (await nuqatiUploadPasses()).isNotEmpty) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
       // One line a minute while a trip is recorded, numbers only (no position): shows in Maintenance > App Diagnostics whether the phone is counting distance and why not.
       if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh notifications=${state['notification_auth']} last_alert_error=${state['last_alert_error']} presenter=${state['presenter']} stopped_notice=${state['stopped_notice']} trip_notices=${state['trip_notices']} limit_kmh=${state['limit_kmh']} peak_kmh=${((state['peak_speed_kmh'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} brake_limit=${state['brake_limit_ms2']} peak_brake=${((state['peak_brake_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} accel_limit=${state['accel_limit_ms2']} peak_accel=${((state['peak_accel_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} policy=${state['policy_loaded']} zones=${state['zone_count']}'));}
       // With no trip: once in 5 minutes, what decides whether a closed app starts a trip by itself (numbers and words only, no position).
@@ -3111,7 +3165,26 @@ Future<void> checkTrackingRequirements() async {
   setState(()=>busy=true);
   try{
    await unregisterPush();
-   await call('/api/v1/auth/driver-logout',method:'POST');
+   // Trips not uploaded yet do not hold the driver here: they are reported as ended, and the phone keeps an upload pass that
+   // lets them finish uploading after sign-out (only trips recorded before it, for 14 days, nothing else).
+   final owner=await recordingOwner();
+   var pending=0;
+   if(owner!=null){
+    await nuqatiImportNativeRecords();
+    final db=await openTrackingDatabase();
+    final trips=await db.query('local_trips',where:'driver_id=? AND company_id=?',whereArgs:[owner['driver_id'],owner['company_id']]);
+    pending=trips.length;
+    for(final trip in trips.where((t)=>t['ended_at']!=null&&t['remote_id']!=null)){
+     try{await call('/api/v1/mobile/trips/${trip['remote_id']}/ended',method:'POST',body:{'ended_at':trip['ended_at']});}
+     catch(e){await nuqatiLog('LOGOUT_TRIP_ENDED_NOT_REPORTED local_trip=${trip['local_id']}',e);}
+    }
+   }
+   final out=await call('/api/v1/auth/driver-logout',method:'POST',body:{'keep_uploading':pending>0});
+   if(owner!=null&&out['upload_token'] is String){
+    await nuqatiSaveUploadPass(owner['driver_id']!,owner['company_id']!,out['upload_token'] as String,(out['upload_token_expires_in'] as num?)?.toInt()??0);
+    await nuqatiLog('LOGOUT_UPLOAD_PASS_KEPT pending_trips=$pending');
+    unawaited(syncPendingTripsOnce());
+   }
   }catch(e){
    await nuqatiLog('ONLINE_LOGOUT_FAILED',e);
    if(mounted)setState(()=>status=localizedAlert(language,
@@ -3276,16 +3349,25 @@ Future<void> checkTrackingRequirements() async {
   ]));
  }
  Future<bool> handoverPreflight() async {
-  // Do not release a vehicle with queued or in-flight old vehicle trips;
-  // the uploader deliberately enforces recorded owner/vehicle identity.
+  // Only a trip still being driven holds the car. Finished trips keep uploading after the handover, and after signing out
+  // (upload pass): the server accepts them for the car the driver had then (handover records), and once the phone has said a
+  // trip ended (POST .../ended) it no longer counts as a trip in progress, so the next driver can start at once.
   if(tripId!=null||await locallyActiveTrip()!=null)return false;
   try{final native=await nuqatiNativeStatus();if(native['active_trip_id']!=null)return false;}catch(_){return false;}
   await nuqatiImportNativeRecords();
   final db=await openTrackingDatabase();
   final owner=await recordingOwner();
   if(owner!=null){
-   final pending=await db.query('local_trips',where:'driver_id=? AND company_id=?',whereArgs:[owner['driver_id'],owner['company_id']],limit:1);
-   if(pending.isNotEmpty){unawaited(syncPendingTripsOnce());return false;}
+   final ended=await db.query('local_trips',where:'driver_id=? AND company_id=? AND ended_at IS NOT NULL AND remote_id IS NOT NULL',whereArgs:[owner['driver_id'],owner['company_id']]);
+   for(final trip in ended){
+    try{
+     await call('/api/v1/mobile/trips/${trip['remote_id']}/ended',method:'POST',body:{'ended_at':trip['ended_at']});
+    }on NuqatiApiException catch(e){
+     // 404/410: the server has no open trip for it (deleted, or not started there yet): nothing holds the car.
+     if(e.statusCode!=404&&e.statusCode!=410){await nuqatiLog('HANDOVER_TRIP_ENDED_REFUSED local_trip=${trip['local_id']} status=${e.statusCode}');return false;}
+    }catch(e){await nuqatiLog('HANDOVER_TRIP_ENDED_UNAVAILABLE local_trip=${trip['local_id']}',e);return false;}
+   }
+   unawaited(syncPendingTripsOnce());
   }
   return true;
  }

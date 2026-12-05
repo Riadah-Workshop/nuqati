@@ -56,6 +56,8 @@ class Trip(Base):
     status: Mapped[str] = mapped_column(String(20), default="active")
     # driver_locations.id of the last point counted into distance_km (app/trip_distance.py); NULL until the first good point
     distance_anchor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # when the phone said the trip had ended while its points were still uploading (POST /mobile/trips/{id}/ended); NULL otherwise
+    device_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class OdometerReading(Base):
     __tablename__ = "odometer_readings"

@@ -436,9 +436,9 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       await verifyOnline();
       if (!await widget.canSwitchVehicle()) {
         throw StateError(tr(
-          'Finish and synchronize all recorded trips before changing your vehicle.',
-          'يجب إنهاء ومزامنة الرحلات المسجلة قبل تغيير العهدة.',
-          'گاڑی بدلنے سے پہلے ریکارڈ شدہ تمام سفر مکمل اور ہم آہنگ کریں۔'));
+          'End your current trip before changing your vehicle. Finished trips keep uploading on their own.',
+          'أنهِ رحلتك الحالية قبل تغيير العهدة. الرحلات المنتهية يستمر رفعها تلقائيًا.',
+          'گاڑی بدلنے سے پہلے موجودہ سفر ختم کریں۔ مکمل سفر خود بخود اپ لوڈ ہوتے رہیں گے۔'));
       }
       final encoded = photos.entries.map((e) => {
         'category': e.key.startsWith('damage_') ? 'damage' : e.key,

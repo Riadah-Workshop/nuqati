@@ -34,7 +34,7 @@ def _routes():
                         and deco.args and isinstance(deco.args[0], ast.Constant) and isinstance(deco.args[0].value, str)):
                     yield {
                         "file": rel, "method": deco.func.attr.upper(), "path": deco.args[0].value, "name": node.name,
-                        "needs_login": "current_user" in ast.unparse(node.args),
+                        "needs_login": "current_user" in ast.unparse(node.args) or "trip_upload_user" in ast.unparse(node.args),
                         "source": ast.get_source_segment(source, node) or "",
                     }
 

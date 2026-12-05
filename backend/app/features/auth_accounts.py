@@ -19,9 +19,11 @@ from .. import mfa, mfa_db
 from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import (
+    UPLOAD_PASS_SECONDS,
     allow,
     current_user,
     encode_token,
+    encode_upload_pass,
     hash_password,
     refresh_driver_session,
     scope,
@@ -347,8 +349,12 @@ def driver_refresh(payload:DriverRefreshRequest, db:Session=Depends(get_db)):
     user,sid=refresh_driver_session(payload.refresh_token,db)
     return {'access_token':encode_token(user,session_id=sid),'refresh_token':encode_token(user,refresh=True,session_id=sid),'token_type':'bearer'}
 
+class DriverLogoutRequest(BaseModel):
+    # The phone still has trips to upload: it gets an upload pass (auth.encode_upload_pass) so they go on uploading after sign-out.
+    keep_uploading: bool = False
+
 @app.post('/api/v1/auth/driver-logout')
-def driver_online_logout(request:Request,db:Session=Depends(get_db),user:User=Depends(current_user)):
+def driver_online_logout(request:Request,payload:DriverLogoutRequest | None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'driver')
     # The server revokes both access and refresh tokens before the client
     # deletes its credentials. No offline logout can release this reservation.
@@ -373,8 +379,13 @@ def driver_online_logout(request:Request,db:Session=Depends(get_db),user:User=De
         db.execute(text('INSERT INTO mobile_lifecycle_audit(event_id,company_id,driver_id,event_type,occurred_at) VALUES (:i,:c,:d,\'logout\',:a)'),
                    {'i':'logout_'+secrets.token_hex(20),'c':driver.company_id,'d':driver.id,'a':datetime.now(timezone.utc)})
     audit(db,'auth.driver_logout',actor=user,request=request)
+    upload=payload is not None and payload.keep_uploading
+    if upload:
+        audit(db,'auth.driver_upload_pass_issued',actor=user,request=request)
     db.delete(locked)
     db.commit()
+    if upload:
+        return {'status':'logged_out','upload_token':encode_upload_pass(user),'upload_token_expires_in':UPLOAD_PASS_SECONDS}
     return {'status':'logged_out'}
 
 @app.post('/api/v1/drivers/{driver_id}/release-device-session')

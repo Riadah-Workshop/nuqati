@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, trip_upload_user
 from ..db import engine, get_db
 from ..models import Driver, DriverLocation, DrivingEvent, OdometerReading, Trip, User, Vehicle
 from ..rate_limits import limit
@@ -73,6 +73,32 @@ class OfflineTripStart(BaseModel):
     recorded_company_id: int | None = None
     recorded_vehicle_id: int | None = None
 
+# ---- trips that keep uploading after the car is handed back or the driver signs out ------------------------------------------
+
+# A trip may be uploaded for a vehicle the driver no longer has, when the handover records show the driver had it when the trip
+# began (15 minutes either side). Assignments made only by an administrator leave no history: those still need manual review.
+HANDOVER_MARGIN = timedelta(minutes=15)
+HELD_STATUSES = ('active', 'pending_return', 'closed', 'administratively_released')
+
+def driver_had_vehicle(db, d, vehicle_id, at) -> bool:
+    return db.execute(text("""SELECT 1 FROM handover_assignments a JOIN vehicles v ON v.id=a.vehicle_id AND v.company_id=a.company_id
+        WHERE a.driver_id=:d AND a.company_id=:c AND a.vehicle_id=:v AND a.status IN ('active','pending_return','closed','administratively_released')
+          AND a.started_at<=:late AND COALESCE(a.ended_at,:now)>=:early LIMIT 1"""),
+        {'d':d.id,'c':d.company_id,'v':vehicle_id,'late':at+HANDOVER_MARGIN,'early':at-HANDOVER_MARGIN,'now':datetime.now(timezone.utc)}).first() is not None
+
+# With an upload pass (auth.trip_upload_user) only trips that began before the pass was issued: two minutes of clock tolerance.
+PASS_TOLERANCE = timedelta(minutes=2)
+
+def pass_cutoff(user):
+    issued = getattr(user, 'upload_pass_issued_at', None)
+    return None if issued is None else datetime.fromtimestamp(issued, timezone.utc) + PASS_TOLERANCE
+
+def check_pass_covers(user, started_at):
+    cutoff = pass_cutoff(user)
+    if cutoff is None: return
+    started = started_at if started_at.tzinfo else started_at.replace(tzinfo=timezone.utc)
+    if started > cutoff: raise HTTPException(403, 'An upload pass only covers trips recorded before signing out')
+
 class OfflineTripFinish(BaseModel):
     ended_at: datetime | None = None
 
@@ -85,7 +111,7 @@ def _safe_device_time(value:datetime | None):
     return value
 
 @app.post('/api/v1/mobile/trips/start', status_code=201)
-def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
+def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(get_db),user:User=Depends(trip_upload_user)):
     d=own_driver(db,user)
     # Serialize starts for this driver so concurrent retries cannot allocate two trips.
     db.scalar(select(Driver).where(Driver.id==d.id).with_for_update())
@@ -98,6 +124,9 @@ def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(ge
         collision=db.execute(text('SELECT driver_id FROM mobile_trip_client_ids WHERE client_trip_id=:c AND driver_id<>:d LIMIT 1'),{'c':client_id,'d':d.id}).first()
         if collision: raise HTTPException(409,'Client trip ID belongs to a different driver')
     started=_safe_device_time(payload.started_at if payload else None)
+    if pass_cutoff(user) is not None:
+        if not client_id: raise HTTPException(403,'An upload pass only covers trips recorded before signing out')
+        check_pass_covers(user,started)
     if client_id:
         deleted=db.execute(text('SELECT 1 FROM deleted_mobile_trip_clients WHERE driver_id=:d AND client_trip_id=:c'),{'d':d.id,'c':client_id}).first()
         if deleted:raise HTTPException(410,'This trip was permanently deleted by an administrator')
@@ -111,9 +140,14 @@ def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(ge
             db.commit()
             return {'trip_id':existing.id,'trip_number':trip_number,'started_at':existing.started_at.isoformat(),'resumed':True}
     v=db.scalar(select(Vehicle).where(Vehicle.assigned_driver_id==d.id,Vehicle.company_id==d.company_id))
-    if not v: raise HTTPException(409,'Assign a vehicle to this driver first')
-    if client_id and v.id!=payload.recorded_vehicle_id:
-        raise HTTPException(409,'Recorded vehicle differs from currently assigned vehicle; manual review required')
+    vehicle_id=v.id if v else None
+    if client_id and vehicle_id!=payload.recorded_vehicle_id:
+        # Recorded on a car the driver has since handed back: accepted when the handover records show the driver had it then.
+        if not driver_had_vehicle(db,d,payload.recorded_vehicle_id,started):
+            if not v: raise HTTPException(409,'Assign a vehicle to this driver first')
+            raise HTTPException(409,'Recorded vehicle differs from currently assigned vehicle; manual review required')
+        vehicle_id=payload.recorded_vehicle_id
+    if vehicle_id is None: raise HTTPException(409,'Assign a vehicle to this driver first')
     if not client_id:
         # Preserve the legacy start/resume contract for callers without device IDs.
         existing=db.scalar(select(Trip).where(Trip.driver_id==d.id,Trip.company_id==d.company_id,
@@ -125,7 +159,7 @@ def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(ge
     # A different client ID is a different locally recorded journey. An older active
     # record must not block offline replay or absorb this journey's GPS/events.
     # Leave it intact: only its own finish request may finalize it and its mileage.
-    trip=Trip(company_id=d.company_id,driver_id=d.id,vehicle_id=v.id,status='active',started_at=started)
+    trip=Trip(company_id=d.company_id,driver_id=d.id,vehicle_id=vehicle_id,status='active',started_at=started)
     db.add(trip);db.flush()
     trip_number=trip_number_for(db,trip)
     if client_id:
@@ -158,10 +192,11 @@ def _mobile_replay_days(db, trip, stable_id):
         return 90  # Same maximum age as offline trip creation.
     return 14
 
-@app.post('/api/v1/mobile/trips/{trip_id}/sample',dependencies=[Depends(limit('gps_sample'))])
-def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=Depends(current_user)):
+@app.post('/api/v1/mobile/trips/{trip_id}/sample',dependencies=[Depends(limit('gps_sample',uploads=True))])
+def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=Depends(trip_upload_user)):
     d=own_driver(db,user);trip=db.get(Trip,trip_id)
     if not trip or trip.driver_id!=d.id or trip.company_id!=d.company_id: raise HTTPException(404,'Trip not found')
+    check_pass_covers(user,trip.started_at)
     if trip.status not in ('active','completed'): raise HTTPException(409,'Trip is not eligible for GPS samples')
     if data.accuracy_m>50: return {'accepted':False,'reason':'GPS accuracy worse than 50m'}
     now=datetime.now(timezone.utc)
@@ -291,10 +326,11 @@ BULK_SAMPLES_MAX = 200
 class SampleBatch(BaseModel):
     samples: list[dict] = Field(min_length=1, max_length=BULK_SAMPLES_MAX)   # validated one by one, so one bad sample cannot refuse the rest
 
-@app.post('/api/v1/mobile/trips/{trip_id}/samples',dependencies=[Depends(limit('gps_samples_bulk'))])
-def submit_samples(trip_id:int,batch:SampleBatch,db:Session=Depends(get_db),user:User=Depends(current_user)):
+@app.post('/api/v1/mobile/trips/{trip_id}/samples',dependencies=[Depends(limit('gps_samples_bulk',uploads=True))])
+def submit_samples(trip_id:int,batch:SampleBatch,db:Session=Depends(get_db),user:User=Depends(trip_upload_user)):
     d=own_driver(db,user);trip=db.get(Trip,trip_id)
     if not trip or trip.driver_id!=d.id or trip.company_id!=d.company_id: raise HTTPException(404,'Trip not found')
+    check_pass_covers(user,trip.started_at)
     if trip.status not in ('active','completed'): raise HTTPException(409,'Trip is not eligible for GPS samples')
     results=[]
     stopped=None
@@ -331,11 +367,12 @@ class LocalSafetyEvent(BaseModel):
     recorded_at: datetime
     value: float | None = None
 
-@app.post('/api/v1/mobile/trips/{trip_id}/safety-event',dependencies=[Depends(limit('safety_event'))])
-def sync_mobile_safety_event(trip_id:int,data:LocalSafetyEvent,db:Session=Depends(get_db),user:User=Depends(current_user)):
+@app.post('/api/v1/mobile/trips/{trip_id}/safety-event',dependencies=[Depends(limit('safety_event',uploads=True))])
+def sync_mobile_safety_event(trip_id:int,data:LocalSafetyEvent,db:Session=Depends(get_db),user:User=Depends(trip_upload_user)):
     d=own_driver(db,user);trip=db.get(Trip,trip_id)
     if not trip or trip.driver_id!=d.id or trip.company_id!=d.company_id:
         raise HTTPException(404,'Trip not found')
+    check_pass_covers(user,trip.started_at)
     kinds={'speeding','excessive_speeding','harsh_braking','excessive_harsh_braking',
            'harsh_acceleration','excessive_harsh_acceleration','harsh_cornering',
            'speeding_session','excessive_speeding_session'}
@@ -493,10 +530,32 @@ def delete_fleet_trip(trip_id:int,payload:AdminTripDelete,db:Session=Depends(get
     return {'deleted':True,'trip_id':trip_id,'events_removed':events,'gps_points_removed':points,
             'note':'Existing vehicle odometer values are not automatically reversed.'}
 
+# The phone says the trip has ended while its points are still uploading. The trip stays open (its distance still counts the
+# points that arrive, and finish still adds it to the odometer once), but it no longer counts as a driver "on a trip": the car
+# can be handed back and the next driver can start at once. Idempotent; a finished trip is simply reported as finished.
+class TripEndedOnPhone(BaseModel):
+    ended_at: datetime
+
+@app.post('/api/v1/mobile/trips/{trip_id}/ended',dependencies=[Depends(limit('safety_event',uploads=True))])
+def mark_mobile_trip_ended(trip_id:int,payload:TripEndedOnPhone,db:Session=Depends(get_db),user:User=Depends(trip_upload_user)):
+    d=own_driver(db,user);trip=db.get(Trip,trip_id)
+    if not trip or trip.driver_id!=d.id or trip.company_id!=d.company_id: raise HTTPException(404,'Trip not found')
+    check_pass_covers(user,trip.started_at)
+    if trip.status=='completed': return {'trip_id':trip.id,'status':'completed'}
+    if trip.status!='active': raise HTTPException(409,'Trip cannot be marked as ended')
+    ended=_safe_device_time(payload.ended_at)
+    started=trip.started_at if trip.started_at.tzinfo else trip.started_at.replace(tzinfo=timezone.utc)
+    if ended<started: raise HTTPException(422,'Trip end precedes trip start')
+    if trip.device_ended_at is None:
+        trip.device_ended_at=ended
+        db.commit()
+    return {'trip_id':trip.id,'status':'uploading','device_ended_at':trip.device_ended_at.isoformat()}
+
 @app.post('/api/v1/mobile/trips/{trip_id}/finish')
-def finish_mobile_trip(trip_id:int,payload:OfflineTripFinish | None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
+def finish_mobile_trip(trip_id:int,payload:OfflineTripFinish | None=None,db:Session=Depends(get_db),user:User=Depends(trip_upload_user)):
     d=own_driver(db,user);trip=db.get(Trip,trip_id)
     if not trip or trip.driver_id!=d.id: raise HTTPException(404,'Trip not found')
+    check_pass_covers(user,trip.started_at)
     if trip.status=='completed': return {'trip_id':trip.id,'status':'completed','distance_km':trip.distance_km}
     if trip.status!='active': raise HTTPException(409,'Trip cannot be completed')
     # Lock the vehicle to serialize mileage updates from overlapping trip completions.

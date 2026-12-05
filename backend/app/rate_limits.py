@@ -163,18 +163,19 @@ def refusal_text(retry_after: int) -> str:
     return f'Too many requests. Try again in {retry_after} seconds.'
 
 
-def limit(scope: str):
+def limit(scope: str, *, uploads: bool = False):
     """FastAPI dependency for one route:  @app.post(path, dependencies=[Depends(limit('gps_sample'))])
 
     It runs after authentication (`current_user` is shared with the route, so no extra database work) and before the
-    route body. Unauthenticated requests are therefore answered 401 and never create a bucket.
+    route body. Unauthenticated requests are therefore answered 401 and never create a bucket. `uploads=True` for the trip
+    upload routes, which also accept a driver's upload pass (auth.trip_upload_user): same bucket, keyed by the user.
     """
     if scope not in RULES:
         raise KeyError(f'unknown rate limit scope {scope!r}')
     from fastapi import Depends, HTTPException  # imported here so the rest of this module needs no framework
-    from .auth import current_user
+    from .auth import current_user, trip_upload_user
 
-    async def rate_limit_dependency(user=Depends(current_user)):
+    async def rate_limit_dependency(user=Depends(trip_upload_user if uploads else current_user)):
         # async on purpose: the check is a few microseconds of in-memory work, so it runs on the event loop and does not
         # need a worker thread (a request that holds a database connection must not wait for a free thread here)
         decision = evaluate(scope, user.id)
