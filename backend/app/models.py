@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import CheckConstraint, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
+from sqlalchemy import CheckConstraint, Index, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -91,6 +91,9 @@ class User(Base):
     company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id"), nullable=True, index=True)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
     auth_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # the platform owner, above the other Super Admins (app/root_account.py); at most one (unique index uq_users_single_root)
+    is_root: Mapped[bool] = mapped_column(default=False, server_default=sql_text('false'), nullable=False)
+    __table_args__ = (Index('uq_users_single_root', 'is_root', unique=True, postgresql_where=sql_text('is_root')),)
 
 
 class DriverDeviceSession(Base):

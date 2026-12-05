@@ -510,3 +510,24 @@ smaller, run at a quiet hour (it locks each table while it runs):
 ```
 docker compose exec db psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c 'VACUUM FULL handover_photos; VACUUM FULL vehicle_service_attachments;'
 ```
+
+## 18. The root account (platform owner)
+
+One Super Admin can be marked as the **root** account, above the other Super Admins:
+
+    root  >  Super Admins  >  company admins, fleet managers, representatives, workshop staff, drivers
+
+- Only the root creates, promotes, demotes, edits, deactivates, deletes or resets the two-step sign-in of a Super Admin.
+- Nobody can change the root's role, company or access, deactivate it, delete it or reset its two-step sign-in from the
+  dashboard; the root can change its own name.
+- Until a root is set, Super Admins keep the powers they had before.
+
+Set it once on the server (the account must already be an active Super Admin):
+
+```
+docker compose exec api python -m app.make_root owner@example.com
+```
+
+Running it again with another Super Admin's email moves the root there (there is always exactly one). In the dashboard,
+Users & Access has a **Platform administrators** view that lists the root, the Super Admins and the workshop staff, who belong
+to no company; the root shows a **Root** badge.

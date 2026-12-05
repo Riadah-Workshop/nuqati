@@ -13,6 +13,7 @@ from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import allow, current_user, hash_password, scope
 from ..db import get_db
+from .. import root_account
 from ..models import (
     Company,
     Driver,
@@ -49,6 +50,7 @@ def add_user(payload:UserIn,db:Session=Depends(get_db),user:User=Depends(current
     role=payload.role
     if role not in {'super_admin','company_admin','fleet_manager','representative','driver','workshop_staff'}: raise HTTPException(422,'Invalid role')
     if user.role=='company_admin' and role not in {'fleet_manager','representative','driver'}: raise HTTPException(403,'Cannot grant this role')
+    root_account.guard(db,user,None,new_role=role)
     company_id=payload.company_id if user.role=='super_admin' else user.company_id
     if role=='super_admin': company_id=None
     elif company_id is None or not db.get(Company,company_id): raise HTTPException(422,'Valid company required')
@@ -67,6 +69,7 @@ def deactivate_user(user_id:int,db:Session=Depends(get_db),user:User=Depends(cur
     target=db.get(User,user_id)
     if not target: raise HTTPException(404,'User not found')
     if target.id==user.id: raise HTTPException(409,'Cannot deactivate yourself')
+    root_account.guard(db,user,target)
     if user.role!='super_admin':
         scope(user,target.company_id)
         if target.role in {'super_admin','company_admin','workshop_staff'}: raise HTTPException(403,'Cannot deactivate this role')

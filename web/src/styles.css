@@ -618,3 +618,8 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .nq-workshop-count strong{color:#a5d84c;font-size:24px;font-variant-numeric:tabular-nums}
 .nq-workshop-count span{font-weight:650;font-size:13px}
 .nq-workshop-count small{margin-inline-start:auto;color:#a4bdc6}
+
+/* Users & Access: company users / platform administrators switch, and the root account badge */
+.nq-users-scope{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.nq-users-scope button{min-height:40px}
+.nq-root-badge{color:#f2c14e;font-weight:700}
