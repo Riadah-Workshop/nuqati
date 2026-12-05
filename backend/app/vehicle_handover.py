@@ -19,6 +19,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .auth import allow, current_user, scope
 from .db import Base, engine, get_db
+from . import image_shrink
 from .models import Company, Driver, DriverAccount, Trip, User, Vehicle, OdometerReading
 from .rate_limits import limit
 
@@ -225,7 +226,9 @@ def parse_photos(photos: list[PhotoInput], damage_count: int):
             raise HTTPException(422, 'Photo format does not match JPEG')
         if p.mime_type == 'image/png' and not data.startswith(b'\x89PNG\r\n\x1a\n'):
             raise HTTPException(422, 'Photo format does not match PNG')
-        result.append((p, data))
+        # Stored smaller: upright, at most 1280 px, no metadata (app/image_shrink.py); the type follows the stored bytes.
+        small = image_shrink.shrink(data, p.mime_type, max_side=image_shrink.HANDOVER_MAX_SIDE, quality=image_shrink.HANDOVER_QUALITY)
+        result.append((p.model_copy(update={'mime_type': small.mime_type}), small.data))
     return result
 
 
