@@ -5,6 +5,15 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: a tour in the driver app (iPhone and Android)
+
+Asked for: a tour in the iOS and Android apps, like the dashboard's.
+
+- Six short cards (`driver_app/nuqati_tour.dart`): welcome, your points, trips record themselves, the Driving page and the GPS sign, the vehicle shortcuts (pull down), Settings. English, Arabic and Urdu (right to left for both), with Next, Back and Skip.
+- Shown once per driver on a phone: after the first sign-in (after the Face ID / fingerprint offer, not on top of it), or the next time a driver who is already signed in opens the app (never over the lock screen). **Settings > App tour** replays it.
+- The new file is copied and analysed by every build. Tests: `backend/test_driver_app_tour_contract.py` (app source).
+- Stacked on the error-messages PR (merge that first).
+
 ### Changed: the driver app explains problems in plain words, with a "No internet" banner
 
 Asked for: deal with every kind of error in the apps; without internet show "No internet" inside the app in a modern way; signing out during a trip should be refused with a clear, modern message.
