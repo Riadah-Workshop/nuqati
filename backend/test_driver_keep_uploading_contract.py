@@ -34,7 +34,7 @@ def test_signing_out_reports_ended_trips_and_keeps_an_upload_pass_when_trips_are
     assert "body:{'keep_uploading':pending>0}" in LOGOUT
     assert "nuqatiSaveUploadPass(owner['driver_id']!,owner['company_id']!,out['upload_token'] as String" in LOGOUT
     assert "unawaited(syncPendingTripsOnce());" in LOGOUT
-    assert "Finish your active trip before logging out." in MAIN, 'a trip still being driven still stops the sign-out'
+    assert "await nuqatiLog('LOGOUT_BLOCKED_ACTIVE_TRIP');" in MAIN, 'a trip still being driven still stops the sign-out'
 
 
 def test_the_uploader_uses_the_session_first_then_each_pass_for_its_own_driver_only():

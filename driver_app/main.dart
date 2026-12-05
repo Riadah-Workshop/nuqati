@@ -128,6 +128,8 @@ const double nuqatiIOSNotableAccelMs2=1.0;
 final Map<int,Map<String,Object?>> nuqatiIOSHeldFix={};
 // A 422 that comes from the request check itself (FastAPI lists what is wrong under "detail" with "loc" and "msg") says that this exact point can
 // never be accepted. Sending it again changes nothing, so it is set aside like the other refusals instead of stopping every point behind it.
+// No connection at all (no network, DNS, refused, cut, TLS failure): what shows the "No internet" banner.
+bool nuqatiIsNetworkFailure(Object e)=>e is SocketException||e is http.ClientException||e is HandshakeException;
 bool nuqatiIsValidationRefusal(int status,String body)=>status==422&&body.contains('"loc"')&&body.contains('"msg"');
 // GPS backlog in batches (POST /mobile/trips/{id}/samples, up to 200 per request). The server answers one result per sample with
 // the status and body the one-sample endpoint would have given, so each is handled exactly like before. A server without the
@@ -1982,7 +1984,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
    }
   }catch(e){await nuqatiLog('TRIP_NUMBER_READ_FAILED',e);}
  }
- bool rememberMe=true; bool biometricLocked=false; bool biometricSignInReady=false; bool biometricEnabled=false; String biometricName=''; DateTime? backgroundSince; int? lastLoginFailureStatus; bool loginPasswordVisible=false; bool odometerPromptChecking=false; bool historyPromptShowing=false; bool initialHistoryDue=false;
+ bool online=true; Timer? onlineProbe; bool rememberMe=true; bool biometricLocked=false; bool biometricSignInReady=false; bool biometricEnabled=false; String biometricName=''; DateTime? backgroundSince; int? lastLoginFailureStatus; bool loginPasswordVisible=false; bool odometerPromptChecking=false; bool historyPromptShowing=false; bool initialHistoryDue=false;
  double? displayedOdometer; double? pendingOdometerFloor; double liveTripKm=0; int? liveTripKmId; Map<String,dynamic>? smartOil; List<dynamic> careReminders=[]; bool monthlyOdometerDue=false, careBusy=false, monthlyPromptShowing=false; DateTime? careLastFetch; Timer? careRefreshTimer;
  String phone=''; int? tripEndRemaining; bool completedTrip=false; int tab=0; double speedKmh=0, accelerationKmhS=0, score=100;
  int speedingCount=0, brakingCount=0, accelerationCount=0, corneringCount=0, severeCount=0;
@@ -2600,7 +2602,7 @@ Future<void> checkTrackingRequirements() async {
    }
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  // Tap on the GPS sign (iPhone and Android): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
  // orange means it has not, and this says what is missing.
  void showGpsExplanation(){
@@ -2630,13 +2632,16 @@ Future<void> checkTrackingRequirements() async {
    // Native service owns GPS; UI obtains read-only status instead of a second stream.
    if(Platform.isAndroid || Platform.isIOS)return;
    positionSubscription?.cancel();lastPosition=null;lastTime=null;
-   positionSubscription=Geolocator.getPositionStream(locationSettings:AndroidSettings(accuracy:LocationAccuracy.high,distanceFilter:0,intervalDuration:const Duration(seconds:2))).listen((p){evaluate(p);},onError:(Object e){if(mounted)setState(()=>status='GPS monitoring: $e');});
+   positionSubscription=Geolocator.getPositionStream(locationSettings:AndroidSettings(accuracy:LocationAccuracy.high,distanceFilter:0,intervalDuration:const Duration(seconds:2))).listen((p){evaluate(p);},onError:(Object e){if(mounted)setState(()=>status=friendlyError(e));});
  }
 
  int? tripId; Timer? timer; Position? lastPosition; DateTime? lastTime; bool busy=false; Map<String,dynamic>? report;
  Map<String,String> get headers=>{'Content-Type':'application/json',if(token.isNotEmpty)'Authorization':'Bearer $token'};
  Future<Map<String,dynamic>> call(String path,{String method='GET',Object? body}) async{
-  final uri=Uri.parse('$api$path'); if(!path.startsWith('/api/v1/auth/driver-iqama-login')){final fresh=await nuqatiValidDriverToken(api);if(fresh!=null)token=fresh;} final r=await (method=='POST'?nuqatiHttpPost(uri,headers:headers,body:jsonEncode(body??{}),timeout:const Duration(seconds:15)):nuqatiHttpGet(uri,headers:headers,timeout:const Duration(seconds:15)));
+  final uri=Uri.parse('$api$path'); if(!path.startsWith('/api/v1/auth/driver-iqama-login')){final fresh=await nuqatiValidDriverToken(api);if(fresh!=null)token=fresh;} final http.Response r;
+  try{r=await (method=='POST'?nuqatiHttpPost(uri,headers:headers,body:jsonEncode(body??{}),timeout:const Duration(seconds:15)):nuqatiHttpGet(uri,headers:headers,timeout:const Duration(seconds:15)));}
+  catch(e){if(nuqatiIsNetworkFailure(e))markOffline();rethrow;}
+  markOnline();
   Map<String,dynamic> data;
   try {data=jsonDecode(r.body) as Map<String,dynamic>;}catch(_){throw NuqatiApiException(r.statusCode,'Server returned HTTP ${r.statusCode} (non-JSON response)');}
   if(r.statusCode==401&&!path.startsWith('/api/v1/auth/'))unawaited(handleSessionEnded());
@@ -2753,7 +2758,7 @@ Future<void> checkTrackingRequirements() async {
     final result=await call('/api/v1/mobile/privacy-request',method:'POST',body:{'reason':''});
     if(mounted)setState((){privacyRequestId=(result['id'] as num?)?.toInt();privacyRequestStatus=(result['status']??'pending').toString();status=tr('Privacy request sent. Tracking remains ON until approved.','تم إرسال طلب الخصوصية. يستمر التتبع حتى الموافقة.');});
    }
-  }catch(e,s){await nuqatiLog('PRIVACY_TOGGLE_FAILED',e,s);if(mounted)setState(()=>status='Privacy Mode request failed: $e');}
+  }catch(e,s){await nuqatiLog('PRIVACY_TOGGLE_FAILED',e,s);if(mounted)setState(()=>status=friendlyError(e));}
   finally{if(mounted)setState(()=>busy=false);}
  }
  Future<void> saveOfflineProfile() async {
@@ -2802,7 +2807,7 @@ Future<void> checkTrackingRequirements() async {
     await saveOfflineProfile();
     await reconcileBackendTripStateAtLogin();
    }catch(e){await nuqatiLog('SESSION_ONLINE_VERIFY_UNAVAILABLE',e);}
-  }catch(e,s){await nuqatiLog('SESSION_RESTORE_FAILED',e,s);if(mounted)setState(()=>status='Saved session unavailable: $e');}
+  }catch(e,s){await nuqatiLog('SESSION_RESTORE_FAILED',e,s);if(mounted)setState(()=>status=friendlyError(e));}
  }
  Future<void> restoreActiveTrip() async {
   if(token.isEmpty||privacyMode)return;
@@ -3139,7 +3144,7 @@ Future<void> checkTrackingRequirements() async {
   ...careReminders.map((item){final m=Map<String,dynamic>.from(item as Map);final overdue=m['status']=='OVERDUE';return Padding(padding:const EdgeInsets.only(top:10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text('${m['service_type']} · ${overdue?tr('OVERDUE','متأخرة'):tr('DUE SOON','قريبة الاستحقاق')} · ${m['remaining_km']} km',style:const TextStyle(color:Colors.redAccent,fontSize:12,fontWeight:FontWeight.bold)),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>confirmServiceCompletion(m),child:Text(tr('Done — confirm service','تم — تأكيد الصيانة'),style:const TextStyle(color:lime))))]));}),
  ]));
  Future<void> refresh()async{if(token.isEmpty)return;try{final r=await call('/api/v1/fleet/report?period=daily');if(mounted)setState(()=>report=r);}catch(_){}}
- Future<void> changePassword()async{try{await call('/api/v1/mobile/change-password',method:'POST',body:{'current_password':oldPassword.text,'new_password':newPassword.text});final changedTo=newPassword.text;oldPassword.clear();newPassword.clear();await NuqatiBiometric.updatePassword(nuqatiSecureStorage,changedTo);if(mounted)setState(()=>status='Password changed');}catch(e){if(mounted)setState(()=>status='$e');}}
+ Future<void> changePassword()async{try{await call('/api/v1/mobile/change-password',method:'POST',body:{'current_password':oldPassword.text,'new_password':newPassword.text});final changedTo=newPassword.text;oldPassword.clear();newPassword.clear();await NuqatiBiometric.updatePassword(nuqatiSecureStorage,changedTo);if(mounted)setState(()=>status='Password changed');}catch(e){if(mounted)setState(()=>status=friendlyError(e));}}
  Future<void> uploadFix(Position pos) async {
    final id=tripId;
    if(id==null||uploadingFix||pos.accuracy>50)return;
@@ -3160,14 +3165,14 @@ Future<void> checkTrackingRequirements() async {
      });
      lastUploadedFix=stamp;lastUploadPosition=pos;
      if(mounted)setState(()=>status='GPS recorded · ${pos.accuracy.round()} m accuracy');
-   }catch(e){if(mounted)setState(()=>status='GPS upload failed: $e');}
+   }catch(e){if(mounted)setState(()=>status=friendlyError(e));}
    finally{uploadingFix=false;}
  }
  Position? lastUploadPosition;
  Future<void> sample() async {
    if(tripId==null||uploadingFix)return;
    try {final pos=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:15)));await uploadFix(pos);}
-   catch(e){if(mounted)setState(()=>status='GPS unavailable: $e');}
+   catch(e){if(mounted)setState(()=>status=say('GPS is not available. Check that Location is on.','نظام GPS غير متاح. تأكد من تشغيل الموقع.','جی پی ایس دستیاب نہیں۔ لوکیشن آن ہونا یقینی بنائیں۔'));}
  }
  Future<void> start()async{
   if(busy||tripId!=null)return;
@@ -3192,7 +3197,7 @@ Future<void> checkTrackingRequirements() async {
    if(mounted)setState((){liveTripKm=0;liveTripKmId=id;tripId=id;completedTrip=false;officialFeedback='';localTripFeedback='';officialRag=null;officialPollTimer?.cancel();tripEndRemaining=null;status='Trip recording locally (syncs when online)';score=100;officialScoreReady=false;officialLowerBetter=false;officialScoreBreakdown=null;speedKmh=0;accelerationKmhS=0;speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;lastLocalViolationAt=null;lastLocalHeading=null;lastLocalHeadingAt=null;unawaited(_clearLocalTripScore());alert='Safe trip started. Keep it green!';tab=0;});
    startLocalMonitoring();startGpsWatchdog();await startBackgroundTrip(id);
    if(mounted&&!gpsReady)setState(()=>status=tr('Trip started. Acquiring GPS outdoors; points will record when a valid fix arrives.','بدأت الرحلة. جارٍ التقاط إشارة GPS في مكان مفتوح؛ يبدأ تسجيل النقاط عند توفر موقع دقيق.'));
-  }catch(e,s){await nuqatiLog('START_LOCAL_FAILED',e,s);if(mounted)setState(()=>status='Start failed: $e');}
+  }catch(e,s){await nuqatiLog('START_LOCAL_FAILED',e,s);if(mounted)setState(()=>status=friendlyError(e));}
   finally{if(mounted)setState(()=>busy=false);}
  }
  Future<void> finish()async{
@@ -3211,14 +3216,19 @@ Future<void> checkTrackingRequirements() async {
    unawaited(syncPendingTripsOnce());
    // Locally persist the finished-trip score even without a backend connection.
    unawaited(() async {try{await nuqatiFinalizeLocalPoints(db,id,DateTime.now());await showLocalTripResult(id);}catch(e){await nuqatiLog('LOCAL_TRIP_FINALIZE_FAILED',e);}}());
-  }catch(e,s){await nuqatiLog('STOP_LOCAL_FAILED',e,s);if(mounted)setState(()=>status='Stop failed: $e');}
+  }catch(e,s){await nuqatiLog('STOP_LOCAL_FAILED',e,s);if(mounted)setState(()=>status=friendlyError(e));}
   finally{if(mounted)setState(()=>busy=false);}
  }
  Future<void> logout()async{
   Map<dynamic,dynamic>? native;
   try{native=await nuqatiNative.invokeMapMethod<dynamic,dynamic>('status');}catch(_){ }
   if(tripId!=null || await locallyActiveTrip()!=null || native?['active_trip_id']!=null){
-   if(mounted)setState(()=>status=tr('Finish your active trip before logging out.','أنهِ الرحلة الجارية قبل تسجيل الخروج.'));
+   await nuqatiLog('LOGOUT_BLOCKED_ACTIVE_TRIP');
+   await showNotice(icon:Icons.directions_car_filled_outlined,
+    title:say('Trip in progress','رحلة جارية','سفر جاری ہے'),
+    message:say('You can sign out after this trip ends. Park the vehicle: the trip ends by itself after a few minutes without moving.',
+     'يمكنك تسجيل الخروج بعد انتهاء هذه الرحلة. أوقف المركبة: تنتهي الرحلة تلقائياً بعد بضع دقائق من التوقف.',
+     'یہ سفر ختم ہونے کے بعد آپ سائن آؤٹ کر سکتے ہیں۔ گاڑی کھڑی کریں: چند منٹ رکنے کے بعد سفر خود ختم ہو جاتا ہے۔'));
    return;
   }
 // Online server release must succeed before clearing this device's session.
@@ -3274,6 +3284,60 @@ Future<void> checkTrackingRequirements() async {
   iqama.clear();password.clear();
   await refreshBiometricState();
  }
+ // ---- Errors the driver can read, and the "No internet" banner ----
+ // Any request that fails for lack of a connection shows the banner; any answer from the server hides it again. While it is up,
+ // the app checks every 15 seconds and uploads what is waiting as soon as the connection is back.
+ void markOffline(){
+  if(!online)return;
+  if(mounted)setState(()=>online=false);else{online=false;}
+  onlineProbe?.cancel();
+  onlineProbe=Timer.periodic(const Duration(seconds:15),(_)=>unawaited(checkConnection()));
+ }
+ void markOnline(){
+  if(online)return;
+  onlineProbe?.cancel();onlineProbe=null;
+  if(mounted)setState(()=>online=true);else{online=true;}
+  if(token.isNotEmpty)unawaited(syncPendingTripsOnce());
+ }
+ Future<void> checkConnection() async {
+  try{
+   final r=await nuqatiHttpGet(Uri.parse('$api/api/v1/health'),timeout:const Duration(seconds:8));
+   if(r.statusCode>0)markOnline();
+  }catch(e){if(!nuqatiIsNetworkFailure(e))markOnline();}
+ }
+ // One sentence, in the driver's language, instead of the raw exception ("SocketException: Failed host lookup ...").
+ String friendlyError(Object e){
+  if(nuqatiIsNetworkFailure(e))return say('No internet connection. Your trips are saved on the phone.','لا يوجد اتصال بالإنترنت. رحلاتك محفوظة على الهاتف.','انٹرنیٹ کنکشن نہیں ہے۔ آپ کے سفر فون پر محفوظ ہیں۔');
+  if(e is TimeoutException)return say('The server is taking too long to answer. Please try again.','الخادم يستغرق وقتاً طويلاً للرد. حاول مرة أخرى.','سرور جواب دینے میں بہت وقت لے رہا ہے۔ دوبارہ کوشش کریں۔');
+  if(e is NuqatiApiException){
+   if(e.statusCode>=500)return say('The server has a problem right now. Please try again shortly.','يواجه الخادم مشكلة حالياً. حاول بعد قليل.','سرور میں ابھی مسئلہ ہے۔ تھوڑی دیر بعد کوشش کریں۔');
+   if(e.statusCode==429)return say('Too many attempts. Please wait a moment.','محاولات كثيرة. انتظر قليلاً.','بہت زیادہ کوششیں۔ تھوڑا انتظار کریں۔');
+   return e.detail;
+  }
+  if(e is StateError)return e.message.toString();
+  return say('Something went wrong. Please try again.','حدث خطأ ما. حاول مرة أخرى.','کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔');
+ }
+ Future<void> showNotice({required IconData icon,required String title,required String message}) async {
+  if(!mounted)return;
+  await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+   icon:Icon(icon,size:38,color:lime),title:Text(title,textAlign:TextAlign.center),content:Text(message,textAlign:TextAlign.center),
+   actionsAlignment:MainAxisAlignment.center,
+   actions:[FilledButton(onPressed:()=>Navigator.of(ctx).pop(),child:Text(say('OK','حسناً','ٹھیک ہے')))],
+  ));
+ }
+ Widget offlineBanner()=>Container(
+  margin:const EdgeInsets.only(bottom:12),padding:const EdgeInsets.fromLTRB(14,12,8,12),
+  decoration:BoxDecoration(color:const Color(0xFF3A2A12),borderRadius:BorderRadius.circular(16),border:Border.all(color:const Color(0xFFF2C14E).withOpacity(.6))),
+  child:Row(children:[
+   const Icon(Icons.wifi_off_rounded,color:Color(0xFFF2C14E)),const SizedBox(width:12),
+   Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+    Text(say('No internet connection','لا يوجد اتصال بالإنترنت','انٹرنیٹ کنکشن نہیں'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+    const SizedBox(height:2),
+    Text(say('Trips keep recording and upload when you are back online.','يستمر تسجيل الرحلات وسيتم رفعها عند عودة الاتصال.','سفر ریکارڈ ہوتے رہیں گے اور کنکشن واپس آنے پر اپ لوڈ ہوں گے۔'),style:const TextStyle(color:Colors.white70,fontSize:12.5)),
+   ])),
+   TextButton(onPressed:()=>unawaited(checkConnection()),child:Text(say('Retry','إعادة المحاولة','دوبارہ'),style:const TextStyle(color:Color(0xFFF2C14E)))),
+  ]),
+ );
  // ---- Face ID / fingerprint (nuqati_biometric.dart) ----
  String say(String en,String ar,String ur)=>localizedAlert(language,en,ar,ur);
  Future<void> refreshBiometricState() async {
@@ -3752,6 +3816,6 @@ Future<void> checkTrackingRequirements() async {
    hint:say('Unlock with $biometricName or your phone passcode. Trips keep recording meanwhile.','افتح باستخدام $biometricName أو رمز الهاتف. يستمر تسجيل الرحلات في الأثناء.','$biometricName یا فون پاس کوڈ سے کھولیں۔ اس دوران سفر ریکارڈ ہوتے رہیں گے۔'),
    unlockLabel:say('Unlock with $biometricName','فتح باستخدام $biometricName','$biometricName سے کھولیں'),
    signOutLabel:say('Sign out','تسجيل الخروج','سائن آؤٹ'),onUnlock:()=>unawaited(unlockWithBiometric()),onSignOut:logout)
-  :Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
+  :Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
 
 }
