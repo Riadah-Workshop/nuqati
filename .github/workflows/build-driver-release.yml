@@ -68,6 +68,8 @@ jobs:
           cp nuqati_driver_help.dart lib/nuqati_driver_help.dart
           test -s nuqati_biometric.dart || (echo 'ERROR: driver_app/nuqati_biometric.dart missing; Face ID / fingerprint cannot compile' && exit 1)
           cp nuqati_biometric.dart lib/nuqati_biometric.dart
+          test -s nuqati_tour.dart || (echo 'ERROR: driver_app/nuqati_tour.dart missing; the app tour cannot compile' && exit 1)
+          cp nuqati_tour.dart lib/nuqati_tour.dart
           test -s lib/nuqati_driver_help.dart || (echo 'ERROR: home screen helpers missing from lib/' && exit 1)
           test -s driver_push.dart || (echo 'ERROR: driver_app/driver_push.dart missing; the push notification helpers cannot compile' && exit 1)
           cp driver_push.dart lib/driver_push.dart

@@ -6,6 +6,7 @@ import 'nuqati_network.dart';
 import 'nuqati_adaptive.dart';
 import 'nuqati_driver_help.dart';
 import 'nuqati_biometric.dart';
+import 'nuqati_tour.dart';
 import 'driver_push.dart';
 import 'package:geolocator_android/geolocator_android.dart';
 import 'dart:async';
@@ -2795,7 +2796,7 @@ Future<void> checkTrackingRequirements() async {
    if(biometricEnabled&&mounted)setState(()=>biometricLocked=true);
    // Local restoration must not depend on DNS, mobile data, or API availability.
    await enterSavedSession(saved,offline:true);
-   if(biometricLocked)unawaited(unlockWithBiometric());
+   if(biometricLocked)unawaited(unlockWithBiometric());else unawaited(showTourIfNew());
    try {
     final me=await call('/api/v1/mobile/me');
     Map<String,dynamic> branding={};try{branding=await call('/api/v1/mobile/branding');}catch(_){}
@@ -2882,7 +2883,7 @@ Future<void> checkTrackingRequirements() async {
   if(rememberMe)await saveOfflineProfile();
   final signedInIqama=iqama.text.trim(),signedInPassword=password.text;
   await _secureStore.write(key:'nuqati_last_iqama',value:signedInIqama);
-  unawaited(offerBiometric(signedInIqama,signedInPassword));
+  unawaited(offerBiometric(signedInIqama,signedInPassword).then((_)=>showTourIfNew()));
   await reconcileBackendTripStateAtLogin();
   unawaited(syncDrivingPolicy());policyTimer?.cancel();policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});startInboxPolling();startLivePositionRequestPolling();if(!privacyMode){await restoreActiveTrip();await ensureAutomaticMonitoring();}unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());await requestTrackingConsentIfNeeded();if(mounted)unawaited(refreshVehicleCare());
  }catch(e,s){
@@ -3372,7 +3373,15 @@ Future<void> checkTrackingRequirements() async {
  }
  Future<void> unlockWithBiometric() async {
   final ok=await NuqatiBiometric.authenticate(say('Unlock Nuqati','افتح نقاطي','نقاطی کھولیں'));
-  if(ok&&mounted)setState(()=>biometricLocked=false);
+  if(ok&&mounted){setState(()=>biometricLocked=false);unawaited(showTourIfNew());}
+ }
+ // The app tour (nuqati_tour.dart): once per driver on this phone, never over the lock screen; replayed from Settings.
+ Future<void> showTourIfNew() async {
+  try{
+   final owner=await recordingOwner();
+   if(owner==null||!mounted||biometricLocked||token.isEmpty)return;
+   await nuqatiShowTourOnce(context,nuqatiSecureStorage,owner['driver_id']!,language);
+  }catch(e){await nuqatiLog('TOUR_FAILED',e);}
  }
  Future<void> lockWithBiometric() async {
   if(token.isEmpty||!await NuqatiBiometric.enabled(nuqatiSecureStorage))return;
@@ -3751,6 +3760,8 @@ Future<void> checkTrackingRequirements() async {
      value:biometricEnabled,onChanged:(value)=>unawaited(setBiometric(value))),
     hairline,
     NuqatiActionTile(icon:Icons.verified_user_outlined,title:tr('Check tracking permissions','فحص صلاحيات التتبع'),onTap:checkTrackingRequirements),
+    hairline,
+    NuqatiActionTile(icon:Icons.tour_outlined,title:say('App tour','جولة في التطبيق','ایپ کا تعارف'),onTap:()=>unawaited(nuqatiShowTour(context,language))),
     hairline,
     NuqatiActionTile(icon:Icons.lock_outline,title:tr('Change password','تغيير كلمة المرور'),onTap:()=>setState(()=>changePasswordExpanded=!changePasswordExpanded),trailing:Icon(changePasswordExpanded?Icons.expand_less:Icons.expand_more,color:Colors.white54)),
     if(changePasswordExpanded)...[const SizedBox(height:6),field(oldPassword,tr('Current password','كلمة المرور الحالية'),secret:true),const SizedBox(height:10),field(newPassword,tr('New password (12+ characters)','كلمة المرور الجديدة (12 حرفاً على الأقل)'),secret:true),const SizedBox(height:12),action(tr('Update password','تحديث كلمة المرور'),changePassword),SizedBox(height:screen.fit(10))],
