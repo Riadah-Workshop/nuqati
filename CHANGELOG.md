@@ -5,6 +5,16 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the driver app explains problems in plain words, with a "No internet" banner
+
+Asked for: deal with every kind of error in the apps; without internet show "No internet" inside the app in a modern way; signing out during a trip should be refused with a clear, modern message.
+
+- **No internet banner:** any request that fails for lack of a connection (no network, DNS, refused, cut, TLS) shows a banner at the top: "No internet connection. Trips keep recording and upload when you are back online", with **Retry**. While it is up the app checks every 15 seconds; as soon as the server answers, the banner goes and waiting trips start uploading.
+- **Plain messages:** the nine places that showed raw exception text (for example "Start failed: SocketException: Failed host lookup ...") now show one sentence in English, Arabic or Urdu: no internet, the server is slow, the server has a problem, too many attempts, or the server's own reason.
+- **Signing out during a trip:** a dialog ("Trip in progress: you can sign out after this trip ends; it ends by itself after a few minutes parked") instead of a line of text at the bottom of the screen.
+- Tests: `backend/test_driver_friendly_errors_contract.py` (app source; also fails if a raw exception text comes back).
+- Stacked on the Face ID / fingerprint PR (merge that first).
+
 ### Added: Remember me on by default, and Face ID / fingerprint in the driver app
 
 Asked for: save the credentials so the app signs in by itself on iPhone and Android, and sign in with Face ID on iPhone or a fingerprint / face on Android.
