@@ -5,6 +5,19 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: Remember me on by default, and Face ID / fingerprint in the driver app
+
+Asked for: save the credentials so the app signs in by itself on iPhone and Android, and sign in with Face ID on iPhone or a fingerprint / face on Android.
+
+- **Remember me** is ticked by default (the saved sign-in already opened the app straight to the home screen) and the Iqama number is remembered on the sign-in screen.
+- **Face ID / Touch ID / fingerprint** (`driver_app/nuqati_biometric.dart`, plugin `local_auth`), offered once after a successful sign-in and switchable in **Settings**:
+  - opening the app with a saved sign-in shows a lock screen until Face ID, the fingerprint or the phone passcode succeeds, and again after 5 minutes in the background. Trip recording carries on underneath.
+  - after the session ended (signed out from the dashboard, expired), the sign-in screen offers **Sign in with Face ID / fingerprint**: it fills the Iqama and password kept in the phone's secure store (Keychain / Android keystore). A refused password is forgotten.
+  - **Sign out** on purpose forgets the kept password and Iqama, so the next driver of a shared phone cannot use them with their own face or finger. A fresh install forgets them too. A password changed in the app is kept current.
+- Platforms: Android uses `FlutterFragmentActivity` (needed by the plugin) and offers it on Android 9 and newer (older versions would need an AppCompat theme); iOS has the Face ID usage text (`ops/ios/prepare_ios_project.py`). The new file is copied and analysed by every build.
+- Tests: `backend/test_driver_biometric_contract.py` (app source); Settings now has three switches (`test_driver_settings_layout_contract.py`).
+- Stacked on the session-ended fix (merge that PR first).
+
 ### Fixed: a driver signed out from the dashboard is signed out on the phone too
 
 Asked for: when a driver is signed out from the dashboard, the app should tell him and sign him out so he can sign in again (case: driver 2007008001, whose sign-in had ended, stayed signed in on the app and could not sign out, even after deleting and reinstalling it).

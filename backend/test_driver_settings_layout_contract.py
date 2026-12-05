@@ -32,7 +32,7 @@ def _class(name, next_name):
 
 def test_the_two_notification_switches_hide_their_explanation_behind_an_i():
     settings = _settings()
-    assert settings.count("NuqatiSwitchRow(") == 2
+    assert settings.count("NuqatiSwitchRow(") == 3   # notifications, camera warning, Face ID / fingerprint (December 2026)
     assert "SwitchListTile" not in settings and "subtitle:" not in settings, "no long grey paragraph under the title any more"
     # the words are still there (shown on request), in three languages
     assert "Mute driving warnings only. Trips, scores and GPS continue." in settings

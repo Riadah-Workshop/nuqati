@@ -48,6 +48,7 @@ DRIVER_INFO = {
     "NSLocationAlwaysUsageDescription": "Nuqati requires Always location access for automatic fleet trip monitoring.",
     "NSCameraUsageDescription": "Capture vehicle inspection evidence for online handover and return.",
     "NSPhotoLibraryUsageDescription": "Attach vehicle inspection photos during an online handover.",
+    "NSFaceIDUsageDescription": "Unlock Nuqati and sign in again with Face ID instead of your password.",
     "UIBackgroundModes": ["location", "fetch"],
     "BGTaskSchedulerPermittedIdentifiers": [BACKGROUND_TASK_ID],
 }

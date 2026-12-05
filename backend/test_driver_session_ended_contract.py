@@ -35,7 +35,7 @@ def test_signing_out_finishes_when_the_server_already_ended_the_session():
     logout = part(' Future<void> logout()async{', ' Future<void> clearLocalSession() async {')
     assert 'on NuqatiApiException catch(e){' in logout and 'if(e.statusCode!=401){' in logout
     assert "LOGOUT_SESSION_ALREADY_ENDED" in logout
-    assert logout.rstrip().endswith('await clearLocalSession();\n }') or 'await clearLocalSession();\n }' in logout
+    assert 'await clearLocalSession();' in logout
 
 
 def test_a_fresh_install_forgets_a_sign_in_left_in_the_keychain_but_an_update_does_not():
