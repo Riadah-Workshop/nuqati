@@ -5,6 +5,16 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: how long each vehicle stays inside each geofence
+
+Asked for: when a vehicle enters a geofence, record the period it is inside until it leaves.
+
+- **Visits** (`backend/app/geofence_visits.py`, table `geofence_visits`, revision `0016`): a visit opens at the first GPS point inside a zone and closes at the first point outside it (accuracy 25 m or better, the same gate as the entry and exit events). Kept per vehicle, not per trip: a vehicle parked inside overnight is one visit, closed by the first point outside on a later trip. Leaving and coming back within 2 minutes keeps the same visit, so GPS wobble at the edge does not split a stay. A visit that begins with a trip's first point is marked, because the vehicle may have been inside before (shown as "at least"). Recorded whether or not the entry and exit events are switched on; zones limited to some vehicles apply to those only.
+- **Dashboard, Geofence page:** a **Time inside geofences** table (zone, vehicle, driver, entered, left or "Still inside", time inside) for the last 1, 7, 30 or 92 days. Route `GET /api/v1/fleet/geofence-visits` (same roles as the geofence settings; each company sees its own).
+- Rows go with their company and vehicle; a deleted driver leaves the visit without a name. CI migration pins moved to `0016` (probes `0017`).
+- Tests: PostgreSQL (`backend/test_class_thresholds_postgres.py`): one stay with a wobble is one visit with the right times, a trip that begins inside opens a marked visit that stays open, the report and its company scope; `web/tests/geofence_visits.test.ts` (how the time reads).
+- Stacked on the root-account PR (its database revision comes first; merge that PR first).
+
 ### Added: a root account above the Super Admins, and Super Admins are visible in Users & Access
 
 Asked for: a user changed to Super Admin disappeared from the users list; the owner wants a root account above the Super Admins that sees everyone, including Super Admins, and can change their roles.

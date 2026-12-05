@@ -15,10 +15,10 @@ from ..auth import allow, current_user, scope, trip_upload_user
 from ..db import engine, get_db
 from ..models import Driver, DriverLocation, DrivingEvent, OdometerReading, Trip, User, Vehicle
 from ..rate_limits import limit
-from .. import trip_distance
+from .. import geofence_visits, trip_distance
 from .driving_policy import event_condition_view, gps_compare
 from .fleet_settings import event_policy, event_values_for_vehicle, speed_limits_for_trips
-from .geofence_zones import phase4_candidates, phase4_settings
+from .geofence_zones import _zone_contains as zone_contains, phase4_candidates, phase4_settings, phase4_zones
 from .scoring import calculate_safety_score, flexible_rag_policy, score_policy
 from .shared import own_driver
 
@@ -291,6 +291,8 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
     else:
         kinds=[(kind,value) for kind,value in kinds if kind.removeprefix('excessive_') not in ('harsh_braking','harsh_acceleration')]
     kinds.extend((kind,value) for kind,value in phase4_candidates(db,trip,previous,data,captured) if policy['enabled'].get(kind,False))
+    # Time inside each geofence (app/geofence_visits.py), whether or not the entry and exit events are switched on.
+    geofence_visits.record(db,trip,data,captured,first_point=previous is None,zones=phase4_zones(db,trip.company_id),contains=zone_contains)
     # Fail closed for missing or stale GPS metadata when a condition is enabled.
     # Location history can still be stored; only qualified samples create violations.
     qualified=[];rejected={}
