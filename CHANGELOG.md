@@ -5,6 +5,16 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: an iPhone sends half as many GPS points to the server
+
+Asked for: make the system lighter so more drivers can work without the server slowing down.
+
+- The iPhone records about one GPS point a second, Android one every two seconds, and every point costs the server about 8 to 12 database queries and a commit. Since the distance rule counts from the last counted point (anchor), the distance no longer depends on how often points arrive, so the iPhone now sends **one point every two seconds, like Android** (`nuqatiImportIOSRecords`, `driver_app/main.dart`).
+- A point with notable acceleration or braking (1 m/s2 or more, the lowest harsh threshold a company can set) always goes up, **with the point just before it**, because the server confirms a harsh event by comparing the two. The phone's own safety events go up exactly as before, and every point stays in the phone's own record.
+- In a simulation of city driving about 58 % of iPhone points still go up (was 100 %); one server process then carries roughly 240 to 300 driving iPhones instead of 140 to 170 (from the CI load test: 140 to 170 points a second).
+- Android is unchanged.
+- Tests: `backend/test_driver_iphone_lighter_upload_contract.py` (app source).
+- Not proven here: on a real iPhone. Check after release: an iPhone trip's points on the dashboard map about every 2 seconds, the trip km close to the car's trip meter, and a hard braking still shows as an event.
 ### Changed: returning the car or signing out no longer waits for trips to upload
 
 Asked for: a driver who returns the car or signs out should not wait until all trips are uploaded; the upload should go on afterwards, so no time is lost between drivers.

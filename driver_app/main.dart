@@ -120,6 +120,11 @@ bool _nuqatiImportBusy = false;
 // record is now the number padded to 4 digits: ios_0001 ... ios_0999, and from 1000 on exactly what it always was (ios_1000), so an id the server
 // already holds never changes (a changed id would store the point twice).
 String nuqatiIOSRecordId(int nativeId)=>'ios_${nativeId.toString().padLeft(4,'0')}';
+// iPhone points sent to the server (nuqatiImportIOSRecords): one every 2 s, plus every point with at least this acceleration or
+// braking (the lowest threshold a company can set is 1 m/s2) and the point just before it.
+const int nuqatiIOSKeepEveryMs=1900;
+const double nuqatiIOSNotableAccelMs2=1.0;
+final Map<int,Map<String,Object?>> nuqatiIOSHeldFix={};
 // A 422 that comes from the request check itself (FastAPI lists what is wrong under "detail" with "loc" and "msg") says that this exact point can
 // never be accepted. Sending it again changes nothing, so it is set aside like the other refusals instead of stopping every point behind it.
 bool nuqatiIsValidationRefusal(int status,String body)=>status==422&&body.contains('"loc"')&&body.contains('"msg"');
@@ -201,6 +206,9 @@ Future<void> nuqatiImportIOSRecords() async {
   'after_event_id':await cursor('ios_events'),
  });
  if(response==null)return;
+ await db.execute('CREATE TABLE IF NOT EXISTS ios_fix_thinning (trip_id INTEGER PRIMARY KEY, last_kept_ms INTEGER NOT NULL)');
+ await db.execute('DELETE FROM ios_fix_thinning WHERE trip_id NOT IN (SELECT local_id FROM local_trips)');  // uploaded trips
+ final keptAt=<int,int?>{};
  for(final item in (response['trips'] as List? ?? const [])){
   final trip=Map<String,dynamic>.from(item as Map);
   final nativeId=(trip['id'] as num).toInt();
@@ -226,11 +234,30 @@ Future<void> nuqatiImportIOSRecords() async {
    'latitude':fix['lat'],'longitude':fix['lon'],'accuracy_m':fix['accuracy'],
    'speed_kmh':(fix['speed_ms'] as num).toDouble()*3.6,
    'acceleration_ms2':fix['acceleration_ms2'],'gps_age_seconds':fix['gps_age_seconds']});
+  // Lighter upload: the iPhone records about one point a second, Android one every two. The server's distance no longer depends
+  // on the rate, so one point every two seconds goes up, like Android: half the server work per driving iPhone. A point with
+  // notable acceleration or braking always goes up, with the point just before it, because the server confirms a harsh event
+  // by comparing the two. Every point stays in the phone's own record.
+  final atMs=(fix['at_ms'] as num).toInt();
+  final notable=((fix['acceleration_ms2'] as num?)?.toDouble()??0.0).abs()>=nuqatiIOSNotableAccelMs2;
+  if(!keptAt.containsKey(tripId)){
+   final row=await db.query('ios_fix_thinning',where:'trip_id=?',whereArgs:[tripId],limit:1);
+   keptAt[tripId]=row.isEmpty?null:(row.first['last_kept_ms'] as num).toInt();
+  }
+  final lastKept=keptAt[tripId];
+  final keep=lastKept==null||atMs-lastKept>=nuqatiIOSKeepEveryMs||notable||atMs<lastKept;
+  final held=keep&&notable?nuqatiIOSHeldFix.remove(tripId):null;
   await db.transaction((txn)async{
-   await txn.insert('gps_queue',{'sample_id':sampleId,'trip_id':tripId,
-     'captured_at':captured,'payload':payload},conflictAlgorithm:ConflictAlgorithm.ignore);
+   if(keep){
+    if(held!=null)await txn.insert('gps_queue',{...held,'trip_id':tripId},conflictAlgorithm:ConflictAlgorithm.ignore);
+    await txn.insert('gps_queue',{'sample_id':sampleId,'trip_id':tripId,
+      'captured_at':captured,'payload':payload},conflictAlgorithm:ConflictAlgorithm.ignore);
+    await txn.insert('ios_fix_thinning',{'trip_id':tripId,'last_kept_ms':atMs},conflictAlgorithm:ConflictAlgorithm.replace);
+   }
    await txn.insert('native_import_cursor',{'name':'ios_fixes','last_id':nativeId},conflictAlgorithm:ConflictAlgorithm.replace);
   });
+  if(keep){keptAt[tripId]=atMs;if(!notable)nuqatiIOSHeldFix.remove(tripId);}
+  else{nuqatiIOSHeldFix[tripId]={'sample_id':sampleId,'captured_at':captured,'payload':payload};}
  }
  for(final item in (response['events'] as List? ?? const [])){
   final event=Map<String,dynamic>.from(item as Map);
