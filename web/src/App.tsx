@@ -31,6 +31,7 @@ import { DEFAULT_SORT, canAddCompare, chronologicalIds, eventCountOf, neighbour,
 import GeofenceLocationsMap from './GeofenceLocationsMap';
 import CertificateCheck from './CertificateCheck';
 import { certificateNumberFromSearch } from './recognitionUi';
+import GeofenceVisits from './GeofenceVisits';
 import { accountAddedMessage, accountNameLabel, accountTypeHint, accountTypeLabel, accountTypeOf, addAccountLabel, countByType, countsText, createBody, isIndividual, siteRequired, type AccountType } from './accountTypeUi';
 import { Activity, CarFront, Users, Route, Gauge, Wrench, Plus, Search, RefreshCw, ShieldCheck, LogOut, Building2, UserCog, Trash2, Shield, MapPin, Clock3, ArrowUpDown, X, ChevronDown, Globe2, Compass, Pencil, Eye, Mail, UserX, Play } from 'lucide-react';
 
@@ -1252,6 +1253,7 @@ export default function App() {
           </tr>)}
         </tbody></table></div>{!visibleUserRows.length&&<div className="nq-selection-empty">{lang==='en'?'No registered users for this selection.':'لا يوجد مستخدمون لهذا الاختيار.'}</div>}</>:<div className="nq-selection-empty">{lang==='en'?'Choose a company to display registered accounts.':'اختر الشركة لعرض الحسابات المسجلة.'}</div>}
       </section>)}
+      {tab==='safety'&&<GeofenceVisits companyId={phase4Cid} lang={lang} request={request}/>}
       {tab==='safety'&&<section className="panel nuqati-geo-page">
         <div className="panel-heading"><div><h2>{lang==='en'?'Geofence Location':'مواقع المناطق الجغرافية'}</h2><p>{lang==='en'?'View named zones, choose their vehicles, and create new geofences on the map.':'عرض المناطق بأسمائها وتحديد المركبات وإنشاء مناطق جديدة على الخريطة.'}</p></div><button className="refresh" type="button" onClick={loadPhase4}>{lang==='en'?'Refresh':'تحديث'}</button></div>
         {me.role==='super_admin'&&<div className="nuqati-geo-company"></div>}

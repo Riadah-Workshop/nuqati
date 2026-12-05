@@ -623,3 +623,6 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .nq-users-scope{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .nq-users-scope button{min-height:40px}
 .nq-root-badge{color:#f2c14e;font-weight:700}
+
+/* Time inside geofences */
+.nq-inside-now{color:#b5d86c}

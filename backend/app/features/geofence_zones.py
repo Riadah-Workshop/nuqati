@@ -6,9 +6,9 @@ import secrets
 from datetime import timezone
 from typing import Literal
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
@@ -224,3 +224,24 @@ def phase4_candidates(db,trip,previous,data,captured):
             if inside and zone.get('speed_limit_kmh') and data.speed_kmh>zone['speed_limit_kmh']:
                 events.append(('speeding',data.speed_kmh))
     return events
+
+
+# ---- time inside each geofence (app/geofence_visits.py) ------------------------------------------------------------------------
+
+@app.get('/api/v1/fleet/geofence-visits')
+def geofence_visit_report(company_id:int|None=None,days:int=Query(7,ge=1,le=92),zone_id:str|None=Query(None,max_length=64),
+                          vehicle_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    """Stays inside geofences that began in the last `days` days, or are still going on, newest first (at most 1000)."""
+    cid=_company_for_policy(db,user,company_id)
+    rows=db.execute(text("""
+        SELECT g.id, g.zone_id, g.zone_name, g.vehicle_id, v.plate_number, g.driver_id, d.full_name AS driver_name,
+               g.entered_at, g.exited_at, g.started_inside,
+               EXTRACT(EPOCH FROM (COALESCE(g.exited_at, now()) - g.entered_at))::bigint AS seconds_inside
+          FROM geofence_visits g
+          JOIN vehicles v ON v.id = g.vehicle_id
+          LEFT JOIN drivers d ON d.id = g.driver_id
+         WHERE g.company_id = :c AND (g.entered_at >= now() - make_interval(days => :days) OR g.exited_at IS NULL)
+           AND (CAST(:zone AS varchar) IS NULL OR g.zone_id = :zone) AND (CAST(:vehicle AS integer) IS NULL OR g.vehicle_id = :vehicle)
+         ORDER BY g.entered_at DESC LIMIT 1000"""),{'c':cid,'days':days,'zone':zone_id,'vehicle':vehicle_id}).mappings().all()
+    return {'company_id':cid,'days':days,'visits':[{**dict(r),'inside_now':r['exited_at'] is None,
+            'entered_at':r['entered_at'].isoformat(),'exited_at':r['exited_at'].isoformat() if r['exited_at'] else None} for r in rows]}

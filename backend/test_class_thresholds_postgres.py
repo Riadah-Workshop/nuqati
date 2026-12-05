@@ -599,6 +599,52 @@ def test_with_a_root_only_the_root_manages_super_admins_and_nobody_changes_the_r
         db.rollback()
 
 
+# ---- time inside geofences (app/geofence_visits.py) ---------------------------------------------------------------------------
+
+def test_a_stay_inside_a_geofence_is_one_visit_from_entering_to_leaving_even_across_trips(world):
+    with SessionLocal() as db:
+        db.execute(text("INSERT INTO app_settings (key, value) VALUES (:k, :v)"),
+                   {'k': f'phase4_zones:{world["company_a"]}', 'v': json.dumps([{'id': 'depot', 'name': 'Depot', 'shape': 'circle',
+                    'latitude': 24.7136, 'longitude': 46.6753, 'radius_m': 100, 'mode': 'normal', 'vehicle_ids': None}])})
+        db.commit()
+    with TestClient(app) as client:
+        lv = driver_login(client, world, 'lv')
+
+        def trip(tag, metres_north, minutes_ago):
+            started = client.post('/api/v1/mobile/trips/start', headers=lv, json={
+                'client_trip_id': f'nuqati_geo_{tag}_{world["suffix"]}', 'started_at': (datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)).isoformat(),
+                'recorded_driver_id': world['lv']['id'], 'recorded_company_id': world['company_a'], 'recorded_vehicle_id': world['veh_lv']})
+            assert started.status_code == 201, started.text
+            trip_id = started.json()['trip_id']
+            first = datetime.now(timezone.utc) - timedelta(minutes=minutes_ago) + timedelta(seconds=5)
+            points = [{'sample_id': f'geo-{tag}-{world["suffix"]}-{n}', 'captured_at': (first + timedelta(seconds=n * 20)).isoformat(),
+                       'latitude': 24.7136 + m / 111320.0, 'longitude': 46.6753, 'accuracy_m': 5, 'speed_kmh': 10,
+                       'acceleration_ms2': 0, 'gps_age_seconds': 0.5} for n, m in enumerate(metres_north)]
+            sent = client.post(f'/api/v1/mobile/trips/{trip_id}/samples', headers=lv, json={'samples': points})
+            assert sent.status_code == 200 and sent.json()['accepted'] == len(points), sent.text
+            return first
+
+        # outside, in at the 2nd point, a wobble out and back within 2 minutes, out for good at the 7th point
+        first = trip('one', [500, 50, 40, 150, 90, 60, 300], minutes_ago=30)
+        trip('two', [30, 20, 10], minutes_ago=10)                          # parked inside: begins inside, stays inside
+
+        with SessionLocal() as db:
+            rows = db.execute(text("SELECT entered_at, exited_at, started_inside FROM geofence_visits WHERE vehicle_id=:v ORDER BY entered_at"),
+                              {'v': world['veh_lv']}).all()
+        assert len(rows) == 2, rows
+        assert rows[0].entered_at == first + timedelta(seconds=20) and rows[0].exited_at == first + timedelta(seconds=120), 'one stay, the wobble included'
+        assert rows[0].started_inside is False
+        assert rows[1].exited_at is None and rows[1].started_inside is True, 'still inside; may have been inside before the trip'
+
+        report = client.get(f'/api/v1/fleet/geofence-visits?company_id={world["company_a"]}&days=1', headers=staff(client, world['admin_a']))
+        assert report.status_code == 200, report.text
+        visits = report.json()['visits']
+        assert [v['inside_now'] for v in visits] == [True, False] and visits[1]['seconds_inside'] == 100
+        assert visits[0]['zone_name'] == 'Depot' and visits[0]['plate_number'].startswith('THR-lv-')
+        other = client.get('/api/v1/fleet/geofence-visits?days=1', headers=staff(client, world['admin_b'])).json()
+        assert other['visits'] == [], "another company's administrator sees none of them"
+
+
 # ---- how scores classify excessive speeding ------------------------------------------------------------------------------------
 
 def test_scores_use_the_limit_of_each_trips_vehicle(world):
