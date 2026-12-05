@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
 from fastapi import Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -19,14 +20,18 @@ from .. import mfa, mfa_db
 from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import (
+    KEEP_COOKIE,
     UPLOAD_PASS_SECONDS,
     allow,
+    clear_keep_cookie,
     current_user,
+    decode_keep,
     encode_token,
     encode_upload_pass,
     hash_password,
     refresh_driver_session,
     scope,
+    set_keep_cookie,
     verify_password,
 )
 from ..auth_limits import enforce_auth_limit, verify_or_dummy
@@ -36,6 +41,7 @@ from ..models import AppSetting, Driver, DriverAccount, DriverDeviceSession, Dri
 class LoginIn(BaseModel):
     email: str
     password: str
+    remember: bool = False   # "Keep me signed in" (auth.set_keep_cookie)
 class UserIn(BaseModel):
     email: str
     full_name: str = Field(min_length=2, max_length=160)
@@ -48,7 +54,7 @@ def user_view(u):
             'is_root':bool(getattr(u,'is_root',False))}
 
 @app.post('/api/v1/auth/login')
-def login(payload:LoginIn, request:Request, db:Session=Depends(get_db)):
+def login(payload:LoginIn, request:Request, response:Response, db:Session=Depends(get_db)):
     email=payload.email.strip().lower()
     enforce_auth_limit(db,request,'dashboard-login',email)
     user=db.scalar(select(User).where(User.email==email))
@@ -66,7 +72,9 @@ def login(payload:LoginIn, request:Request, db:Session=Depends(get_db)):
     if step=='setup':
         audit_commit(db,'auth.login',outcome='pending',actor=user,request=request,detail={'second_step':'setup'})
         return {'mfa_setup_required':True,'mfa_token':mfa.encode_step_token(user,'mfa_setup'),'token_type':'mfa','expires_in':mfa.SETUP_MINUTES*60}
-    audit_commit(db,'auth.login',actor=user,request=request)
+    audit_commit(db,'auth.login',actor=user,request=request,detail={'keep_signed_in':payload.remember} if payload.remember else None)
+    if payload.remember: set_keep_cookie(response,user)
+    else: clear_keep_cookie(response)   # unticked: an older cookie on this browser stops too
     return {'access_token':encode_token(user),'token_type':'bearer','user':user_view(user)}
 
 class DriverPhoneLogin(BaseModel):
@@ -254,13 +262,27 @@ def confirm_dashboard_email_change(payload:EmailChangeConfirm,request:Request,db
     return {'status':'email_changed','sign_in_again':True}
 
 @app.post('/api/v1/auth/logout')
-def dashboard_logout(request:Request,db:Session=Depends(get_db),user:User=Depends(current_user)):
+def dashboard_logout(request:Request,response:Response,db:Session=Depends(get_db),user:User=Depends(current_user)):
     """Ends every dashboard session of this user: tokens issued before now stop working. Drivers use /auth/driver-logout."""
     _dashboard_account(user)
     db.execute(text('UPDATE users SET auth_version=auth_version+1 WHERE id=:id'),{'id':user.id})
     audit(db,'auth.logout',actor=user,request=request)
     db.commit()
+    clear_keep_cookie(response)
     return {'status':'logged_out'}
+
+@app.post('/api/v1/auth/web/refresh')
+def dashboard_keep_signed_in(request:Request,response:Response,db:Session=Depends(get_db)):
+    """Opens the dashboard without a password while "Keep me signed in" lasts: a new access token and a renewed cookie."""
+    if request.headers.get('x-nuqati-web')!='1': raise HTTPException(403,'Dashboard only')   # a plain cross-site form cannot set it
+    try:
+        user,until=decode_keep(request.cookies.get(KEEP_COOKIE),db)
+    except HTTPException:
+        ended=JSONResponse({'detail':'Sign in again'},status_code=401)
+        clear_keep_cookie(ended)   # an expired or revoked cookie is removed from the browser
+        return ended
+    set_keep_cookie(response,user,until)
+    return {'access_token':encode_token(user),'token_type':'bearer','user':user_view(user)}
 
 # Driver device reservation is serialized by locking the user row. A second
 # phone cannot race a concurrent login, even with multiple API workers.

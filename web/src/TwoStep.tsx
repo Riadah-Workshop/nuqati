@@ -96,8 +96,8 @@ export function TwoStepSetup({ lang, api, token, needsPassword, changing, onDone
 }
 
 /** The sign-in screen after the password: the code step, or the compulsory setup of a required role. */
-export function TwoStepSignIn({ lang, api, kind, mfaToken, onSignedIn, onCancel, logo }:
-  { lang: Lang; api: string; kind: 'code' | 'setup'; mfaToken: string; onSignedIn: (data: SignedIn) => void; onCancel: () => void; logo?: string }) {
+export function TwoStepSignIn({ lang, api, kind, mfaToken, remember, onSignedIn, onCancel, logo }:
+  { lang: Lang; api: string; kind: 'code' | 'setup'; mfaToken: string; remember?: boolean; onSignedIn: (data: SignedIn) => void; onCancel: () => void; logo?: string }) {
   const t = texts(lang);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -107,7 +107,7 @@ export function TwoStepSignIn({ lang, api, kind, mfaToken, onSignedIn, onCancel,
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(''); setBusy(true);
     try {
-      const data: SignedIn = await call(api, '', '/api/v1/auth/login/mfa', 'POST', { mfa_token: mfaToken, code });
+      const data: SignedIn = await call(api, '', '/api/v1/auth/login/mfa', 'POST', { mfa_token: mfaToken, code, remember: !!remember });
       if (data.used_recovery_code) setNotice(data); else onSignedIn(data);
     } catch (err) { setError(err instanceof Error ? err.message : String(err)); setCode(''); } finally { setBusy(false); }
   }

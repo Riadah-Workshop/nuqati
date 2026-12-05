@@ -626,3 +626,8 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 
 /* Time inside geofences */
 .nq-inside-now{color:#b5d86c}
+/* Sign-in: "Keep me signed in on this computer" */
+.nq-keep-signed-in{display:flex !important;flex-direction:row !important;align-items:flex-start;gap:10px;text-align:start}
+.nq-keep-signed-in input{width:18px;height:18px;margin-top:2px;flex:none}
+.nq-keep-signed-in span{display:flex;flex-direction:column;gap:3px}
+.nq-keep-signed-in small{opacity:.75;font-weight:400}

@@ -597,6 +597,63 @@ def test_with_a_root_only_the_root_manages_super_admins_and_nobody_changes_the_r
             db.execute(text('UPDATE users SET is_root=true WHERE id=:r'), {'r': platform['root']['id']})
             db.flush()
         db.rollback()
+# ---- dashboard "keep me signed in" (auth.set_keep_cookie, POST /api/v1/auth/web/refresh) --------------------------------------
+
+def keep_cookie(reply):
+    header = [v for k, v in reply.headers.multi_items() if k.lower() == 'set-cookie' and v.startswith('nuqati_keep=')]
+    assert header, f'no keep cookie in {reply.headers}'
+    return header[0]
+
+
+def refresh(client, cookie_value, *, marked=True):
+    headers = {'Cookie': f'nuqati_keep={cookie_value}'}
+    if marked:
+        headers['X-Nuqati-Web'] = '1'
+    return client.post('/api/v1/auth/web/refresh', headers=headers)
+
+
+def test_keep_me_signed_in_opens_the_dashboard_without_a_password_until_sign_out(world):
+    with TestClient(app) as client:
+        login = client.post('/api/v1/auth/login', json={'email': world['admin_a']['email'], 'password': PASSWORD, 'remember': True})
+        assert login.status_code == 200, login.text
+        header = keep_cookie(login)
+        lowered = header.lower()
+        assert 'httponly' in lowered and 'secure' in lowered and 'samesite=strict' in lowered and 'path=/api/v1/auth/web' in lowered
+        assert 'max-age=604800' in lowered, 'the cookie lasts 7 days from its last use'
+        value = header.split(';', 1)[0].split('=', 1)[1]
+
+        assert refresh(client, value, marked=False).status_code == 403, 'only the dashboard itself may use it'
+        opened = refresh(client, value)
+        assert opened.status_code == 200 and opened.json()['user']['id'] == world['admin_a']['id'], opened.text
+        fresh = {'Authorization': 'Bearer ' + opened.json()['access_token']}
+        assert client.get('/api/v1/auth/me', headers=fresh).status_code == 200
+        renewed = keep_cookie(opened).split(';', 1)[0].split('=', 1)[1]
+
+        assert client.post('/api/v1/auth/logout', headers=fresh).status_code == 200
+        ended = refresh(client, renewed)
+        assert ended.status_code == 401, 'signing out ends it everywhere'
+        assert 'max-age=0' in keep_cookie(ended).lower() or 'expires=thu, 01 jan 1970' in keep_cookie(ended).lower()
+
+
+def test_without_keep_me_signed_in_there_is_no_cookie_and_old_ones_are_removed(world):
+    with TestClient(app) as client:
+        login = client.post('/api/v1/auth/login', json={'email': world['admin_a']['email'], 'password': PASSWORD})
+        assert login.status_code == 200
+        assert 'max-age=0' in keep_cookie(login).lower() or '1970' in keep_cookie(login), 'an older cookie is cleared'
+        assert refresh(client, 'not-a-token').status_code == 401
+
+
+def test_a_kept_sign_in_ends_after_its_thirty_days_and_after_a_password_change(world):
+    from app.auth import encode_keep
+    with SessionLocal() as db:
+        user = db.get(User, world['admin_a']['id'])
+        past, _ = encode_keep(user, until=int(datetime.now(timezone.utc).timestamp()) - 1)
+        current, _ = encode_keep(user)
+        db.execute(text('UPDATE users SET auth_version = auth_version + 1 WHERE id=:id'), {'id': user.id})
+        db.commit()
+    with TestClient(app) as client:
+        assert refresh(client, past).status_code == 401
+        assert refresh(client, current).status_code == 401, 'a password change or reset (auth_version) ends it'
 
 
 # ---- time inside geofences (app/geofence_visits.py) ---------------------------------------------------------------------------
