@@ -93,7 +93,7 @@ class User(Base):
     auth_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # the platform owner, above the other Super Admins (app/root_account.py); at most one (unique index uq_users_single_root)
     is_root: Mapped[bool] = mapped_column(default=False, server_default=sql_text('false'), nullable=False)
-    __table_args__ = (Index('uq_users_single_root', 'is_root', unique=True, postgresql_where=sql_text('is_root')),)
+    __table_args__ = (Index('uq_users_single_root', 'is_root', unique=True, postgresql_where=sql_text('is_root'), sqlite_where=sql_text('is_root')),)
 
 
 class DriverDeviceSession(Base):
