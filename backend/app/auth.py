@@ -62,6 +62,38 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security),
             if not locked or not payload.get('sid') or not hmac.compare_digest(str(payload['sid']),locked.session_id): raise ValueError()
         return user
     except (ValueError, KeyError, TypeError, json.JSONDecodeError): raise HTTPException(401,'Invalid or expired session')
+# "Keep me signed in" on the dashboard. A signed token in a cookie the page's scripts cannot read (HttpOnly), sent only to
+# /api/v1/auth/web (Path) and only from the dashboard's own site (SameSite=Strict, HTTPS only). Each use replaces it, so it
+# ends after KEEP_IDLE_DAYS without use and in any case KEEP_DAYS after the password sign-in. Signing out, changing the password,
+# a reset or deactivation end it at once (auth_version). Only for dashboard accounts; drivers have their own phone session.
+KEEP_COOKIE = 'nuqati_keep'
+KEEP_PATH = '/api/v1/auth/web'
+KEEP_DAYS = 30
+KEEP_IDLE_DAYS = 7
+def encode_keep(user: User, until: int | None = None) -> tuple[str, int]:
+    """The cookie value and its lifetime in seconds. `until`: the absolute end, kept when the cookie is renewed."""
+    now = int(time.time())
+    until = until if until is not None else now + KEEP_DAYS*24*3600
+    exp = min(until, now + KEEP_IDLE_DAYS*24*3600)
+    claims = {'sub': user.id, 'exp': exp, 'until': until, 'ver': int(getattr(user,'auth_version',0)), 'typ': 'keep'}
+    body = base64.urlsafe_b64encode(json.dumps(claims, separators=(',',':')).encode()).rstrip(b'=').decode()
+    return body+'.'+hmac.new(secret(),body.encode(),hashlib.sha256).hexdigest(), max(0, exp-now)
+def decode_keep(value: str | None, db: Session) -> tuple[User, int]:
+    try:
+        body,sig=(value or '').split('.')
+        if not signature_valid(body,sig): raise ValueError()
+        payload=json.loads(base64.urlsafe_b64decode(body+'='*(-len(body)%4)))
+        if payload.get('typ')!='keep' or payload['exp']<time.time() or payload['until']<time.time(): raise ValueError()
+        user=db.get(User,int(payload['sub']))
+        if not user or not user.is_active or user.role=='driver': raise ValueError()
+        if int(payload.get('ver',0))!=int(getattr(user,'auth_version',0)): raise ValueError()
+        return user, int(payload['until'])
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError): raise HTTPException(401,'Sign in again')
+def set_keep_cookie(response, user: User, until: int | None = None) -> None:
+    value, max_age = encode_keep(user, until)
+    response.set_cookie(KEEP_COOKIE, value, max_age=max_age, path=KEEP_PATH, httponly=True, secure=True, samesite='strict')
+def clear_keep_cookie(response) -> None:
+    response.delete_cookie(KEEP_COOKIE, path=KEEP_PATH, httponly=True, secure=True, samesite='strict')
 # An upload pass: what a driver's phone keeps after signing out (or handing the car back) so the trips it recorded before can still
 # be uploaded. It is not a session: it opens no screen and reads nothing, it is accepted only by the trip upload routes
 # (trip_upload_user below) and only for trips that began before it was issued. It lasts 14 days and stops working at once when

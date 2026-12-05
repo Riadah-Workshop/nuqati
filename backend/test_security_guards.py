@@ -51,6 +51,7 @@ PUBLIC_ROUTES = {
     ("features/auth_accounts.py", "POST", "/api/v1/auth/driver-phone-login"),
     ("features/auth_accounts.py", "POST", "/api/v1/auth/driver-iqama-login"),
     ("features/auth_accounts.py", "POST", "/api/v1/auth/driver-refresh"),
+    ("features/auth_accounts.py", "POST", "/api/v1/auth/web/refresh"),  # "keep me signed in": the HttpOnly cookie is the credential
     ("features/branding.py", "GET", "/api/v1/public/branding"),
     ("features/branding.py", "GET", "/api/v1/public/label-defaults"),
     ("features/health.py", "GET", "/api/v1/health"),

@@ -5,6 +5,15 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: "Keep me signed in" on the dashboard
+
+Asked for: the dashboard should remember the sign-in so it opens at once, but ask for the password again after a while, the way it is usually done.
+
+- **Sign-in screen:** a **Keep me signed in on this computer** box (ticked by default, with a note to leave it unticked on shared computers). The browser's own password manager can also save the email and password (the fields were already marked for it).
+- **How long:** up to 30 days after the password sign-in; it ends after 7 days without use, and at once on **Sign out** (on every computer), a password change, a reset or deactivation of the account. Without the box, nothing is kept: closing the browser ends the sign-in, as before.
+- **How:** a signed token in a cookie the page's scripts cannot read (HttpOnly), sent only over HTTPS, only from the dashboard's own site (SameSite=Strict) and only to `/api/v1/auth/web` (`backend/app/auth.py`). `POST /api/v1/auth/web/refresh` (needs the dashboard's own header) trades it for a new 8-hour access token and a renewed cookie. With two-step sign-in, the choice is carried to the code step. Drivers are not affected (their phone has its own session).
+- The dashboard asks for it when it opens ("Opening your dashboard…"), and when a request is refused after the 8 hours it gets a fresh access token once and retries.
+- Tests: PostgreSQL (`backend/test_class_thresholds_postgres.py`): cookie flags and 7-day life, dashboard-only header, opening without a password, sign-out ends it and removes it, no cookie without the box (an older one is removed), the 30-day end and a password change end it. `test_security_guards.py`: the refresh route is in the reviewed list of routes without a login.
 ### Added: how long each vehicle stays inside each geofence
 
 Asked for: when a vehicle enters a geofence, record the period it is inside until it leaves.

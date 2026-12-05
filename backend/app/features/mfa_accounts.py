@@ -6,7 +6,7 @@ password: the first step (`POST /api/v1/auth/login`, in auth_accounts.py) answer
 """
 from datetime import datetime, timezone
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from .. import mfa, mfa_db, root_account
 from ..api_app import app
 from ..audit import audit, audit_commit
-from ..auth import allow, current_user, encode_token, security, verify_password
+from ..auth import allow, current_user, encode_token, security, set_keep_cookie, verify_password
 from ..auth_limits import enforce_auth_limit
 from ..db import get_db
 from ..models import User
@@ -25,6 +25,7 @@ class MfaLoginIn(BaseModel):
     # The JSON field is called "mfa_token" (the web app and the manager app send it); inside the code it is the "challenge".
     challenge: str = Field(alias="mfa_token", min_length=20, max_length=2000)
     code: str = Field(min_length=6, max_length=32)
+    remember: bool = False   # "Keep me signed in", chosen on the password step (auth.set_keep_cookie)
 
 
 class MfaEnrollIn(BaseModel):
@@ -76,7 +77,7 @@ def _session_reply(user: User, **extra) -> dict:
 
 
 @app.post("/api/v1/auth/login/mfa")
-def login_mfa(payload: MfaLoginIn, request: Request, db: Session = Depends(get_db)):
+def login_mfa(payload: MfaLoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     """Second step of the sign-in: the token from the password step plus a 6-digit code or a recovery code."""
     claims = mfa.decode_step_token(payload.challenge, ("mfa",))
     user = db.get(User, int(claims["sub"])) if claims else None
@@ -86,6 +87,8 @@ def login_mfa(payload: MfaLoginIn, request: Request, db: Session = Depends(get_d
     result = mfa_db.verify_second_factor(db, user, payload.code, request)
     audit(db, "auth.login", actor=user, request=request, detail={"second_step": result["method"]})
     db.commit()
+    if payload.remember:
+        set_keep_cookie(response, user)
     return _session_reply(user, recovery_codes_remaining=result["remaining"], used_recovery_code=result["method"] == "recovery")
 
 

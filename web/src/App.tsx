@@ -170,6 +170,20 @@ export default function App() {
   async function chooseLogo(file:File|undefined){if(!file)return;if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>220000){setMessage('Choose PNG, JPEG or WebP under 220 KB');return;}const reader=new FileReader();reader.onload=()=>setBranding(b=>({...b,logo_data:String(reader.result)}));reader.readAsDataURL(file);}
   const [token,setToken]=useState(()=>sessionStorage.getItem('nuqati_token')||'');
   const [me,setMe]=useState<Me|null>(null);
+  // "Keep me signed in": the server keeps an HttpOnly cookie (up to 30 days, ends after 7 days without use, on sign-out, on a
+  // password change or a reset). Opening the dashboard trades it for a new access token, so no password is needed meanwhile.
+  const [keepSignedIn,setKeepSignedIn]=useState(()=>{try{return localStorage.getItem('nuqati.keep')!=='0';}catch{return true;}});
+  const [restoring,setRestoring]=useState(()=>!sessionStorage.getItem('nuqati_token'));
+  async function resumeKeptSession():Promise<string|null>{
+    try{
+      const r=await fetch(`${API}/api/v1/auth/web/refresh`,{method:'POST',credentials:'same-origin',headers:{'X-Nuqati-Web':'1'}});
+      if(!r.ok)return null;
+      const data=await r.json();
+      sessionStorage.setItem('nuqati_token',data.access_token);setToken(data.access_token);setMe(data.user);
+      return data.access_token as string;
+    }catch{return null;}
+  }
+  useEffect(()=>{if(!restoring)return;void resumeKeptSession().finally(()=>setRestoring(false));},[]);
   // First-login tour: opens once per user and browser, right after the first sign-in; the Tour button replays it.
   const [tourOpen,setTourOpen]=useState(false);
   useEffect(()=>{
@@ -244,7 +258,8 @@ export default function App() {
     }else setActiveCompany(String(me.company_id||''));
   },[me?.id,me?.role,me?.company_id]);
   async function signIn(e:React.FormEvent){e.preventDefault();try{
-    const r=await fetch(`${API}/api/v1/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+    try{localStorage.setItem('nuqati.keep',keepSignedIn?'1':'0');}catch{/* Storage unavailable */}
+    const r=await fetch(`${API}/api/v1/auth/login`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,remember:keepSignedIn})});
     const data=await r.json();if(!r.ok)throw new Error(data.detail||'Login failed');
     if(data.mfa_required||data.mfa_setup_required){setMfaChallenge({kind:data.mfa_required?'code':'setup',token:data.mfa_token});setPassword('');setLoginError('');return;}
     finishSignIn(data);
@@ -254,7 +269,7 @@ export default function App() {
   }
   function signOut(){sessionStorage.removeItem('nuqati_token');setToken('');setMe(null);setCompanies([]);setDrivers([]);setVehicles([]);}
   // Log out button: clear the local session first, then tell the server so the token stops working (best effort).
-  function logout(){const t=token;signOut();if(t){fetch(`${API}/api/v1/auth/logout`,{method:'POST',headers:{Authorization:`Bearer ${t}`}}).catch(()=>{/* the local session is already cleared */});}}
+  function logout(){const t=token;signOut();if(t){fetch(`${API}/api/v1/auth/logout`,{method:'POST',credentials:'same-origin',headers:{Authorization:`Bearer ${t}`}}).catch(()=>{/* the local session is already cleared */});}}
 
   const [tab,setTab] = useState<'overview'|'vehicles'|'drivers'|'maintenance'|'mobile-diagnostics'|'companies'|'users'|'reports'|'settings'|'privacy-audit'|'safety'|'configuration'|'assistance'|'trips'|'live-tracking'|'historical-tracking'|'my-account'|'handover'|'messages'|'recognition'|'billing'>('overview');
   const [companies,setCompanies] = useState<Company[]>([]);
@@ -906,7 +921,10 @@ export default function App() {
   const [lastService,setLastService] = useState('0');
   const [warningBefore,setWarningBefore] = useState('500');
   async function request(path:string, options?:RequestInit) {
-    const r = await fetch(`${API}${path}`, {headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`} : {}),...(options?.headers||{})},...options});
+    const send=(bearer:string)=>fetch(`${API}${path}`, {headers:{'Content-Type':'application/json',...(bearer?{Authorization:`Bearer ${bearer}`} : {}),...(options?.headers||{})},...options});
+    let r = await send(token);
+    // The access token lasts 8 hours: with "Keep me signed in" a refused request is retried once with a fresh one.
+    if(r.status===401&&token){const fresh=await resumeKeptSession();if(fresh)r=await send(fresh);}
     if(r.status===402){setBillingTick(t=>t+1);throw new Error(lockedMessage(lang));}
     if(!r.ok) { const body = await r.json().catch(()=>({})); throw new Error(body.detail || `HTTP ${r.status}`); }
     return r.json();
@@ -1109,10 +1127,11 @@ export default function App() {
   if(resetToken) return <div className="login-screen"><form className="login-card" onSubmit={completeRecovery}><h2>{lang==='en'?'Reset password':'إعادة تعيين كلمة المرور'}</h2><label>{lang==='en'?'New password (12+ characters)':'كلمة المرور الجديدة (12 حرفًا على الأقل)'}<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={recoveryPassword} onChange={e=>setRecoveryPassword(e.target.value)}/></label><label>{lang==='en'?'Confirm new password':'تأكيد كلمة المرور'}<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={recoveryConfirm} onChange={e=>setRecoveryConfirm(e.target.value)}/></label><button className="primary">{lang==='en'?'Change password':'تغيير كلمة المرور'}</button><div className="notice" role="status">{recoveryStatus}</div><a href="/">{lang==='en'?'Back to login':'العودة لتسجيل الدخول'}</a></form></div>;
   if(verifyEmailToken) return <div className="login-screen"><div className="login-card"><h2>{lang==='en'?'Confirm new email':'تأكيد البريد الإلكتروني الجديد'}</h2><p>{lang==='en'?'Confirm that this email belongs to you.':'أكد أن هذا البريد الإلكتروني يخصك.'}</p><button className="primary" onClick={completeEmailVerification}>{lang==='en'?'Confirm email':'تأكيد البريد'}</button><div className="notice" role="status">{recoveryStatus}</div><a href="/">{lang==='en'?'Back to login':'العودة لتسجيل الدخول'}</a></div></div>;
   if(inviteToken) return <div className="login-screen"><form className="login-card" onSubmit={acceptInvite}><img src={logo} alt="Nuqati"/><h2>Nuqati by Al-Riadah Workshop</h2><p>{lang==='en'?'Activate account':'تفعيل الحساب'}</p><label>New password (12+ characters)<input type="password" minLength={12} required value={invitePassword} onChange={e=>setInvitePassword(e.target.value)}/></label><button className="primary">Activate account</button><div className="notice">{inviteStatus}</div>{inviteStatus.startsWith('Account activated')&&<a href="/">Go to login</a>}</form></div>;
-  if((!token || !me) && mfaChallenge) return <TwoStepSignIn lang={lang} api={API} kind={mfaChallenge.kind} mfaToken={mfaChallenge.token} logo={logo} onSignedIn={finishSignIn} onCancel={()=>setMfaChallenge(null)}/>;
+  if((!token || !me) && mfaChallenge) return <TwoStepSignIn lang={lang} api={API} kind={mfaChallenge.kind} mfaToken={mfaChallenge.token} remember={keepSignedIn} logo={logo} onSignedIn={finishSignIn} onCancel={()=>setMfaChallenge(null)}/>;
+  if(restoring&&!token) return <div className="login-screen"><div className="login-card" role="status" aria-live="polite"><img src={logo} alt="Solutions Workshop"/><h1>{lang==='en'?'NUQATI':'نقاطي'}</h1><p>{lang==='en'?'Opening your dashboard…':'جارٍ فتح لوحة التحكم…'}</p></div></div>;
   // The page a certificate's QR code opens: public, no sign-in (the server answers valid or revoked, the award and the month, never a name).
   if(/[?&]certificate=/.test(window.location.search)) return <CertificateCheck number={certificateNumberFromSearch(window.location.search)} />;
-  if(!token || !me) return <div className="login-screen"><form className="login-card" onSubmit={signIn}><img src={logo} alt="Solutions Workshop"/><h1>{lang==='en'?'NUQATI':'نقاطي'}</h1><p>Secure Fleet Management</p><label>{lang==='en'?'Email':'البريد الإلكتروني'}<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>{loginError&&<div className="notice">{loginError}</div>}<button className="primary">Sign in</button><small>{lang==='en'?'Nuqati by Al-Riadah Workshop':'نقاطي من ورشة حلول الريادة'}</small><button type="button" className="refresh" onClick={()=>switchLang(lang==='en'?'ar':'en')}>{lang==='en'?'العربية':'English'}</button><button type="button" className="refresh" onClick={()=>setShowRecovery(v=>!v)}>{lang==='en'?'Forgot password?':'نسيت كلمة المرور؟'}</button>{showRecovery&&<div className="nuqati-account-recovery" role="group"><label>{lang==='en'?'Account email':'البريد الإلكتروني للحساب'}<input type="email" value={recoveryEmail} onChange={e=>setRecoveryEmail(e.target.value)}/></label><button type="button" className="primary" onClick={()=>{if(recoveryEmail.includes('@'))void requestRecovery({preventDefault:()=>{}} as React.FormEvent);else setRecoveryStatus('Enter a valid email');}}>{lang==='en'?'Send reset email':'إرسال رابط إعادة التعيين'}</button><div className="notice" role="status">{recoveryStatus}</div></div>}</form></div>;
+  if(!token || !me) return <div className="login-screen"><form className="login-card" onSubmit={signIn}><img src={logo} alt="Solutions Workshop"/><h1>{lang==='en'?'NUQATI':'نقاطي'}</h1><p>Secure Fleet Management</p><label>{lang==='en'?'Email':'البريد الإلكتروني'}<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><label className="nq-keep-signed-in"><input type="checkbox" checked={keepSignedIn} onChange={e=>setKeepSignedIn(e.target.checked)}/><span>{lang==='en'?'Keep me signed in on this computer':'إبقائي مسجلاً على هذا الجهاز'}<small>{lang==='en'?'Up to 30 days; ends after 7 days without use or when you sign out. Leave unticked on shared computers.':'حتى 30 يوماً، وينتهي بعد 7 أيام دون استخدام أو عند تسجيل الخروج. لا تفعّله على الأجهزة المشتركة.'}</small></span></label>{loginError&&<div className="notice">{loginError}</div>}<button className="primary">Sign in</button><small>{lang==='en'?'Nuqati by Al-Riadah Workshop':'نقاطي من ورشة حلول الريادة'}</small><button type="button" className="refresh" onClick={()=>switchLang(lang==='en'?'ar':'en')}>{lang==='en'?'العربية':'English'}</button><button type="button" className="refresh" onClick={()=>setShowRecovery(v=>!v)}>{lang==='en'?'Forgot password?':'نسيت كلمة المرور؟'}</button>{showRecovery&&<div className="nuqati-account-recovery" role="group"><label>{lang==='en'?'Account email':'البريد الإلكتروني للحساب'}<input type="email" value={recoveryEmail} onChange={e=>setRecoveryEmail(e.target.value)}/></label><button type="button" className="primary" onClick={()=>{if(recoveryEmail.includes('@'))void requestRecovery({preventDefault:()=>{}} as React.FormEvent);else setRecoveryStatus('Enter a valid email');}}>{lang==='en'?'Send reset email':'إرسال رابط إعادة التعيين'}</button><div className="notice" role="status">{recoveryStatus}</div></div>}</form></div>;
   const canManage=me.role==='super_admin';
   // invoices and warranties: the three dashboard roles the server lets in (company staff see only their own company)
   const canService=['super_admin','company_admin','fleet_manager'].includes(me.role);
