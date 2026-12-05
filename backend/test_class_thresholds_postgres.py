@@ -104,6 +104,7 @@ def world():
         for company_id in (out['company_a'], out['company_b']):
             db.execute(text('DELETE FROM driving_events WHERE company_id=:c'), {'c': company_id})
             db.execute(text('DELETE FROM driver_locations WHERE company_id=:c'), {'c': company_id})
+        db.execute(text('DELETE FROM handover_assignments WHERE company_id=:c'), {'c': out['company_a']})
         trip_ids = [row[0] for row in db.execute(text('SELECT id FROM trips WHERE company_id=:c'), {'c': out['company_a']})]
         if trip_ids:
             db.execute(text('DELETE FROM mobile_gps_sample_receipts WHERE trip_id = ANY(:t)'), {'t': trip_ids})
@@ -439,6 +440,89 @@ def test_a_batch_gives_each_sample_the_answer_it_would_get_alone_and_a_retry_cha
         assert late[0]['status'] in (200, 422)
         with SessionLocal() as db:
             assert db.get(Trip, trip_id).distance_km == counted
+
+
+# ---- trips keep uploading after the car is handed back or the driver signs out ------------------------------------------------
+
+def start_trip(client, headers, world, *, vehicle, minutes_ago, tag):
+    return client.post('/api/v1/mobile/trips/start', headers=headers, json={
+        'client_trip_id': f'nuqati_{tag}_{world["suffix"]}', 'started_at': (datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)).isoformat(),
+        'recorded_driver_id': world['lv']['id'], 'recorded_company_id': world['company_a'], 'recorded_vehicle_id': vehicle})
+
+
+def test_a_trip_on_a_car_handed_back_uploads_for_that_car_when_the_handover_records_show_it(world):
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        db.execute(text("INSERT INTO handover_assignments (company_id, vehicle_id, driver_id, status, started_at, ended_at) "
+                        "VALUES (:c, :v, :d, 'closed', :s, :e)"),
+                   {'c': world['company_a'], 'v': world['veh_spare'], 'd': world['lv']['id'], 's': now - timedelta(hours=3), 'e': now - timedelta(hours=1)})
+        db.commit()
+    with TestClient(app) as client:
+        lv = driver_login(client, world, 'lv')
+        held = start_trip(client, lv, world, vehicle=world['veh_spare'], minutes_ago=120, tag='held')
+        assert held.status_code == 201, held.text
+        with SessionLocal() as db:
+            assert db.get(Trip, held.json()['trip_id']).vehicle_id == world['veh_spare'], 'the km go to the car it was driven in'
+        assert start_trip(client, lv, world, vehicle=world['veh_hv'], minutes_ago=120, tag='never').status_code == 409, 'never held: manual review'
+        assert start_trip(client, lv, world, vehicle=world['veh_spare'], minutes_ago=30, tag='after').status_code == 409, 'after it was handed back'
+        assert start_trip(client, lv, world, vehicle=world['veh_lv'], minutes_ago=30, tag='current').status_code == 201, 'the current car as before'
+
+
+def test_signing_out_keeps_an_upload_pass_that_finishes_earlier_trips_and_nothing_else(world):
+    from app.vehicle_handover import pending_trip
+    with TestClient(app) as client:
+        lv = driver_login(client, world, 'lv')
+        started = start_trip(client, lv, world, vehicle=world['veh_lv'], minutes_ago=20, tag='pass')
+        assert started.status_code == 201, started.text
+        trip_id = started.json()['trip_id']
+        with SessionLocal() as db:
+            assert pending_trip(db, world['lv']['id']), 'an open trip holds the car'
+        ended_at = (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat()
+        ended = client.post(f'/api/v1/mobile/trips/{trip_id}/ended', headers=lv, json={'ended_at': ended_at})
+        assert ended.status_code == 200 and ended.json()['status'] == 'uploading', ended.text
+        with SessionLocal() as db:
+            assert not pending_trip(db, world['lv']['id']), 'ended on the phone: the car can be handed back'
+            assert db.get(Trip, trip_id).status == 'active', 'still open: its points are still coming'
+
+        out = client.post('/api/v1/auth/driver-logout', headers=lv, json={'keep_uploading': True})
+        assert out.status_code == 200, out.text
+        upload = {'Authorization': 'Bearer ' + out.json()['upload_token']}
+        assert out.json()['upload_token_expires_in'] == 14 * 24 * 3600
+        assert client.get('/api/v1/mobile/me', headers=lv).status_code == 401, 'signed out'
+        assert client.get('/api/v1/mobile/me', headers=upload).status_code == 401, 'a pass is not a session'
+        assert client.get('/api/v1/mobile/trips/sync-state', headers=upload).status_code == 401
+
+        first = datetime.now(timezone.utc) - timedelta(minutes=19)
+        points = [{'sample_id': f'pass-{world["suffix"]}-{n}', 'captured_at': (first + timedelta(seconds=n)).isoformat(),
+                   'latitude': 24.7136 + n * 10 / 111320.0, 'longitude': 46.6753, 'accuracy_m': 5, 'speed_kmh': 36,
+                   'acceleration_ms2': 0, 'gps_age_seconds': 0.5} for n in range(6)]
+        sent = client.post(f'/api/v1/mobile/trips/{trip_id}/samples', headers=upload, json={'samples': points})
+        assert sent.status_code == 200 and sent.json()['accepted'] == 6, sent.text
+        with SessionLocal() as db:
+            before = db.get(Vehicle, world['veh_lv']).odometer_km
+        done = client.post(f'/api/v1/mobile/trips/{trip_id}/finish', headers=upload, json={'ended_at': ended_at})
+        assert done.status_code == 200, done.text
+        with SessionLocal() as db:
+            trip = db.get(Trip, trip_id)
+            assert trip.status == 'completed' and abs(db.get(Vehicle, world['veh_lv']).odometer_km - before - trip.distance_km) < 1e-9
+
+        later = client.post('/api/v1/mobile/trips/start', headers=upload, json={
+            'client_trip_id': f'nuqati_later_{world["suffix"]}', 'started_at': (datetime.now(timezone.utc) + timedelta(minutes=4)).isoformat(),
+            'recorded_driver_id': world['lv']['id'], 'recorded_company_id': world['company_a'], 'recorded_vehicle_id': world['veh_lv']})
+        assert later.status_code == 403, 'a pass only covers trips recorded before signing out'
+
+        with SessionLocal() as db:                    # an administrator resets the driver's sign-in: the pass stops at once
+            db.execute(text('UPDATE users SET auth_version = auth_version + 1 WHERE id = (SELECT user_id FROM driver_accounts WHERE driver_id=:d)'),
+                       {'d': world['lv']['id']})
+            db.commit()
+        assert client.post(f'/api/v1/mobile/trips/{trip_id}/finish', headers=upload).status_code == 401
+
+
+def test_signing_out_without_trips_to_upload_gives_no_pass(world):
+    with TestClient(app) as client:
+        lv = driver_login(client, world, 'lv')
+        out = client.post('/api/v1/auth/driver-logout', headers=lv)
+        assert out.status_code == 200 and 'upload_token' not in out.json()
 
 
 # ---- how scores classify excessive speeding ------------------------------------------------------------------------------------

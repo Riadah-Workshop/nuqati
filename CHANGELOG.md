@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: returning the car or signing out no longer waits for trips to upload
+
+Asked for: a driver who returns the car or signs out should not wait until all trips are uploaded; the upload should go on afterwards, so no time is lost between drivers.
+
+- **Before:** the app refused a vehicle return while any recorded trip was not fully uploaded, the server refused it while a trip was still open there (also one that had ended on the phone and was only uploading), trips recorded on a previous car were skipped for good ("requires review"), and signing out removed the sign-in, so queued trips waited until that driver signed in again on that phone.
+- **Car return:** only a trip still being driven holds the car. The phone tells the server which trips have ended (`POST /api/v1/mobile/trips/{id}/ended`, new column `trips.device_ended_at`, revision `0014`); such a trip stays open until its last point arrives (distance and odometer unchanged) but no longer blocks the return or the next driver.
+- **Trips from the previous car:** `trips/start` accepts a trip recorded on a car the driver has since handed back when the handover records show the driver had it at the trip's start (15 minutes either side); the km go to that car. Without a handover record (a car assigned only from the dashboard) it still needs manual review, and the app now keeps that trip and goes on with the others instead of stopping.
+- **Sign-out:** with trips left, the phone asks for an **upload pass** (`driver-logout` with `keep_uploading`). It is not a session: the normal sign-in check refuses it, it works only on the trip upload routes (start, sample, samples, safety-event, ended, finish) and only for trips that began before it was issued (2 minutes clock tolerance), it lasts 14 days, and it stops at once when the account is disabled or its sign-in is reset (`auth_version`). Audit entry `auth.driver_upload_pass_issued`. The phone keeps it in the secure store, uploads that driver's trips with it (after the signed-in driver's own), forgets it when they are all sent or when it is refused, and keeps uploading while signed out.
+- Unchanged: a trip still being driven still stops the sign-out and the handover; offline sign-out is still refused; nothing on the phone is deleted.
+- Tests: PostgreSQL (`backend/test_class_thresholds_postgres.py`): old-car trip accepted for that car, refused without a record and after the return; ended trip no longer holds the car; sign-out pass uploads and finishes an earlier trip and moves the odometer, is not a session, refuses a later trip, stops after a sign-in reset; no pass without trips. App source: `backend/test_driver_keep_uploading_contract.py`. Route guards updated (`test_security_guards.py`, `test_rate_limits.py`), CI migration pins moved to `0014` (probes `0015`).
+- Not proven here: on real phones. Test: drive, hand the car back right after parking with the phone offline, sign out, reconnect: the trip should appear on the dashboard for the returned car, and the next driver can receive the car at once.
 ### Changed: handover photos and invoice pictures are stored much smaller
 
 Asked for: compress the photos of a vehicle receipt or return, and keep battery and tyre invoices small.

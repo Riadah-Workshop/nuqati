@@ -84,7 +84,7 @@ def test_the_channel_method_and_the_server_paths_are_the_ones_on_the_other_side(
 def test_signing_out_takes_the_phone_off_the_server_before_the_session_ends_and_a_failure_does_not_block_it():
     logout = MAIN[MAIN.index(" Future<void> logout()async{"):]
     logout = logout[:logout.index("timer?.cancel();timer=null;inboxTimer")]
-    assert logout.index("await unregisterPush();") < logout.index("await call('/api/v1/auth/driver-logout',method:'POST');")
+    assert logout.index("await unregisterPush();") < logout.index("await call('/api/v1/auth/driver-logout',method:'POST',")
     method = MAIN[MAIN.index(" Future<void> unregisterPush() async {"):MAIN.index(" void startInboxPolling(){")]
     assert "if(!(Platform.isIOS||Platform.isAndroid))return;" in method and "catch(e){await nuqatiLog('PUSH_UNREGISTER_FAILED',e);}" in method
     assert method.rindex("pushRegistrar.forget();") > method.index("catch(e)")   # forgotten whether or not the server answered
