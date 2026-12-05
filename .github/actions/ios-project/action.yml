@@ -25,7 +25,7 @@ runs:
           driver)
             flutter create --platforms=ios --project-name nuqati_driver .
             # Every local library main.dart imports must be copied (backend/test_driver_adaptive_layout_contract.py checks this list).
-            sources="main.dart nuqati_network.dart nuqati_adaptive.dart vehicle_handover.dart vehicle_maintenance.dart driver_inbox.dart driver_awards.dart nuqati_driver_help.dart driver_push.dart"
+            sources="main.dart nuqati_network.dart nuqati_adaptive.dart vehicle_handover.dart vehicle_maintenance.dart driver_inbox.dart driver_awards.dart nuqati_driver_help.dart driver_push.dart nuqati_biometric.dart"
             ;;
           manager)
             flutter create --platforms=ios --project-name nuqati_manager --org sa.alriadah .

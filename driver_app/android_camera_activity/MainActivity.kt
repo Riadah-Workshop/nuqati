@@ -10,7 +10,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.PowerManager
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
@@ -18,7 +18,8 @@ import org.json.JSONObject
 import android.content.pm.PackageManager
 import android.Manifest
 
-class MainActivity: FlutterActivity() {
+// FlutterFragmentActivity (not FlutterActivity): Face ID / fingerprint (local_auth) needs a FragmentActivity on Android.
+class MainActivity: FlutterFragmentActivity() {
   private var availability: CameraManager.AvailabilityCallback? = null
   private var screenReceiver: BroadcastReceiver? = null
   private fun saveScreenState(locked: Boolean) {
@@ -114,6 +115,7 @@ class MainActivity: FlutterActivity() {
             "isPowerSaveMode" -> { val power=getSystemService(Context.POWER_SERVICE) as PowerManager; result.success(power.isPowerSaveMode) }
             "openPowerSaveSettings" -> { startActivity(Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS)); result.success(true) }
             "clearPolicy" -> { prefs.edit().remove("policy").commit(); result.success(true) }
+            "sdkInt" -> result.success(Build.VERSION.SDK_INT)
             "start" -> {
               if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)
                 throw SecurityException("Fine location permission required")
