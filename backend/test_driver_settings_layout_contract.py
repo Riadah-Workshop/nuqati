@@ -32,13 +32,14 @@ def _class(name, next_name):
 
 def test_the_two_notification_switches_hide_their_explanation_behind_an_i():
     settings = _settings()
-    assert settings.count("NuqatiSwitchRow(") == 3   # notifications, camera warning, Face ID / fingerprint (December 2026)
+    assert settings.count("NuqatiSwitchRow(") == 3   # notifications, Privacy Mode (replaced the camera warning, always on now), Face ID / fingerprint
     assert "SwitchListTile" not in settings and "subtitle:" not in settings, "no long grey paragraph under the title any more"
     # the words are still there (shown on request), in three languages
     assert "Mute driving warnings only. Trips, scores and GPS continue." in settings
-    assert "Camera use is not proof of a video call." in settings
+    assert "Pauses GPS recording while you are off duty." in settings
     assert "value:notificationsEnabled,onChanged:(value)=>setNotificationPreference(value)" in settings
-    assert "value:cameraActivityMonitoring,onChanged:(value)=>setCameraActivityMonitoring(value)" in settings
+    assert "value:privacyMode,onChanged:(_)=>unawaited(privacySwitchTapped())" in settings
+    assert "cameraActivityMonitoring" not in settings, 'the camera warning has no switch any more'
     assert "localizedAlert(language,'Show details','عرض التفاصيل','تفصیل دکھائیں')" in settings
     assert "localizedAlert(language,'Hide details','إخفاء التفاصيل','تفصیل چھپائیں')" in settings
 

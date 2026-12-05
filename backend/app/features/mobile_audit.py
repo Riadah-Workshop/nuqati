@@ -262,7 +262,8 @@ def record_safety_observation(payload:SafetyObservation,db:Session=Depends(get_d
     # This only reports camera-in-use observations, NOT confirmed video calls.
     if payload.event_type!='possible_camera_use_driving':
         raise HTTPException(422,'Unsupported observation type')
-    if payload.speed_kmh is None or not math.isfinite(payload.speed_kmh) or not 30<=payload.speed_kmh<=250:
+    # The speed is the company's own setting (phase4 camera_use_speed_kmh, 5 to 120 km/h); anything a phone can drive is accepted.
+    if payload.speed_kmh is None or not math.isfinite(payload.speed_kmh) or not 5<=payload.speed_kmh<=250:
         raise HTTPException(422,'Invalid speed')
     when=payload.observed_at
     if when.tzinfo is None:when=when.replace(tzinfo=timezone.utc)

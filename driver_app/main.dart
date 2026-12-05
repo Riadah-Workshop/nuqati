@@ -1991,7 +1991,8 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  int speedingCount=0, brakingCount=0, accelerationCount=0, corneringCount=0, severeCount=0;
  static const EventChannel cameraActivityEvents=EventChannel('nuqati/camera_activity');
  StreamSubscription<dynamic>? cameraActivitySubscription;
- bool cameraActivityMonitoring=false, otherCameraBusy=false;
+ // Always on (December 2026): no switch. The speed comes from the company's settings (phase4 camera_use_speed_kmh).
+ bool cameraActivityMonitoring=true, otherCameraBusy=false; double cameraWarningSpeedKmh=30;
  DateTime? cameraBusySince, lastCameraObservation;
  bool changePasswordExpanded=false; bool notificationsEnabled=true; bool notificationReminderShowing=false;
  Timer? scoreRefreshTimer; bool safetyCountsLoading=false; bool scoreRefreshing=false; bool officialScoreReady=false; Map<String,dynamic>? officialScoreBreakdown;
@@ -2043,6 +2044,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  }
  Future<void> syncDrivingPolicy() async {
    if(token.isEmpty)return;
+   unawaited(flushCameraObservations());   // every minute: camera observations made without internet
    final ownCompany=await _secureStore.read(key:'nuqati_driver_company_id');
    Future<void> applyCached(String raw) async {
      final policy=Map<String,dynamic>.from(jsonDecode(raw) as Map);
@@ -2055,6 +2057,9 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
        harshAcceleration=(policy['harsh_accel_ms2'] as num).toDouble()*3.6;
        harshBraking=(policy['harsh_brake_ms2'] as num).toDouble()*3.6;
        if(switches is Map){for(final key in enabledEvents.keys){enabledEvents[key]=switches[key]!=false;}}
+       final phase4=policy['phase4'];
+       final cameraSpeed=phase4 is Map?phase4['camera_use_speed_kmh']:null;
+       if(cameraSpeed is num&&cameraSpeed>0)cameraWarningSpeedKmh=cameraSpeed.toDouble();
      });
    }
    // Load cached thresholds immediately, even without connectivity.
@@ -2279,19 +2284,11 @@ Future<void> checkTrackingRequirements() async {
    try{await _secureStore.delete(key:'nuqati_live_trip_score');}catch(_){}
  }
  Future<void> restoreCameraActivityMonitoring() async {
-  final savedPreference=await _secureStore.read(key:'nuqati_camera_activity_monitoring');
-  final enabled=savedPreference!='0'; // Enabled by default; preserve an explicit user opt-out.
-  if(mounted)setState(()=>cameraActivityMonitoring=enabled);
-  if(enabled) startCameraActivityObservation();
- }
- Future<void> setCameraActivityMonitoring(bool enabled) async {
-  await _secureStore.write(key:'nuqati_camera_activity_monitoring',value:enabled?'1':'0');
-  if(!mounted)return;
-  setState(()=>cameraActivityMonitoring=enabled);
-  await queueLifecycleEvent(enabled?'camera_monitoring_enabled':'camera_monitoring_disabled');
-  unawaited(syncLifecycleEvents());
-  if(enabled){startCameraActivityObservation();}
-  else{await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;otherCameraBusy=false;cameraBusySince=null;}
+  // Always on: an opt-out saved by an older version is removed and ignored.
+  await _secureStore.delete(key:'nuqati_camera_activity_monitoring');
+  if(mounted)setState(()=>cameraActivityMonitoring=true);
+  startCameraActivityObservation();
+  unawaited(flushCameraObservations());
  }
  void startCameraActivityObservation(){
   cameraActivitySubscription?.cancel();
@@ -2303,27 +2300,49 @@ Future<void> checkTrackingRequirements() async {
   },onError:(Object error){unawaited(nuqatiLog('CAMERA_ACTIVITY_OBSERVER_UNAVAILABLE',error));});
  }
  void evaluateCameraActivity(double speed){
-  if(!cameraActivityMonitoring||privacyMode||tripId==null||!otherCameraBusy||speed<=30)return;
+  if(privacyMode||tripId==null||!otherCameraBusy||speed<=cameraWarningSpeedKmh)return;
   final now=DateTime.now();
   if(cameraBusySince==null||now.difference(cameraBusySince!).inSeconds<5)return;
   if(lastCameraObservation!=null&&now.difference(lastCameraObservation!).inMinutes<5)return;
   lastCameraObservation=now;
-  notifyDriver(tr('Possible camera use while driving. Please focus on the road.','احتمال استخدام الكاميرا أثناء القيادة. يرجى التركيز على الطريق.'));
-  unawaited(initializeViolationAlerts(requestPermission:false).then((_)=>(notificationsEnabled
-    ?nuqatiAlerts.show(73429,tr('Possible camera use while driving','احتمال استخدام الكاميرا أثناء القيادة'),
-      tr('Speed above 30 km/h. Please focus on driving.','السرعة أعلى من 30 كم/س. يرجى التركيز على القيادة.'),
-      const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',importance:Importance.high,priority:Priority.high)))
-    :Future<void>.value())).catchError((Object e){unawaited(nuqatiLog('CAMERA_ALERT_FAILED',e));}));
+  final warning=say('Do not use video calls while driving. It is dangerous.','لا تستخدم مكالمات الفيديو أثناء القيادة، فهي خطيرة.','گاڑی چلاتے ہوئے ویڈیو کال نہ کریں۔ یہ خطرناک ہے۔');
+  notifyDriver(warning,severe:true);
+  // Shown even when driving-warning notifications are muted: this one is a safety rule of the company, not a coaching tip.
+  unawaited(initializeViolationAlerts(requestPermission:false).then((_)=>nuqatiAlerts.show(73429,
+      say('Video call while driving','مكالمة فيديو أثناء القيادة','ڈرائیونگ کے دوران ویڈیو کال'),warning,
+      const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',importance:Importance.high,priority:Priority.high),
+        iOS:DarwinNotificationDetails(presentAlert:true,presentSound:true,interruptionLevel:InterruptionLevel.timeSensitive))))
+    .catchError((Object e){unawaited(nuqatiLog('CAMERA_ALERT_FAILED',e));}));
   unawaited(sendCameraActivityObservation(speed));
  }
+ // Kept on the phone until the server has it, so an observation made without internet is not lost.
  Future<void> sendCameraActivityObservation(double speed) async {
-  if(token.isEmpty)return;
   final now=DateTime.now().toUtc();
-  try{await call('/api/v1/mobile/safety-observation',method:'POST',body:{
-   'event_id':'camera_${now.microsecondsSinceEpoch}',
-   'event_type':'possible_camera_use_driving','speed_kmh':speed,
-   'observed_at':now.toIso8601String(),
-  });}catch(e){await nuqatiLog('CAMERA_AUDIT_UPLOAD_FAILED',e);}
+  final id='camera_${now.microsecondsSinceEpoch}';
+  try{
+   final db=await openTrackingDatabase();
+   await db.execute('CREATE TABLE IF NOT EXISTS camera_observation_queue (event_id TEXT PRIMARY KEY, payload TEXT NOT NULL)');
+   await db.insert('camera_observation_queue',{'event_id':id,'payload':jsonEncode({'event_id':id,'event_type':'possible_camera_use_driving',
+    'speed_kmh':speed,'observed_at':now.toIso8601String()})},conflictAlgorithm:ConflictAlgorithm.ignore);
+   await nuqatiLog('CAMERA_USE_WHILE_DRIVING speed_kmh=${speed.toStringAsFixed(0)}');
+  }catch(e){await nuqatiLog('CAMERA_OBSERVATION_QUEUE_FAILED',e);}
+  await flushCameraObservations();
+ }
+ Future<void> flushCameraObservations() async {
+  if(token.isEmpty)return;
+  try{
+   final db=await openTrackingDatabase();
+   await db.execute('CREATE TABLE IF NOT EXISTS camera_observation_queue (event_id TEXT PRIMARY KEY, payload TEXT NOT NULL)');
+   for(final row in await db.query('camera_observation_queue',limit:50)){
+    try{
+     await call('/api/v1/mobile/safety-observation',method:'POST',body:jsonDecode(row['payload'] as String));
+    }on NuqatiApiException catch(e){
+     if(e.statusCode!=409&&e.statusCode!=422)return;   // kept for the next try (session, server)
+     await nuqatiLog('CAMERA_OBSERVATION_REFUSED status=${e.statusCode} ${e.detail}');
+    }
+    await db.delete('camera_observation_queue',where:'event_id=?',whereArgs:[row['event_id']]);
+   }
+  }catch(e){await nuqatiLog('CAMERA_OBSERVATION_UPLOAD_DEFERRED',e);}
  }
  void notifyDriver(String message,{bool severe=false}){
    final now=DateTime.now();
@@ -2735,6 +2754,23 @@ Future<void> checkTrackingRequirements() async {
   final enabled=(await _secureStore.read(key:'nuqati_privacy_mode'))=='1';
   if(mounted)setState(()=>privacyMode=enabled);
   if(!enabled)unawaited(ensureAutomaticMonitoring());
+ }
+ // Settings > Privacy Mode: the same request as before, with a dialog when it cannot be changed right now.
+ Future<void> privacySwitchTapped() async {
+  if(busy)return;
+  if(!privacyMode&&(tripId!=null||await locallyActiveTrip()!=null)){
+   await showNotice(icon:Icons.directions_car_filled_outlined,title:say('Trip in progress','رحلة جارية','سفر جاری ہے'),
+    message:say('Privacy Mode can be requested after this trip ends.','يمكن طلب وضع الخصوصية بعد انتهاء هذه الرحلة.','یہ سفر ختم ہونے کے بعد پرائیویسی موڈ کی درخواست دی جا سکتی ہے۔'));
+   return;
+  }
+  if(!privacyMode&&(privacyRequestStatus=='pending'||privacyRequestStatus=='approved')){
+   await showNotice(icon:Icons.hourglass_top_rounded,title:say('Request sent','تم إرسال الطلب','درخواست بھیج دی گئی'),
+    message:privacyRequestStatus=='approved'
+     ?say('Approved. Privacy Mode starts after the current trip.','تمت الموافقة. يبدأ وضع الخصوصية بعد الرحلة الحالية.','منظور ہو گیا۔ موجودہ سفر کے بعد پرائیویسی موڈ شروع ہوگا۔')
+     :say('Your manager has not answered yet. Tracking stays on until it is approved.','لم يرد المدير بعد. يستمر التتبع حتى الموافقة.','منیجر نے ابھی جواب نہیں دیا۔ منظوری تک ٹریکنگ جاری رہے گی۔'));
+   return;
+  }
+  await togglePrivacy();
  }
  Future<void> togglePrivacy() async {
   if(busy||token.isEmpty)return;
@@ -3507,7 +3543,6 @@ Future<void> checkTrackingRequirements() async {
   if(careReminders.isNotEmpty)...[maintenanceDriverCard(),action(tr('Correct odometer reading','تصحيح قراءة العداد'),()=>showOdometerDialog())],
   if(monthlyOdometerDue)action(tr('Enter first odometer reading','أدخل قراءة العداد لأول مرة'),()=>showOdometerDialog()),
   if(shouldShowSmartOil)smartOilWarning(),
-  panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Row(children:[const Icon(Icons.shield_outlined,color:lime,size:18),const SizedBox(width:8),Expanded(child:Text(tr(privacyMode?'Privacy Mode ON':'Privacy Mode OFF',privacyMode?'وضع الخصوصية مفعّل':'وضع الخصوصية غير مفعّل'),style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.bold))),Switch(value:privacyMode,onChanged:busy||tripId!=null||privacyRequestStatus=='pending'||privacyRequestStatus=='approved'?null:(_)=>togglePrivacy(),activeColor:lime)]),Text(tr(privacyRequestStatus=='pending'?'Approval pending — GPS remains active':privacyRequestStatus=='approved'?'Approved — will activate after current trip':privacyMode?'Disable Privacy Mode':'Request Privacy Mode',privacyRequestStatus=='pending'?'بانتظار الموافقة — التتبع مستمر':privacyRequestStatus=='approved'?'تمت الموافقة — ينتظر انتهاء الرحلة':privacyMode?'إيقاف وضع الخصوصية':'طلب وضع الخصوصية'),style:const TextStyle(color:Colors.white54,fontSize:10))])),
   if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · independent of backend RAG','أحداث القيادة المحلية · منفصلة عن تقييم الخادم'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
   action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
   coachingCard(),
@@ -3746,10 +3781,15 @@ Future<void> checkTrackingRequirements() async {
      showLabel:localizedAlert(language,'Show details','عرض التفاصيل','تفصیل دکھائیں'),hideLabel:localizedAlert(language,'Hide details','إخفاء التفاصيل','تفصیل چھپائیں'),
      value:notificationsEnabled,onChanged:(value)=>setNotificationPreference(value)),
     hairline,
-    NuqatiSwitchRow(icon:Icons.photo_camera_outlined,title:tr('Camera activity safety warning','تنبيه سلامة استخدام الكاميرا'),
-     description:tr('Optional: while Nuqati is open, warn above 30 km/h if another app may be using a camera. No photos, calls or audio are accessed. Camera use is not proof of a video call.','اختياري: أثناء فتح نقاطي، التنبيه عند سرعة تتجاوز 30 كم/س مع احتمال استخدام تطبيق آخر للكاميرا. لا يتم الوصول إلى الصور أو المكالمات أو الصوت.'),
+    NuqatiSwitchRow(icon:Icons.shield_outlined,
+     title:privacyRequestStatus=='pending'?say('Privacy Mode · waiting for approval','وضع الخصوصية · بانتظار الموافقة','پرائیویسی موڈ · منظوری کا انتظار')
+      :privacyRequestStatus=='approved'?say('Privacy Mode · approved, starts after the trip','وضع الخصوصية · تمت الموافقة، يبدأ بعد الرحلة','پرائیویسی موڈ · منظور، سفر کے بعد شروع')
+      :say('Privacy Mode','وضع الخصوصية','پرائیویسی موڈ'),
+     description:say('Pauses GPS recording while you are off duty. Your manager approves the request; it cannot start during a trip. Tracking stays on until it is approved.',
+      'يوقف تسجيل الموقع خارج أوقات العمل. يوافق المدير على الطلب، ولا يمكن تفعيله أثناء الرحلة. يستمر التتبع حتى الموافقة.',
+      'ڈیوٹی کے بعد جی پی ایس ریکارڈنگ روکتا ہے۔ درخواست منیجر منظور کرتا ہے؛ سفر کے دوران شروع نہیں ہو سکتا۔ منظوری تک ٹریکنگ جاری رہتی ہے۔'),
      showLabel:localizedAlert(language,'Show details','عرض التفاصيل','تفصیل دکھائیں'),hideLabel:localizedAlert(language,'Hide details','إخفاء التفاصيل','تفصیل چھپائیں'),
-     value:cameraActivityMonitoring,onChanged:(value)=>setCameraActivityMonitoring(value)),
+     value:privacyMode,onChanged:(_)=>unawaited(privacySwitchTapped())),
    ]),
    group([
     NuqatiSwitchRow(icon:Icons.fingerprint,title:say('Face ID / fingerprint','بصمة الوجه / الإصبع','فیس آئی ڈی / فنگر پرنٹ'),

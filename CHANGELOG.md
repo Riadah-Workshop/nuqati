@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: camera use while driving is always watched, at the company's speed; Privacy Mode moved to Settings
+
+Asked for: remove the on/off switch of the camera activity warning; always record on the system when the driver's speed is above a value the administrator can change, and at the same time tell the driver not to use video calls while driving; move Privacy Mode from My points to Settings, in place of the camera switch.
+
+- **No switch any more:** the camera watch is always on (an opt-out saved by an older version is ignored).
+- **The company's speed:** **Configuration > Camera use (video call) warning above (km/h)**, default 30, 5 to 120 (`camera_use_speed_kmh` in the company's phase 4 settings, sent to the phones with the driving policy; no database change).
+- **The driver is warned:** "Do not use video calls while driving. It is dangerous." (English, Arabic, Urdu), as a notification even when coaching notifications are muted, at most once every 5 minutes.
+- **Always recorded:** each observation is kept on the phone (`camera_observation_queue`) until the server has it, so one made without internet arrives later; it appears in the existing safety observations list. The server accepts any speed from 5 km/h (it was fixed at 30).
+- **Privacy Mode** is now a switch in **Settings** (where the camera switch was) with the same rules: a request your manager approves, not during a trip; a dialog explains when it cannot be changed. The panel on My points is gone. The app tour mentions it.
+- What detects it: Android reports when another app opens a camera (the phone does not say whether it is a video call). **iPhone:** Apple gives apps no way to see that another app uses the camera, so nothing is detected there yet (see the pull request).
+- Tests: `backend/test_driver_camera_use_contract.py` (app source); `test_driver_settings_layout_contract.py` updated.
+
 ### Added: "Keep me signed in" on the dashboard
 
 Asked for: the dashboard should remember the sign-in so it opens at once, but ask for the password again after a while, the way it is usually done.

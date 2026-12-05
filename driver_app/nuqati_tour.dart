@@ -36,9 +36,9 @@ const List<NuqatiTourStep> nuqatiTourSteps = [
        'گاڑی کے لیے ہوم پیج پر نیچے کھینچیں: وصول یا واپس کرنا، مرمت، اوڈومیٹر اور ورکشاپ مدد۔']),
   NuqatiTourStep(Icons.settings_outlined,
       ['Settings', 'الإعدادات', 'سیٹنگز'],
-      ['Language, notifications, Face ID / fingerprint and your password. You can replay this tour from Settings.',
-       'اللغة والإشعارات وبصمة الوجه / الإصبع وكلمة المرور. يمكنك إعادة هذه الجولة من الإعدادات.',
-       'زبان، اطلاعات، فیس آئی ڈی / فنگر پرنٹ اور پاس ورڈ۔ یہ تعارف سیٹنگز سے دوبارہ دیکھ سکتے ہیں۔']),
+      ['Language, notifications, Privacy Mode, Face ID / fingerprint and your password. You can replay this tour from Settings.',
+       'اللغة والإشعارات ووضع الخصوصية وبصمة الوجه / الإصبع وكلمة المرور. يمكنك إعادة هذه الجولة من الإعدادات.',
+       'زبان، اطلاعات، پرائیویسی موڈ، فیس آئی ڈی / فنگر پرنٹ اور پاس ورڈ۔ یہ تعارف سیٹنگز سے دوبارہ دیکھ سکتے ہیں۔']),
 ];
 
 String _pick(List<String> words, String language) => words[language == 'ar' ? 1 : (language == 'ur' ? 2 : 0)];
