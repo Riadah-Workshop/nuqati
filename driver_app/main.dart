@@ -554,6 +554,7 @@ Future<void> main() async {
  FlutterError.onError=(details){FlutterError.presentError(details);nuqatiLog('FLUTTER_ERROR',details.exception,details.stack);};
  PlatformDispatcher.instance.onError=(error,stack){nuqatiLog('UNHANDLED_PLATFORM_ERROR',error,stack);return false;};
  await nuqatiMoveKeychainToFirstUnlock();
+ await nuqatiForgetSignInAfterReinstall();
  try {
   final db=await openTrackingDatabase();
   await nuqatiLog('TRACKING_DB_SCHEMA_READY');
@@ -649,6 +650,22 @@ Future<Map<String,dynamic>> newTripOwnership() async {
  final owner=await recordingOwner();
  if(owner==null)throw StateError('Verified identity and assigned vehicle required');
  return owner.map((key,value)=>MapEntry(key,value));
+}
+// An iPhone keeps the Keychain when the app is deleted, so a reinstalled app used to come back signed in with a sign-in the
+// server had already ended, and could not even sign out. The app's own database is deleted with the app: when it is missing,
+// this is a fresh install, and any sign-in left in the Keychain is forgotten. An app update keeps its database, so nobody is
+// signed out by an update.
+Future<void> nuqatiForgetSignInAfterReinstall() async {
+ try{
+  final dbPath=path.join(await getDatabasesPath(),'nuqati_gps_queue_v1.db');
+  if(await File(dbPath).exists())return;
+  const keys=['nuqati_driver_access_token','nuqati_driver_refresh_token','nuqati_remember_me','nuqati_offline_profile',
+   'nuqati_driver_company_id','nuqati_driver_id','nuqati_driver_vehicle_id','nuqati_driving_policy','nuqati_vehicle_care_cache',
+   'nuqati_pending_odometer_floor','nuqati_privacy_disable_pending',nuqatiUploadPassesKey];
+  var had=false;
+  for(final key in keys){if(await nuqatiSecureStorage.read(key:key)!=null){had=true;await nuqatiSecureStorage.delete(key:key);}}
+  if(had)await nuqatiLog('FRESH_INSTALL_OLD_SIGN_IN_FORGOTTEN');
+ }catch(e){await nuqatiLog('FRESH_INSTALL_CHECK_FAILED',e);}
 }
 Future<Database> openTrackingDatabase() async {
  final dbPath=path.join(await getDatabasesPath(),'nuqati_gps_queue_v1.db');
@@ -2615,6 +2632,7 @@ Future<void> checkTrackingRequirements() async {
   final uri=Uri.parse('$api$path'); if(!path.startsWith('/api/v1/auth/driver-iqama-login')){final fresh=await nuqatiValidDriverToken(api);if(fresh!=null)token=fresh;} final r=await (method=='POST'?nuqatiHttpPost(uri,headers:headers,body:jsonEncode(body??{}),timeout:const Duration(seconds:15)):nuqatiHttpGet(uri,headers:headers,timeout:const Duration(seconds:15)));
   Map<String,dynamic> data;
   try {data=jsonDecode(r.body) as Map<String,dynamic>;}catch(_){throw NuqatiApiException(r.statusCode,'Server returned HTTP ${r.statusCode} (non-JSON response)');}
+  if(r.statusCode==401&&!path.startsWith('/api/v1/auth/'))unawaited(handleSessionEnded());
   if(r.statusCode>=400)throw NuqatiApiException(r.statusCode,'${data['detail']??'HTTP ${r.statusCode}'}');return data;
  }
  Future<void> restoreNotificationPreference() async {
@@ -3212,6 +3230,18 @@ Future<void> checkTrackingRequirements() async {
     await nuqatiLog('LOGOUT_UPLOAD_PASS_KEPT pending_trips=$pending');
     unawaited(syncPendingTripsOnce());
    }
+  }on NuqatiApiException catch(e){
+   if(e.statusCode!=401){
+    await nuqatiLog('ONLINE_LOGOUT_FAILED',e);
+    if(mounted)setState(()=>status=localizedAlert(language,
+     'Sign-out could not be completed right now. Please try again.',
+     'تعذر إكمال تسجيل الخروج الآن. يرجى المحاولة مرة أخرى.',
+     'ابھی سائن آؤٹ مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔'));
+    if(mounted)setState(()=>busy=false);
+    return;
+   }
+   // Already signed out on the server (dashboard, expiry): finish it here instead of refusing.
+   await nuqatiLog('LOGOUT_SESSION_ALREADY_ENDED');
   }catch(e){
    await nuqatiLog('ONLINE_LOGOUT_FAILED',e);
    if(mounted)setState(()=>status=localizedAlert(language,
@@ -3221,7 +3251,37 @@ Future<void> checkTrackingRequirements() async {
    if(mounted)setState(()=>busy=false);
    return;
   }
-  timer?.cancel();timer=null;inboxTimer?.cancel();inboxTimer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;positionSubscription?.cancel();positionSubscription=null;await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;try{await nuqatiNative.invokeMethod('stop');}catch(_){ }await _secureStore.delete(key:'nuqati_privacy_disable_pending');await _secureStore.delete(key:'nuqati_driver_access_token');await _secureStore.delete(key:'nuqati_driver_refresh_token');await _secureStore.delete(key:'nuqati_remember_me');await _secureStore.delete(key:'nuqati_offline_profile');await _secureStore.delete(key:'nuqati_driver_company_id');await _secureStore.delete(key:'nuqati_driver_id');await _secureStore.delete(key:'nuqati_driver_vehicle_id');try{await nuqatiNative.invokeMethod('clearRecordingOwner');}catch(_){}await _secureStore.delete(key:'nuqati_driving_policy');try{await const MethodChannel('nuqati/native_tracking').invokeMethod('clearPolicy');}catch(_){ }await _secureStore.delete(key:'nuqati_vehicle_care_cache');setState((){token='';name='';plate='';company='';vehicleModel='';vehicleDoor='';vehicleYear='';logoData='';displayedOdometer=null;careReminders=[];inboxUnread=0;monthlyOdometerDue=false;report=null;status='Signed out';busy=false;});}
+  await clearLocalSession();
+ }
+ // Everything signing out removes from this phone: the sign-in, the owner binding, cached profile and policy. Trips recorded on
+ // the phone are kept (they upload with the next sign-in, or with an upload pass).
+ Future<void> clearLocalSession() async {
+  timer?.cancel();timer=null;inboxTimer?.cancel();inboxTimer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;positionSubscription?.cancel();positionSubscription=null;await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;try{await nuqatiNative.invokeMethod('stop');}catch(_){ }await _secureStore.delete(key:'nuqati_privacy_disable_pending');await _secureStore.delete(key:'nuqati_driver_access_token');await _secureStore.delete(key:'nuqati_driver_refresh_token');await _secureStore.delete(key:'nuqati_remember_me');await _secureStore.delete(key:'nuqati_offline_profile');await _secureStore.delete(key:'nuqati_driver_company_id');await _secureStore.delete(key:'nuqati_driver_id');await _secureStore.delete(key:'nuqati_driver_vehicle_id');try{await nuqatiNative.invokeMethod('clearRecordingOwner');}catch(_){}await _secureStore.delete(key:'nuqati_driving_policy');try{await const MethodChannel('nuqati/native_tracking').invokeMethod('clearPolicy');}catch(_){ }await _secureStore.delete(key:'nuqati_vehicle_care_cache');setState((){token='';name='';plate='';company='';vehicleModel='';vehicleDoor='';vehicleYear='';logoData='';displayedOdometer=null;careReminders=[];inboxUnread=0;monthlyOdometerDue=false;report=null;status='Signed out';busy=false;});
+ }
+ // The server no longer accepts this phone's sign-in: an administrator signed the driver out from the dashboard, the sign-in
+ // expired, or the account was reset or disabled. The app says so and returns to the sign-in screen, so the driver can sign
+ // in again; before this it stayed on the home screen and even refused to sign out.
+ bool sessionEndedHandling=false;
+ Future<void> handleSessionEnded() async {
+  if(sessionEndedHandling||token.isEmpty)return;
+  sessionEndedHandling=true;
+  try{
+   await nuqatiLog('SESSION_ENDED_BY_SERVER');
+   try{await unregisterPush();}catch(_){}
+   await clearLocalSession();
+   if(!mounted)return;
+   setState(()=>status=localizedAlert(language,'You have been signed out.','تم تسجيل خروجك.','آپ کو سائن آؤٹ کر دیا گیا ہے۔'));
+   await showDialog<void>(context:context,barrierDismissible:false,builder:(ctx)=>AlertDialog(
+    icon:const Icon(Icons.lock_clock_outlined,size:36),
+    title:Text(localizedAlert(language,'You have been signed out','تم تسجيل خروجك','آپ سائن آؤٹ ہو گئے')),
+    content:Text(localizedAlert(language,
+     'Your session ended or your administrator signed you out. Sign in again to continue. Trips recorded on this phone are kept and upload after you sign in.',
+     'انتهت جلستك أو قام المسؤول بتسجيل خروجك. سجّل الدخول مرة أخرى للمتابعة. الرحلات المسجلة على هذا الهاتف محفوظة وسيتم رفعها بعد تسجيل الدخول.',
+     'آپ کا سیشن ختم ہو گیا یا منتظم نے آپ کو سائن آؤٹ کر دیا۔ جاری رکھنے کے لیے دوبارہ سائن ان کریں۔ اس فون پر ریکارڈ شدہ سفر محفوظ ہیں اور سائن ان کے بعد اپ لوڈ ہوں گے۔')),
+    actions:[FilledButton(onPressed:()=>Navigator.of(ctx).pop(),child:Text(localizedAlert(language,'Sign in again','تسجيل الدخول مجدداً','دوبارہ سائن ان کریں')))],
+   ));
+  }finally{sessionEndedHandling=false;}
+ }
  String? _decodedLogoSource;
  Uint8List? _decodedLogoBytes;
  Uint8List? get logoBytes{

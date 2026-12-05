@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: a driver signed out from the dashboard is signed out on the phone too
+
+Asked for: when a driver is signed out from the dashboard, the app should tell him and sign him out so he can sign in again (case: driver 2007008001, whose sign-in had ended, stayed signed in on the app and could not sign out, even after deleting and reinstalling it).
+
+- **Cause:** the app had no handling for "this sign-in is no longer valid". After the dashboard released the phone (or the sign-in expired), every request was refused, the app stayed on the home screen with its saved sign-in, and **Sign out** was refused by the server too, which the app showed as "Logout requires an internet connection". On an iPhone the saved sign-in lives in the Keychain, which survives deleting the app, so a reinstall came back in the same state.
+- **Now:** any request refused with "session ended" (outside the sign-in screens) shows **"You have been signed out"** once, in English, Arabic or Urdu, clears the sign-in and returns to the sign-in screen. Trips recorded on the phone are kept and upload after the next sign-in.
+- **Sign out** finishes when the server has already ended the session, instead of refusing; other failures say "could not be completed right now" instead of always blaming the internet.
+- **Fresh install:** when the app's own database is missing (it is deleted with the app), a sign-in left in the Keychain is forgotten. An app update keeps the database, so nobody is signed out by an update.
+- Tests: `backend/test_driver_session_ended_contract.py` (app source).
+- For driver 2007008001 today: after this version is installed, opening the app shows the message and the sign-in screen. Until then, on Android "Clear storage" in the app's settings works; on iPhone nothing short of the update clears it.
+
 ### Changed: an iPhone sends half as many GPS points to the server
 
 Asked for: make the system lighter so more drivers can work without the server slowing down.
