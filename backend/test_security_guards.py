@@ -233,6 +233,7 @@ AUDIT_HELPERS = {
     "create_announcement": "announcement.send",  # features/announcements.py: the send route and the monthly award message both call it
     "_create": "service_record.create",  # features/service_records.py: the driver's and the manager's "add a record" routes
     "_attach": "service_record.attach",  # features/service_records.py: adding the invoice or warranty card later (driver and manager)
+    "make_root": "user.root_assigned",  # app/make_root.py: the server command that sets the root account
 }
 
 

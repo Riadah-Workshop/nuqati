@@ -525,6 +525,80 @@ def test_signing_out_without_trips_to_upload_gives_no_pass(world):
         assert out.status_code == 200 and 'upload_token' not in out.json()
 
 
+# ---- the root account above the Super Admins (app/root_account.py) ------------------------------------------------------------
+
+@pytest.fixture
+def platform(world):
+    """Three Super Admins (root-to-be, a, b) and the world's company users. The root mark is removed afterwards."""
+    out = {}
+    with SessionLocal() as db:
+        db.execute(text('UPDATE users SET is_root=false WHERE is_root'))
+        for tag in ('root', 'sa_a', 'sa_b'):
+            user = User(company_id=None, role='super_admin', full_name=f'{tag} {world["suffix"]}', email=f'{tag}-{world["suffix"]}@test.invalid',
+                        password_hash=hash_password(PASSWORD), is_active=True)
+            db.add(user)
+            db.flush()
+            world['user_ids'].append(user.id)
+            out[tag] = {'id': user.id, 'email': user.email}
+        db.commit()
+    yield out
+    with SessionLocal() as db:
+        db.execute(text('UPDATE users SET is_root=false WHERE is_root'))
+        db.commit()
+
+
+def test_without_a_root_super_admins_keep_their_powers_and_see_each_other(world, platform):
+    with TestClient(app) as client:
+        a = staff(client, platform['sa_a'])
+        listed = {u['id']: u for u in client.get('/api/v1/users', headers=a).json()}
+        assert platform['sa_b']['id'] in listed and listed[platform['sa_b']['id']]['company_id'] is None, 'Super Admins are in the list'
+        assert listed[platform['sa_b']['id']]['is_root'] is False
+        promote = client.patch(f'/api/v1/users/{world["manager_a"]["id"]}', headers=a, json={'role': 'super_admin', 'company_id': None})
+        assert promote.status_code == 200, promote.text
+
+
+def test_with_a_root_only_the_root_manages_super_admins_and_nobody_changes_the_root(world, platform):
+    from app.make_root import make_root
+    with SessionLocal() as db:
+        assert 'is now the root account' in make_root(db, platform['root']['email'])
+        with pytest.raises(SystemExit):
+            make_root(db, world['admin_a']['email'])            # not a Super Admin
+    with TestClient(app) as client:
+        a, root = staff(client, platform['sa_a']), staff(client, platform['root'])
+        me = client.get('/api/v1/auth/me', headers=root).json()
+        assert me['is_root'] is True
+        b, manager = platform['sa_b']['id'], world['manager_a']['id']
+        # a Super Admin can no longer promote, change, deactivate or reset another Super Admin, nor touch the root
+        assert client.patch(f'/api/v1/users/{manager}', headers=a, json={'role': 'super_admin', 'company_id': None}).status_code == 403
+        assert client.patch(f'/api/v1/users/{b}', headers=a, json={'full_name': 'Renamed by a'}).status_code == 403
+        assert client.patch(f'/api/v1/users/{b}/deactivate', headers=a).status_code == 403
+        assert client.post(f'/api/v1/users/{b}/mfa/reset', headers=a).status_code == 403
+        assert client.post('/api/v1/users', headers=a, json={'email': f'new-sa-{world["suffix"]}@test.invalid', 'full_name': 'New SA',
+                                                             'password': PASSWORD, 'role': 'super_admin'}).status_code == 403
+        for attempt in (client.patch(f'/api/v1/users/{platform["root"]["id"]}', headers=a, json={'full_name': 'Not yours'}),
+                        client.patch(f'/api/v1/users/{platform["root"]["id"]}/deactivate', headers=a),
+                        client.post(f'/api/v1/users/{platform["root"]["id"]}/mfa/reset', headers=a)):
+            assert attempt.status_code == 403, attempt.text
+        assert client.delete(f'/api/v1/users/{platform["root"]["id"]}', headers=a).status_code == 409
+        # a Super Admin still manages company users
+        assert client.patch(f'/api/v1/users/{manager}', headers=a, json={'full_name': 'Manager renamed'}).status_code == 200
+        # the root does all of it
+        assert client.patch(f'/api/v1/users/{manager}', headers=root, json={'role': 'super_admin', 'company_id': None}).status_code == 200
+        assert client.patch(f'/api/v1/users/{manager}', headers=root, json={'role': 'fleet_manager', 'company_id': world['company_a']}).status_code == 200
+        assert client.patch(f'/api/v1/users/{b}/deactivate', headers=root).status_code == 200
+        assert client.patch(f'/api/v1/users/{platform["root"]["id"]}', headers=root, json={'full_name': 'The Owner'}).status_code == 200
+        assert client.patch(f'/api/v1/users/{platform["root"]["id"]}', headers=root, json={'role': 'company_admin'}).status_code == 409
+        assert client.delete(f'/api/v1/users/{b}', headers=root).status_code == 200, 'the root may delete a Super Admin'
+        world['user_ids'].remove(b)
+    with SessionLocal() as db:                                   # moving the root leaves exactly one
+        make_root(db, platform['sa_a']['email'])
+        assert db.execute(text('SELECT count(*) FROM users WHERE is_root')).scalar_one() == 1
+        with pytest.raises(IntegrityError):
+            db.execute(text('UPDATE users SET is_root=true WHERE id=:r'), {'r': platform['root']['id']})
+            db.flush()
+        db.rollback()
+
+
 # ---- how scores classify excessive speeding ------------------------------------------------------------------------------------
 
 def test_scores_use_the_limit_of_each_trips_vehicle(world):

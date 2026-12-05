@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .. import mfa, mfa_db
+from .. import mfa, mfa_db, root_account
 from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import allow, current_user, encode_token, security, verify_password
@@ -204,6 +204,7 @@ def admin_reset_mfa(user_id: int, request: Request, db: Session = Depends(get_db
         raise HTTPException(404, "User not found")
     if target.id == user.id:
         raise HTTPException(409, "Use the change-authenticator option for your own account")
+    root_account.guard(db, user, target)
     mfa_db.reset(db, target.id)
     audit(db, "auth.mfa_reset", actor=user, request=request, target_type="user", target_id=target.id, company_id=target.company_id,
           detail={"role": target.role})

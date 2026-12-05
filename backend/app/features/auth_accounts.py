@@ -44,7 +44,8 @@ class UserIn(BaseModel):
     company_id: int | None = None
 
 def user_view(u):
-    return {'id':u.id,'email':u.email,'full_name':u.full_name,'role':u.role,'company_id':u.company_id,'is_active':u.is_active}
+    return {'id':u.id,'email':u.email,'full_name':u.full_name,'role':u.role,'company_id':u.company_id,'is_active':u.is_active,
+            'is_root':bool(getattr(u,'is_root',False))}
 
 @app.post('/api/v1/auth/login')
 def login(payload:LoginIn, request:Request, db:Session=Depends(get_db)):

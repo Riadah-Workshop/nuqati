@@ -26,6 +26,7 @@ from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import allow, current_user, scope
 from ..db import engine, get_db
+from .. import root_account
 from ..models import (
     AccountInvitation,
     AppSetting,
@@ -209,6 +210,8 @@ def edit_user(user_id:int,payload:UserEdit,db:Session=Depends(get_db),user:User=
     if not target: raise HTTPException(404,'User not found')
     changes=payload.model_dump(exclude_unset=True)
     if 'role' in changes and changes['role'] not in {'super_admin','workshop_staff','company_admin','fleet_manager','representative','driver'}: raise HTTPException(422,'Invalid role')
+    root_account.guard(db,user,target,new_role=changes.get('role'))
+    if target.is_root and set(changes)-{'full_name'}: raise HTTPException(409,'The root account keeps its role, company and access')
     if target.id==user.id and (changes.get('is_active') is False or ('role' in changes and changes['role']!='super_admin')): raise HTTPException(409,'Cannot remove your own admin access')
     cid=changes.get('company_id',target.company_id); role=changes.get('role',target.role)
     if role=='super_admin':
@@ -222,7 +225,9 @@ def edit_user(user_id:int,payload:UserEdit,db:Session=Depends(get_db),user:User=
 def delete_user(user_id:int,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin'); target=db.get(User,user_id)
     if not target: raise HTTPException(404,'User not found')
-    if target.id==user.id or target.role=='super_admin': raise HTTPException(409,'Cannot delete a Super Admin account')
+    if target.id==user.id or target.is_root: raise HTTPException(409,'Cannot delete your own account or the root account')
+    root_account.guard(db,user,target)
+    if target.role=='super_admin' and not user.is_root: raise HTTPException(409,'Cannot delete a Super Admin account')
     db.execute(delete(AccountInvitation).where(AccountInvitation.user_id==user_id))
     db.execute(delete(DriverAccount).where(DriverAccount.user_id==user_id))
     audit(db,'user.delete',actor=user,target_type='user',target_id=user_id,company_id=target.company_id,detail={'role':target.role})

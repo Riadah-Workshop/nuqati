@@ -40,7 +40,7 @@ type Driver = {id:number; company_id:number; full_name:string; phone:string; sta
 type Company = {id:number; name:string; account_type?:AccountType};
 // data-tour names of the six menu groups, in menu order; tourSteps.ts points at them.
 const TOUR_NAV_GROUPS=['nav-home','nav-fleet','nav-safety','nav-maintenance','nav-reports','nav-admin'] as const;
-type Me = {id:number;email:string;full_name:string;role:string;company_id:number|null};
+type Me = {id:number;email:string;full_name:string;role:string;company_id:number|null;is_root?:boolean};
 type LiveMotionFilter = 'all' | 'moving' | 'stationary';
 type LivePosition = {vehicle_id:number;plate:string;vehicle_class?:"LV"|"HV";driver_name:string|null;driver_id:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:{id:string;name:string;status:string;speed_limit_kmh?:number|null}[];latitude:number|null;longitude:number|null;accuracy_m:number|null};
 
@@ -338,6 +338,8 @@ export default function App() {
   // Selection-first UI: no table rows on initial navigation, without changing API permissions.
   const [companyViewId,setCompanyViewId]=useState('');
   const [usersViewCompany,setUsersViewCompany]=useState('');
+  // Super Admins: the platform accounts (root, Super Admins, workshop staff) belong to no company, so they have their own view.
+  const [usersPlatform,setUsersPlatform]=useState(false);
   const [vehicleViewCompany,setVehicleViewCompany]=useState('');
   const [vehicleViewSearch,setVehicleViewSearch]=useState('');
   const [vehicleViewStatus,setVehicleViewStatus]=useState('all');
@@ -985,7 +987,7 @@ export default function App() {
     (!driverViewCompany||String(d.company_id)===driverViewCompany)&&
     (driverViewStatus==='all'||d.status===driverViewStatus)&&
     [d.full_name,d.phone,vehicles.find(v=>v.assigned_driver_id===d.id)?.plate_number].some(x=>String(x??'').toLocaleLowerCase().includes(driverViewSearch.trim().toLocaleLowerCase()))));
-  const visibleUserRows=users.filter(u=>usersViewCompany==='workshop'?u.company_id==null:String(u.company_id)===usersViewCompany);
+  const visibleUserRows=users.filter(u=>usersPlatform?u.company_id==null:String(u.company_id)===usersViewCompany);
   const visibleAssistRows=assistTickets.filter(t=>{
     if(String(t.company_id)!==assistCompany|| (assistStatus!=='all'&&t.status!==assistStatus))return false;
     const text=`${t.driver_name} ${t.plate_number||''} ${t.description} ${t.category}`.toLocaleLowerCase();
@@ -1223,7 +1225,11 @@ export default function App() {
         <details className="nuqati-help" style={{margin:"8px 0 14px"}}><summary style={{cursor:"pointer",color:"#b5d86c",fontWeight:600}}>★ {lang==='en'?'More details':'المزيد من التفاصيل'}</summary><p style={{marginTop:8}}>{lang==='en'?'Create a user and automatically send an activation invitation. Select any existing user below to resend an invitation or send a sign-in reminder. Select a user to open the complete editor and save all changes once.':'إنشاء مستخدم وإرسال دعوة تفعيل تلقائيًا. يمكنك اختيار مستخدم مسجل لإعادة إرسال الدعوة أو تذكير الدخول. اضغط على المستخدم لفتح صفحة تعديل كاملة وحفظ التغييرات مرة واحدة.'}</p></details>
         <button type="button" className="primary" style={{marginBottom:20}} onClick={beginUserCreate}><Plus size={16}/> {lang==='en'?'Add a user':'إضافة مستخدم'}</button>
         <div className="nq-selection-toolbar"><div className="nq-selection-heading"><strong>{lang==='en'?'Registered users':'المستخدمون المسجلون'}</strong><small>{lang==='en'?'Only the company selected in the top bar is displayed.':'تُعرض فقط حسابات الشركة المحددة في الشريط العلوي.'}</small></div><div className="nq-selection-controls"><button type="button" className="refresh" onClick={()=>setSelectedInviteUserId('')}>{lang==='en'?'Clear':'مسح'}</button></div></div>
-        {usersViewCompany?<><h3>{lang==='en'?'Registered users':'المستخدمون المسجلون'} · {visibleUserRows.length}</h3>
+        {me.role==='super_admin'&&<div className="nq-users-scope" role="group" aria-label={lang==='en'?'Which accounts to show':'الحسابات المعروضة'}>
+          <button type="button" className={usersPlatform?'refresh':'primary'} aria-pressed={!usersPlatform} onClick={()=>setUsersPlatform(false)}>{lang==='en'?'Company users':'مستخدمو الشركة'}</button>
+          <button type="button" className={usersPlatform?'primary':'refresh'} aria-pressed={usersPlatform} onClick={()=>setUsersPlatform(true)}>{lang==='en'?'Platform administrators (root, Super Admins, workshop)':'إدارة النظام (المالك، المديرون العامون، الورشة)'}</button>
+        </div>}
+        {(usersViewCompany||usersPlatform)?<><h3>{usersPlatform?(lang==='en'?'Platform administrators':'إدارة النظام'):(lang==='en'?'Registered users':'المستخدمون المسجلون')} · {visibleUserRows.length}</h3>
         <div className="entry-form">
           <label>Select user to email
             <select value={selectedInviteUserId} onChange={e=>setSelectedInviteUserId(e.target.value)}>
@@ -1236,12 +1242,12 @@ export default function App() {
         </div>
         <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Name':'الاسم'}</th><th>{lang==='en'?'Email':'البريد الإلكتروني'}</th><th>{lang==='en'?'Role':'الدور'}</th><th>{lang==='en'?'Company':'الشركة'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Actions':'الإجراءات'}</th></tr></thead><tbody>
           {visibleUserRows.map(u=><tr key={u.id} className="nq-ve-row-clickable" onClick={()=>beginUserEdit(u)}>
-            <td><button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();beginUserEdit(u);}}>{u.full_name}</button></td><td>{u.email}</td><td>{lang==='en'?u.role:({super_admin:'المدير العام',company_admin:'مدير الشركة',fleet_manager:'مدير الأسطول',driver:'سائق',representative:'ممثل',workshop_staff:'موظف الورشة'} as Record<string,string>)[u.role]||u.role}</td><td>{companies.find(c=>c.id===u.company_id)?.name||(lang==='en'?'Workshop':'الورشة')}</td><td>{u.is_active?(lang==='en'?'Active':'نشط'):(lang==='en'?'Disabled / Pending':'معطل / بانتظار التفعيل')}</td>
+            <td><button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();beginUserEdit(u);}}>{u.full_name}</button></td><td>{u.email}</td><td>{u.is_root&&<strong className="nq-root-badge" title={lang==='en'?'Platform owner: only this account manages Super Admins':'مالك النظام: هذا الحساب وحده يدير المديرين العامين'}>{lang==='en'?'Root':'المالك'} · </strong>}{lang==='en'?u.role:({super_admin:'المدير العام',company_admin:'مدير الشركة',fleet_manager:'مدير الأسطول',driver:'سائق',representative:'ممثل',workshop_staff:'موظف الورشة'} as Record<string,string>)[u.role]||u.role}</td><td>{companies.find(c=>c.id===u.company_id)?.name||(lang==='en'?'Workshop':'الورشة')}</td><td>{u.is_active?(lang==='en'?'Active':'نشط'):(lang==='en'?'Disabled / Pending':'معطل / بانتظار التفعيل')}</td>
             <td><RowMenu lang={lang} label={lang==='en'?`Actions for ${u.full_name}`:`إجراءات ${u.full_name}`} items={[
               ...(me.role==='super_admin'?[{id:'edit',icon:<Pencil size={15}/>,label:lang==='en'?'Edit all fields':'تعديل جميع الحقول',onSelect:()=>beginUserEdit(u)}]:[]),
               ...(!u.is_active?[{id:'invite',icon:<Mail size={15}/>,label:lang==='en'?'Resend invitation':'إعادة إرسال الدعوة',onSelect:()=>{void resendInvite(u.id);}}]:[]),
-              ...(u.id!==me.id?[{id:'deactivate',icon:<UserX size={15}/>,label:lang==='en'?'Deactivate':'تعطيل',onSelect:()=>{void deactivate(u.id);}}]:[]),
-              ...(me.role==='super_admin'&&u.id!==me.id?[{id:'delete',danger:true,icon:<Trash2 size={15}/>,label:lang==='en'?'Delete':'حذف',onSelect:()=>{void adminDelete('users',u.id);}}]:[]),
+              ...(u.id!==me.id&&!u.is_root?[{id:'deactivate',icon:<UserX size={15}/>,label:lang==='en'?'Deactivate':'تعطيل',onSelect:()=>{void deactivate(u.id);}}]:[]),
+              ...(me.role==='super_admin'&&u.id!==me.id&&!u.is_root?[{id:'delete',danger:true,icon:<Trash2 size={15}/>,label:lang==='en'?'Delete':'حذف',onSelect:()=>{void adminDelete('users',u.id);}}]:[]),
             ]}/></td>
           </tr>)}
         </tbody></table></div>{!visibleUserRows.length&&<div className="nq-selection-empty">{lang==='en'?'No registered users for this selection.':'لا يوجد مستخدمون لهذا الاختيار.'}</div>}</>:<div className="nq-selection-empty">{lang==='en'?'Choose a company to display registered accounts.':'اختر الشركة لعرض الحسابات المسجلة.'}</div>}

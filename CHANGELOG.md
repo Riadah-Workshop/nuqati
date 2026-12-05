@@ -5,6 +5,14 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: a root account above the Super Admins, and Super Admins are visible in Users & Access
+
+Asked for: a user changed to Super Admin disappeared from the users list; the owner wants a root account above the Super Admins that sees everyone, including Super Admins, and can change their roles.
+
+- **Why they disappeared:** the users page only listed users of the company selected in the top bar, and a Super Admin belongs to no company, so Super Admins (and workshop staff) were never shown at all. **Users & Access** now has a **Platform administrators** view for Super Admins: the root, the Super Admins and the workshop staff.
+- **Root account** (`users.is_root`, revision `0015`, at most one by a unique index): only the root creates, promotes, demotes, edits, deactivates, deletes or resets the two-step sign-in of a Super Admin (`backend/app/root_account.py`). Nobody changes the root's role, company or access, deactivates, deletes or resets it from the dashboard; the root may rename itself. The dashboard shows a **Root** badge and locks the root's role.
+- Set on the server only: `python -m app.make_root <email>` (an active Super Admin; running it with another email moves the root; audit `user.root_assigned`). Until a root is set, Super Admins keep their present powers, so nobody is locked out. `docs/OPERATIONS.md` section 18.
+- Tests: PostgreSQL (`backend/test_class_thresholds_postgres.py`): without a root, Super Admins see and promote as before; with one, a Super Admin is refused on every Super Admin and root action but still manages company users, the root does all of it, keeps its own role, may delete a Super Admin, and moving the root leaves exactly one. CI migration pins moved to `0015` (probes `0016`).
 ### Added: a tour in the driver app (iPhone and Android)
 
 Asked for: a tour in the iOS and Android apps, like the dashboard's.
