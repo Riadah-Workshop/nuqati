@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import DateTime, Index, Integer, LargeBinary, String, Text, JSON, select, func, text as sqltext
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from .auth import allow, current_user, scope
+from .auth import allow, current_user, scope, limited, tenant, chosen_company
 from .db import Base, engine, get_db
 from . import image_shrink
 from .models import Company, Driver, DriverAccount, Trip, User, Vehicle, OdometerReading
@@ -395,8 +395,7 @@ def return_vehicle(payload: InspectionInput, db: Session = Depends(get_db), user
 @router.get('/dashboard')
 def dashboard(company_id: int | None = None, db: Session = Depends(get_db), user: User = Depends(current_user)):
     allow(user, 'super_admin', 'company_admin', 'fleet_manager')
-    if user.role != 'super_admin':
-        company_id = user.company_id
+    company_id = chosen_company(user, company_id)
     if company_id is not None:
         scope(user, company_id)
     q = select(HandoverAssignment).order_by(HandoverAssignment.id.desc()).limit(500)

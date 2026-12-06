@@ -91,6 +91,11 @@
 /* ---- 8. status words ---- */
 .nq-reference-layout.nq-shell :is(.status,.nuqati-status-pill){display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:750;line-height:1.5}
 
+/* ---- 10. no company chosen (Super Admin): one quiet card instead of the page ---- */
+.nq-reference-layout.nq-shell .nq-choose-company{display:grid;justify-items:center;gap:8px;padding:44px 20px;text-align:center;color:var(--nq-s-muted)}
+.nq-reference-layout.nq-shell .nq-choose-company svg{color:var(--nq-s-lime-bright)}
+.nq-reference-layout.nq-shell .nq-choose-company p{max-width:440px;margin:0;font-size:13px;line-height:1.6}
+
 @media (max-width:760px){
   .nq-reference-layout.nq-shell .panel{padding:14px}
   .nq-reference-layout.nq-shell :is(.nq-privacy-nav,.nq-config .nq-config-nav) button{flex:1 1 calc(50% - 8px)}

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..api_app import app
 from ..audit import audit
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import AppSetting, Company, CompanyClassThresholds, CompanyDrivingSettings, User, Vehicle
 from ..speed_limits import SpeedLimits
@@ -95,7 +95,7 @@ def class_values_view(db,cid):
 @app.get('/api/v1/fleet/settings')
 def fleet_settings(company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None: raise HTTPException(422,'Choose a company')
     scope(user,cid)
     t=thresholds(db,cid)
@@ -105,7 +105,7 @@ def fleet_settings(company_id:int|None=None,db:Session=Depends(get_db),user:User
 @app.put('/api/v1/fleet/settings')
 def save_fleet_settings(data:Thresholds,company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None or not db.get(Company,cid): raise HTTPException(422,'Choose a valid company')
     scope(user,cid)
     severity={'aggressive_brake_ms2':data.aggressive_brake_ms2 or data.harsh_brake_ms2*1.5,'aggressive_accel_ms2':data.aggressive_accel_ms2 or data.harsh_accel_ms2*1.5}
@@ -149,7 +149,7 @@ class EventPolicyIn(BaseModel):
 @app.get('/api/v1/fleet/event-policy')
 def get_event_policy(company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None or not db.get(Company,cid): raise HTTPException(422,'Choose a valid company')
     scope(user,cid)
     return {'company_id':cid,**event_policy(db,cid)}
@@ -157,7 +157,7 @@ def get_event_policy(company_id:int|None=None,db:Session=Depends(get_db),user:Us
 @app.put('/api/v1/fleet/event-policy')
 def put_event_policy(data:EventPolicyIn,company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None or not db.get(Company,cid): raise HTTPException(422,'Choose a valid company')
     scope(user,cid)
     if set(data.enabled)!=set(EVENT_KINDS): raise HTTPException(422,'Provide all event switches')

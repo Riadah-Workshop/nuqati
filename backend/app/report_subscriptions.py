@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from .db import engine, get_db, SessionLocal
-from .auth import current_user, allow
+from .auth import current_user, allow, limited, tenant, chosen_company
 from . import heartbeat
 from .models import User, Company, Driver, DriverMetadata, Vehicle, Trip, DrivingEvent
 
@@ -94,7 +94,7 @@ def install_report_subscriptions(app):
     @app.get('/api/v1/fleet/report-subscriptions/sites')
     def list_sites(company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
         allow(user,'super_admin','company_admin','fleet_manager')
-        cid=company_id if user.role=='super_admin' else user.company_id
+        cid=chosen_company(user,company_id)
         if not cid:return []
         return list(db.scalars(select(DriverMetadata.site_name).join(Driver,Driver.id==DriverMetadata.driver_id).where(Driver.company_id==cid).distinct().order_by(DriverMetadata.site_name)).all())
     @app.post('/api/v1/fleet/report-subscriptions',status_code=201)

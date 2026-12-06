@@ -36,6 +36,7 @@ import { accountAddedMessage, accountNameLabel, accountTypeHint, accountTypeLabe
 import { Activity, CarFront, Users, Route, Gauge, Wrench, Plus, Search, RefreshCw, ShieldCheck, LogOut, Building2, UserCog, Trash2, Shield, MapPin, Clock3, X, ChevronDown, Globe2, Compass, Pencil, Eye, Mail, UserX, Play, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import AccountMenu from './AccountMenu';
 import InfoTip from './InfoTip';
+import { scopeForUser, setCompanyScope, storedCompany } from './companyScope';
 
 const API = import.meta.env.VITE_API_BASE_URL ?? '';
 type Vehicle = {id:number; company_id:number; plate_number:string; make_model:string; year:number|null; door_number:string|null; odometer_km:number|null; assigned_driver_id?:number|null; vehicle_class:'LV'|'HV'};
@@ -151,7 +152,15 @@ function MobileDiagnostics({token,lang}:{token:string;lang:'en'|'ar'}){
  </>;
 }
 
+// Choosing another company starts the dashboard again from empty (a new key), so nothing loaded for the previous company can stay on
+// screen. The signed-in user and the open page are kept.
 export default function App() {
+  const [epoch,setEpoch]=useState(0);
+  const kept=useRef<Me|null>(null);
+  return <Dashboard key={epoch} initialMe={kept.current} onCompanyChanged={user=>{kept.current=user;setEpoch(e=>e+1);}}/>;
+}
+
+function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChanged:(user:Me)=>void}) {
   const [lang,setLang]=useState<'en'|'ar'>(()=>localStorage.getItem('nuqati_lang')==='en'?'en':'ar');
   const [branding,setBranding]=useState<{logo_data:string;labels:Record<string,Record<string,string>>}>({logo_data:'',labels:{}});
   const [defaults,setDefaults]=useState<Record<string,Record<string,string>>>({});
@@ -168,7 +177,9 @@ export default function App() {
   async function saveBranding(){try{await request('/api/v1/admin/branding',{method:'PUT',body:JSON.stringify(branding)});setMessage('Branding saved.');}catch(err){setMessage(String(err));}}
   async function chooseLogo(file:File|undefined){if(!file)return;if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>220000){setMessage('Choose PNG, JPEG or WebP under 220 KB');return;}const reader=new FileReader();reader.onload=()=>setBranding(b=>({...b,logo_data:String(reader.result)}));reader.readAsDataURL(file);}
   const [token,setToken]=useState(()=>sessionStorage.getItem('nuqati_token')||'');
-  const [me,setMe]=useState<Me|null>(null);
+  const [me,setMe]=useState<Me|null>(initialMe);
+  // The company scope of every request is set the moment the user is known, before anything is loaded for them (companyScope.ts).
+  function adoptUser(user:Me){scopeForUser(user);setMe(user);}
   // "Keep me signed in": the server keeps an HttpOnly cookie (up to 30 days, ends after 7 days without use, on sign-out, on a
   // password change or a reset). Opening the dashboard trades it for a new access token, so no password is needed meanwhile.
   const [keepSignedIn,setKeepSignedIn]=useState(()=>{try{return localStorage.getItem('nuqati.keep')!=='0';}catch{return true;}});
@@ -178,7 +189,7 @@ export default function App() {
       const r=await fetch(`${API}/api/v1/auth/web/refresh`,{method:'POST',credentials:'same-origin',headers:{'X-Nuqati-Web':'1'}});
       if(!r.ok)return null;
       const data=await r.json();
-      sessionStorage.setItem('nuqati_token',data.access_token);setToken(data.access_token);setMe(data.user);
+      sessionStorage.setItem('nuqati_token',data.access_token);setToken(data.access_token);adoptUser(data.user);
       return data.access_token as string;
     }catch{return null;}
   }
@@ -246,11 +257,15 @@ export default function App() {
   const [editingUserId,setEditingUserId]=useState<number|null>(null);
   const [creatingUser,setCreatingUser]=useState(false);
 
-  const [activeCompany,setActiveCompany]=useState('');
+  const [activeCompany,setActiveCompany]=useState(()=>initialMe?.role==='super_admin'?storedCompany(initialMe.id):'');
   const activeCompanyId=me?.role==='super_admin'?activeCompany:String(me?.company_id||'');
   function chooseActiveCompany(companyId:string){
+    if(me?.role!=='super_admin'||companyId===activeCompany)return;
+    try{localStorage.setItem(`nuqati.company-context.${me.id}`,companyId);}catch{/* Storage unavailable */}
+    // From this moment every request names the new company (or none), and the dashboard starts again from empty.
+    setCompanyScope(companyId||'none');
     setActiveCompany(companyId);
-    if(me?.role==='super_admin'){try{localStorage.setItem(`nuqati.company-context.${me.id}`,companyId);}catch{/* Storage unavailable */}}
+    onCompanyChanged(me);
   }
   useEffect(()=>{
     if(!me){setActiveCompany('');return;}
@@ -267,13 +282,14 @@ export default function App() {
     finishSignIn(data);
   }catch(err){setLoginError(String(err));}}
   function finishSignIn(data:{access_token:string;user:Me}){
-    sessionStorage.setItem('nuqati_token',data.access_token);setToken(data.access_token);setMe(data.user);setPassword('');setLoginError('');setMfaChallenge(null);
+    sessionStorage.setItem('nuqati_token',data.access_token);setToken(data.access_token);adoptUser(data.user);setPassword('');setLoginError('');setMfaChallenge(null);
   }
-  function signOut(){sessionStorage.removeItem('nuqati_token');setToken('');setMe(null);setCompanies([]);setDrivers([]);setVehicles([]);}
+  function signOut(){sessionStorage.removeItem('nuqati_token');try{sessionStorage.removeItem('nuqati.tab');}catch{/* nothing to clear */}setCompanyScope(null);setToken('');setMe(null);setCompanies([]);setDrivers([]);setVehicles([]);}
   // Log out button: clear the local session first, then tell the server so the token stops working (best effort).
   function logout(){const t=token;signOut();if(t){fetch(`${API}/api/v1/auth/logout`,{method:'POST',credentials:'same-origin',headers:{Authorization:`Bearer ${t}`}}).catch(()=>{/* the local session is already cleared */});}}
 
-  const [tab,setTab] = useState<'overview'|'vehicles'|'drivers'|'maintenance'|'mobile-diagnostics'|'companies'|'users'|'reports'|'settings'|'privacy-audit'|'safety'|'configuration'|'assistance'|'trips'|'live-tracking'|'historical-tracking'|'my-account'|'handover'|'messages'|'recognition'|'billing'>('overview');
+  const [tab,setTab] = useState<'overview'|'vehicles'|'drivers'|'maintenance'|'mobile-diagnostics'|'companies'|'users'|'reports'|'settings'|'privacy-audit'|'safety'|'configuration'|'assistance'|'trips'|'live-tracking'|'historical-tracking'|'my-account'|'handover'|'messages'|'recognition'|'billing'>(()=>{try{return (sessionStorage.getItem('nuqati.tab') as any)||'overview';}catch{return 'overview';}});
+  useEffect(()=>{try{sessionStorage.setItem('nuqati.tab',tab);}catch{/* the page is simply not remembered */}},[tab]);
   const [companies,setCompanies] = useState<Company[]>([]);
   // bumped when the server says a company's changes are paused (402) or the Subscription page changed something, so the banner asks again
   const [billingTick,setBillingTick] = useState(0);
@@ -949,7 +965,7 @@ export default function App() {
       if(!readingVehicle && v[0]) setReadingVehicle(String(v[0].id));
     } catch(err) { setMessage(String(err)); }
   }
-  useEffect(()=>{if(!token)return;request('/api/v1/auth/me').then(setMe).then(()=>load()).catch(()=>signOut());},[token]);
+  useEffect(()=>{if(!token)return;request('/api/v1/auth/me').then(adoptUser).then(()=>load()).catch(()=>signOut());},[token]);
   async function loadUsers(){try{setUsers(await request('/api/v1/users'));}catch(err){setMessage(String(err));}}
   async function loadDriverLinks(){try{setDriverLinks(await request('/api/v1/driver-accounts'));}catch(err){setMessage(String(err));}}
   async function linkDriver(driverId:number){
@@ -1141,6 +1157,8 @@ export default function App() {
   // the Subscription page: the super administrator and the three manager roles (the banner is for the managers; the super administrator is never paused)
   const canSeeBilling=['super_admin','company_admin','fleet_manager','representative'].includes(me.role);
   const isCompanyManager=['company_admin','fleet_manager','representative'].includes(me.role);
+  // A Super Admin with no company chosen sees only the platform's own pages; every company page waits for a choice.
+  const needsCompany=me.role==='super_admin'&&!activeCompany&&!['companies','users','billing','settings','my-account'].includes(tab);
   return <div className={`app-shell nuqati-design-2026 nq-reference-layout nq-shell${navFolded?' nq-nav-folded':''}`} data-page={tab} dir={lang==='ar'?'rtl':'ltr'}>
     <GuidedTour open={tourOpen} role={me.role} lang={lang} onClose={closeTour} onSwitchLang={switchLang}/>
     <aside className="sidebar" data-tour="sidebar"><div className="brand"><img className="brand-logo" src={logo} alt="Solutions Workshop"/><div><strong>{lang==='en'?'Nuqati':'نقاطي | Nuqati'}</strong><small>Al-Riadah Workshop</small></div></div>
@@ -1163,7 +1181,6 @@ export default function App() {
         {id:'language',label:lang==='en'?'العربية':'English',icon:<Globe2 size={16}/>,onSelect:()=>switchLang(lang==='en'?'ar':'en')},
         {id:'logout',label:label('logout','Log out','خروج'),icon:<LogOut size={16}/>,separated:true,onSelect:()=>void logout()},
       ]}/></span></div></header>
-      {me.role==='super_admin'&&!activeCompanyId&&tab!=='my-account'&&tab!=='settings'&&<div className="nq-context-hint" role="status"><Building2 size={17}/>{lang==='en'?'Select a company in the top bar once to use company-specific pages.':'اختر الشركة مرة واحدة من الشريط العلوي لاستخدام صفحات الشركة.'}</div>}
       {connectionAlerts.length>0&&<section className="panel" role="alert" style={{border:'1px solid #b7791f',background:'rgba(180,108,15,0.12)',padding:'14px 18px',marginBottom:16}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:10}}>
           <strong style={{fontSize:16}}>{lang==='en'?`Connection lost · ${connectionAlerts.length} driver(s)`:`انقطاع الاتصال · ${connectionAlerts.length} سائق`}<InfoTip lang={lang} text={lang==='en'?'No server heartbeat for 15+ minutes; the VPN is only one possible cause. Trip GPS may still be recorded locally.':'لم يصل نبض اتصال للخادم منذ 15 دقيقة أو أكثر؛ قد يكون VPN أحد الأسباب فقط، وقد يستمر تسجيل GPS محلياً.'}/></strong>
@@ -1174,6 +1191,7 @@ export default function App() {
       </section>}
       {isCompanyManager&&<BillingBanner request={request} lang={lang} refreshKey={billingTick} onOpen={()=>setTab('billing')}/>}
       {message && <div className="notice" role="status">{message}</div>}
+      {needsCompany?<section className="panel nq-choose-company" role="status"><Building2 size={28} aria-hidden="true"/><h3>{lang==='en'?'Select a company':'اختر الشركة'}</h3><p>{lang==='en'?'Choose a company in the top bar. Its vehicles, drivers and records are shown only while it is selected.':'اختر شركة من الشريط العلوي. تظهر مركباتها وسائقوها وسجلاتها فقط أثناء اختيارها.'}</p></section>:<>
       {tab==='billing'&&canSeeBilling&&<Billing request={request} lang={lang} role={me.role} onChanged={()=>setBillingTick(t=>t+1)}/>}
       {tab==='messages'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Messages key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId}/>}
       {tab==='recognition'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Recognition key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId} companyName={companies.find(c=>String(c.id)===activeCompanyId)?.name||''}/>}
@@ -1774,7 +1792,7 @@ export default function App() {
       </section>
 <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Vehicle':'السيارة'}</th><th>{lang==='en'?'Service':'الخدمة'}</th><th>{lang==='en'?'Next due':'الموعد القادم'}</th><th>{lang==='en'?'Remaining':'المتبقي'}</th><th>{lang==='en'?'Status':'الحالة'}</th>{me.role==='super_admin'&&<th>{lang==='en'?'Actions':'الإجراءات'}</th>}</tr></thead><tbody>{visibleMaintenanceSchedules.map(m=><tr key={m.id}><td>{vehicles.find(v=>v.id===m.vehicle_id)?.plate_number||m.vehicle_id}</td><td>{(lang==='en'?({ENGINE_OIL:'Engine oil',SPARK_PLUGS:'Spark plugs',TRANSMISSION_OIL:'Transmission oil',TYRES:'Tyres'} as Record<string,string>):({ENGINE_OIL:'زيت المحرك',SPARK_PLUGS:'البواجي',TRANSMISSION_OIL:'زيت القير',TYRES:'الإطارات'} as Record<string,string>))[m.service_type]||m.service_type}</td><td>{m.next_due_km.toLocaleString('en-US')} كم</td><td>{m.remaining_km==null?'غير معروف':`${Math.round(m.remaining_km).toLocaleString('en-US')} ${lang==='en'?'km':'كم'}`}</td><td><span className="status">{(lang==='en'?({OK:'OK',DUE_SOON:'Due soon',OVERDUE:'Overdue',UNKNOWN:'Enter odometer'} as Record<string,string>):({OK:'سليم',DUE_SOON:'قريب',OVERDUE:'مستحق',UNKNOWN:'أدخل العداد'} as Record<string,string>))[m.status]||m.status}</span></td>{me.role==='super_admin'&&<td><RowMenu lang={lang} label={lang==='en'?'Actions for this reminder':'إجراءات هذا التذكير'} items={[
               {id:'delete',danger:true,icon:<Trash2 size={15}/>,label:lang==='en'?'Delete':'حذف',onSelect:()=>{void adminDelete('maintenance-schedules',m.id);}},
-            ]}/></td>}</tr>)}</tbody></table>{maintenanceVehicle && visibleMaintenanceSchedules.length===0&&<div className="empty">{lang==='en'?'No maintenance services match the selected vehicle and filters.':'لا توجد خدمات صيانة مطابقة للمركبة والفلاتر المختارة.'}</div>}{!maintenanceVehicle&&<div className="empty">{lang==='en'?'Select a vehicle above to see its maintenance services.':'اختر سيارة من الأعلى لعرض خدمات صيانتها.'}</div>}</div><InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'These are in-dashboard alerts, not automatic phone notifications. Adjust service intervals to manufacturer recommendations.':'هذه تنبيهات داخل لوحة الاختبار، وليست إشعارات هاتفية آلية بعد. فترات الخدمة قابلة للتعديل حسب توصيات الشركة المصنعة.'}/></>}</section>}{maintenanceSection==='oil'&&<SmartOilEstimator vehicleId={maintenanceVehicle} lang={lang} request={request}/>}{maintenanceSection==='service-records'&&canService&&<ServiceRecords key={`${activeCompanyId}-${maintenanceVehicle}`} request={request} lang={lang} token={token} api={API} vehicles={vehicles} drivers={drivers} vehicleId={maintenanceVehicle} companyId={activeCompanyId}/>}</>}
+            ]}/></td>}</tr>)}</tbody></table>{maintenanceVehicle && visibleMaintenanceSchedules.length===0&&<div className="empty">{lang==='en'?'No maintenance services match the selected vehicle and filters.':'لا توجد خدمات صيانة مطابقة للمركبة والفلاتر المختارة.'}</div>}{!maintenanceVehicle&&<div className="empty">{lang==='en'?'Select a vehicle above to see its maintenance services.':'اختر سيارة من الأعلى لعرض خدمات صيانتها.'}</div>}</div><InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'These are in-dashboard alerts, not automatic phone notifications. Adjust service intervals to manufacturer recommendations.':'هذه تنبيهات داخل لوحة الاختبار، وليست إشعارات هاتفية آلية بعد. فترات الخدمة قابلة للتعديل حسب توصيات الشركة المصنعة.'}/></>}</section>}{maintenanceSection==='oil'&&<SmartOilEstimator vehicleId={maintenanceVehicle} lang={lang} request={request}/>}{maintenanceSection==='service-records'&&canService&&<ServiceRecords key={`${activeCompanyId}-${maintenanceVehicle}`} request={request} lang={lang} token={token} api={API} vehicles={vehicles} drivers={drivers} vehicleId={maintenanceVehicle} companyId={activeCompanyId}/>}</>}</>}
       <footer>{lang==='en'?'Nuqati by Al-Riadah Workshop':'نقاطي من ورشة حلول الريادة'} © {new Date().getFullYear()} — {lang==='en'?'Al-Riadah Automotive Maintenance':'حلول الريادة لصيانة السيارات'} </footer>
     </main>
   </div>;

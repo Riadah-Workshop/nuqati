@@ -5,13 +5,13 @@ from datetime import datetime
 
 from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..api_app import app
 from ..audit import audit, audit_commit
-from ..auth import allow, current_user, hash_password, scope
+from ..auth import allow, current_user, hash_password, scope, limited, tenant, chosen_company
 from ..db import get_db
 from .. import root_account
 from ..models import (
@@ -42,6 +42,8 @@ def users(db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager')
     q=select(User).order_by(User.id)
     if user.role!='super_admin': q=q.where(User.company_id==user.company_id)
+    # A Super Admin working in a company sees that company's accounts and the platform's own (no company); never another company's.
+    elif limited(user): q=q.where(or_(User.company_id==tenant(user),User.company_id.is_(None)))
     return [user_view(x) for x in db.scalars(q)]
 
 @app.post('/api/v1/users', status_code=201)
@@ -80,7 +82,7 @@ def deactivate_user(user_id:int,db:Session=Depends(get_db),user:User=Depends(cur
 @app.get("/api/v1/dashboard")
 def dashboard(db: Session = Depends(get_db), user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    cid = None if user.role=='super_admin' else user.company_id
+    cid = tenant(user) if limited(user) else None
     def count(model, extra=None):
         q=select(func.count()).select_from(model)
         if cid is not None: q=q.where(model.company_id==cid)
@@ -166,7 +168,7 @@ def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=
 def list_drivers(response:Response,limit:int=500,offset:int=0,db: Session = Depends(get_db), user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
     q=select(Driver).order_by(Driver.full_name,Driver.id)
-    if user.role!='super_admin': q=q.where(Driver.company_id==user.company_id)
+    if limited(user): q=q.where(Driver.company_id==tenant(user))
     if not 1 <= limit <= 500 or offset < 0:
         raise HTTPException(422,'Limit must be 1–500 and offset nonnegative')
     if response is not None:
@@ -203,7 +205,7 @@ def create_vehicle(payload: VehicleCreate, db: Session = Depends(get_db), user:U
 def list_vehicles(response:Response,limit:int=500,offset:int=0,db: Session = Depends(get_db), user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
     q=select(Vehicle).order_by(Vehicle.plate_number)
-    if user.role!='super_admin': q=q.where(Vehicle.company_id==user.company_id)
+    if limited(user): q=q.where(Vehicle.company_id==tenant(user))
     if not 1 <= limit <= 500 or offset < 0:
         raise HTTPException(422,'Limit must be 1–500 and offset nonnegative')
     if response is not None:
@@ -234,7 +236,7 @@ def list_odometer_readings(response:Response,vehicle_id: int | None = None, sour
     if from_time is not None and to_time is not None and from_time > to_time:
         raise HTTPException(422, "Start date/time must be before end date/time")
     q=select(OdometerReading).order_by(OdometerReading.created_at.desc(),OdometerReading.id.desc())
-    if user.role!='super_admin': q=q.where(OdometerReading.company_id==user.company_id)
+    if limited(user): q=q.where(OdometerReading.company_id==tenant(user))
     if vehicle_id is not None: q=q.where(OdometerReading.vehicle_id==vehicle_id)
     if source is not None: q=q.where(OdometerReading.source==source)
     if from_time is not None: q=q.where(OdometerReading.created_at>=from_time)

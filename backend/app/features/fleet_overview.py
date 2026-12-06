@@ -8,7 +8,7 @@ from sqlalchemy import bindparam, func, select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import AppSetting, DriverLocation, DrivingEvent, Trip, User, Vehicle
 
@@ -19,6 +19,7 @@ def _overview_company_scope(user, company_id):
         if company_id is not None and company_id != user.company_id:
             raise HTTPException(403, 'Company scope')
         company_id = user.company_id
+    company_id = chosen_company(user, company_id)
     if company_id is not None:
         scope(user, company_id)
     return company_id

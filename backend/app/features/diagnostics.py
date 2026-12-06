@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..auth import allow, current_user
+from ..auth import allow, current_user, limited, tenant, chosen_company
 from ..db import engine, get_db
 from ..models import User, Vehicle
 from .shared import own_driver
@@ -50,7 +50,7 @@ def read_mobile_diagnostics(plate:str='',driver:str='',severity:str='',category:
                             db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','workshop_staff')
     filters=['1=1'];params={'limit':max(1,min(limit,500))}
-    if user.role!='super_admin':filters.append('d.company_id=:company');params['company']=user.company_id
+    if limited(user):filters.append('d.company_id=:company');params['company']=tenant(user)
     if plate:filters.append('v.plate_number ILIKE :plate');params['plate']='%'+plate[:40]+'%'
     if driver:filters.append('dr.full_name ILIKE :driver');params['driver']='%'+driver[:80]+'%'
     if severity:filters.append('d.severity=:severity');params['severity']=severity[:12]

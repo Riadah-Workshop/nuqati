@@ -10,7 +10,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..auth import allow, current_user
+from ..auth import allow, current_user, limited, tenant, chosen_company
 from ..db import engine, get_db
 from ..models import User, Vehicle
 from ..rate_limits import limit
@@ -89,10 +89,10 @@ def disable_driver_privacy_request(db:Session=Depends(get_db),user:User=Depends(
 @app.get('/api/v1/fleet/privacy-requests')
 def fleet_privacy_requests(db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager')
-    clause='' if user.role=='super_admin' else 'WHERE r.company_id=:cid'
+    clause='' if not limited(user) else 'WHERE r.company_id=:cid'
     rows=db.execute(text(f"""SELECT r.*,d.full_name AS driver_name,c.name AS company_name
       FROM driver_privacy_requests r JOIN drivers d ON d.id=r.driver_id JOIN companies c ON c.id=r.company_id
-      {clause} ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.requested_at DESC LIMIT 500"""),{} if user.role=='super_admin' else {'cid':user.company_id}).mappings().all()
+      {clause} ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.requested_at DESC LIMIT 500"""),{} if not limited(user) else {'cid':tenant(user)}).mappings().all()
     return [dict(row) for row in rows]
 
 @app.post('/api/v1/fleet/privacy-requests/{request_id}/decision')
@@ -144,7 +144,7 @@ def fleet_lifecycle_audit(limit:int=100,db:Session=Depends(get_db),user:User=Dep
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
     args={'limit':max(1,min(limit,500))}
     where=''
-    if user.role!='super_admin':where='WHERE company_id=:cid';args['cid']=user.company_id
+    if limited(user):where='WHERE company_id=:cid';args['cid']=tenant(user)
     rows=db.execute(text(f'SELECT * FROM mobile_lifecycle_audit {where} ORDER BY received_at DESC LIMIT :limit'),args).mappings().all()
     return [dict(r) for r in rows]
 
@@ -152,8 +152,8 @@ def fleet_lifecycle_audit(limit:int=100,db:Session=Depends(get_db),user:User=Dep
 def list_privacy_audit(limit:int=100,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
     limit=max(1,min(limit,500))
-    where='' if user.role=='super_admin' else 'WHERE company_id=:cid'
-    args={'limit':limit} if user.role=='super_admin' else {'limit':limit,'cid':user.company_id}
+    where='' if not limited(user) else 'WHERE company_id=:cid'
+    args={'limit':limit} if not limited(user) else {'limit':limit,'cid':tenant(user)}
     rows=db.execute(text(f'''SELECT event_id,company_id,driver_id,vehicle_id,privacy_enabled,selected_at,received_at
         FROM mobile_privacy_audit {where} ORDER BY received_at DESC LIMIT :limit'''),args).mappings().all()
     return [dict(row) for row in rows]
@@ -202,8 +202,8 @@ def mobile_tracking_heartbeat(payload: TrackingHeartbeatIn, db: Session=Depends(
 @app.get('/api/v1/tracking-heartbeats')
 def list_tracking_heartbeats(db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    where='' if user.role=='super_admin' else 'WHERE company_id=:cid'
-    args={} if user.role=='super_admin' else {'cid':user.company_id}
+    where='' if not limited(user) else 'WHERE company_id=:cid'
+    args={} if not limited(user) else {'cid':tenant(user)}
     rows=db.execute(text(f"""SELECT driver_id,company_id,vehicle_id,screen_state,
         trip_active,gps_fix_age_s,captured_at,received_at,
         queued_gps_points,queued_safety_events,queued_trips
@@ -242,8 +242,8 @@ def record_notification_evidence(payload: NotificationEvidence,db:Session=Depend
 def list_notification_audit(limit:int=500,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
     limit=max(1,min(limit,500))
-    where='' if user.role=='super_admin' else 'WHERE company_id=:cid'
-    args={'limit':limit} if user.role=='super_admin' else {'limit':limit,'cid':user.company_id}
+    where='' if not limited(user) else 'WHERE company_id=:cid'
+    args={'limit':limit} if not limited(user) else {'limit':limit,'cid':tenant(user)}
     rows=db.execute(text(f'''SELECT event_id,company_id,driver_id,vehicle_id,notifications_enabled,selected_at,received_at
         FROM mobile_notification_audit {where} ORDER BY received_at DESC LIMIT :limit'''),args).mappings().all()
     return [dict(row) for row in rows]
@@ -286,8 +286,8 @@ def record_safety_observation(payload:SafetyObservation,db:Session=Depends(get_d
 @app.get('/api/v1/safety-observations')
 def list_safety_observations(limit:int=100,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    where='' if user.role=='super_admin' else 'WHERE company_id=:cid'
+    where='' if not limited(user) else 'WHERE company_id=:cid'
     params={'limit':max(1,min(500,limit))}
-    if user.role!='super_admin':params['cid']=user.company_id
+    if limited(user):params['cid']=tenant(user)
     return [dict(row) for row in db.execute(text(f"""SELECT event_id,company_id,driver_id,vehicle_id,event_type,speed_kmh,observed_at,received_at
       FROM mobile_safety_observation {where} ORDER BY received_at DESC LIMIT :limit"""),params).mappings()]
