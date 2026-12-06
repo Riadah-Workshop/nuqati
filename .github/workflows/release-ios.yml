@@ -90,6 +90,15 @@ jobs:
           # for Xcode. It never prints the key; a bad secret stops here with a sentence that says what to do.
           python3 ops/ios/store_api_key.py "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
 
+      - name: Revoke the signing certificates earlier runs left behind
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_ID="${KEY_ID//[[:space:]]/}"; ISSUER_ID="${ISSUER_ID//[[:space:]]/}"
+          # Each run is a new Mac, so Xcode makes a new certificate every time and Apple stops at its limit ("maximum number of
+          # certificates"). Only certificates "Created via API" and older than two hours are revoked; never a person's own.
+          python3 ops/ios/revoke_ci_certificates.py "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8" "$KEY_ID" "$ISSUER_ID"
+
       - name: Build the release app
         shell: bash
         working-directory: ${{ inputs.app }}_app
@@ -122,6 +131,9 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
+            if grep -q "maximum number of certificates" "$log"; then
+              echo "::error::The Apple account has reached its limit of signing certificates and the automatic clean-up could not free one. At developer.apple.com > Certificates, Identifiers & Profiles > Certificates, revoke the old ones named 'Created via API', then run this workflow again."
+            fi
             if grep -q "has no devices from which to generate a provisioning profile" "$log"; then
               echo "::error::Apple will not create the signing profile because the Apple Developer account has no registered iPhone. The Push Notifications capability makes Xcode need a development profile, and a profile needs one device. Register your own iPhone once at developer.apple.com > Certificates, Identifiers & Profiles > Devices (docs/IOS.md section 2, step 4b), then run this workflow again."
             fi
