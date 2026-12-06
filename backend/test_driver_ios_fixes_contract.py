@@ -61,7 +61,7 @@ def test_the_list_listens_for_the_pull_down_on_the_home_tab_and_the_settings_tab
     body = _line(MAIN, "NuqatiPullRevealHost(reveal:pullReveal")
     # the home screen's panel and the Settings tab's own panel (the two vehicle buttons) are on both phones
     # (test_driver_settings_layout_contract.py, test_driver_android_matches_ios_contract.py)
-    assert "enabled:token.isNotEmpty&&(tab==0||tab==2)," in body
+    assert "enabled:token.isNotEmpty&&!isPassenger&&(tab==0||tab==2)," in body
     assert "onChanged:(v)=>setState(()=>shortcutsOpen=v)" in body
     assert "reveal:pullReveal,open:shortcutsOpen" in body
 

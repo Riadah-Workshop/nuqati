@@ -28,6 +28,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 // Native Android is the single GPS/event producer. Flutter imports its durable
 // records into the existing, acknowledged backend queue only while the UI runs.
@@ -749,6 +750,10 @@ Future<void> persistRecordingOwner(Map<String,dynamic> me) async {
    await nuqatiNative.invokeMethod('setRecordingOwner',{'driver_id':d,'company_id':c,'vehicle_id':v});
   }
  }
+ // 'driver' or 'passenger' (the server's drivers.kind). A passenger rides the buses: this phone records nothing for him.
+ final kind=(me['kind']??'driver').toString()=='passenger'?'passenger':'driver';
+ await secure.write(key:'nuqati_account_kind',value:kind);
+ if(kind=='passenger' && (Platform.isAndroid || Platform.isIOS)){try{await nuqatiNative.invokeMethod('stop');}catch(_){ }}
  await secure.write(key:'nuqati_driver_id',value:'$d');
  await secure.write(key:'nuqati_driver_company_id',value:'$c');
  if(v!=null)await secure.write(key:'nuqati_driver_vehicle_id',value:'$v');else await secure.delete(key:'nuqati_driver_vehicle_id');
@@ -1967,6 +1972,7 @@ Future<void> ensureAutomaticMonitoring() async {
  const store=nuqatiSecureStorage;
  if(await store.read(key:'nuqati_privacy_mode')=='1')return;
  if((await store.read(key:'nuqati_driver_access_token'))?.isEmpty!=false)return;
+ if(await store.read(key:'nuqati_account_kind')=='passenger')return;   // a passenger account records no trips
  await nuqatiStartNative();
 }
 // Privacy choices are queued before the UI changes; only timestamps and toggles are stored.
@@ -2246,7 +2252,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  Widget powerSaveBanner()=>NuqatiPowerSaveBanner(language:language,android:Platform.isAndroid,onOpenSettings:openPowerSaveSettings,onCheck:refreshPowerSave);
  
  Future<void> requestTrackingConsentIfNeeded({bool force=false}) async {
-  if(permissionPromptInProgress||!mounted)return;
+  if(permissionPromptInProgress||!mounted||isPassenger)return;
   permissionPromptInProgress=true;
   try {
    final prompted=(await _secureStore.read(key:'nuqati_permissions_prompt_v2'))=='1';
@@ -2734,7 +2740,7 @@ Future<void> checkTrackingRequirements() async {
  @override void didChangeAppLifecycleState(AppLifecycleState state){
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);passengerTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);passengerTimer?.cancel();riderTimer?.cancel();kindTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  // Tap on the GPS sign (iPhone and Android): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
  // orange means it has not, and this says what is missing.
  void showGpsExplanation(){
@@ -2848,7 +2854,7 @@ Future<void> checkTrackingRequirements() async {
   }catch(e){unawaited(nuqatiLog('PRIVACY_APPROVAL_POLL_FAILED',e));}
  }
  Future<void> verifyAlwaysLocationPermission() async {
-  if(!mounted||token.isEmpty||privacyMode||permissionWarningOpen)return;
+  if(!mounted||token.isEmpty||privacyMode||permissionWarningOpen||isPassenger)return;
   if(lastPermissionWarning!=null && DateTime.now().difference(lastPermissionWarning!).inMinutes<20)return;
   final enabled=await Geolocator.isLocationServiceEnabled();
   final access=await Geolocator.checkPermission();
@@ -2926,6 +2932,8 @@ Future<void> checkTrackingRequirements() async {
    plate=(profile['plate']??'Not assigned').toString();company=(profile['company']??'').toString();vehicleModel=(profile['vehicleModel']??'').toString();vehicleDoor=(profile['vehicleDoor']??'').toString();vehicleYear=(profile['vehicleYear']??'').toString();
    phone=(profile['phone']??'').toString();logoData=(profile['logoData']??'').toString();
    status=offline?'Offline session restored. Trips are saved locally until connection returns.':'Session restored';});
+  await loadAccountKind();
+  if(isPassenger){startInboxPolling();return;}   // a passenger: messages and the passenger home, none of a driver's duties
   if(!offline)await reconcileBackendTripStateAtLogin();
   unawaited(syncDrivingPolicy());
   policyTimer?.cancel();policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});startInboxPolling();startLivePositionRequestPolling();
@@ -2951,7 +2959,11 @@ Future<void> checkTrackingRequirements() async {
      company=(me['company_name']??branding['company_name']??company).toString();vehicleModel=(me['vehicle']?['make_model']??'').toString();vehicleDoor=(me['vehicle']?['door_number']??'').toString();vehicleYear=(me['vehicle']?['year']??'').toString();phone=(me['phone']??me['phone_number']??phone).toString();
      logoData=(branding['logo_data']??logoData).toString();status='Session restored and verified online';});
     await persistRecordingOwner(me);
+    final kindBefore=accountKind;
+    await loadAccountKind();
     await saveOfflineProfile();
+    if(isPassenger){if(kindBefore!='passenger')stopDriverDuties();return;}
+    if(kindBefore=='passenger'){await startDriverDuties();return;}
     await reconcileBackendTripStateAtLogin();
    }catch(e){await nuqatiLog('SESSION_ONLINE_VERIFY_UNAVAILABLE',e);}
   }catch(e,s){await nuqatiLog('SESSION_RESTORE_FAILED',e,s);if(mounted)setState(()=>status=friendlyError(e));}
@@ -3020,6 +3032,7 @@ Future<void> checkTrackingRequirements() async {
   }
   await persistRecordingOwner(me);
   token=verifiedToken;
+  await loadAccountKind();
   await _secureStore.write(key:'nuqati_driver_access_token',value:token);
   if(r['refresh_token']!=null)await _secureStore.write(key:'nuqati_driver_refresh_token',value:r['refresh_token'].toString());
   await _secureStore.write(key:'nuqati_remember_me',value:rememberMe?'1':'0');
@@ -3030,6 +3043,7 @@ Future<void> checkTrackingRequirements() async {
   final signedInIqama=iqama.text.trim(),signedInPassword=password.text;
   await _secureStore.write(key:'nuqati_last_iqama',value:signedInIqama);
   unawaited(offerBiometric(signedInIqama,signedInPassword).then((_)=>showTourIfNew()));
+  if(isPassenger){startInboxPolling();return;}   // a passenger: messages and the passenger home, none of a driver's duties
   await reconcileBackendTripStateAtLogin();
   unawaited(syncDrivingPolicy());policyTimer?.cancel();policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});startInboxPolling();startLivePositionRequestPolling();if(!privacyMode){await restoreActiveTrip();await ensureAutomaticMonitoring();}unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());await requestTrackingConsentIfNeeded();if(mounted)unawaited(refreshVehicleCare());
  }catch(e,s){
@@ -3521,7 +3535,7 @@ Future<void> checkTrackingRequirements() async {
  Future<void> showTourIfNew() async {
   try{
    final owner=await recordingOwner();
-   if(owner==null||!mounted||token.isEmpty)return;
+   if(owner==null||!mounted||token.isEmpty||isPassenger)return;
    await nuqatiShowTourOnce(context,nuqatiSecureStorage,owner['driver_id']!,language);
   }catch(e){await nuqatiLog('TOUR_FAILED',e);}
  }
@@ -3561,7 +3575,7 @@ Future<void> checkTrackingRequirements() async {
  // Everything signing out removes from this phone: the sign-in, the owner binding, cached profile and policy. Trips recorded on
  // the phone are kept (they upload with the next sign-in, or with an upload pass).
  Future<void> clearLocalSession() async {
-  timer?.cancel();timer=null;inboxTimer?.cancel();inboxTimer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;positionSubscription?.cancel();positionSubscription=null;await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;try{await nuqatiNative.invokeMethod('stop');}catch(_){ }await _secureStore.delete(key:'nuqati_privacy_disable_pending');await _secureStore.delete(key:'nuqati_driver_access_token');await _secureStore.delete(key:'nuqati_driver_refresh_token');await _secureStore.delete(key:'nuqati_remember_me');await _secureStore.delete(key:'nuqati_offline_profile');await _secureStore.delete(key:'nuqati_driver_company_id');await _secureStore.delete(key:'nuqati_driver_id');await _secureStore.delete(key:'nuqati_driver_vehicle_id');try{await nuqatiNative.invokeMethod('clearRecordingOwner');}catch(_){}await _secureStore.delete(key:'nuqati_driving_policy');try{await const MethodChannel('nuqati/native_tracking').invokeMethod('clearPolicy');}catch(_){ }await _secureStore.delete(key:'nuqati_vehicle_care_cache');setState((){token='';name='';plate='';company='';vehicleModel='';vehicleDoor='';vehicleYear='';logoData='';displayedOdometer=null;careReminders=[];inboxUnread=0;monthlyOdometerDue=false;report=null;status='Signed out';busy=false;});
+  timer?.cancel();timer=null;inboxTimer?.cancel();inboxTimer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;positionSubscription?.cancel();positionSubscription=null;await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;try{await nuqatiNative.invokeMethod('stop');}catch(_){ }riderTimer?.cancel();riderTimer=null;kindTimer?.cancel();kindTimer=null;accountKind='driver';riderHome=const NuqatiRiderHome();riderLines=const <NuqatiRiderLine>[];sosState=NuqatiSosState.idle;riderMessage='';riderMessageBad=false;await _secureStore.delete(key:'nuqati_account_kind');await _secureStore.delete(key:'nuqati_privacy_disable_pending');await _secureStore.delete(key:'nuqati_driver_access_token');await _secureStore.delete(key:'nuqati_driver_refresh_token');await _secureStore.delete(key:'nuqati_remember_me');await _secureStore.delete(key:'nuqati_offline_profile');await _secureStore.delete(key:'nuqati_driver_company_id');await _secureStore.delete(key:'nuqati_driver_id');await _secureStore.delete(key:'nuqati_driver_vehicle_id');try{await nuqatiNative.invokeMethod('clearRecordingOwner');}catch(_){}await _secureStore.delete(key:'nuqati_driving_policy');try{await const MethodChannel('nuqati/native_tracking').invokeMethod('clearPolicy');}catch(_){ }await _secureStore.delete(key:'nuqati_vehicle_care_cache');setState((){token='';name='';plate='';company='';vehicleModel='';vehicleDoor='';vehicleYear='';logoData='';displayedOdometer=null;careReminders=[];inboxUnread=0;monthlyOdometerDue=false;report=null;status='Signed out';busy=false;});
  }
  // The server no longer accepts this phone's sign-in: an administrator signed the driver out from the dashboard, the sign-in
  // expired, or the account was reset or disabled. The app says so and returns to the sign-in screen, so the driver can sign
@@ -3757,6 +3771,199 @@ Future<void> checkTrackingRequirements() async {
   }catch(e){await nuqatiLog('PASSENGER_PRESS_FAILED',e);}
   finally{if(mounted)setState((){passengerBusy=false;});}
  }
+ // ---- Passenger accounts (December 2026) ------------------------------------------------------------------------------------
+ // The server says what the account is (`kind` in /mobile/me, kept in secure storage with the identity). A passenger rides the
+ // company's buses: he sees the passenger home below and none of a driver's pages, and this phone starts no tracking for him. His
+ // place is read once for a check-in, a check-out and an SOS, and at no other time.
+ String accountKind='driver';
+ bool get isPassenger=>accountKind=='passenger';
+ NuqatiRiderHome riderHome=const NuqatiRiderHome();
+ bool riderBusy=false; String riderMessage=''; bool riderMessageBad=false; NuqatiSosState sosState=NuqatiSosState.idle;
+ List<NuqatiRiderLine> riderLines=const <NuqatiRiderLine>[]; int riderDays=0; bool riderLinesLoading=false; String riderLinesProblem='';
+ Timer? riderTimer; Timer? kindTimer;
+ Future<void> loadAccountKind() async {
+  final stored=await _secureStore.read(key:'nuqati_account_kind');
+  final next=stored=='passenger'?'passenger':'driver';
+  if(mounted){setState(()=>accountKind=next);}else{accountKind=next;}
+  // the administrator can change the account while it is signed in: ask every two minutes, never during a trip
+  kindTimer??=Timer.periodic(const Duration(minutes:2),(_){unawaited(refreshAccountKindFromServer());});
+  riderTimer?.cancel();riderTimer=null;
+  if(next=='passenger'){
+   riderTimer=Timer.periodic(const Duration(seconds:30),(_){unawaited(refreshRiderHome());});
+   unawaited(refreshRiderHome());unawaited(refreshRiderAttendance());
+  }
+ }
+ void stopDriverDuties(){
+  policyTimer?.cancel();policyTimer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;
+  if(mounted)setState((){plate='Not assigned';vehicleModel='';vehicleDoor='';vehicleYear='';tab=0;shortcutsOpen=false;});
+ }
+ Future<void> startDriverDuties() async {
+  if(mounted)setState(()=>tab=0);
+  unawaited(syncDrivingPolicy());policyTimer?.cancel();policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});
+  startLivePositionRequestPolling();
+  if(!privacyMode){await restoreActiveTrip();await ensureAutomaticMonitoring();}
+  await requestTrackingConsentIfNeeded();
+  if(mounted)unawaited(refreshVehicleCare());
+ }
+ Future<void> refreshAccountKindFromServer() async {
+  if(token.isEmpty||tripId!=null||!online)return;
+  try{
+   final me=await call('/api/v1/mobile/me');
+   final next=(me['kind']??'driver').toString()=='passenger'?'passenger':'driver';
+   if(next==accountKind)return;
+   await nuqatiLog('ACCOUNT_KIND_CHANGED to=$next');
+   await persistRecordingOwner(me);
+   await loadAccountKind();
+   if(next=='passenger'){stopDriverDuties();}
+   else{
+    if(mounted)setState((){plate=(me['vehicle']?['plate_number']??'Not assigned').toString();vehicleModel=(me['vehicle']?['make_model']??'').toString();vehicleDoor=(me['vehicle']?['door_number']??'').toString();vehicleYear=(me['vehicle']?['year']??'').toString();});
+    await startDriverDuties();
+   }
+   await saveOfflineProfile();
+  }catch(e){await nuqatiLog('ACCOUNT_KIND_CHECK_UNAVAILABLE',e);}
+ }
+ String riderProblem(Object e){
+  if(nuqatiIsNetworkFailure(e)||e is TimeoutException)return say('No internet connection. Try again.','لا يوجد اتصال بالإنترنت. حاول مرة أخرى.','انٹرنیٹ کنکشن نہیں۔ دوبارہ کوشش کریں۔');
+  if(e is NuqatiApiException&&e.statusCode==404)return say('No bus of your company has this code.','لا توجد حافلة في شركتك بهذا الرمز.','آپ کی کمپنی کی کسی بس کا یہ کوڈ نہیں۔');
+  if(e is NuqatiApiException&&e.statusCode==422)return say('This is not a bus code.','هذا ليس رمز حافلة.','یہ بس کا کوڈ نہیں ہے۔');
+  if(e is NuqatiApiException)return e.detail;
+  return say('Something went wrong. Try again.','حدث خطأ. حاول مرة أخرى.','کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔');
+ }
+ Future<void> refreshRiderHome() async {
+  if(token.isEmpty||!isPassenger)return;
+  try{final data=await call('/api/v1/mobile/passenger/home');if(mounted)setState(()=>riderHome=NuqatiRiderHome.fromJson(data));}
+  catch(e){
+   // 403: the administrator made this account a driver; find out now instead of in two minutes
+   if(e is NuqatiApiException&&e.statusCode==403)unawaited(refreshAccountKindFromServer());
+  }
+ }
+ Future<void> refreshRiderAttendance() async {
+  if(token.isEmpty||!isPassenger)return;
+  final now=DateTime.now();final month='${now.year}-${now.month.toString().padLeft(2,'0')}';
+  if(mounted)setState((){riderLinesLoading=true;riderLinesProblem='';});
+  try{
+   final data=await call('/api/v1/mobile/passenger/attendance?month=$month');
+   if(mounted)setState((){riderLines=NuqatiRiderLine.listFromJson(data['lines']);riderDays=(data['days'] as num?)?.toInt()??0;riderLinesLoading=false;});
+  }catch(e){if(mounted)setState((){riderLinesLoading=false;riderLinesProblem=riderLines.isEmpty?riderProblem(e):'';});}
+ }
+ // One reading, for this action only. Without permission or without a fix the action still goes through, without a place.
+ Future<Map<String,dynamic>> riderPlace({Duration wait=const Duration(seconds:5)}) async {
+  try{
+   var permission=await Geolocator.checkPermission();
+   if(permission==LocationPermission.denied)permission=await Geolocator.requestPermission();
+   if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever)return <String,dynamic>{};
+   final p=await Geolocator.getCurrentPosition(desiredAccuracy:LocationAccuracy.high).timeout(wait);
+   return <String,dynamic>{'latitude':p.latitude,'longitude':p.longitude,'accuracy_m':p.accuracy};
+  }catch(_){return riderLastPlace(const Duration(minutes:5));}
+ }
+ Future<Map<String,dynamic>> riderLastPlace(Duration newerThan) async {
+  try{
+   final p=await Geolocator.getLastKnownPosition();
+   if(p!=null&&DateTime.now().difference(p.timestamp).abs()<=newerThan)return <String,dynamic>{'latitude':p.latitude,'longitude':p.longitude,'accuracy_m':p.accuracy};
+  }catch(_){ }
+  return <String,dynamic>{};
+ }
+ Future<void> riderCheckIn(String scanned) async {
+  final code=nuqatiBusCodeFrom(scanned);
+  if(code.isEmpty){setState((){riderMessage=say('This is not a bus code.','هذا ليس رمز حافلة.','یہ بس کا کوڈ نہیں ہے۔');riderMessageBad=true;});return;}
+  if(riderBusy)return;
+  setState((){riderBusy=true;riderMessage='';riderMessageBad=false;});
+  try{
+   final place=await riderPlace();
+   final data=await call('/api/v1/mobile/passenger/check-in',method:'POST',body:<String,dynamic>{'code':code,...place});
+   if(mounted)setState((){riderHome=NuqatiRiderHome.fromJson(data);riderMessage=say('Checked in.','تم تسجيل الصعود.','چیک اِن ہو گیا۔');});
+   unawaited(refreshRiderAttendance());
+  }catch(e){if(mounted)setState((){riderMessage=riderProblem(e);riderMessageBad=true;});}
+  finally{if(mounted)setState(()=>riderBusy=false);}
+ }
+ Future<void> riderCheckOut() async {
+  if(riderBusy)return;
+  setState((){riderBusy=true;riderMessage='';riderMessageBad=false;});
+  try{
+   final place=await riderPlace();
+   final data=await call('/api/v1/mobile/passenger/check-out',method:'POST',body:place);
+   if(mounted)setState((){riderHome=NuqatiRiderHome.fromJson(data);riderMessage=say('Checked out.','تم تسجيل النزول.','چیک آؤٹ ہو گیا۔');});
+   unawaited(refreshRiderAttendance());
+  }catch(e){if(mounted)setState((){riderMessage=riderProblem(e);riderMessageBad=true;});unawaited(refreshRiderHome());}
+  finally{if(mounted)setState(()=>riderBusy=false);}
+ }
+ Future<void> riderArrived() async {
+  if(riderBusy)return;
+  setState((){riderBusy=true;riderMessage='';riderMessageBad=false;});
+  try{
+   final data=await call('/api/v1/mobile/passenger/arrived',method:'POST');
+   if(mounted)setState(()=>riderHome=NuqatiRiderHome.fromJson(data));
+  }catch(e){if(mounted)setState((){riderMessage=riderProblem(e);riderMessageBad=true;});}
+  finally{if(mounted)setState(()=>riderBusy=false);}
+ }
+ // The SOS goes out at once with the place the phone already knows (if it is under two minutes old); a better place, when the phone
+ // finds one, is sent to the same alert (the server joins a second send within a minute to the first).
+ Future<void> raiseSos() async {
+  if(sosState==NuqatiSosState.sending)return;
+  setState((){sosState=NuqatiSosState.sending;riderMessage='';riderMessageBad=false;});
+  unawaited(HapticFeedback.heavyImpact());
+  try{
+   await call('/api/v1/mobile/sos',method:'POST',body:await riderLastPlace(const Duration(minutes:2)));
+   if(mounted)setState((){sosState=NuqatiSosState.sent;riderMessage=say('SOS sent. Your company has been alerted.','تم إرسال نداء الاستغاثة. تم تنبيه شركتك.','ایس او ایس بھیج دیا گیا۔ آپ کی کمپنی کو اطلاع دے دی گئی ہے۔');});
+   final place=await riderPlace(wait:const Duration(seconds:10));
+   if(place.isNotEmpty){try{await call('/api/v1/mobile/sos',method:'POST',body:place);}catch(_){ }}
+  }catch(e){
+   await nuqatiLog('SOS_NOT_SENT',e);
+   if(mounted)setState((){sosState=NuqatiSosState.failed;riderMessageBad=true;riderMessage=say('SOS was NOT sent. Check your connection and hold the circle again, or call the office now.','لم يُرسل نداء الاستغاثة. تحقق من الاتصال واضغط الدائرة مجدداً، أو اتصل بالمكتب الآن.','ایس او ایس نہیں بھیجا گیا۔ کنکشن چیک کریں اور دائرہ دوبارہ دبائیں، یا ابھی دفتر کو کال کریں۔');});
+  }
+ }
+ Future<void> riderCall(String number) async {
+  final digits=number.replaceAll(RegExp(r'[^0-9+]'),'');
+  if(digits.isEmpty)return;
+  if(!await launchUrl(Uri(scheme:'tel',path:digits),mode:LaunchMode.externalApplication) && mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Cannot open dialer')));}
+ }
+ Future<void> riderOpenMap() async {
+  final lat=riderHome.busLatitude,lng=riderHome.busLongitude;
+  if(lat==null||lng==null)return;
+  await launchUrl(Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng'),mode:LaunchMode.externalApplication);
+ }
+ Future<void> riderScan() async {
+  final scanned=await Navigator.of(context).push<String>(MaterialPageRoute<String>(builder:(_)=>NuqatiBusScanPage(language:language)));
+  if(scanned!=null&&scanned.isNotEmpty&&mounted)await riderCheckIn(scanned);
+ }
+ Future<void> riderTypeCode() async {
+  final box=TextEditingController();
+  final typed=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+   backgroundColor:blue,
+   title:Text(say('Bus code','رمز الحافلة','بس کا کوڈ'),style:const TextStyle(color:Colors.white)),
+   content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text(say('The six letters and numbers under the QR code on the sticker.','الأحرف والأرقام الستة تحت رمز QR على الملصق.','اسٹیکر پر کیو آر کوڈ کے نیچے چھ حروف اور اعداد۔'),style:const TextStyle(color:Colors.white70,fontSize:13)),
+    const SizedBox(height:10),
+    TextField(key:const Key('rider-code-field'),controller:box,autofocus:true,textCapitalization:TextCapitalization.characters,maxLength:8,textDirection:TextDirection.ltr,
+     style:const TextStyle(color:Colors.white,fontSize:24,letterSpacing:4,fontWeight:FontWeight.w800),
+     decoration:const InputDecoration(hintText:'ABC 234',hintStyle:TextStyle(color:Colors.white24),counterText:'')),
+   ]),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(say('Cancel','إلغاء','منسوخ'))),
+    TextButton(onPressed:()=>Navigator.pop(ctx,box.text),child:Text(say('Check in','تسجيل الصعود','چیک اِن')))],
+  ));
+  if(typed!=null&&typed.trim().isNotEmpty&&mounted)await riderCheckIn(typed);
+ }
+ Widget passengerHome(BoxConstraints box){
+  final screen=NuqatiScreen.of(context);
+  final side=nuqatiPageSidePadding(box.maxWidth,minPadding:screen.tight?14:18);
+  final now=DateTime.now();
+  return RefreshIndicator(color:navy,backgroundColor:lime,onRefresh:()async{await refreshRiderHome();await refreshRiderAttendance();},child:ListView(key:const Key('passenger-home'),physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(side,screen.fit(14),side,screen.fit(18)),children:[
+   if(!online)offlineBanner(),
+   Text(name,textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800)),
+   if(company.isNotEmpty)Text(company,textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white60,fontSize:13)),
+   SizedBox(height:screen.fit(16)),
+   Center(child:NuqatiSosButton(language:language,state:sosState,onFire:()=>unawaited(raiseSos()),diameter:screen.tight?164:190)),
+   SizedBox(height:screen.fit(10)),
+   if(riderMessage.isNotEmpty)Padding(padding:EdgeInsets.only(bottom:screen.fit(10)),child:Text(riderMessage,key:const Key('rider-message'),textAlign:TextAlign.center,style:TextStyle(color:riderMessageBad?const Color(0xffffb4ab):lime,fontSize:14,fontWeight:FontWeight.w700))),
+   if(sosState==NuqatiSosState.failed&&riderHome.officePhone.isNotEmpty)Padding(padding:EdgeInsets.only(bottom:screen.fit(10)),child:action(say('Call the office','اتصل بالمكتب','دفتر کو کال کریں'),()=>unawaited(riderCall(riderHome.officePhone)))),
+   NuqatiRiderBoardCard(home:riderHome,language:language,busy:riderBusy,onScan:()=>unawaited(riderScan()),onType:()=>unawaited(riderTypeCode()),onCheckOut:()=>unawaited(riderCheckOut()),onArrived:()=>unawaited(riderArrived())),
+   NuqatiRiderBusCard(home:riderHome,language:language,onMap:()=>unawaited(riderOpenMap()),onCallDriver:()=>unawaited(riderCall(riderHome.driverPhone)),onCallOffice:()=>unawaited(riderCall(riderHome.officePhone))),
+   messagesAction(),
+   SizedBox(height:screen.fit(10)),
+   NuqatiRiderAttendanceCard(language:language,month:'${now.year}-${now.month.toString().padLeft(2,'0')}',days:riderDays,lines:riderLines,loading:riderLinesLoading,problem:riderLinesProblem),
+   Padding(padding:EdgeInsets.only(top:screen.fit(6)),child:Text(say('Your location is sent only when you check in, check out or send an SOS.','يُرسل موقعك فقط عند تسجيل الصعود أو النزول أو إرسال نداء استغاثة.','آپ کا مقام صرف چیک اِن، چیک آؤٹ یا ایس او ایس کے وقت بھیجا جاتا ہے۔'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white54,fontSize:11.5))),
+  ]));
+ }
  Widget passengerButton()=>NuqatiPassengerButton(view:passengerView,language:language,busy:passengerBusy,onPressed:()=>unawaited(togglePassenger()));
  Widget drivingPage(BoxConstraints box){
   final screen=NuqatiScreen.of(context);
@@ -3809,6 +4016,7 @@ Future<void> checkTrackingRequirements() async {
   final newVehicle=me['vehicle'] is Map?me['vehicle']['id']?.toString():null;
   // Only the confirmed server record is allowed to replace the recorded owner.
   await persistRecordingOwner(me);
+  await loadAccountKind();
   if(oldVehicle!=newVehicle){
    await _secureStore.delete(key:'nuqati_vehicle_care_cache');
    await _secureStore.delete(key:'nuqati_pending_odometer_floor');
@@ -4007,8 +4215,56 @@ Future<void> checkTrackingRequirements() async {
  }
  @override Widget build(BuildContext context)=>Scaffold(
  backgroundColor:navy,
- appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[IconButton(tooltip:'Diagnostics',onPressed:showDiagnostics,icon:const Icon(Icons.bug_report_outlined)),if(token.isNotEmpty)IconButton(tooltip:tr('Log out','خروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
- bottomNavigationBar:token.isEmpty?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
- body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
+ appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(token.isNotEmpty&&isPassenger?say('NUQATI · Passenger','نقاطي · الراكب','نقاطی · مسافر'):tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[IconButton(tooltip:'Diagnostics',onPressed:showDiagnostics,icon:const Icon(Icons.bug_report_outlined)),if(token.isNotEmpty)IconButton(tooltip:tr('Log out','خروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
+ bottomNavigationBar:token.isEmpty||isPassenger?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
+ body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&!isPassenger&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
 
+}
+
+/// The camera page that reads the code on a bus's boarding sticker. It returns what it read; the caller decides whether that is a
+/// bus code. The camera is on only while this page is open.
+class NuqatiBusScanPage extends StatefulWidget {
+  const NuqatiBusScanPage({super.key, required this.language});
+  final String language;
+  @override
+  State<NuqatiBusScanPage> createState() => _NuqatiBusScanPageState();
+}
+
+class _NuqatiBusScanPageState extends State<NuqatiBusScanPage> {
+  bool done = false;
+  String _t(String en, String ar, String ur) => widget.language == 'ar' ? ar : (widget.language == 'ur' ? ur : en);
+
+  void _read(BarcodeCapture capture) {
+    if (done) return;
+    for (final code in capture.barcodes) {
+      final value = code.rawValue ?? '';
+      if (nuqatiBusCodeFrom(value).isNotEmpty) {
+        done = true;
+        Navigator.of(context).pop(value);
+        return;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: Text(_t('Scan the bus code', 'مسح رمز الحافلة', 'بس کا کوڈ اسکین کریں'))),
+        body: Stack(children: [
+          MobileScanner(onDetect: _read),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              width: double.infinity,
+              color: Colors.black54,
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 26),
+              child: Text(
+                _t('Point the camera at the sticker inside the bus. If it does not read, go back and type the code.', 'وجّه الكاميرا إلى الملصق داخل الحافلة. إن لم يُقرأ، ارجع واكتب الرمز.', 'کیمرہ بس کے اندر لگے اسٹیکر کی طرف کریں۔ اگر نہ پڑھے تو واپس جا کر کوڈ لکھیں۔'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+              ),
+            ),
+          ),
+        ]),
+      );
 }

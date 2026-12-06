@@ -42,7 +42,7 @@ def test_the_home_pull_down_panel_is_on_both_phones():
     assert "NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:inboxUnread," in home
     assert "children:[messagesAction(),awardsAction(),vehicleActions()]" in home
     body = _line(MAIN, "NuqatiPullRevealHost(reveal:pullReveal")
-    assert "enabled:token.isNotEmpty&&(tab==0||tab==2)," in body, "a pull on the home list opens it on Android as well"
+    assert "enabled:token.isNotEmpty&&!isPassenger&&(tab==0||tab==2)," in body, "a pull on the home list opens it on Android as well"
     # the rules the panel follows must handle a list that does not bounce (Android) as well as one that does (iPhone)
     assert "notification is OverscrollNotification" in HELP and "notification is ScrollUpdateNotification" in HELP
     assert "clamping list" in TEST and "bouncing list" in TEST

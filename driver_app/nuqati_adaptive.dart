@@ -2092,6 +2092,440 @@ class NuqatiPassengerButton extends StatelessWidget {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Passenger accounts (December 2026): the home of someone who rides the company's buses and never drives. The server tells the app
+// what the account is (`kind` in /api/v1/mobile/me); these are the pieces of that home. The rules are the server's
+// (backend/app/rider_rules.py); what is repeated here is only what the phone must decide before it asks.
+
+/// The bus code inside what was scanned or typed: 'NUQATI-BUS:AB2C3D', 'ab2c3d' and ' AB2 C3D ' all give 'AB2C3D'; '' when it is
+/// not a code. Six characters, no 0, O, 1 or I (the same rule as the server's rider_rules.clean_code).
+String nuqatiBusCodeFrom(String scanned) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const prefix = 'NUQATI-BUS:';
+  var value = scanned.trim().toUpperCase();
+  if (value.startsWith(prefix)) value = value.substring(prefix.length);
+  value = value.replaceAll(' ', '').replaceAll('-', '');
+  if (value.length != 6) return '';
+  for (var i = 0; i < value.length; i++) {
+    if (!alphabet.contains(value[i])) return '';
+  }
+  return value;
+}
+
+/// What GET /api/v1/mobile/passenger/home says, read without trusting any field to be there.
+class NuqatiRiderHome {
+  const NuqatiRiderHome({
+    this.onBoard = false,
+    this.checkedInAt,
+    this.checkedOutAt,
+    this.canConfirmArrival = false,
+    this.arrivedSafe = false,
+    this.plate = '',
+    this.model = '',
+    this.door = '',
+    this.driverName = '',
+    this.driverPhone = '',
+    this.busLatitude,
+    this.busLongitude,
+    this.busSeenAt,
+    this.officePhone = '',
+  });
+
+  final bool onBoard;
+  final DateTime? checkedInAt;
+  final DateTime? checkedOutAt;
+  final bool canConfirmArrival;
+  final bool arrivedSafe;
+  final String plate;
+  final String model;
+  final String door;
+  final String driverName;
+  final String driverPhone;
+  final double? busLatitude;
+  final double? busLongitude;
+  final DateTime? busSeenAt;
+  final String officePhone;
+
+  bool get hasBus => plate.isNotEmpty;
+  bool get busHasPlace => busLatitude != null && busLongitude != null;
+
+  static DateTime? _time(Object? value) => value is String ? DateTime.tryParse(value)?.toLocal() : null;
+  static String _text(Object? value) => value == null ? '' : value.toString().trim();
+
+  factory NuqatiRiderHome.fromJson(Map<String, dynamic> data) {
+    final bus = data['bus'] is Map ? Map<String, dynamic>.from(data['bus'] as Map) : const <String, dynamic>{};
+    final place = bus['position'] is Map ? Map<String, dynamic>.from(bus['position'] as Map) : const <String, dynamic>{};
+    return NuqatiRiderHome(
+      onBoard: data['on_board'] == true,
+      checkedInAt: _time(data['checked_in_at']),
+      checkedOutAt: _time(data['checked_out_at']),
+      canConfirmArrival: data['can_confirm_arrival'] == true,
+      arrivedSafe: data['arrived_safe_at'] != null,
+      plate: _text(bus['plate_number']),
+      model: _text(bus['make_model']),
+      door: _text(bus['door_number']),
+      driverName: _text(bus['driver_name']),
+      driverPhone: _text(bus['driver_phone']),
+      busLatitude: (place['latitude'] as num?)?.toDouble(),
+      busLongitude: (place['longitude'] as num?)?.toDouble(),
+      busSeenAt: _time(place['recorded_at']),
+      officePhone: _text(data['office_phone']),
+    );
+  }
+}
+
+/// 07:05, in the phone's own time.
+String nuqatiClock(DateTime time) => '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+enum NuqatiSosState { idle, sending, sent, failed }
+
+/// The SOS circle. It must be held for three seconds: a ring fills while it is held, and letting go early cancels. A touch in a
+/// pocket or a child's tap does not raise an alarm; someone who needs help can do it without looking.
+class NuqatiSosButton extends StatefulWidget {
+  const NuqatiSosButton({super.key, required this.language, required this.state, required this.onFire, this.diameter = 190});
+  final String language;
+  final NuqatiSosState state;
+  final VoidCallback onFire;
+  final double diameter;
+
+  static const Duration hold = Duration(seconds: 3);
+  static const Color red = Color(0xffdc2626);
+  static const Color darkRed = Color(0xff991b1b);
+
+  @override
+  State<NuqatiSosButton> createState() => _NuqatiSosButtonState();
+}
+
+class _NuqatiSosButtonState extends State<NuqatiSosButton> with SingleTickerProviderStateMixin {
+  late final AnimationController _hold = AnimationController(vsync: this, duration: NuqatiSosButton.hold)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _hold.value = 0;
+        widget.onFire();
+      }
+    });
+
+  String _t(String en, String ar, String ur) => widget.language == 'ar' ? ar : (widget.language == 'ur' ? ur : en);
+
+  void _down() {
+    if (widget.state == NuqatiSosState.sending) return;
+    _hold.forward(from: 0);
+  }
+
+  void _up() {
+    if (_hold.isAnimating) _hold.reset();
+  }
+
+  @override
+  void dispose() {
+    _hold.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sending = widget.state == NuqatiSosState.sending;
+    final sent = widget.state == NuqatiSosState.sent;
+    final hint = sending
+        ? _t('Sending…', 'جارٍ الإرسال…', 'بھیجا جا رہا ہے…')
+        : sent
+            ? _t('Sent. Hold again to send again.', 'تم الإرسال. اضغط مطولاً للإرسال مجدداً.', 'بھیج دیا گیا۔ دوبارہ بھیجنے کے لیے دبائے رکھیں۔')
+            : _t('Hold for 3 seconds', 'اضغط ٣ ثوانٍ', '3 سیکنڈ دبائے رکھیں');
+    final d = widget.diameter;
+    return Semantics(
+      button: true,
+      label: _t('SOS. Hold for three seconds to call for help.', 'استغاثة. اضغط ثلاث ثوانٍ لطلب المساعدة.', 'ایس او ایس۔ مدد کے لیے تین سیکنڈ دبائے رکھیں۔'),
+      child: Listener(
+        onPointerDown: (_) => _down(),
+        onPointerUp: (_) => _up(),
+        onPointerCancel: (_) => _up(),
+        child: SizedBox(
+          width: d,
+          height: d,
+          child: AnimatedBuilder(
+            animation: _hold,
+            builder: (context, child) => Stack(alignment: Alignment.center, children: [
+              Container(
+                width: d,
+                height: d,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const RadialGradient(colors: [NuqatiSosButton.red, NuqatiSosButton.darkRed]),
+                  border: Border.all(color: Colors.white.withOpacity(0.85), width: 4),
+                  boxShadow: [BoxShadow(color: NuqatiSosButton.red.withOpacity(0.45), blurRadius: 26 + 14 * _hold.value, spreadRadius: 2 + 8 * _hold.value)],
+                ),
+              ),
+              SizedBox(
+                width: d - 18,
+                height: d - 18,
+                child: CircularProgressIndicator(
+                  value: sending ? null : _hold.value,
+                  strokeWidth: 7,
+                  color: Colors.white,
+                  backgroundColor: Colors.white.withOpacity(0.18),
+                ),
+              ),
+              child!,
+            ]),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: d * 0.16),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(sent ? Icons.check_circle_outline : Icons.sos, color: Colors.white, size: d * 0.26),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('SOS', textScaler: TextScaler.noScaling, style: TextStyle(color: Colors.white, fontSize: d * 0.17, fontWeight: FontWeight.w900, letterSpacing: 2, height: 1.05)),
+                ),
+                Text(hint,
+                    key: const Key('sos-hint'),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(color: Colors.white, fontSize: d * 0.062, fontWeight: FontWeight.w700, height: 1.2)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The boarding card: on a bus (which, since when, "Check out"), or not (scan the bus's code, or type it).
+class NuqatiRiderBoardCard extends StatelessWidget {
+  const NuqatiRiderBoardCard({super.key, required this.home, required this.language, required this.busy, this.onScan, this.onType, this.onCheckOut, this.onArrived});
+  final NuqatiRiderHome home;
+  final String language;
+  final bool busy;
+  final VoidCallback? onScan;
+  final VoidCallback? onType;
+  final VoidCallback? onCheckOut;
+  final VoidCallback? onArrived;
+
+  String _t(String en, String ar, String ur) => language == 'ar' ? ar : (language == 'ur' ? ur : en);
+
+  Widget _button(String key, String label, IconData icon, VoidCallback? onPressed, {Color? background, Color? foreground}) => ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 50),
+        child: ElevatedButton.icon(
+          key: Key(key),
+          onPressed: busy ? null : onPressed,
+          icon: Icon(icon, size: 20),
+          label: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: background ?? nuqatiLime,
+            foregroundColor: foreground ?? nuqatiInk,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final on = home.onBoard;
+    final since = home.checkedInAt == null ? '' : nuqatiClock(home.checkedInAt!);
+    final title = on
+        ? _t('On the bus', 'على متن الحافلة', 'بس میں سوار')
+        : _t('Not on a bus', 'لست على متن حافلة', 'بس میں سوار نہیں');
+    final note = on
+        ? '${home.plate}${home.door.isEmpty ? '' : ' · ${home.door}'}${since.isEmpty ? '' : ' · ${_t('since', 'منذ', 'از')} $since'}'
+        : _t('Scan the code on the sticker inside the bus to check in.', 'امسح الرمز على الملصق داخل الحافلة لتسجيل الصعود.', 'چیک اِن کے لیے بس کے اندر لگے اسٹیکر کا کوڈ اسکین کریں۔');
+    return NuqatiCard(
+      accent: on ? nuqatiLime : null,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(on ? Icons.directions_bus_filled : Icons.directions_bus_outlined, color: on ? nuqatiLime : Colors.white70, size: 24),
+          const SizedBox(width: 10),
+          Expanded(child: Text(title, key: const Key('rider-status'), style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800))),
+        ]),
+        const SizedBox(height: 6),
+        Text(note, key: const Key('rider-note'), style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.3)),
+        const SizedBox(height: 12),
+        if (on)
+          _button('rider-check-out', _t('Check out', 'تسجيل النزول', 'چیک آؤٹ'), Icons.logout, onCheckOut)
+        else ...[
+          _button('rider-scan', _t('Scan the bus code', 'مسح رمز الحافلة', 'بس کا کوڈ اسکین کریں'), Icons.qr_code_scanner, onScan),
+          const SizedBox(height: 8),
+          _button('rider-type', _t('Type the code', 'كتابة الرمز', 'کوڈ لکھیں'), Icons.keyboard_alt_outlined, onType, background: Colors.white.withOpacity(0.10), foreground: Colors.white),
+        ],
+        if (!on && home.canConfirmArrival) ...[
+          const SizedBox(height: 8),
+          _button('rider-arrived', _t('I arrived safely', 'وصلت بسلام', 'میں خیریت سے پہنچ گیا'), Icons.verified_user_outlined, onArrived, background: const Color(0xff16a34a), foreground: Colors.white),
+        ],
+        if (!on && home.arrivedSafe)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_t('Safe arrival confirmed.', 'تم تأكيد الوصول بسلام.', 'خیریت سے پہنچنے کی تصدیق ہو گئی۔'), key: const Key('rider-arrived-done'), style: const TextStyle(color: nuqatiLime, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+      ]),
+    );
+  }
+}
+
+/// "My bus": the bus he is on, or the last one he rode: plate, model, the driver, where it is (when the server has a fresh place),
+/// and the two calls.
+class NuqatiRiderBusCard extends StatelessWidget {
+  const NuqatiRiderBusCard({super.key, required this.home, required this.language, this.onMap, this.onCallDriver, this.onCallOffice});
+  final NuqatiRiderHome home;
+  final String language;
+  final VoidCallback? onMap;
+  final VoidCallback? onCallDriver;
+  final VoidCallback? onCallOffice;
+
+  String _t(String en, String ar, String ur) => language == 'ar' ? ar : (language == 'ur' ? ur : en);
+
+  Widget _line(IconData icon, String label, String value, {bool ltr = false}) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 16, color: Colors.white60),
+          const SizedBox(width: 8),
+          Text('$label: ', style: const TextStyle(color: Colors.white60, fontSize: 13)),
+          Expanded(child: Text(value, textDirection: ltr ? TextDirection.ltr : null, textAlign: TextAlign.start, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700))),
+        ]),
+      );
+
+  Widget _call(String key, String label, IconData icon, VoidCallback? onPressed) => Expanded(
+        child: OutlinedButton.icon(
+          key: Key(key),
+          onPressed: onPressed,
+          icon: Icon(icon, size: 18),
+          label: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            disabledForegroundColor: Colors.white30,
+            side: BorderSide(color: Colors.white.withOpacity(onPressed == null ? 0.12 : 0.35)),
+            minimumSize: const Size(0, 46),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final seen = home.busSeenAt == null ? '' : nuqatiClock(home.busSeenAt!);
+    return NuqatiCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        NuqatiSectionTitle(text: home.onBoard ? _t('My bus', 'حافلتي', 'میری بس') : _t('My last bus', 'آخر حافلة ركبتها', 'میری آخری بس'), icon: Icons.directions_bus),
+        if (!home.hasBus)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(_t('It appears here after your first check-in.', 'تظهر هنا بعد أول تسجيل صعود.', 'پہلے چیک اِن کے بعد یہاں نظر آئے گی۔'), key: const Key('rider-no-bus'), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          )
+        else ...[
+          _line(Icons.pin_outlined, _t('Plate', 'اللوحة', 'پلیٹ'), '${home.plate}${home.door.isEmpty ? '' : ' · ${home.door}'}', ltr: true),
+          if (home.model.isNotEmpty) _line(Icons.directions_bus_outlined, _t('Model', 'الطراز', 'ماڈل'), home.model),
+          if (home.driverName.isNotEmpty) _line(Icons.person_outline, _t('Driver', 'السائق', 'ڈرائیور'), home.driverName),
+          _line(Icons.place_outlined, _t('Where', 'المكان', 'مقام'),
+              home.busHasPlace ? '${_t('seen at', 'شوهدت', 'دیکھی گئی')} $seen' : _t('not moving now', 'لا تتحرك الآن', 'ابھی حرکت میں نہیں')),
+          if (home.busHasPlace)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const Key('rider-map'),
+                  onPressed: onMap,
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: FittedBox(fit: BoxFit.scaleDown, child: Text(_t('Show the bus on the map', 'عرض الحافلة على الخريطة', 'بس نقشے پر دکھائیں'), maxLines: 1)),
+                  style: OutlinedButton.styleFrom(foregroundColor: nuqatiLime, side: BorderSide(color: nuqatiLime.withOpacity(0.5)), minimumSize: const Size(0, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                ),
+              ),
+            ),
+        ],
+        const SizedBox(height: 10),
+        Row(children: [
+          _call('rider-call-driver', _t('Call driver', 'اتصل بالسائق', 'ڈرائیور کو کال'), Icons.phone_in_talk_outlined, home.driverPhone.isEmpty ? null : onCallDriver),
+          const SizedBox(width: 8),
+          _call('rider-call-office', _t('Call office', 'اتصل بالمكتب', 'دفتر کو کال'), Icons.support_agent, home.officePhone.isEmpty ? null : onCallOffice),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// One line of "My attendance": the day, the bus, in and out.
+class NuqatiRiderLine {
+  const NuqatiRiderLine({required this.day, required this.plate, required this.checkIn, required this.checkOut, required this.state});
+  final String day;
+  final String plate;
+  final String checkIn;
+  final String checkOut;
+  final String state; // on_board, done, no_check_out
+
+  static List<NuqatiRiderLine> listFromJson(Object? lines) {
+    final result = <NuqatiRiderLine>[];
+    if (lines is! List) return result;
+    for (final item in lines) {
+      if (item is! Map) continue;
+      final inAt = item['checked_in_at'] is String ? DateTime.tryParse(item['checked_in_at'] as String)?.toLocal() : null;
+      if (inAt == null) continue;
+      final outAt = item['checked_out_at'] is String ? DateTime.tryParse(item['checked_out_at'] as String)?.toLocal() : null;
+      final state = (item['state'] ?? 'done').toString();
+      result.add(NuqatiRiderLine(
+        day: '${inAt.year}-${inAt.month.toString().padLeft(2, '0')}-${inAt.day.toString().padLeft(2, '0')}',
+        plate: (item['plate_number'] ?? '').toString(),
+        checkIn: nuqatiClock(inAt),
+        checkOut: state == 'done' && outAt != null ? nuqatiClock(outAt) : '',
+        state: state,
+      ));
+    }
+    return result;
+  }
+}
+
+class NuqatiRiderAttendanceCard extends StatelessWidget {
+  const NuqatiRiderAttendanceCard({super.key, required this.language, required this.month, required this.days, required this.lines, this.loading = false, this.problem = ''});
+  final String language;
+  final String month;
+  final int days;
+  final List<NuqatiRiderLine> lines;
+  final bool loading;
+  final String problem;
+
+  String _t(String en, String ar, String ur) => language == 'ar' ? ar : (language == 'ur' ? ur : en);
+
+  @override
+  Widget build(BuildContext context) {
+    return NuqatiCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        NuqatiSectionTitle(text: _t('My attendance', 'حضوري', 'میری حاضری'), icon: Icons.event_available, trailing: month),
+        const SizedBox(height: 6),
+        if (problem.isNotEmpty)
+          Text(problem, style: const TextStyle(color: Color(0xffffb4ab), fontSize: 13))
+        else if (loading && lines.isEmpty)
+          const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: nuqatiLime)))
+        else if (lines.isEmpty)
+          Text(_t('No rides this month yet.', 'لا رحلات هذا الشهر بعد.', 'اس ماہ ابھی کوئی سفر نہیں۔'), key: const Key('rider-no-lines'), style: const TextStyle(color: Colors.white70, fontSize: 13))
+        else ...[
+          Text(_t('$days days · ${lines.length} rides', '$days يوم · ${lines.length} رحلة', '$days دن · ${lines.length} سفر'), key: const Key('rider-days'), style: const TextStyle(color: nuqatiLime, fontSize: 13, fontWeight: FontWeight.w800)),
+          for (var i = 0; i < lines.length && i < 31; i++)
+            Padding(
+              key: Key('rider-line-$i'),
+              padding: const EdgeInsets.only(top: 7),
+              child: Row(children: [
+                Expanded(flex: 5, child: Text(lines[i].day, textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white, fontSize: 13))),
+                Expanded(flex: 5, child: Text(lines[i].plate, textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 13))),
+                Expanded(
+                  flex: 6,
+                  child: Text(
+                    lines[i].state == 'on_board'
+                        ? '${lines[i].checkIn} → ${_t('now', 'الآن', 'ابھی')}'
+                        : lines[i].state == 'no_check_out'
+                            ? '${lines[i].checkIn} → ?'
+                            : '${lines[i].checkIn} → ${lines[i].checkOut}',
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(color: lines[i].state == 'no_check_out' ? const Color(0xfff6ad55) : Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ]),
+            ),
+        ],
+      ]),
+    );
+  }
+}
+
 class NuqatiMarkPainter extends CustomPainter {
   const NuqatiMarkPainter(this.color);
 
