@@ -68,5 +68,7 @@ def test_roles_named_by_steps_are_real_roles():
 
 def test_the_tour_is_remembered_per_user_and_can_be_replayed():
     assert "tourSeen(me.id)" in APP and "markTourSeen(me.id)" in APP
-    assert "data-tour=\"tour-replay\"" in APP and "setTourOpen(true)" in APP
+    # the replay lives in the account menu of the top bar since the slim shell (December 2026)
+    assert "{id:'tour',label:lang==='en'?'Tour':'جولة',icon:<Compass size={16}/>,onSelect:()=>setTourOpen(true)}" in APP
+    assert "data-tour=\"account\"" in APP
     assert "<GuidedTour" in APP

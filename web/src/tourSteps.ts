@@ -15,8 +15,8 @@ export const TOUR_STEPS: TourStep[] = [
     id: "welcome",
     title: { en: "Welcome to Nuqati", ar: "مرحباً بك في نقاطي" },
     body: {
-      en: "A short tour of where things are. You can skip it now and replay it at any time with the “Tour” button at the top.",
-      ar: "جولة قصيرة تعرّفك على أماكن الأقسام. يمكنك تخطيها الآن وإعادتها في أي وقت من زر «جولة» في الأعلى.",
+      en: "A short tour of where things are. You can skip it now and replay it at any time from your account menu at the top.",
+      ar: "جولة قصيرة تعرّفك على أماكن الأقسام. يمكنك تخطيها الآن وإعادتها في أي وقت من قائمة حسابك في الأعلى.",
     },
   },
   {
@@ -24,8 +24,8 @@ export const TOUR_STEPS: TourStep[] = [
     target: "sidebar",
     title: { en: "The side menu", ar: "القائمة الجانبية" },
     body: {
-      en: "Everything is in the side menu, in six groups: Home, Fleet, Safety, Maintenance, Reports and Administration. Click a group to open it.",
-      ar: "كل الأقسام في القائمة الجانبية ضمن ست مجموعات: الرئيسية والأسطول والسلامة والصيانة والتقارير والإدارة. اضغط على المجموعة لفتحها.",
+      en: "Everything is in the side menu, in six groups: Home, Fleet, Safety, Maintenance, Reports and Administration. Click a group to open it; the arrows at the bottom fold the menu to icons.",
+      ar: "كل الأقسام في القائمة الجانبية ضمن ست مجموعات: الرئيسية والأسطول والسلامة والصيانة والتقارير والإدارة. اضغط على المجموعة لفتحها، والسهمان في الأسفل يطويان القائمة إلى أيقونات.",
     },
   },
   {
@@ -40,11 +40,11 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "language",
-    target: "language",
+    target: "account",
     title: { en: "English or Arabic", ar: "العربية أو الإنجليزية" },
     body: {
-      en: "Switch the language here at any time. Arabic flips the whole screen to right-to-left.",
-      ar: "بدّل اللغة من هنا في أي وقت. عند اختيار العربية تنقلب الشاشة بالكامل إلى اتجاه اليمين لليسار.",
+      en: "Open your account menu to switch the language at any time. Arabic flips the whole screen to right-to-left.",
+      ar: "افتح قائمة حسابك لتبديل اللغة في أي وقت. عند اختيار العربية تنقلب الشاشة بالكامل إلى اتجاه اليمين لليسار.",
     },
   },
   {
@@ -114,20 +114,20 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "account",
-    target: "nav-admin",
+    target: "account",
     title: { en: "Your account", ar: "حسابك" },
     body: {
-      en: "In My Account you can change your password and e-mail. Where two-step sign-in is switched on, you can also add an authenticator app to protect your account.",
-      ar: "في «حسابي» يمكنك تغيير كلمة المرور والبريد الإلكتروني. وحيث يكون الدخول بخطوتين مفعّلاً يمكنك إضافة تطبيق مصادقة لحماية حسابك.",
+      en: "Your name at the top opens your account menu. In My Account you can change your password and e-mail. Where two-step sign-in is switched on, you can also add an authenticator app to protect your account.",
+      ar: "اسمك في الأعلى يفتح قائمة حسابك. في «حسابي» يمكنك تغيير كلمة المرور والبريد الإلكتروني. وحيث يكون الدخول بخطوتين مفعّلاً يمكنك إضافة تطبيق مصادقة لحماية حسابك.",
     },
   },
   {
     id: "replay",
-    target: "tour-replay",
+    target: "account",
     title: { en: "That is the tour", ar: "هذه هي الجولة" },
     body: {
-      en: "Press “Tour” in the top bar to see it again whenever you like.",
-      ar: "اضغط «جولة» في الشريط العلوي لمشاهدتها مرة أخرى متى شئت.",
+      en: "Open your account menu and choose “Tour” to see it again whenever you like.",
+      ar: "افتح قائمة حسابك واختر «جولة» لمشاهدتها مرة أخرى متى شئت.",
     },
   },
 ];
