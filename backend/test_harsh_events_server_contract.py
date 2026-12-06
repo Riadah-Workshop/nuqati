@@ -22,8 +22,12 @@ def test_the_servers_own_events_come_from_the_window_not_from_the_phones_number(
     assert "data.acceleration_ms2>=" not in body and "data.acceleration_ms2<=" not in body and "derived" not in body
     assert "measured>=cfg.harsh_accel_ms2" in body and "measured<=-cfg.harsh_brake_ms2" in body
     assert "-measured>=cfg.aggressive_brake_ms2" in body and "measured>=cfg.aggressive_accel_ms2" in body
-    # only earlier points of this trip, oldest first, plus the point being stored
-    assert "DriverLocation.recorded_at<captured).order_by(DriverLocation.recorded_at)" in body
+    # only earlier points of this trip (the last 6 s), oldest first, plus the point being stored
+    assert "if p is not row and 0<(captured-utc(p.recorded_at)).total_seconds()<=6" in body
+    # no extra read per GPS point: cornering takes its three points from the same read
+    assert body.count("select(DriverLocation).where(DriverLocation.trip_id==trip.id).order_by(DriverLocation.id.desc())") == 1
+    assert "phase4_candidates(db,trip,previous,data,captured,newest=newest[:3])" in body
+    assert "points=newest if newest is not None else" in ZONES
 
 
 def test_a_phone_braking_or_acceleration_event_is_checked_against_the_points():
