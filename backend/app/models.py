@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import CheckConstraint, Index, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
+from sqlalchemy import Boolean, CheckConstraint, Index, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -58,6 +58,14 @@ class Trip(Base):
     distance_anchor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # when the phone said the trip had ended while its points were still uploading (POST /mobile/trips/{id}/ended); NULL otherwise
     device_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # made as a passenger in someone else's car (app/passenger_trips.py): kept with its route, but no odometer, score or report
+    is_passenger: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text('false'), nullable=False)
+    passenger_set_by: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    passenger_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # when the server last received anything for the trip; a trip still uploading is not ended by the system
+    last_upload_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # ended by the server: active for more than 24 hours with nothing received for an hour
+    system_ended: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text('false'), nullable=False)
 
 class OdometerReading(Base):
     __tablename__ = "odometer_readings"

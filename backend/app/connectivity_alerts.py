@@ -168,11 +168,24 @@ def install_connection_monitor(app) -> None:
 
     def poll_forever():
         # First scan on boot; then every 60 seconds. The DB survives restarts.
+        rounds = 0
         while not _monitor_stop.is_set():
             try:
                 scan_connection_alerts()
             except Exception:
                 log.exception('NUQATI_CONNECTION_MONITOR_FAILED')
+            # About every ten minutes: end the trips left "active" for more than a day (app/passenger_trips.py).
+            rounds += 1
+            if rounds % 10 == 1:
+                try:
+                    from .db import SessionLocal
+                    from .passenger_trips import close_stale_trips
+                    with SessionLocal() as session:
+                        closed = close_stale_trips(session)
+                    if closed:
+                        log.info('NUQATI_STALE_TRIPS_ENDED count=%s', len(closed))
+                except Exception:
+                    log.exception('NUQATI_STALE_TRIPS_FAILED')
             if _monitor_stop.wait(POLL_SECONDS):
                 break
 

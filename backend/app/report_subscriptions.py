@@ -13,6 +13,7 @@ from .db import engine, get_db, SessionLocal
 from .auth import current_user, allow, limited, tenant, chosen_company
 from . import heartbeat
 from .models import User, Company, Driver, DriverMetadata, Vehicle, Trip, DrivingEvent
+from .passenger_trips import REAL_TRIP
 
 # The table report_email_subscriptions is created by an Alembic revision (backend/app/migrations).
 KINDS={'vehicle_utilization','driver_violations','driver_scores','rag'}
@@ -161,14 +162,14 @@ def generate_csv(db,p,send_at):
     matched_drivers=[d for d in drivers if matches_driver(d)]
     if p['kind']=='vehicle_utilization':
         chosen=[v for v in vehicles if p['scope_type']=='all' or (p['scope_type']=='selected' and v.id in selected) or (p['scope_type']=='site' and v.assigned_driver_id in {d.id for d in matched_drivers})]
-        trip_rows=db.scalars(select(Trip).where(Trip.company_id==cid,Trip.status=='completed',Trip.started_at>=start,Trip.started_at<end,Trip.vehicle_id.in_([v.id for v in chosen]))).all() if chosen else []
+        trip_rows=db.scalars(select(Trip).where(Trip.company_id==cid,Trip.status=='completed',REAL_TRIP,Trip.started_at>=start,Trip.started_at<end,Trip.vehicle_id.in_([v.id for v in chosen]))).all() if chosen else []
         headers=['Vehicle','Department / site','Trips','Distance (km)','Driving hours','Reporting start UTC','Reporting end UTC']
         rows=[]
         for v in chosen:
             own=[t for t in trip_rows if t.vehicle_id==v.id]
             rows.append([v.plate_number,meta.get(v.assigned_driver_id,''),len(own),round(sum(max(0,t.distance_km or 0) for t in own),2),round(sum(max(0,(t.ended_at-t.started_at).total_seconds()) for t in own if t.ended_at)/3600,2),start.isoformat(),end.isoformat()])
     else:
-        trip_rows=db.scalars(select(Trip).where(Trip.company_id==cid,Trip.status=='completed',Trip.started_at>=start,Trip.started_at<end,Trip.driver_id.in_([d.id for d in matched_drivers]))).all() if matched_drivers else []
+        trip_rows=db.scalars(select(Trip).where(Trip.company_id==cid,Trip.status=='completed',REAL_TRIP,Trip.started_at>=start,Trip.started_at<end,Trip.driver_id.in_([d.id for d in matched_drivers]))).all() if matched_drivers else []
         trip_ids=[t.id for t in trip_rows]
         ev=db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.recorded_at>=start,DrivingEvent.recorded_at<end,DrivingEvent.trip_id.in_(trip_ids))).all() if trip_ids else []
         pol=score_policy(db,cid);flex_policy=flexible_rag_policy(db,cid);speed=speed_limits_for_trips(db,cid,trip_rows)

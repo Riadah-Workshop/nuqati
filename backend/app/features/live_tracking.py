@@ -13,6 +13,7 @@ from ..api_app import app
 from ..auth import allow, current_user, scope
 from ..db import get_db
 from ..models import AppSetting, Driver, DriverLocation, DrivingEvent, Trip, User, Vehicle
+from ..passenger_trips import REAL_TRIP
 from .fleet_settings import EVENT_KINDS
 from .geofence_zones import (
     _company_for_policy,
@@ -42,7 +43,7 @@ def fleet_live_snapshot(company_id: int | None = None, minutes: int = 30,
             loc = db.scalar(select(DriverLocation).where(
                 DriverLocation.company_id == cid,
                 DriverLocation.driver_id == vehicle.assigned_driver_id,
-                DriverLocation.trip_id.in_(select(Trip.id).where(Trip.vehicle_id == vehicle.id))
+                DriverLocation.trip_id.in_(select(Trip.id).where(Trip.vehicle_id == vehicle.id, REAL_TRIP))
             ).order_by(DriverLocation.recorded_at.desc(), DriverLocation.id.desc()).limit(1))
             if loc:
                 trip = db.get(Trip, loc.trip_id)
@@ -108,7 +109,8 @@ def fleet_live_snapshot(company_id: int | None = None, minutes: int = 30,
     # A passive event is always retained for history, never promoted into live scoring.
     recent_events = list(db.scalars(select(DrivingEvent).where(
         DrivingEvent.company_id == cid, DrivingEvent.recorded_at >= since,
-        DrivingEvent.latitude.is_not(None), DrivingEvent.longitude.is_not(None)
+        DrivingEvent.latitude.is_not(None), DrivingEvent.longitude.is_not(None),
+        DrivingEvent.trip_id.not_in(select(Trip.id).where(Trip.is_passenger))
     ).order_by(DrivingEvent.recorded_at.desc()).limit(300)).all())
     may_view_passive = user.role in ('super_admin','company_admin','fleet_manager')
     events = [{'id':e.id,'type':e.event_type,'driver_id':e.driver_id,
