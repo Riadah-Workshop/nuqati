@@ -1,4 +1,4 @@
-import { ArrowUpDown, Play, Route, Search, Trash2, X } from 'lucide-react';
+import { ArrowUpDown, Play, Route, Search, Trash2, UserRound, X } from 'lucide-react';
 import RowMenu from './RowMenu';
 import { eventCountOf, formatDuration, minutesBetween, nextSort, riyadhDate, type Lang, type SortDir, type SortKey, type TripLike } from './tripDialogUi';
 import './trip-dialog.css';
@@ -25,6 +25,8 @@ type Props = {
   playDisabled: boolean;
   /** null = this person may not delete trips. */
   onDelete: ((id: number, status: string) => void) | null;
+  /** Mark a driving trip as made as a passenger (the driver forgot the button). null = this person may not. */
+  onPassenger?: ((id: number) => void) | null;
   onResetFilters: () => void;
 };
 
@@ -79,6 +81,7 @@ export default function TripsTable(props: Props) {
                 const running = trip.status === 'active';
                 const items = [
                   { id: 'open', label: t('Open details and route', 'فتح التفاصيل والمسار'), icon: <Route size={15} />, onSelect: () => props.onOpen(trip.id) },
+                  ...(props.onPassenger ? [{ id: 'passenger', label: t('Mark as a passenger trip', 'تحديد كرحلة راكب'), icon: <UserRound size={15} />, onSelect: () => props.onPassenger?.(trip.id) }] : []),
                   ...(props.onDelete && !running ? [{ id: 'delete', label: t('Delete trip', 'حذف الرحلة'), icon: <Trash2 size={15} />, danger: true, onSelect: () => props.onDelete?.(trip.id, trip.status ?? '') }] : []),
                 ];
                 return (

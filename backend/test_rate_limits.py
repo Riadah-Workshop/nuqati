@@ -236,6 +236,7 @@ EXPECTED = {
     ('POST', '/api/v1/mobile/trips/{trip_id}/sample'): 'gps_sample',
     ('POST', '/api/v1/mobile/trips/{trip_id}/samples'): 'gps_samples_bulk',
     ('POST', '/api/v1/mobile/trips/{trip_id}/ended'): 'safety_event',
+    ('POST', '/api/v1/mobile/trips/{trip_id}/passenger'): 'safety_event',
     ('POST', '/api/v1/mobile/trips/{trip_id}/safety-event'): 'safety_event',
     ('POST', '/api/v1/mobile/tracking-heartbeat'): 'heartbeat',
     ('GET', '/api/v1/fleet/report'): 'report',

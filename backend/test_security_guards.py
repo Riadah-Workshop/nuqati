@@ -174,6 +174,7 @@ AUDITED_HANDLERS = {
     "admin_reset_driver_password": "driver.password_reset",
     "driver_change_password": "account.password_changed",
     "add_user": "user.create",
+    "mark_fleet_trip_passenger": "trip.passenger_mark",  # a manager turns a trip into a passenger trip or back
     "deactivate_user": "user.deactivate",
     "edit_user": "user.update",
     "delete_user": "user.delete",
@@ -237,6 +238,7 @@ AUDIT_HELPERS = {
     "_create": "service_record.create",  # features/service_records.py: the driver's and the manager's "add a record" routes
     "_attach": "service_record.attach",  # features/service_records.py: adding the invoice or warranty card later (driver and manager)
     "make_root": "user.root_assigned",  # app/make_root.py: the server command that sets the root account
+    "close_stale_trips": "trip.system_end",  # app/passenger_trips.py: the server ends a trip left active for more than a day
 }
 
 

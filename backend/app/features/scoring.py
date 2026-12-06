@@ -13,6 +13,7 @@ from ..api_app import app
 from ..auth import allow, current_user
 from ..db import get_db
 from ..models import AppSetting, Driver, DriverLocation, DrivingEvent, Trip, User
+from ..passenger_trips import REAL_TRIP
 from ..speed_limits import speed_limit_of
 from .fleet_settings import speed_limits_for_trips
 from .geofence_zones import _company_for_policy, _setting_json
@@ -197,7 +198,7 @@ def calculate_safety_score(events, distance_km, policy, speed_threshold_kmh, db=
 def mobile_recent_trip_scores(db:Session=Depends(get_db),user:User=Depends(current_user)):
     # Read-only projection of the SAME official scoring function used by fleet reports.
     d=own_driver(db,user)
-    trips=list(db.scalars(select(Trip).where(Trip.driver_id==d.id,Trip.company_id==d.company_id,Trip.status=='completed').order_by(Trip.ended_at.desc(),Trip.id.desc()).limit(2)).all())
+    trips=list(db.scalars(select(Trip).where(Trip.driver_id==d.id,Trip.company_id==d.company_id,Trip.status=='completed',REAL_TRIP).order_by(Trip.ended_at.desc(),Trip.id.desc()).limit(2)).all())
     policy=score_policy(db,d.company_id)
     speed_limit=speed_limits_for_trips(db,d.company_id,trips)
     output=[]
@@ -247,7 +248,7 @@ def flexible_rag_reports(view:Literal['daily','summary','ytd']='summary',
     if driver_id is not None and not drivers:raise HTTPException(404,'Driver not found in company')
     from_dt=datetime.combine(start,datetime.min.time(),tzinfo=timezone.utc)
     to_dt=datetime.combine(finish+timedelta(days=1),datetime.min.time(),tzinfo=timezone.utc)
-    trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.status=='completed',Trip.started_at>=from_dt,Trip.started_at<to_dt,*([Trip.driver_id==driver_id] if driver_id is not None else []))).all())
+    trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.status=='completed',REAL_TRIP,Trip.started_at>=from_dt,Trip.started_at<to_dt,*([Trip.driver_id==driver_id] if driver_id is not None else []))).all())
     trip_ids=[t.id for t in trips]
     events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.trip_id.in_(trip_ids))).all()) if trip_ids else []
     grouped={}
@@ -280,8 +281,8 @@ def phase4_risk(period:str='weekly',company_id:int|None=None,db:Session=Depends(
     since=datetime.now(timezone.utc)-timedelta(days={'daily':1,'weekly':7,'monthly':30}[period])
     policy=score_policy(db,cid);output=[]
     for driver in db.scalars(select(Driver).where(Driver.company_id==cid)).all():
-        events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.driver_id==driver.id,DrivingEvent.recorded_at>=since,DrivingEvent.trip_id.in_(select(Trip.id).where(Trip.status=='completed')))).all())
-        trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.driver_id==driver.id,Trip.started_at>=since,Trip.status=='completed')).all())
+        events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.driver_id==driver.id,DrivingEvent.recorded_at>=since,DrivingEvent.trip_id.in_(select(Trip.id).where(Trip.status=='completed',REAL_TRIP)))).all())
+        trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.driver_id==driver.id,Trip.started_at>=since,Trip.status=='completed',REAL_TRIP)).all())
         km=sum(max(0,t.distance_km or 0) for t in trips)
         speed_limit=speed_limits_for_trips(db,cid,trips)
         result=calculate_safety_score(events,km,policy,speed_limit,db=db,trips=trips,flexible_policy=flexible_rag_policy(db,cid))

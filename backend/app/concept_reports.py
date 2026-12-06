@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from .auth import allow, current_user, scope, limited, tenant, chosen_company
 from .db import get_db
 from .models import Company, Driver, DriverLocation, DriverMetadata, DrivingEvent, Trip, User, Vehicle
+from .passenger_trips import REAL_TRIP
 from .rate_limits import limit
 from .speed_limits import speed_limit_of
 
@@ -148,7 +149,7 @@ def _dataset(db, cid, kind, start, end, driver_id, vehicle_id, deps):
     if driver_id is not None and driver_id not in drivers:raise HTTPException(404,'Driver not found in company')
     if vehicle_id is not None and vehicle_id not in vehicles:raise HTTPException(404,'Vehicle not found in company')
     sites={m.driver_id:m.site_name for m in db.scalars(select(DriverMetadata).where(DriverMetadata.driver_id.in_(list(drivers)))).all()} if drivers else {}
-    conditions=[Trip.company_id==cid,Trip.started_at>=from_dt,Trip.started_at<to_dt,Trip.status=='completed',Trip.ended_at.is_not(None)]
+    conditions=[Trip.company_id==cid,Trip.started_at>=from_dt,Trip.started_at<to_dt,Trip.status=='completed',REAL_TRIP,Trip.ended_at.is_not(None)]
     if driver_id is not None:conditions.append(Trip.driver_id==driver_id)
     if vehicle_id is not None:conditions.append(Trip.vehicle_id==vehicle_id)
     trips=list(db.scalars(select(Trip).where(*conditions).order_by(Trip.started_at,Trip.id).limit(2501)).all())
