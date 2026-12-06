@@ -1,0 +1,85 @@
+/* The slim shell (December 2026): a side menu that folds to its emoji icons, and a top bar that holds only the page title, the
+   company, Refresh and one account menu. Loaded last (main.tsx), so it wins over the older theme files without !important. */
+
+/* ---- account menu (also used on its own by the browser check, so nothing here depends on the shell) ---- */
+.nq-account{position:relative;display:inline-flex}
+.nq-account-trigger{display:inline-flex;align-items:center;gap:8px;min-height:38px;max-width:240px;padding:3px 10px 3px 4px;border-radius:999px;border:1px solid #33495a;background:#16242f;color:#eaf4fa;font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s}
+[dir="rtl"] .nq-account-trigger{padding:3px 4px 3px 10px}
+.nq-account-trigger:hover,.nq-account-trigger[aria-expanded="true"]{background:#1e3240;border-color:#7da05a}
+.nq-account-trigger:focus-visible,.nq-account-item:focus-visible{outline:2px solid #b9eb61;outline-offset:2px}
+.nq-account-badge{display:grid;place-items:center;flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#c6f275,#a5d84c);color:#0b1c30;font-size:12px;font-weight:900;letter-spacing:.02em}
+.nq-account-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nq-account-chevron{flex:0 0 auto;color:#8aa3b5;transition:transform .15s}
+.nq-account-trigger[aria-expanded="true"] .nq-account-chevron{transform:rotate(180deg)}
+.nq-account-menu{position:fixed;z-index:9000;box-sizing:border-box;width:max-content;min-width:230px;max-width:min(320px,calc(100vw - 16px));padding:6px;border-radius:14px;border:1px solid #3b566a;background:#122434;box-shadow:0 14px 40px #000b;color:#eaf4fa;font-size:13px;text-align:start}
+.nq-account-who{display:grid;gap:2px;padding:9px 12px 10px;margin-bottom:5px;border-bottom:1px solid #2f4658}
+.nq-account-who strong{font-size:14px;color:#f4fbff;overflow-wrap:anywhere}
+.nq-account-who small{color:#9db3c0;font-size:11.5px;overflow-wrap:anywhere}
+.nq-account-item{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:8px 12px;border:0;border-radius:8px;background:transparent;color:#eaf4fa;font:inherit;font-weight:650;text-align:start;cursor:pointer}
+.nq-account-item:hover,.nq-account-item:focus-visible{background:#243c52}
+.nq-account-item.separated{margin-top:5px;position:relative}
+.nq-account-item.separated::before{content:"";position:absolute;inset-inline:4px;top:-3px;height:1px;background:#2f4658}
+.nq-account-item-icon{display:inline-flex;flex:0 0 auto;color:#9fc2d5}
+@media (prefers-reduced-motion:reduce){.nq-account-trigger,.nq-account-chevron{transition:none}}
+
+/* ---- side menu ---- */
+.nq-reference-layout.nq-shell .sidebar{width:244px;padding:14px 10px 0;overflow-x:hidden;scrollbar-width:none;transition:width .18s ease}
+.nq-reference-layout.nq-shell .sidebar::-webkit-scrollbar{display:none}
+.nq-reference-layout.nq-shell .brand{padding:9px 10px;margin:0 0 10px;border-radius:13px}
+.nq-reference-layout.nq-shell .brand-logo{width:40px;height:40px;padding:3px;border-radius:9px}
+.nq-reference-layout.nq-shell .brand strong{font-size:16px}
+.nq-reference-layout.nq-shell .brand small{font-size:10px;margin-top:2px}
+.nq-reference-layout.nq-shell .nuqati-nav{gap:2px}
+.nq-reference-layout.nq-shell .nuqati-nav-group>summary{min-height:30px;padding:6px 10px;font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#7f97a8;background:transparent}
+.nq-reference-layout.nq-shell .nuqati-nav-group>summary:hover{color:#dcebf1;background:transparent}
+.nq-reference-layout.nq-shell .nuqati-nav-group .nav-item{display:flex;align-items:center;gap:10px;min-height:36px;margin:1px 2px;width:calc(100% - 4px);padding:7px 10px;font-size:13px;font-weight:650}
+.nq-reference-layout.nq-shell .nav-item .nq-nav-emoji{width:22px;min-width:22px;height:22px;font-size:16px}
+.nq-nav-fold{display:flex;align-items:center;gap:10px;width:calc(100% - 4px);min-height:36px;margin:8px 2px 0;margin-top:auto;padding:7px 10px;border:0;border-top:1px solid #23303e;border-radius:0;background:#0b121b;position:sticky;bottom:0;z-index:1;flex:0 0 auto;color:#7f97a8;font:inherit;font-size:12px;font-weight:650;text-align:start;cursor:pointer}
+.nq-nav-fold:hover{color:#dcebf1;background:#15222e}
+.nq-reference-layout.nq-shell .nuqati-nav{padding-bottom:8px}
+.nq-nav-fold:focus-visible{outline:2px solid #b9eb61;outline-offset:-2px}
+.nq-nav-fold svg{flex:0 0 auto;width:20px}
+[dir="rtl"] .nq-nav-fold svg{transform:scaleX(-1)}
+
+/* folded: a strip of icons (wide screens only; a phone keeps the menu on top of the page) */
+@media (min-width:761px){
+  .nq-reference-layout.nq-shell.nq-nav-folded .sidebar{width:64px;padding-inline:8px}
+  .nq-reference-layout.nq-shell.nq-nav-folded .brand{justify-content:center;padding:4px;margin-bottom:4px;background:transparent;border-color:transparent}
+  .nq-reference-layout.nq-shell.nq-nav-folded .brand{overflow:visible;min-height:46px}
+  .nq-reference-layout.nq-shell.nq-nav-folded .brand-logo{width:38px;height:38px}
+  .nq-reference-layout.nq-shell.nq-nav-folded .brand::before,
+  .nq-reference-layout.nq-shell.nq-nav-folded .brand>div,
+  .nq-reference-layout.nq-shell.nq-nav-folded .nq-nav-label{display:none}
+  .nq-reference-layout.nq-shell.nq-nav-folded .nq-nav-strip{display:grid;gap:1px;padding:4px 0;border-radius:0;border:0;border-top:1px solid #23303e}
+  .nq-reference-layout.nq-shell.nq-nav-folded .nq-nav-strip:first-child{border-top:0}
+  .nq-reference-layout.nq-shell.nq-nav-folded .nuqati-nav-group .nav-item,
+  .nq-reference-layout.nq-shell.nq-nav-folded .nq-nav-fold{justify-content:center;width:44px;min-height:34px;margin:0 auto;padding:0}
+  .nq-reference-layout.nq-shell.nq-nav-folded .nq-nav-fold{margin-top:auto;width:100%;min-height:40px}
+}
+@media (max-width:760px){
+  .nq-nav-fold{display:none}
+  .nq-reference-layout.nq-shell .sidebar{width:100%}
+  /* folded on a phone would hide the words with nothing to gain: show the strip as a wrapped row with its words */
+  .nq-reference-layout.nq-shell .nq-nav-strip{display:flex;flex-wrap:wrap;grid-column:span 2}
+  .nq-reference-layout.nq-shell .nq-nav-strip .nav-item{width:auto}
+}
+
+/* ---- top bar: one slim line ---- */
+.nq-reference-layout.nq-shell .topbar{min-height:54px;padding:8px 12px;margin-bottom:14px;border-radius:14px;gap:12px;flex-direction:row;align-items:center;flex-wrap:wrap}
+.nq-reference-layout.nq-shell .nuqati-page-heading{gap:10px;flex:1 1 200px}
+.nq-reference-layout.nq-shell .nuqati-page-icon{width:36px;height:36px;border-radius:10px}
+.nq-reference-layout.nq-shell .nq-page-emoji{font-size:19px}
+.nq-reference-layout.nq-shell .nuqati-page-heading h1{font-size:clamp(18px,1.6vw,22px)!important;font-weight:800;letter-spacing:0;margin:0}
+.nq-reference-layout.nq-shell .header-actions{width:auto;flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px}
+.nq-reference-layout.nq-shell .nq-global-company{padding:3px 4px 3px 10px;max-width:260px}
+[dir="rtl"].nq-reference-layout.nq-shell .nq-global-company{padding:3px 10px 3px 4px}
+.nq-reference-layout.nq-shell .nq-global-company select{min-width:140px;padding:6px 8px}
+.nq-reference-layout.nq-shell .nq-company-identity{padding:8px 11px}
+.nq-reference-layout.nq-shell .nq-icon-button{width:38px;min-width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;flex:0 0 auto}
+.nq-reference-layout.nq-shell .main{padding-top:14px}
+@media (max-width:760px){
+  .nq-reference-layout.nq-shell .topbar{padding:8px 10px}
+  .nq-reference-layout.nq-shell .header-actions{width:100%;justify-content:space-between}
+  .nq-reference-layout.nq-shell .header-actions .nq-icon-button{flex:0 0 auto}
+  .nq-reference-layout.nq-shell .nq-global-company{flex:1 1 auto;max-width:none}
+}

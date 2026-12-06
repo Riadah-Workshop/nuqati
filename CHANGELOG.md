@@ -5,6 +5,14 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: dashboard slim shell (item 1 of the dashboard redesign)
+
+Approved from `claude/nuqati-dashboard-redesign-proposal.md` (Project docs), items 1, 3 and 4; this is item 1.
+
+- **Side menu:** the emoji icons stay (owner's choice); quieter group titles, and a **Fold menu** button at the bottom that turns the menu into a strip of the emoji icons (each page keeps its name on hover and for screen readers). The choice is remembered on that computer. A phone keeps the full menu. The "Production" label is gone.
+- **Top bar:** one slim line with the page icon and title, the company (super admin: the selector; others: the name), a round **Refresh** button and one **account menu** under the user's name: My account, Tour, language, Log out. The line "Driver Performance Platform" above every title is removed, and the role is shown in words ("Super admin") instead of the code (`super_admin`).
+- The tour's steps point at the account menu and mention the fold button.
+- Nothing else changes: the same 20 pages, roles and functions. New files: `web/src/AccountMenu.tsx`, `web/src/nuqati-shell.css` (loaded last). Tests: `backend/test_web_slim_shell_contract.py`; the account menu is driven in Chrome (`web/scripts/ui-harness.jsx`: opening, keyboard, staying inside the window on desktop and phone).
 ### Fixed: TestFlight release refused with "maximum number of certificates"
 
 Release run 18 failed while signing. Every run starts on a new Mac, so Xcode had made a new signing certificate ("Created via API") on each of the 17 runs before, and Apple refused one more. A new step before signing (`ops/ios/revoke_ci_certificates.py`, through the App Store Connect API key) revokes those throwaway certificates: only ones named "Created via API" and older than two hours, never a certificate a person made. If it cannot reach Apple it only warns, and a refused archive now explains how to revoke them by hand. Tests: `backend/test_ios_revoke_certificates.py` (selection, the ES256 token checked with openssl, the workflow order).

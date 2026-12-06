@@ -7,6 +7,8 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import RowMenu from '../src/RowMenu';
 import GuidedTour from '../src/GuidedTour';
+import AccountMenu, { accountInitials } from '../src/AccountMenu';
+import '../src/nuqati-shell.css';
 import { tourStepsFor } from '../src/tourSteps';
 
 const CONTROL = window.location.hash === '#control';
@@ -141,12 +143,11 @@ async function runMenu() {
 // ---------------------------------------------------------------- scene 2: the first-login tour
 // Every target the tour can point at has a box here. "company" is left out on purpose: a step whose target is not on the page must
 // fall back to a centred card. A target the tour knows and this list does not is reported, so a new step cannot slip past unchecked.
-const PRESENT = ['sidebar', 'language', 'tour-replay', 'nav-home', 'nav-fleet', 'nav-safety', 'nav-maintenance', 'nav-reports', 'nav-admin'];
+const PRESENT = ['sidebar', 'account', 'nav-home', 'nav-fleet', 'nav-safety', 'nav-maintenance', 'nav-reports', 'nav-admin'];
 const ABSENT_ON_PURPOSE = ['company'];
 const BOXES = {
   sidebar: { left: 0, top: 0, width: 240, height: 600 },
-  language: { right: 20, top: 8, width: 90, height: 34 },
-  'tour-replay': { right: 120, top: 8, width: 80, height: 34 },
+  account: { right: 20, top: 8, width: 180, height: 38 },
   'nav-home': { left: 10, top: 60, width: 220, height: 40 },
   'nav-fleet': { left: 10, top: 120, width: 220, height: 40 },
   'nav-safety': { left: 10, top: 180, width: 220, height: 40 },
@@ -244,12 +245,58 @@ async function runTour() {
   check('tour: Esc closes it', !card() && closes === 2, `closes=${closes}`);
 }
 
-function Scenes() { return <><MenuScene /><TourScene /></>; }
+// ---------------------------------------------------------------- scene 3: the account menu of the top bar
+const accountCalls = [];
+const accountItems = [
+  { id: 'my-account', label: 'My account', onSelect: () => accountCalls.push('my-account') },
+  { id: 'tour', label: 'Tour', onSelect: () => accountCalls.push('tour') },
+  { id: 'language', label: 'العربية', onSelect: () => accountCalls.push('language') },
+  { id: 'logout', label: 'Log out', separated: true, onSelect: () => accountCalls.push('logout') },
+];
+function AccountScene() {
+  // at the far edge of a bar, as in the dashboard: the list must open inside the window on a desktop and on a phone
+  return (
+    <div id="account-bar" style={{ display: 'flex', justifyContent: 'flex-end', padding: 8, marginTop: 12 }}>
+      <AccountMenu name="Riad Ali Al-Qahtani" detail="Super admin · riad@example.com" label="Account menu" items={accountItems} />
+    </div>
+  );
+}
+async function runAccount() {
+  const trigger = () => $('#account-bar .nq-account-trigger');
+  const list = () => $('#account-bar .nq-account-menu');
+  check('account: initials of a name', accountInitials('Riad Ali Al-Qahtani') === 'RA' && accountInitials('riad') === 'RI' && accountInitials('  ') === '?' && accountInitials('محمد عبدالله') === 'مع');
+  check('account: the button shows the name and the list is closed', trigger().textContent.includes('Riad Ali Al-Qahtani') && !list() && trigger().getAttribute('aria-expanded') === 'false');
+  trigger().click(); await sleep(120);
+  check('account: a click opens the list', Boolean(list()) && trigger().getAttribute('aria-expanded') === 'true' && list().getAttribute('role') === 'menu');
+  check('account: the list shows who is signed in', list().querySelector('.nq-account-who').textContent.includes('Super admin'));
+  check('account: the list is inside the window', fits(list().getBoundingClientRect()), JSON.stringify(list().getBoundingClientRect()));
+  check('account: the list is under the button', list().getBoundingClientRect().top >= trigger().getBoundingClientRect().bottom);
+  const buttons = () => Array.from(list().querySelectorAll('button'));
+  check('account: four actions, in order', buttons().map((b) => b.dataset.item).join() === 'my-account,tour,language,logout');
+  check('account: the first action has the keyboard focus', document.activeElement === buttons()[0]);
+  press('ArrowDown'); await sleep(30);
+  check('account: ArrowDown moves to the next action', document.activeElement === buttons()[1]);
+  press('End'); await sleep(30);
+  check('account: End moves to Log out', document.activeElement === buttons()[3]);
+  press('ArrowDown'); await sleep(30);
+  check('account: ArrowDown wraps to the first action', document.activeElement === buttons()[0]);
+  press('Escape'); await sleep(60);
+  check('account: Esc closes it and gives the focus back to the button', !list() && document.activeElement === trigger());
+  trigger().click(); await sleep(120);
+  buttons()[1].click(); await sleep(60);
+  check('account: choosing an action runs it once and closes the list', accountCalls.join() === 'tour' && !list(), accountCalls.join());
+  trigger().click(); await sleep(120);
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await sleep(60);
+  check('account: a click elsewhere closes it', !list());
+  check('account: nothing else ran', accountCalls.join() === 'tour', accountCalls.join());
+}
+
+function Scenes() { return <><MenuScene /><AccountScene /><TourScene /></>; }
 
 createRoot(document.getElementById('root')).render(<Scenes />);
 (async () => {
   await sleep(200);
-  for (const [name, run] of [['menu', runMenu], ['tour', runTour]]) {
+  for (const [name, run] of [['menu', runMenu], ['account', runAccount], ['tour', runTour]]) {
     try { await run(); } catch (error) { check(`the ${name} checks ran to the end`, false, error && error.stack ? error.stack : error); }
   }
   check('no script error was raised on the page', errors.length === 0, errors.join(' | '));

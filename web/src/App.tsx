@@ -33,7 +33,8 @@ import CertificateCheck from './CertificateCheck';
 import { certificateNumberFromSearch } from './recognitionUi';
 import GeofenceVisits from './GeofenceVisits';
 import { accountAddedMessage, accountNameLabel, accountTypeHint, accountTypeLabel, accountTypeOf, addAccountLabel, countByType, countsText, createBody, isIndividual, siteRequired, type AccountType } from './accountTypeUi';
-import { Activity, CarFront, Users, Route, Gauge, Wrench, Plus, Search, RefreshCw, ShieldCheck, LogOut, Building2, UserCog, Trash2, Shield, MapPin, Clock3, ArrowUpDown, X, ChevronDown, Globe2, Compass, Pencil, Eye, Mail, UserX, Play } from 'lucide-react';
+import { Activity, CarFront, Users, Route, Gauge, Wrench, Plus, Search, RefreshCw, ShieldCheck, LogOut, Building2, UserCog, Trash2, Shield, MapPin, Clock3, ArrowUpDown, X, ChevronDown, Globe2, Compass, Pencil, Eye, Mail, UserX, Play, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import AccountMenu from './AccountMenu';
 
 const API = import.meta.env.VITE_API_BASE_URL ?? '';
 type Vehicle = {id:number; company_id:number; plate_number:string; make_model:string; year:number|null; door_number:string|null; odometer_km:number|null; assigned_driver_id?:number|null; vehicle_class:'LV'|'HV'};
@@ -41,6 +42,8 @@ type Driver = {id:number; company_id:number; full_name:string; phone:string; sta
 type Company = {id:number; name:string; account_type?:AccountType};
 // data-tour names of the six menu groups, in menu order; tourSteps.ts points at them.
 const TOUR_NAV_GROUPS=['nav-home','nav-fleet','nav-safety','nav-maintenance','nav-reports','nav-admin'] as const;
+// A role in words, for the account menu (the server's code is never shown raw).
+const ROLE_WORDS:Record<string,{en:string;ar:string}>={super_admin:{en:'Super admin',ar:'مشرف عام'},company_admin:{en:'Company admin',ar:'مدير الشركة'},fleet_manager:{en:'Fleet manager',ar:'مدير الأسطول'},representative:{en:'Representative',ar:'مندوب'},workshop_staff:{en:'Workshop staff',ar:'فريق الورشة'}};
 type Me = {id:number;email:string;full_name:string;role:string;company_id:number|null;is_root?:boolean};
 type LiveMotionFilter = 'all' | 'moving' | 'stationary';
 type LivePosition = {vehicle_id:number;plate:string;vehicle_class?:"LV"|"HV";driver_name:string|null;driver_id:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:{id:string;name:string;status:string;speed_limit_kmh?:number|null}[];latitude:number|null;longitude:number|null;accuracy_m:number|null};
@@ -184,8 +187,11 @@ export default function App() {
     }catch{return null;}
   }
   useEffect(()=>{if(!restoring)return;void resumeKeptSession().finally(()=>setRestoring(false));},[]);
-  // First-login tour: opens once per user and browser, right after the first sign-in; the Tour button replays it.
+  // First-login tour: opens once per user and browser, right after the first sign-in; “Tour” in the account menu replays it.
   const [tourOpen,setTourOpen]=useState(false);
+  // The side menu folds to a strip of icons (more room for maps and tables); the choice is kept on this computer.
+  const [navFolded,setNavFolded]=useState(()=>{try{return localStorage.getItem('nuqati.nav-folded')==='1';}catch{return false;}});
+  function toggleNav(){setNavFolded(v=>{try{localStorage.setItem('nuqati.nav-folded',v?'0':'1');}catch{/* private browsing: the choice lasts until the page is closed */}return !v;});}
   useEffect(()=>{
     if(!me||tourSeen(me.id))return;
     const timer=window.setTimeout(()=>setTourOpen(true),800);
@@ -1139,22 +1145,28 @@ export default function App() {
   // the Subscription page: the super administrator and the three manager roles (the banner is for the managers; the super administrator is never paused)
   const canSeeBilling=['super_admin','company_admin','fleet_manager','representative'].includes(me.role);
   const isCompanyManager=['company_admin','fleet_manager','representative'].includes(me.role);
-  return <div className="app-shell nuqati-design-2026 nq-reference-layout" data-page={tab} dir={lang==='ar'?'rtl':'ltr'}>
+  return <div className={`app-shell nuqati-design-2026 nq-reference-layout nq-shell${navFolded?' nq-nav-folded':''}`} data-page={tab} dir={lang==='ar'?'rtl':'ltr'}>
     <GuidedTour open={tourOpen} role={me.role} lang={lang} onClose={closeTour} onSwitchLang={switchLang}/>
     <aside className="sidebar" data-tour="sidebar"><div className="brand"><img className="brand-logo" src={logo} alt="Solutions Workshop"/><div><strong>{lang==='en'?'Nuqati':'نقاطي | Nuqati'}</strong><small>Al-Riadah Workshop</small></div></div>
       <nav className="nuqati-nav" aria-label={lang==='en'?'Main navigation':'القائمة الرئيسية'}>
       {([['overview'],['companies','vehicles','drivers','messages','handover','live-tracking','historical-tracking'],['safety','configuration','privacy-audit','recognition'],['maintenance','mobile-diagnostics','assistance'],['reports'],['users','billing','settings','my-account']] as const).map((ids,index)=>{
         const groupNames=[lang==='en'?'Home':'الرئيسية',lang==='en'?'Fleet':'الأسطول',lang==='en'?'Safety':'السلامة',lang==='en'?'Maintenance':'الصيانة',lang==='en'?'Reports':'التقارير',lang==='en'?'Administration':'الإدارة'];
-        const groupIcons=[Activity,CarFront,Shield,Wrench,Route,UserCog];
-        const GroupIcon=groupIcons[index];
         const allowed=nav.filter(n=>ids.some(id=>id===n.id)&&(n.id!=='companies'||me.role==='super_admin')&&(n.id!=='users'||canCreateUsers)&&(n.id!=='settings'||canCreateUsers)&&(n.id!=='billing'||canSeeBilling)&&((n.id!=='messages'&&n.id!=='recognition')||['super_admin','company_admin','fleet_manager'].includes(me.role)));
         if(!allowed.length)return null;
-        return <details key={index} open={ids.some(id=>id===tab)} className="nuqati-nav-group" data-tour={TOUR_NAV_GROUPS[index]}><summary><span className="nuqati-nav-group-label"><GroupIcon size={16} aria-hidden="true"/>{groupNames[index]}</span><ChevronDown size={15} className="nuqati-nav-chevron" aria-hidden="true"/></summary>{allowed.map(n=><button type="button" key={n.id} aria-current={tab===n.id?'page':undefined} className={`nav-item ${tab===n.id?'active':''}`} onClick={()=>setTab(n.id)}><span className="nq-nav-emoji" aria-hidden="true">{n.emoji}</span><span className="nq-nav-label">{n.label}</span></button>)}</details>;
+        const items=allowed.map(n=>{return <button type="button" key={n.id} aria-current={tab===n.id?'page':undefined} title={navFolded?n.label:undefined} aria-label={navFolded?n.label:undefined} className={`nav-item ${tab===n.id?'active':''}`} onClick={()=>setTab(n.id)}><span className="nq-nav-emoji" aria-hidden="true">{n.emoji}</span><span className="nq-nav-label">{n.label}</span></button>;});
+        // Folded: every page as one icon, the groups as thin dividers. Open: the six groups, as before.
+        if(navFolded)return <div key={index} className="nuqati-nav-group nq-nav-strip" role="group" aria-label={groupNames[index]} data-tour={TOUR_NAV_GROUPS[index]}>{items}</div>;
+        return <details key={index} open={ids.some(id=>id===tab)} className="nuqati-nav-group" data-tour={TOUR_NAV_GROUPS[index]}><summary><span className="nuqati-nav-group-label">{groupNames[index]}</span><ChevronDown size={15} className="nuqati-nav-chevron" aria-hidden="true"/></summary>{items}</details>;
       })}
       </nav>
-      <div className="sidebar-bottom"><ShieldCheck size={18}/><span>{lang==='en'?'Production':'الإصدار الرسمي'}</span></div>
+      <button type="button" className="nq-nav-fold" aria-pressed={navFolded} onClick={toggleNav} title={navFolded?(lang==='en'?'Open the menu':'فتح القائمة'):(lang==='en'?'Fold the menu':'طي القائمة')} aria-label={navFolded?(lang==='en'?'Open the menu':'فتح القائمة'):(lang==='en'?'Fold the menu':'طي القائمة')}>{navFolded?<ChevronsRight size={17} aria-hidden="true"/>:<ChevronsLeft size={17} aria-hidden="true"/>}<span className="nq-nav-label">{lang==='en'?'Fold menu':'طي القائمة'}</span></button>
     </aside>
-    <main className="main"><header className="topbar"><div className="nuqati-page-heading"><span className="nuqati-page-icon"><span className="nq-page-emoji" aria-hidden="true">{nav.find(n=>n.id===tab)?.emoji}</span></span><div><span className="eyebrow">{lang==='en'?'Driver Performance Platform':'منصة أداء السائقين'}</span><h1>{nav.find(n=>n.id===tab)?.label}</h1></div></div><div className="header-actions">{me.role==='super_admin'&&<label className="nuqati-top-company nq-global-company" data-tour="company"><Building2 size={16}/><span>{lang==='en'?'Active company':'الشركة الحالية'}</span><select aria-label={lang==='en'?'Active company for all pages':'الشركة الحالية لجميع الصفحات'} value={activeCompany} onChange={e=>chooseActiveCompany(e.target.value)}><option value="">{lang==='en'?'Select a company':'اختر الشركة'}</option>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}{me.role!=='super_admin'&&me.company_id&&<span className="nq-company-identity"><Building2 size={15}/>{companies.find(c=>c.id===me.company_id)?.name||''}</span>}<button type="button" className="user-chip nuqati-account-button" onClick={()=>setTab('my-account')}><UserCog size={15} aria-hidden="true"/><span>{me.full_name} · {me.role}</span></button><button type="button" className="refresh" data-tour="tour-replay" onClick={()=>setTourOpen(true)}><Compass size={16} aria-hidden="true"/>{lang==='en'?'Tour':'جولة'}</button><button type="button" className="refresh nuqati-button-language" data-tour="language" onClick={()=>switchLang(lang==='en'?'ar':'en')}><Globe2 size={16} aria-hidden="true"/>{lang==='en'?'العربية':'English'}</button><button className="refresh" onClick={()=>void load()}><RefreshCw size={16}/> {label('refresh','Refresh','تحديث')}</button><button className="refresh" onClick={logout}><LogOut size={16}/> {label('logout','Log out','خروج')}</button></div></header>
+    <main className="main"><header className="topbar"><div className="nuqati-page-heading"><span className="nuqati-page-icon" aria-hidden="true"><span className="nq-page-emoji">{nav.find(n=>n.id===tab)?.emoji}</span></span><h1>{nav.find(n=>n.id===tab)?.label}</h1></div><div className="header-actions">{me.role==='super_admin'&&<label className="nuqati-top-company nq-global-company" data-tour="company"><Building2 size={16} aria-hidden="true"/><select aria-label={lang==='en'?'Active company for all pages':'الشركة الحالية لجميع الصفحات'} value={activeCompany} onChange={e=>chooseActiveCompany(e.target.value)}><option value="">{lang==='en'?'Select a company':'اختر الشركة'}</option>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}{me.role!=='super_admin'&&me.company_id&&<span className="nq-company-identity"><Building2 size={15}/>{companies.find(c=>c.id===me.company_id)?.name||''}</span>}<button type="button" className="refresh nq-icon-button" title={label('refresh','Refresh','تحديث')} aria-label={label('refresh','Refresh','تحديث')} onClick={()=>void load()}><RefreshCw size={16} aria-hidden="true"/></button><span data-tour="account"><AccountMenu name={me.full_name} detail={`${ROLE_WORDS[me.role]?.[lang]||me.role} · ${me.email}`} label={lang==='en'?'Account menu':'قائمة الحساب'} items={[
+        {id:'my-account',label:lang==='en'?'My account':'حسابي',icon:<UserCog size={16}/>,onSelect:()=>setTab('my-account')},
+        {id:'tour',label:lang==='en'?'Tour':'جولة',icon:<Compass size={16}/>,onSelect:()=>setTourOpen(true)},
+        {id:'language',label:lang==='en'?'العربية':'English',icon:<Globe2 size={16}/>,onSelect:()=>switchLang(lang==='en'?'ar':'en')},
+        {id:'logout',label:label('logout','Log out','خروج'),icon:<LogOut size={16}/>,separated:true,onSelect:()=>void logout()},
+      ]}/></span></div></header>
       {me.role==='super_admin'&&!activeCompanyId&&tab!=='my-account'&&tab!=='settings'&&<div className="nq-context-hint" role="status"><Building2 size={17}/>{lang==='en'?'Select a company in the top bar once to use company-specific pages.':'اختر الشركة مرة واحدة من الشريط العلوي لاستخدام صفحات الشركة.'}</div>}
       {connectionAlerts.length>0&&<section className="panel" role="alert" style={{border:'1px solid #b7791f',background:'rgba(180,108,15,0.12)',padding:'14px 18px',marginBottom:16}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:10}}>
