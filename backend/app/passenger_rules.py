@@ -26,7 +26,7 @@ def odometer_change(distance_km, becomes_passenger: bool, completed: bool, later
     return -distance if becomes_passenger else distance
 
 
-def driver_may_change(trip: Trip, now=None) -> bool:
+def driver_may_change(trip, now=None) -> bool:
     """The driver's own app may change the mark while the trip runs and for a short while after it ended."""
     if trip.status == 'active':
         return True
