@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: Live Tracking vehicle panel, follow and trail (dashboard)
+
+Asked for: proposal items 5 and 6 (`claude/nuqati-live-tracking-redesign-proposal.md`).
+
+- **Vehicle panel.** Choosing a vehicle (a row or a marker) opens a panel beside the map: plate, status, driver, speed, age of the position, place (its geofence, or a link that opens the point in Google Maps), today's trips on a 24-hour line with the total trips, km and driving time, the list of today's trips, and the latest events of its trip.
+- **Actions in the panel:** Follow, Trail, History (opens Historical Tracking for this vehicle), Message (opens Messages), and request position for the roles that could already do it.
+- **Trail.** The route of the vehicle's running trip (or its last trip of today) is drawn behind it, coloured by speed (0-40, 40-80, 80-120, 120+ km/h), with the start point and a pin for each event. On by default; the Trail button hides it.
+- **Follow.** The map keeps the vehicle in the middle at every update. Moving the map by hand, choosing another vehicle or closing the panel ends it.
+- The marker's text popup is replaced by the panel; hovering a marker shows plate, status, speed and driver.
+- No server change: the panel uses the existing trip search and trip route endpoints. The route is re-read at each refresh only for the selected vehicle and only while its trip is running.
+- New: `web/src/LiveVehiclePanel.tsx`, `web/src/liveTrackingUi.ts`. Tests: `web/tests/live_tracking.test.ts`, `backend/test_web_live_vehicle_panel_contract.py`; CI draws a trail in the real map frame.
+
+To know: "Message" opens the Messages page; it does not yet pre-select the driver. The place is a geofence name or a map link, not a street address (that needs an address service).
+
 ### Changed: Live Tracking is map first (dashboard)
 
 Asked for: redesign Live Tracking after the leading tracking platforms (proposal items 1 to 4, `claude/nuqati-live-tracking-redesign-proposal.md`).
