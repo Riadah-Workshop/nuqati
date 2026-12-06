@@ -1989,6 +1989,9 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  double? displayedOdometer; double? pendingOdometerFloor; double liveTripKm=0; int? liveTripKmId; Map<String,dynamic>? smartOil; List<dynamic> careReminders=[]; bool monthlyOdometerDue=false, careBusy=false, monthlyPromptShowing=false; DateTime? careLastFetch; Timer? careRefreshTimer;
  String phone=''; int? tripEndRemaining; bool completedTrip=false; int tab=0; double speedKmh=0, accelerationKmhS=0, score=100;
  int speedingCount=0, brakingCount=0, accelerationCount=0, corneringCount=0, severeCount=0;
+ // How many times this trip the driver was warned for a call or video call while driving (evaluateCameraActivity). Shown as the
+ // sixth tile of My points; it is information only and does not change the trip points.
+ int phoneUseCount=0;
  static const EventChannel cameraActivityEvents=EventChannel('nuqati/camera_activity');
  StreamSubscription<dynamic>? cameraActivitySubscription;
  // Always on (December 2026): no switch. The speed comes from the company's settings (phase4 camera_use_speed_kmh).
@@ -2206,7 +2209,7 @@ Future<void> checkTrackingRequirements() async {
  'NUQATI · Driver':'نقاطی · ڈرائیور','A new version of Nuqati is ready':'نقاطی کا نیا ورژن تیار ہے','Restart to update':'اپ ڈیٹ کے لیے دوبارہ شروع کریں','My points':'میرے پوائنٹس','Driving':'ڈرائیونگ','Settings':'ترتیبات',
  'GPS status':'جی پی ایس کی حالت','Ready':'تیار','Check required':'جانچ ضروری','Check GPS':'جی پی ایس چیک کریں',
  'MY SAFE TRIP':'میرا محفوظ سفر','Start green. Stay safe. Earn a better score.':'محفوظ ڈرائیونگ کریں اور بہتر اسکور حاصل کریں۔',
- 'Your driving summary':'ڈرائیونگ کا خلاصہ','Speeding':'تیز رفتاری','Braking':'سخت بریک','Acceleration':'تیز ایکسلریشن','Cornering':'تیز موڑ',
+ 'Your driving summary':'ڈرائیونگ کا خلاصہ','Speeding':'تیز رفتاری','Braking':'سخت بریک','Acceleration':'تیز ایکسلریشن','Cornering':'تیز موڑ','Phone use':'فون کا استعمال',
  'YOUR DRIVING COACH':'آپ کا ڈرائیونگ کوچ','Small changes make every trip safer and more efficient.':'چھوٹی تبدیلیاں ہر سفر کو محفوظ بناتی ہیں۔',
  'Accelerate smoothly':'آہستہ رفتار بڑھائیں','Press the accelerator gently to avoid wasting fuel.':'ایندھن بچانے کے لیے ایکسلریٹر آہستہ دبائیں۔',
  'Brake early and gently':'وقت پر آہستہ بریک لگائیں','Leave more distance to reduce sudden braking and brake wear.':'اچانک بریک سے بچنے کے لیے مناسب فاصلہ رکھیں۔',
@@ -2261,7 +2264,7 @@ Future<void> checkTrackingRequirements() async {
    final id=tripId;if(id==null)return;
    try {await _secureStore.write(key:'nuqati_live_trip_score',value:jsonEncode({
      'trip_id':id,'score':score,'speeding':speedingCount,'braking':brakingCount,
-     'acceleration':accelerationCount,'cornering':corneringCount,'severe':severeCount,
+     'acceleration':accelerationCount,'cornering':corneringCount,'severe':severeCount,'phone_use':phoneUseCount,
    }));}catch(e){await nuqatiLog('LOCAL_SCORE_SAVE_FAILED',e);}
  }
  Future<void> _restoreLocalTripScore(int id) async {
@@ -2277,6 +2280,7 @@ Future<void> checkTrackingRequirements() async {
        accelerationCount=(data['acceleration'] as num?)?.toInt()??0;
        corneringCount=(data['cornering'] as num?)?.toInt()??0;
        severeCount=(data['severe'] as num?)?.toInt()??0;
+       phoneUseCount=(data['phone_use'] as num?)?.toInt()??0;
      });
    }catch(e){await nuqatiLog('LOCAL_SCORE_RESTORE_FAILED',e);}
  }
@@ -2305,6 +2309,8 @@ Future<void> checkTrackingRequirements() async {
   if(cameraBusySince==null||now.difference(cameraBusySince!).inSeconds<5)return;
   if(lastCameraObservation!=null&&now.difference(lastCameraObservation!).inMinutes<5)return;
   lastCameraObservation=now;
+  if(mounted){setState((){phoneUseCount++;});}else{phoneUseCount++;}
+  unawaited(_persistLocalTripScore());
   // Android: another app opened a camera. iPhone: a call is in progress (iOS does not tell apps about the camera).
   final warning=Platform.isIOS
    ?say('Do not use calls or video calls while driving. It is dangerous.','لا تستخدم المكالمات أو مكالمات الفيديو أثناء القيادة، فهي خطيرة.','گاڑی چلاتے ہوئے کال یا ویڈیو کال نہ کریں۔ یہ خطرناک ہے۔')
@@ -2541,13 +2547,13 @@ Future<void> checkTrackingRequirements() async {
         unawaited(syncPendingTripsOnce());
       }
       if(id!=null && previousTrip!=nuqatiNativeIdOffset+id){
-       completedTrip=false;score=100;speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;
+       completedTrip=false;score=100;speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;phoneUseCount=0;
        localTripFeedback='';officialScoreReady=false;officialRag=null;
        unawaited(_clearLocalTripScore());
        unawaited(syncPendingTripsOnce());
        unawaited(remindNotificationsAtTripStart());
       }
-      setState((){gpsReady=fresh;tripId=id==null?null:nuqatiNativeIdOffset+id;speedKmh=fresh?nativeSpeed:0.0;accelerationKmhS=id!=null?nativeAcceleration:0.0;tripEndRemaining=nativeCountdown;liveTripKmId=id==null?null:nuqatiNativeIdOffset+id;liveTripKm=id==null?0.0:((state['distance_m'] as num?)?.toDouble()??0.0)/1000;});evaluateCameraActivity(fresh?nativeSpeed:0.0);}catch(e){unawaited(nuqatiLog('NATIVE_STATUS_POLL_FAILED',e));}finally{nativeStatusPolling=false;}});scoreRefreshTimer=Timer.periodic(const Duration(seconds:5),(_){final id=tripId;if(mounted&&id!=null&&!privacyMode){unawaited(_loadSafetyCounts(id));unawaited(updateDisplayedTripNumber(id));}});careRefreshTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(refreshVehicleCare(askMonthly:false));});unawaited(_secureStore.read(key:'nuqati_pending_odometer_floor').then((v){final f=double.tryParse(v??'');if(mounted&&f!=null)setState(()=>pendingOdometerFloor=f);}));unawaited(restoreVehicleCareCache());FlutterBackgroundService().on('driverSafetyEvent').listen((data){unawaited(_onSafetyEvent(data));});FlutterBackgroundService().on('localTripEnded').listen((data){final id=(data?['trip_id'] as num?)?.toInt();if(id!=null)unawaited(showLocalTripResult(id));});FlutterBackgroundService().on('trackingError').listen((event){if(mounted)setState(()=>status='GPS tracking stopped: check location permission and settings');});FlutterBackgroundService().on('tripState').listen((event){if(false && mounted&&!privacyMode)setState((){final next=(event?['trip_id'] as num?)?.toInt();if(tripId!=null&&next==null){final endedId=tripId!;completedTrip=true;lastEndedAt=DateTime.now().toUtc();officialScoreReady=false;officialScoreBreakdown=null;WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(showLocalTripResult(endedId));});}if(next!=null&&tripId!=next){unawaited(remindNotificationsAtTripStart());completedTrip=false;score=100;localTripFeedback='';officialScoreReady=false;officialLowerBetter=false;officialScoreBreakdown=null;officialFeedback='';officialRag=null;officialPollTimer?.cancel();speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;lastLocalViolationAt=null;lastLocalHeading=null;lastLocalHeadingAt=null;unawaited(_restoreLocalTripScore(next).then((_)=>(_loadSafetyCounts(next))));}if(next!=tripId){liveTripKm=0;liveTripKmId=next;}tripId=next;tripEndRemaining=null;if(next!=null)FlutterBackgroundService().invoke('liveDistanceRequest');});});FlutterBackgroundService().on('liveDistance').listen((event){if(!mounted)return;final id=(event?['trip_id'] as num?)?.toInt();final km=(event?['km'] as num?)?.toDouble();if(id!=null&&km!=null&&id==tripId&&km>=0)setState((){liveTripKmId=id;liveTripKm=km;});});FlutterBackgroundService().on('tripCountdown').listen((event){if(mounted)setState(()=>tripEndRemaining=(event?['remaining'] as num?)?.toInt());});WidgetsBinding.instance.addObserver(this);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted){restoreLanguage();restorePrivacyState();restoreNotificationPreference();restoreCameraActivityMonitoring();unawaited(() async {await requestTrackingConsentIfNeeded();if(mounted)await restoreSavedSession();if(mounted&&token.isNotEmpty){unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());}}());}});}
+      setState((){gpsReady=fresh;tripId=id==null?null:nuqatiNativeIdOffset+id;speedKmh=fresh?nativeSpeed:0.0;accelerationKmhS=id!=null?nativeAcceleration:0.0;tripEndRemaining=nativeCountdown;liveTripKmId=id==null?null:nuqatiNativeIdOffset+id;liveTripKm=id==null?0.0:((state['distance_m'] as num?)?.toDouble()??0.0)/1000;});evaluateCameraActivity(fresh?nativeSpeed:0.0);}catch(e){unawaited(nuqatiLog('NATIVE_STATUS_POLL_FAILED',e));}finally{nativeStatusPolling=false;}});scoreRefreshTimer=Timer.periodic(const Duration(seconds:5),(_){final id=tripId;if(mounted&&id!=null&&!privacyMode){unawaited(_loadSafetyCounts(id));unawaited(updateDisplayedTripNumber(id));}});careRefreshTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(refreshVehicleCare(askMonthly:false));});unawaited(_secureStore.read(key:'nuqati_pending_odometer_floor').then((v){final f=double.tryParse(v??'');if(mounted&&f!=null)setState(()=>pendingOdometerFloor=f);}));unawaited(restoreVehicleCareCache());FlutterBackgroundService().on('driverSafetyEvent').listen((data){unawaited(_onSafetyEvent(data));});FlutterBackgroundService().on('localTripEnded').listen((data){final id=(data?['trip_id'] as num?)?.toInt();if(id!=null)unawaited(showLocalTripResult(id));});FlutterBackgroundService().on('trackingError').listen((event){if(mounted)setState(()=>status='GPS tracking stopped: check location permission and settings');});FlutterBackgroundService().on('tripState').listen((event){if(false && mounted&&!privacyMode)setState((){final next=(event?['trip_id'] as num?)?.toInt();if(tripId!=null&&next==null){final endedId=tripId!;completedTrip=true;lastEndedAt=DateTime.now().toUtc();officialScoreReady=false;officialScoreBreakdown=null;WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(showLocalTripResult(endedId));});}if(next!=null&&tripId!=next){unawaited(remindNotificationsAtTripStart());completedTrip=false;score=100;localTripFeedback='';officialScoreReady=false;officialLowerBetter=false;officialScoreBreakdown=null;officialFeedback='';officialRag=null;officialPollTimer?.cancel();speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;phoneUseCount=0;lastLocalViolationAt=null;lastLocalHeading=null;lastLocalHeadingAt=null;unawaited(_restoreLocalTripScore(next).then((_)=>(_loadSafetyCounts(next))));}if(next!=tripId){liveTripKm=0;liveTripKmId=next;}tripId=next;tripEndRemaining=null;if(next!=null)FlutterBackgroundService().invoke('liveDistanceRequest');});});FlutterBackgroundService().on('liveDistance').listen((event){if(!mounted)return;final id=(event?['trip_id'] as num?)?.toInt();final km=(event?['km'] as num?)?.toDouble();if(id!=null&&km!=null&&id==tripId&&km>=0)setState((){liveTripKmId=id;liveTripKm=km;});});FlutterBackgroundService().on('tripCountdown').listen((event){if(mounted)setState(()=>tripEndRemaining=(event?['remaining'] as num?)?.toInt());});WidgetsBinding.instance.addObserver(this);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted){restoreLanguage();restorePrivacyState();restoreNotificationPreference();restoreCameraActivityMonitoring();unawaited(() async {await requestTrackingConsentIfNeeded();if(mounted)await restoreSavedSession();if(mounted&&token.isNotEmpty){unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());}}());}});}
 
  // Asks Google Play whether a newer build exists. Called 20 seconds after the app starts, 8 seconds after it returns to the foreground
  // (the delay lets the trip state load first) and every 2 minutes while it is open; the 6-hour throttle makes most calls do nothing.
@@ -3227,7 +3233,7 @@ Future<void> checkTrackingRequirements() async {
    final db=await openTrackingDatabase();
    final id=DateTime.now().microsecondsSinceEpoch;
    await db.insert('local_trips',{'local_id':id,'remote_id':null,'started_at':DateTime.now().toUtc().toIso8601String(),'ended_at':null,...await newTripOwnership()});
-   if(mounted)setState((){liveTripKm=0;liveTripKmId=id;tripId=id;completedTrip=false;officialFeedback='';localTripFeedback='';officialRag=null;officialPollTimer?.cancel();tripEndRemaining=null;status='Trip recording locally (syncs when online)';score=100;officialScoreReady=false;officialLowerBetter=false;officialScoreBreakdown=null;speedKmh=0;accelerationKmhS=0;speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;lastLocalViolationAt=null;lastLocalHeading=null;lastLocalHeadingAt=null;unawaited(_clearLocalTripScore());alert='Safe trip started. Keep it green!';tab=0;});
+   if(mounted)setState((){liveTripKm=0;liveTripKmId=id;tripId=id;completedTrip=false;officialFeedback='';localTripFeedback='';officialRag=null;officialPollTimer?.cancel();tripEndRemaining=null;status='Trip recording locally (syncs when online)';score=100;officialScoreReady=false;officialLowerBetter=false;officialScoreBreakdown=null;speedKmh=0;accelerationKmhS=0;speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;phoneUseCount=0;lastLocalViolationAt=null;lastLocalHeading=null;lastLocalHeadingAt=null;unawaited(_clearLocalTripScore());alert='Safe trip started. Keep it green!';tab=0;});
    startLocalMonitoring();startGpsWatchdog();await startBackgroundTrip(id);
    if(mounted&&!gpsReady)setState(()=>status=tr('Trip started. Acquiring GPS outdoors; points will record when a valid fix arrives.','بدأت الرحلة. جارٍ التقاط إشارة GPS في مكان مفتوح؛ يبدأ تسجيل النقاط عند توفر موقع دقيق.'));
   }catch(e,s){await nuqatiLog('START_LOCAL_FAILED',e,s);if(mounted)setState(()=>status=friendlyError(e));}
@@ -3520,6 +3526,8 @@ Future<void> checkTrackingRequirements() async {
     compactMetric(tr('Acceleration','التسارع'),'$accelerationCount',Icons.trending_up),
     compactMetric(tr('Cornering','الانعطاف'),'$corneringCount',Icons.turn_right),
     compactMetric(tr('Excessive','شديد'),'$severeCount',Icons.priority_high),
+    // Android: video calls (another app using the camera). iPhone: any call. One word for both.
+    compactMetric(tr('Phone use','استخدام الهاتف'),'$phoneUseCount',Icons.phone_in_talk),
    ])),
    if(tripId==null&&completedTrip)const SizedBox(height:16),
    if(tripId==null&&completedTrip)Text(localizedAlert(language,'FINAL LOCAL TRIP POINTS','نقاط الرحلة المحلية النهائية','سفر کے حتمی مقامی پوائنٹس'),style:const TextStyle(color:lime,fontSize:11,fontWeight:FontWeight.bold)),

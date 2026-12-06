@@ -21,10 +21,10 @@ const screens = <Size>[
 const fontScales = <double>[0.85, 1.0, 1.15, 1.35, 1.8, 2.0];
 
 const labelSets = <String, List<String>>{
-  'en': ['Speeding', 'Braking', 'Acceleration', 'Cornering', 'Excessive'],
-  'ar': ['السرعة', 'الفرملة', 'التسارع', 'الانعطاف', 'شديد'],
-  'ur': ['رفتار', 'بریک لگانا', 'رفتار میں اضافہ', 'موڑ کاٹنا', 'شدید'],
-  'long': ['Harsh acceleration events', 'Harsh braking events', 'تجاوز السرعة المسموحة', 'Harsh cornering events', 'Excessive events today'],
+  'en': ['Speeding', 'Braking', 'Acceleration', 'Cornering', 'Excessive', 'Phone use'],
+  'ar': ['السرعة', 'الفرملة', 'التسارع', 'الانعطاف', 'شديد', 'استخدام الهاتف'],
+  'ur': ['رفتار', 'بریک لگانا', 'رفتار میں اضافہ', 'موڑ کاٹنا', 'شدید', 'فون کا استعمال'],
+  'long': ['Harsh acceleration events', 'Harsh braking events', 'تجاوز السرعة المسموحة', 'Harsh cornering events', 'Excessive events today', 'Phone use while driving today'],
 };
 
 /// Shows [child] the way the driver app does: a 18 px page padding, a 18 px panel padding, the system font scale [fontScale], and (as in
@@ -74,7 +74,7 @@ bool inside(Rect r, Offset center, double radius) =>
 
 List<Widget> tilesFor(List<String> labels, {required bool large, int? take}) {
   final shown = take == null ? labels : labels.take(take).toList();
-  const icons = <IconData>[Icons.speed, Icons.warning_amber, Icons.trending_up, Icons.turn_right, Icons.priority_high];
+  const icons = <IconData>[Icons.speed, Icons.warning_amber, Icons.trending_up, Icons.turn_right, Icons.priority_high, Icons.phone_in_talk];
   return [
     for (var i = 0; i < shown.length; i++)
       NuqatiMetricTile(
@@ -226,7 +226,7 @@ void main() {
               expectNoException(tester, '${entry.key} tiles at ${size.width.toInt()}x${size.height.toInt()}, font ${scale}x');
 
               final rects = [for (final e in find.byType(NuqatiMetricTile).evaluate()) tester.getRect(find.byWidget(e.widget))];
-              expect(rects.length, large ? 4 : 5);
+              expect(rects.length, large ? 4 : entry.value.length);
               final rows = <int, List<Rect>>{};
               for (final r in rects) {
                 expect(r.left, greaterThanOrEqualTo(0), reason: 'tile $r leaves the screen on the left');
