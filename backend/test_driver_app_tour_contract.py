@@ -15,13 +15,13 @@ def test_every_step_has_three_languages():
         assert chunk.count("[") == 2 and len(re.findall(r"'[^']+'", chunk)) == 6, chunk[:80]   # title and body, 3 languages each
 
 
-def test_shown_once_per_driver_and_never_over_the_lock_screen():
+def test_shown_once_per_driver_after_signing_in_or_opening():
     assert "String nuqatiTourSeenKey(int driverId) => 'nuqati_tour_seen_$driverId';" in TOUR
     show = MAIN[MAIN.index(' Future<void> showTourIfNew() async {'):]
     show = show[:show.index('\n }\n')]
-    assert 'biometricLocked' in show and 'nuqatiShowTourOnce(context,nuqatiSecureStorage,' in show
+    assert 'nuqatiShowTourOnce(context,nuqatiSecureStorage,' in show
     assert 'unawaited(offerBiometric(signedInIqama,signedInPassword).then((_)=>showTourIfNew()));' in MAIN, 'after the Face ID offer, not on top of it'
-    assert "setState(()=>biometricLocked=false);unawaited(showTourIfNew());" in MAIN
+    assert "unawaited(showTourIfNew());   // signed in: the app opens straight away" in MAIN
 
 
 def test_replayed_from_settings_and_built_everywhere():

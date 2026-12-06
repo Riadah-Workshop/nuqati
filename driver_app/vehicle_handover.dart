@@ -1,8 +1,8 @@
-// Vehicle receiving/returning is intentionally online-only. No offline photo
-// queue, SQLite table, secure-storage draft or speculative plate selection.
-// The system camera may create its usual OS temporary file; it is deleted
-// immediately after reading into volatile memory, and no handover is persisted
-// locally. Only a successful, authenticated server response changes the link.
+// Vehicle receiving/returning is sent online only, and only a successful, authenticated server response changes the link.
+// The progress is kept on the phone (December 2026, owner's request): the photos and answers are saved as a draft in the app's
+// private folder after every change, kept when the connection drops or sending fails, and restored when the driver opens the
+// page again (also after the app was closed). The draft is deleted once the server has the handover, after 7 days, or with
+// "Start over". The camera's temporary file is still deleted at once; each photo is still checked against the server.
 //
 // The page is one short flow, in steps: choose the vehicle, take the eight photos, say how the vehicle is, report
 // what is missing or damaged (if anything), confirm. The bar at the bottom always says what is left and holds the button.
@@ -158,8 +158,10 @@ class VehicleHandoverPage extends StatefulWidget {
 
   /// A fake camera for tests. Null = the real camera.
   final Future<Uint8List?> Function()? pickPhoto;
+  /// Where this driver's unfinished handover is kept on the phone (one folder per driver). Null = no draft (tests).
+  final Future<Directory?> Function()? draftFolder;
   const VehicleHandoverPage({super.key, required this.api, required this.language,
-    required this.accessToken, required this.canSwitchVehicle, required this.onAssignmentChanged, this.pickPhoto});
+    required this.accessToken, required this.canSwitchVehicle, required this.onAssignmentChanged, this.pickPhoto, this.draftFolder});
   @override State<VehicleHandoverPage> createState() => _VehicleHandoverPageState();
 }
 
@@ -177,6 +179,10 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
   String engine = 'normal', interior = 'normal', message = '';
   NuqatiLevel messageLevel = NuqatiLevel.soon;
   bool online = false, loading = true, submitting = false, acknowledged = false, detailsVisible = false;
+  bool draftChecked = false, draftRestored = false;
+  Directory? draftDir;
+  Timer? draftSaveTimer;
+  final Map<String, Uint8List> savedPhotos = {};
   final List<Map<String, String>> damage = [];
   final Set<String> missingItems = {};
   final Map<String, GlobalKey> stepKeys = {
@@ -209,6 +215,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
   }
   @override void initState() {
     super.initState();
+    for (final field in [odometer, warnings, notes]) { field.addListener(scheduleDraftSave); }
     unawaited(refresh());
     // Online-only polling while this screen is open. Supervisor approvals can
     // change an assignment without the driver manually pressing Refresh.
@@ -218,6 +225,8 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
   }
   @override void dispose() {
     pendingReviewTimer?.cancel();
+    // A change made in the last 0.4 s is written from a copy taken now, before the form is emptied below.
+    if (draftSaveTimer?.isActive ?? false) { draftSaveTimer!.cancel(); unawaited(writeDraft(draftSnapshot())); }
     photos.clear();
     previousPhotos.clear();
     odometer.dispose();
@@ -260,6 +269,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         if (!vehicles.any((v) => v['id'] == selectedVehicleId)) selectedVehicleId = null;
         loading = false;
       });
+      await restoreDraft();
       // Only a server-confirmed transition from a pending inspection can
       // rebind (or clear) the native recording owner on this device.
       if ((previousStatus == 'pending_receipt' || previousStatus == 'pending_return')
@@ -277,11 +287,10 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         setState(() {
           online = false;
           loading = false;
-          photos.clear();
-          notice(tr(
-            'Internet connection and backend verification are required. No inspection or plate change is available offline.',
-            'يلزم الاتصال بالإنترنت والتحقق من الخادم. لا يوجد استلام أو تسليم أو تغيير لوحة دون اتصال.',
-            'انٹرنیٹ اور سرور تصدیق لازم ہے۔ آف لائن وصولی یا واپسی ممکن نہیں۔'));
+          notice(savedLine(tr(
+            'No internet. Receiving or returning a vehicle needs a connection.',
+            'لا يوجد إنترنت. استلام المركبة أو تسليمها يحتاج إلى اتصال.',
+            'انٹرنیٹ نہیں۔ گاڑی وصول یا واپس کرنے کے لیے کنکشن ضروری ہے۔')));
         });
       }
     }
@@ -315,21 +324,19 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         photos[category] = taken;
         message = '';
       });
+      scheduleDraftSave();
     } on SocketException {
       if (mounted) {
         setState(() {
           online = false;
-          photos.clear();
-          notice(tr('Connection lost. Inspection photos were not saved. Reconnect and start again.', 'فُقد الاتصال. لم تُحفظ الصور. أعد الاتصال وابدأ من جديد.',
-              'کنکشن ٹوٹ گیا۔ تصاویر محفوظ نہیں ہوئیں۔ دوبارہ جڑیں اور نئے سرے سے شروع کریں۔'));
+          notice(savedLine(tr('Connection lost.', 'انقطع الاتصال.', 'کنکشن ٹوٹ گیا۔')));
         });
       }
     } on TimeoutException {
       if (mounted) {
         setState(() {
           online = false;
-          photos.clear();
-          notice(tr('Backend is unavailable. Photos were not saved.', 'الخادم غير متاح. لم تُحفظ الصور.', 'سرور دستیاب نہیں۔ تصاویر محفوظ نہیں ہوئیں۔'));
+          notice(savedLine(tr('The server is not answering.', 'الخادم لا يستجيب.', 'سرور جواب نہیں دے رہا۔')));
         });
       }
     } catch (e) {
@@ -337,6 +344,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     }
   }
   void clearForm() {
+    unawaited(clearDraft());
     photos.clear();
     previousPhotos.clear();
     damage.clear();
@@ -349,6 +357,125 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     acknowledged = false;
     priorInspection = null;
     detailsVisible = false;
+  }
+  // ---- the draft: progress kept on the phone until the server has the handover --------------------------------------------
+  String get draftMode => receiving ? 'receive' : 'return';
+  bool get draftEmpty => photos.isEmpty && damage.isEmpty && missingItems.isEmpty && odometer.text.trim().isEmpty
+      && warnings.text.trim().isEmpty && notes.text.trim().isEmpty;
+  /// Adds "Your progress is saved on this phone (N photos)" to a message about a lost connection.
+  String savedLine(String reason) => draftEmpty ? reason : '$reason ${tr(
+      'Your progress is saved on this phone (${photos.length} photos). Continue here when you are back online.',
+      'تقدمك محفوظ على هذا الهاتف (${photos.length} صور). أكمل من هنا عند عودة الاتصال.',
+      'آپ کی پیش رفت اس فون پر محفوظ ہے (${photos.length} تصاویر)۔ کنکشن واپس آنے پر یہیں سے جاری رکھیں۔')}';
+  Future<Directory?> draftFolder() async {
+    if (widget.draftFolder == null) return null;
+    return draftDir ??= await widget.draftFolder!();
+  }
+  void scheduleDraftSave() {
+    if (!draftChecked || submitting) return;   // nothing is saved over a draft that is still being restored
+    draftSaveTimer?.cancel();
+    draftSaveTimer = Timer(const Duration(milliseconds: 400), () => unawaited(saveDraft()));
+  }
+  /// Everything the draft holds, copied now (nothing below reads the form after an await).
+  ({Map<String, dynamic> fields, Map<String, Uint8List> photos, bool empty}) draftSnapshot() => (
+    fields: {
+      'version': 1, 'mode': draftMode, 'assignment_id': assignment?['id'], 'vehicle_id': selectedVehicleId,
+      'saved_at': DateTime.now().toUtc().toIso8601String(), 'engine': engine, 'interior': interior,
+      'odometer': odometer.text, 'warnings': warnings.text, 'notes': notes.text,
+      'missing_items': missingItems.toList(), 'damage': [for (final d in damage) Map<String, String>.from(d)], 'photos': photos.keys.toList(),
+    },
+    photos: Map<String, Uint8List>.from(photos),
+    empty: draftEmpty,
+  );
+  Future<void> saveDraft() => writeDraft(draftSnapshot());
+  Future<void> writeDraft(({Map<String, dynamic> fields, Map<String, Uint8List> photos, bool empty}) draft) async {
+    final dir = await draftFolder();
+    if (dir == null) return;
+    try {
+      if (draft.empty) { await clearDraft(); return; }
+      await dir.create(recursive: true);
+      for (final entry in draft.photos.entries) {
+        if (identical(savedPhotos[entry.key], entry.value)) continue;
+        await File('${dir.path}/${entry.key}.jpg').writeAsBytes(entry.value, flush: true);
+        savedPhotos[entry.key] = entry.value;
+      }
+      for (final key in savedPhotos.keys.where((k) => !draft.photos.containsKey(k)).toList()) {
+        savedPhotos.remove(key);
+        try { await File('${dir.path}/$key.jpg').delete(); } catch (_) {}
+      }
+      final temporary = File('${dir.path}/draft.json.tmp');
+      await temporary.writeAsString(jsonEncode(draft.fields), flush: true);
+      await temporary.rename('${dir.path}/draft.json');   // a crash while writing never leaves half a draft
+    } catch (_) { /* the form is still on the screen; the next change tries again */ }
+  }
+  Future<void> clearDraft() async {
+    draftSaveTimer?.cancel();
+    savedPhotos.clear();
+    final dir = await draftFolder();
+    if (dir == null) return;
+    try { if (await dir.exists()) await dir.delete(recursive: true); } catch (_) {}
+  }
+  /// Once, after the first good answer from the server: the unfinished handover comes back if it still fits (same direction,
+  /// same assignment for a return, the vehicle still offered, nothing waiting for approval, less than 7 days old).
+  Future<void> restoreDraft() async {
+    if (draftChecked) return;
+    try {
+      final dir = await draftFolder();
+      final file = dir == null ? null : File('${dir.path}/draft.json');
+      if (file == null || !await file.exists()) return;
+      final saved = Map<String, dynamic>.from(jsonDecode(await file.readAsString()) as Map);
+      final savedAt = DateTime.tryParse('${saved['saved_at']}');
+      final vehicleId = saved['vehicle_id'] as int?;
+      final fits = saved['version'] == 1 && saved['mode'] == draftMode && !pending
+          && (draftMode == 'receive' || saved['assignment_id'] == assignment?['id'])
+          && savedAt != null && DateTime.now().toUtc().difference(savedAt) < const Duration(days: 7)
+          && (vehicleId == null || vehicles.any((v) => v['id'] == vehicleId));
+      if (!fits) { await clearDraft(); return; }
+      final restored = <String, Uint8List>{};
+      for (final key in ((saved['photos'] as List?) ?? const []).cast<String>()) {
+        final photo = File('${dir!.path}/$key.jpg');
+        if (await photo.exists()) restored[key] = await photo.readAsBytes();
+      }
+      if (!mounted) return;
+      setState(() {
+        if (assignment == null && legacyVehicle == null && vehicleId != null) selectedVehicleId = vehicleId;
+        photos..clear()..addAll(restored);
+        savedPhotos..clear()..addAll(restored);
+        engine = '${saved['engine'] ?? 'normal'}';
+        interior = '${saved['interior'] ?? 'normal'}';
+        odometer.text = '${saved['odometer'] ?? ''}';
+        warnings.text = '${saved['warnings'] ?? ''}';
+        notes.text = '${saved['notes'] ?? ''}';
+        missingItems..clear()..addAll(((saved['missing_items'] as List?) ?? const []).cast<String>());
+        damage..clear()..addAll(((saved['damage'] as List?) ?? const []).map((d) => Map<String, String>.from(d as Map)));
+        draftRestored = true;
+        notice(tr('Continuing where you stopped: ${restored.length} photos kept.', 'متابعة من حيث توقفت: تم الاحتفاظ بـ ${restored.length} صور.',
+            'جہاں رکے تھے وہیں سے جاری: ${restored.length} تصاویر محفوظ ہیں۔'), level: NuqatiLevel.ok);
+      });
+      final next = todo().firstStep;
+      if (next != null) scrollToStep(next);
+    } catch (_) {
+      await clearDraft();
+    } finally {
+      draftChecked = true;
+    }
+  }
+  Future<void> confirmStartOver() async {
+    final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(tr('Start over?', 'البدء من جديد؟', 'نئے سرے سے شروع کریں؟')),
+      content: Text(tr('The saved photos and answers of this handover are deleted from the phone.',
+          'سيتم حذف الصور والإجابات المحفوظة لهذا الاستلام أو التسليم من الهاتف.', 'اس وصولی / واپسی کی محفوظ تصاویر اور جوابات فون سے حذف ہو جائیں گے۔')),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(tr('Keep', 'إبقاء', 'رکھیں'))),
+        FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(tr('Start over', 'البدء من جديد', 'نئے سرے سے شروع'))),
+      ],
+    ));
+    if (yes == true) await startOver();
+  }
+  Future<void> startOver() async {
+    await clearDraft();
+    if (!mounted) return;
+    setState(() { clearForm(); draftRestored = false; message = ''; });
   }
   Future<void> loadPreviousCondition() async {
     if (selectedVehicleId == null) return;
@@ -392,6 +519,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     );
     if (added == null || !mounted || damage.length >= 10) return;
     setState(() => damage.add(added));
+    scheduleDraftSave();
   }
   /// Remove a reported damage and keep the photos of the others with the right ones (the photo of the second damage becomes the first).
   void removeDamage(int index) {
@@ -407,6 +535,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       photos.removeWhere((k, v) => k.startsWith('damage_'));
       photos.addAll(moved);
     });
+    scheduleDraftSave();
   }
   HandoverTodo todo() => handoverTodo(
       vehicleId: selectedVehicleId, photoKeys: photos.keys, damageCount: damage.length, missingItems: missingItems,
@@ -470,23 +599,12 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         }
       });
     } on SocketException {
-      if (mounted) {
-        setState(() {
-          online = false;
-          photos.clear();
-          notice(tr('No internet. Nothing was saved locally. Refresh and retry.', 'لا يوجد إنترنت. لم يتم حفظ أي صور محلياً. أعد الاتصال.',
-              'انٹرنیٹ نہیں۔ مقامی طور پر کچھ محفوظ نہیں ہوا۔ تازہ کریں اور دوبارہ کوشش کریں۔'));
-        });
-      }
+      // Not sent: everything stays here and on the phone, to send again when the connection is back.
+      if (mounted) setState(() { online = false; notice(savedLine(tr('No internet. Not sent yet.', 'لا يوجد إنترنت. لم يتم الإرسال بعد.', 'انٹرنیٹ نہیں۔ ابھی بھیجا نہیں گیا۔'))); });
+      await saveDraft();
     } on TimeoutException {
-      if (mounted) {
-        setState(() {
-          online = false;
-          photos.clear();
-          notice(tr('Server timeout. Nothing was saved locally. Refresh server status before retrying.', 'انتهت مهلة الخادم. لم تُحفظ الصور محلياً. تحقق من الحالة قبل الإعادة.',
-              'سرور کی مہلت ختم۔ مقامی طور پر کچھ محفوظ نہیں ہوا۔ دوبارہ کوشش سے پہلے حالت چیک کریں۔'));
-        });
-      }
+      if (mounted) setState(() { online = false; notice(savedLine(tr('The server did not answer in time. Check the status before sending again.', 'لم يستجب الخادم في الوقت المحدد. تحقق من الحالة قبل الإرسال مجدداً.', 'سرور نے وقت پر جواب نہیں دیا۔ دوبارہ بھیجنے سے پہلے حالت دیکھیں۔'))); });
+      await saveDraft();
     } catch (e) {
       if (mounted) setState(() => notice(errorText(e)));
     } finally {
@@ -574,7 +692,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       items: vehicles.where((e) => e['available'] == true || e['id'] == selectedVehicleId)
           .map<DropdownMenuItem<int>>((v) => DropdownMenuItem<int>(value: v['id'] as int,
               child: Text('${v['plate_number']}  ·  ${v['make_model'] ?? ''}', textDirection: TextDirection.ltr, overflow: TextOverflow.ellipsis))).toList(),
-      onChanged: (value) { setState(() { selectedVehicleId = value; priorInspection = null; detailsVisible = false; photos.clear(); }); },
+      onChanged: (value) { setState(() { selectedVehicleId = value; priorInspection = null; detailsVisible = false; photos.clear(); }); scheduleDraftSave(); },
     ),
   ]);
 
@@ -634,7 +752,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     NuqatiSegmented(
       key: const Key('engine-seg'),
       labels: [for (final v in _engineValues) word(v)], selected: _engineValues.indexOf(engine),
-      onSelected: (i) => setState(() => engine = _engineValues[i]),
+      onSelected: (i) { setState(() => engine = _engineValues[i]); scheduleDraftSave(); },
     ),
     if (engine == 'warning' || engine == 'problem') ...[
       hint(tr('A photo of the engine or its warning light is required.', 'مطلوب صورة للمحرك أو لمبة التحذير.', 'انجن یا اس کی وارننگ لائٹ کی تصویر لازمی ہے۔')),
@@ -648,7 +766,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     NuqatiSegmented(
       key: const Key('interior-seg'),
       labels: [for (final v in _interiorValues) word(v)], selected: _interiorValues.indexOf(interior),
-      onSelected: (i) => setState(() => interior = _interiorValues[i]),
+      onSelected: (i) { setState(() => interior = _interiorValues[i]); scheduleDraftSave(); },
     ),
     const SizedBox(height: 18),
     label(tr('Warning lights on the dashboard', 'رسائل تحذير الطبلون', 'ڈیش بورڈ کی وارننگ لائٹس')),
@@ -704,7 +822,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         for (final item in handoverEquipment)
           NuqatiToggleChip(
             key: Key('equipment-$item'), label: word(item), selected: missingItems.contains(item),
-            onTap: submitting ? null : () => setState(() { if (missingItems.contains(item)) { missingItems.remove(item); } else { missingItems.add(item); } }),
+            onTap: submitting ? null : () { setState(() { if (missingItems.contains(item)) { missingItems.remove(item); } else { missingItems.add(item); } }); scheduleDraftSave(); },
           ),
       ]),
       if (missingItems.isNotEmpty) ...[
@@ -855,6 +973,15 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
                 child: NuqatiStatusBanner(key: const Key('handover-message'), level: messageLevel, title: message),
               ),
               if (canInspect) ...[
+                if (draftRestored) Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton.icon(
+                    key: const Key('draft-start-over'),
+                    onPressed: submitting ? null : () => unawaited(confirmStartOver()),
+                    icon: const Icon(Icons.restart_alt, color: Colors.white70, size: 18),
+                    label: Text(tr('Start over', 'البدء من جديد', 'نئے سرے سے شروع'), style: const TextStyle(color: Colors.white70)),
+                  ),
+                ),
                 if (!selectionLocked) vehicleStep(++number),
                 previousReport(),
                 photosStep(++number),

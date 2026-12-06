@@ -36,14 +36,12 @@ def test_the_phone_passcode_is_accepted_and_old_android_is_not_offered_it():
     assert "invokeMethod<int>('sdkInt')) ?? 0) < 28) return false;" in BIO
 
 
-def test_the_lock_screen_covers_the_app_but_not_the_recorder():
-    restore = part(' Future<void> restoreSavedSession() async {', '   try {\n    final me=await call(\'/api/v1/mobile/me\');')
-    assert restore.index('if(biometricEnabled&&mounted)setState(()=>biometricLocked=true);') < restore.index('await enterSavedSession(saved,offline:true);')
-    assert 'body:(biometricLocked&&token.isNotEmpty)?NuqatiBiometricLock(' in MAIN
-    assert 'bottomNavigationBar:(token.isEmpty||biometricLocked)?null:' in MAIN
-    lifecycle = part(' @override void didChangeAppLifecycleState(AppLifecycleState state){', ' @override void dispose()')
-    assert 'NuqatiBiometric.relockAfter' in lifecycle and 'unawaited(lockWithBiometric());' in lifecycle
-    assert 'static const Duration relockAfter = Duration(minutes: 5);' in BIO
+def test_signed_in_the_app_opens_by_itself_with_no_lock():
+    # Owner's choice (December 2026): Face ID / fingerprint is for signing in only.
+    for gone in ('biometricLocked', 'NuqatiBiometricLock', 'relockAfter', 'lockWithBiometric', 'unlockWithBiometric'):
+        assert gone not in MAIN and gone not in BIO, gone
+    restore = part(' Future<void> restoreSavedSession() async {', "   try {\n    final me=await call('/api/v1/mobile/me');")
+    assert 'await enterSavedSession(saved,offline:true);' in restore and 'NuqatiBiometric.authenticate' not in restore
 
 
 def test_quick_sign_in_after_the_session_ended_and_a_refused_password_is_forgotten():
@@ -55,10 +53,10 @@ def test_quick_sign_in_after_the_session_ended_and_a_refused_password_is_forgott
     assert 'NuqatiBiometric.forget' not in ended, 'a session ended by the server keeps quick sign-in'
 
 
-def test_signing_out_on_purpose_forgets_it_for_the_next_driver_of_a_shared_phone():
-    logout = part(' Future<void> logout()async{', ' // ---- Face ID / fingerprint')
-    assert 'await NuqatiBiometric.forget(nuqatiSecureStorage);' in logout
-    assert "await _secureStore.delete(key:'nuqati_last_iqama');" in logout
+def test_signing_out_keeps_face_id_sign_in_and_a_fresh_install_removes_it():
+    logout = part(' Future<void> logout()async{', ' // ---- Errors the driver can read')
+    assert 'NuqatiBiometric.forget' not in logout, 'Face ID stays available to sign in again after signing out (owner\'s choice)'
+    assert 'await refreshBiometricState();' in logout
     fresh = part('Future<void> nuqatiForgetSignInAfterReinstall() async {', 'Future<Database> openTrackingDatabase()')
     assert 'NuqatiBiometric.passwordKey' in fresh
 

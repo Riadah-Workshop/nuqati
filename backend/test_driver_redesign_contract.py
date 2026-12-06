@@ -116,11 +116,13 @@ def test_no_server_code_is_shown_to_the_driver_raw():
 
 
 def test_online_only_is_unchanged():
-    for name, source in (("handover", HANDOVER), ("maintenance", MAINTENANCE)):
-        for forbidden in ("SharedPreferences", "sqflite", "FlutterSecureStorage", "path_provider", "getApplicationDocumentsDirectory", "writeAsBytes", "writeAsString", "openWrite"):
-            assert forbidden not in source, f"{name}: {forbidden}"
+    # Maintenance stays online-only. The handover keeps an unfinished receipt or return on the phone since December 2026 (owner's
+    # request: resume after a lost connection or a closed app); see test_driver_handover_draft_contract.py.
+    for forbidden in ("SharedPreferences", "sqflite", "FlutterSecureStorage", "path_provider", "getApplicationDocumentsDirectory", "writeAsBytes", "writeAsString", "openWrite"):
+        assert forbidden not in MAINTENANCE, f"maintenance: {forbidden}"
+    for forbidden in ("SharedPreferences", "sqflite", "FlutterSecureStorage", "path_provider"):
+        assert forbidden not in HANDOVER, f"handover: {forbidden} (the draft folder is given by main.dart)"
     assert "File(file.path).delete()" in HANDOVER, "the camera's temporary file is deleted as soon as it is read"
-    assert HANDOVER.count("photos.clear()") >= 4, "photos are dropped when the connection is lost"
     assert "Cache-Control" in HANDOVER and "no-store" in HANDOVER
 
 
@@ -130,6 +132,7 @@ def test_the_handover_constructor_and_its_caller_are_unchanged():
     for name in required:
         assert f"required this.{name}" in ctor, name
     assert "this.pickPhoto" in ctor and "required this.pickPhoto" not in ctor, "the test camera is optional"
+    assert "this.draftFolder" in ctor and "required this.draftFolder" not in ctor, "the draft folder is optional (tests)"
     call = re.search(r"VehicleHandoverPage\((.*?)\)\)", MAIN, re.S)
     assert call, "main.dart builds the handover page"
     for name in required:

@@ -575,7 +575,7 @@ void main() {
       expect(find.byKey(const Key('photo-front')), findsOneWidget);
     });
 
-    testHandover('losing the connection while taking a photo drops the photos and says so', (tester, server) async {
+    testHandover('losing the connection while taking a photo keeps the photos and says so', (tester, server) async {
       await pumpHandover(tester, server);
       await tapKey(tester, 'photo-front');
       server.statusError = const SocketException('offline');
@@ -583,10 +583,10 @@ void main() {
       await tester.tap(find.byKey(const Key('photo-rear')));
       await tester.pumpAndSettle();
       expect(find.text('No connection'), findsOneWidget);
-      expect(find.byType(Image), findsNothing, reason: 'nothing is kept locally');
+      expect(find.textContaining('Your progress is saved on this phone (1 photos)'), findsOneWidget);
       server.statusError = null;
       await tapKey(tester, 'handover-retry');
-      expect(find.text('0 / 8'), findsOneWidget);
+      expect(find.text('1 / 8'), findsOneWidget, reason: 'the photo taken before the connection dropped is still there');
     });
 
     testHandover('arabic and urdu pages are right to left with their own words, on every step', (tester, server) async {
