@@ -65,6 +65,12 @@ Actions > **Release Nuqati iOS to TestFlight** > Run workflow: choose the app an
 so each upload is higher than the last (Apple rejects a repeat). The workflow builds, signs (automatically, through the API key) and uploads
 straight to App Store Connect. Nothing is stored in this public repository. If a secret is missing it stops at the first step and names it.
 
+Every run is a new Mac, so Xcode makes a new signing certificate each time ("Created via API"); its private key leaves with the runner.
+Before signing, the workflow revokes the old ones (`ops/ios/revoke_ci_certificates.py`: only "Created via API", only older than two hours,
+never a certificate a person made in Xcode). Without this the account fills up after about a dozen runs and signing fails with *"Your
+account has reached the maximum number of certificates"* (run 18, 6 December 2026). If the clean-up cannot reach Apple, revoke the old
+"Created via API" certificates by hand at developer.apple.com > Certificates, Identifiers & Profiles > Certificates.
+
 Apple then processes the build (usually 5 to 30 minutes) and it appears under App Store Connect > your app > **TestFlight**.
 
 * **Internal testers** (people with a role in your App Store Connect team, up to 100): add them to a group; no Apple review. They install

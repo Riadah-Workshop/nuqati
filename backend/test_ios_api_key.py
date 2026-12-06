@@ -146,8 +146,9 @@ def test_the_release_workflow_stores_the_key_through_the_script_and_trims_the_id
     # The script is run after the checkout, or it would not exist on the runner.
     assert text.index("uses: actions/checkout") < text.index("store_api_key.py")
     # Spaces or a line break stuck to an ID make Xcode look for the wrong file or reject the ID.
-    assert text.count('KEY_ID="${KEY_ID//[[:space:]]/}"') == 4
-    assert text.count('ISSUER_ID="${ISSUER_ID//[[:space:]]/}"') == 2 and text.count('TEAM_ID="${TEAM_ID//[[:space:]]/}"') == 2
+    # (the certificate clean-up step, added December 2026, trims KEY_ID and ISSUER_ID too)
+    assert text.count('KEY_ID="${KEY_ID//[[:space:]]/}"') == 5
+    assert text.count('ISSUER_ID="${ISSUER_ID//[[:space:]]/}"') == 3 and text.count('TEAM_ID="${TEAM_ID//[[:space:]]/}"') == 2
     # The key is read from the environment by the script, never put on a command line or echoed: the only use of its value in the
     # workflow is the "is it there" check.
     assert text.count("$API_KEY_P8") == 1 and '[ -n "$API_KEY_P8" ]' in text
