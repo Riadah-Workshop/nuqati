@@ -5,6 +5,10 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: TestFlight release refused with "maximum number of certificates"
+
+Release run 18 failed while signing. Every run starts on a new Mac, so Xcode had made a new signing certificate ("Created via API") on each of the 17 runs before, and Apple refused one more. A new step before signing (`ops/ios/revoke_ci_certificates.py`, through the App Store Connect API key) revokes those throwaway certificates: only ones named "Created via API" and older than two hours, never a certificate a person made. If it cannot reach Apple it only warns, and a refused archive now explains how to revoke them by hand. Tests: `backend/test_ios_revoke_certificates.py` (selection, the ES256 token checked with openssl, the workflow order).
+
 ### Changed: new card design for Periodic maintenance, Vehicle handover, My awards and Messages (driver app, iPhone and Android)
 
 Asked for: a more comfortable, more compact layout with modern, professional cards and better graphics on these four screens.
