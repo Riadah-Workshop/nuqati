@@ -5,6 +5,19 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: one look for every dashboard page (item 4 of the dashboard redesign)
+
+The model is Historical Tracking. New `web/src/nuqati-system.css` (loaded last, scoped to the signed-in dashboard) makes the shared building blocks the same on every page:
+
+- **Cards:** one surface, radius and padding. Historical Tracking, Live Tracking, Configuration and Geofence Location no longer sit inside an outer card: a page is a column of cards.
+- **Page title once:** the title is in the top bar, so the second copy inside the page is removed (Historical Tracking, Live Tracking, Maintenance, Privacy Audit, Workshop Requests, App Diagnostics, Configuration, Geofence Location). Their buttons stay, on one line.
+- **Section tabs:** Maintenance, Privacy Audit, Workshop Requests, App Diagnostics and Configuration used large numbered tiles; they are now one row of pill tabs, like the status tabs of Historical Tracking.
+- **Number tiles, filter bars, inputs and buttons:** one size (40 px controls, 13 px text), one tile style on Overview, Live Tracking, Historical Tracking and Reports.
+- **Tables:** one header style (small capitals), 44 px rows instead of up to 61 px, one hover colour.
+- **Empty states:** one dashed box with centred text.
+- The sign-in screen, the public certificate page and printed certificates are not touched. The three older theme files still hold each page's layout; they are not merged into one file yet, because pruning them blind could break a page. Each page's old rules can be removed when that page is redesigned.
+- Checked by running the real dashboard in Chrome with fake data (English, Arabic with the folded menu, phone width). Tests: `backend/test_web_one_style_contract.py`.
+
 ### Changed: dashboard word diet (item 3 of the dashboard redesign)
 
 - **Removed:** the sentence under page and section titles ("Explore journeys, replay GPS routes…", "Click a vehicle to open its complete editor…"), helper lines in search and filter bars, the caption under each number on Live Tracking and Historical Tracking, the small-caps line above in-page titles ("FLEET JOURNEYS", "NUQATI / FLEET SAFETY", "01 / EVENTS"), section subtitles in the company, driver, user and vehicle editors, and "Dark blue · Lime green" in the footer.

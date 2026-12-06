@@ -1,0 +1,102 @@
+/* One look for every page (December 2026, item 4 of the dashboard redesign). The model is Historical Tracking: flat cards on the page,
+   pill tabs, compact number tiles, one filter bar, one table, one empty state. Loaded last (main.tsx).
+   The older theme files still hold each page's layout; rules here only make the shared building blocks the same everywhere. */
+
+.nq-reference-layout.nq-shell{
+  --nq-s-card:#19242f; --nq-s-raised:#20313d; --nq-s-deep:#101c27; --nq-s-line:#2e4150; --nq-s-line-soft:#263745;
+  --nq-s-text:#eef6fa; --nq-s-muted:#9fb4c2; --nq-s-lime:#a5d84c; --nq-s-lime-bright:#c6f275;
+  --nq-s-radius:16px; --nq-s-radius-sm:10px; --nq-s-control:40px;
+}
+
+/* ---- 1. cards: one surface; a page is a column of cards, never a card full of cards ---- */
+.nq-reference-layout.nq-shell :is(.panel,.nuqati-chart-card,.nq-selection-toolbar,.nuqati-history-filters,.nuqati-live-filterbar,.nq-live-connection-panel,.nuqati-overview-range,.nq-config-section,.nq-config-company){
+  background:var(--nq-s-card);border:1px solid var(--nq-s-line);border-radius:var(--nq-s-radius);box-shadow:none;
+}
+.nq-reference-layout.nq-shell .panel{padding:18px;margin-bottom:14px}
+.nq-reference-layout.nq-shell :is(.nuqati-history-page,.nuqati-tracking-page,.nq-config,.nuqati-geo-page){background:transparent;border:0;padding:0!important;box-shadow:none}
+.nq-reference-layout.nq-shell .panel :is(.panel,.nq-selection-toolbar){background:var(--nq-s-raised);border-color:var(--nq-s-line-soft);border-radius:12px}
+.nq-reference-layout.nq-shell .panel-heading{padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--nq-s-line-soft)}
+.nq-reference-layout.nq-shell :is(.panel,.nuqati-chart-card,.nq-config-section) :is(h2,h3){font-size:16px;font-weight:800;letter-spacing:0;line-height:1.35;margin:0;color:var(--nq-s-text)}
+.nq-reference-layout.nq-shell .panel h4{font-size:14px;font-weight:800;color:var(--nq-s-text)}
+
+/* ---- 2. the strip at the top of a page: its controls, on one line, without a banner ---- */
+.nq-reference-layout.nq-shell :is(.nuqati-history-hero,.nuqati-tracking-heading,.nq-config-header){
+  display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;flex-wrap:wrap;min-height:0;padding:0;margin:0 0 12px;background:none;border:0;border-radius:0;box-shadow:none;
+}
+.nq-reference-layout.nq-shell .nuqati-history-hero-title:empty,
+.nq-reference-layout.nq-shell :is(.nuqati-tracking-heading,.nq-config-header)>div:empty{display:none}
+.nq-reference-layout.nq-shell .nuqati-history-hero-actions{margin-inline-start:auto}
+
+/* ---- 3. section tabs: pills in a row (Maintenance, Privacy audit, Workshop, App diagnostics, Configuration) ---- */
+.nq-reference-layout.nq-shell :is(.nq-privacy-header,.nq-organized-header){padding:0;margin:0 0 12px;background:none;border:0;border-radius:0;box-shadow:none}
+.nq-reference-layout.nq-shell :is(.nq-privacy-nav,.nq-config .nq-config-nav){
+  display:flex;flex-wrap:wrap;gap:4px;grid-template-columns:none;padding:5px;margin:0;position:static;overflow:visible;
+  background:var(--nq-s-card);border:1px solid var(--nq-s-line);border-radius:14px;
+}
+.nq-reference-layout.nq-shell :is(.nq-privacy-nav,.nq-config .nq-config-nav) button{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 1 auto;width:auto;min-height:36px;padding:6px 11px;
+  background:transparent;border:1px solid transparent;border-radius:10px;box-shadow:none;transform:none;
+  color:#c9dbe4;font:inherit;font-size:12.5px;font-weight:700;text-align:center;cursor:pointer;
+}
+.nq-reference-layout.nq-shell :is(.nq-privacy-nav,.nq-config .nq-config-nav) button>span{display:none}
+.nq-reference-layout.nq-shell :is(.nq-privacy-nav,.nq-config .nq-config-nav) button strong{font-weight:inherit;font-size:inherit;color:inherit}
+.nq-reference-layout.nq-shell :is(.nq-privacy-nav,.nq-config .nq-config-nav) button:hover{background:#203441;border-color:#3b5564;transform:none}
+.nq-reference-layout.nq-shell :is(.nq-privacy-nav button.is-active,.nq-privacy-nav button[aria-pressed="true"],.nq-config .nq-config-nav button.nq-config-active){
+  background:#2a4a3c;border-color:#9fda73;color:#dcf7c5;box-shadow:none;
+}
+.nq-reference-layout.nq-shell .nq-config-company{padding:10px 14px;margin-bottom:10px;gap:10px}
+.nq-reference-layout.nq-shell .nq-config .nq-config-nav{margin-bottom:12px}
+
+/* ---- 4. number tiles ---- */
+.nq-reference-layout.nq-shell :is(.nuqati-overview-kpis,.nuqati-live-stats,.nuqati-history-kpis){gap:10px;margin-bottom:12px}
+.nq-reference-layout.nq-shell :is(.nuqati-overview-kpis article,.nuqati-overview-insights article,.nuqati-live-stats article,.nuqati-history-kpis article,.stat-card,.nuqati-handover .handover-kpis>div){
+  display:flex;flex-direction:column;gap:6px;min-height:0;padding:13px 15px;background:var(--nq-s-card);border:1px solid var(--nq-s-line);border-radius:14px;box-shadow:none;transform:none;
+}
+.nq-reference-layout.nq-shell .nuqati-history-kpis article:first-child{background:var(--nq-s-card);border-color:var(--nq-s-line)}
+.nq-reference-layout.nq-shell :is(.nuqati-overview-kpis article,.nuqati-live-stats article,.nuqati-history-kpis article,.stat-card)>:is(span,small):first-child{
+  display:flex;align-items:center;gap:7px;font-size:12px;font-weight:650;color:var(--nq-s-muted);letter-spacing:0;
+}
+.nq-reference-layout.nq-shell :is(.nuqati-overview-kpis article,.nuqati-live-stats article,.nuqati-history-kpis article,.stat-card) strong{
+  font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--nq-s-text);
+}
+.nq-reference-layout.nq-shell .nuqati-history-kpis article strong em{font-size:13px}
+.nq-reference-layout.nq-shell :is(.nuqati-live-stats article,.nuqati-history-kpis article)>small:last-child{font-size:11px;color:#8ea6b6}
+
+/* ---- 5. filter bars and form controls: one height, one text size ---- */
+.nq-reference-layout.nq-shell :is(.nq-selection-toolbar,.nuqati-history-filters,.nuqati-live-filterbar,.nuqati-overview-range,.nuqati-filter-bar){padding:14px 16px;margin-bottom:12px;gap:12px}
+.nq-reference-layout.nq-shell :is(.nq-selection-heading strong,.nuqati-history-section-heading h3,.nuqati-live-filter-intro strong){font-size:14px;font-weight:800;color:var(--nq-s-text);margin:0}
+.nq-reference-layout.nq-shell :is(.panel,.nq-selection-toolbar,.nuqati-history-filters,.nuqati-live-filterbar,.nuqati-overview-range,.nuqati-filter-bar,.nq-config-section,.nq-config-company,.nuqati-history-hero-actions,.nuqati-live-layer-controls) :is(select,input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"])){
+  min-height:var(--nq-s-control);padding:8px 12px;border-radius:var(--nq-s-radius-sm);font-size:13px;font-weight:500;line-height:1.3;
+}
+.nq-reference-layout.nq-shell :is(.panel,.nq-selection-toolbar,.nuqati-history-filters,.nuqati-live-filterbar,.nuqati-overview-range,.nuqati-filter-bar,.nq-config-section,.nuqati-history-hero-actions) label{font-size:12px;font-weight:650;color:#b8cbd5}
+.nq-reference-layout.nq-shell :is(button.primary,button.refresh):not(.nq-icon-button){min-height:var(--nq-s-control);padding:8px 14px;border-radius:var(--nq-s-radius-sm);font-size:12.5px;font-weight:750}
+.nq-reference-layout.nq-shell .table-wrap :is(button.primary,button.refresh){min-height:32px;padding:5px 10px;font-size:12px}
+.nq-reference-layout.nq-shell :is(.nuqati-history-status-tabs button,.nuqati-live-motion-btn,.nuqati-overview-presets button){min-height:38px;padding:7px 13px;border-radius:10px;font-size:12.5px;font-weight:700}
+.nq-reference-layout.nq-shell details>summary{font-size:13px;font-weight:700}
+
+/* ---- 6. tables ---- */
+.nq-reference-layout.nq-shell .table-wrap{margin-top:12px;border:1px solid var(--nq-s-line);border-radius:12px;background:var(--nq-s-card)}
+.nq-reference-layout.nq-shell .table-wrap th{padding:10px 14px;font-size:11px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:#93aab9;background:#1d2c38;border-bottom:1px solid var(--nq-s-line);white-space:nowrap}
+.nq-reference-layout.nq-shell .table-wrap td{padding:9px 14px;font-size:13px;line-height:1.45;color:#dce9f0;border-bottom:1px solid var(--nq-s-line-soft)}
+.nq-reference-layout.nq-shell .table-wrap tbody tr:last-child td{border-bottom:0}
+.nq-reference-layout.nq-shell .table-wrap tbody tr:hover td{background:#1f303c}
+
+/* ---- 7. empty states ---- */
+.nq-reference-layout.nq-shell :is(.empty,.nq-selection-empty,.nq-config-empty){
+  display:block;text-align:center;max-width:none;padding:26px 18px;margin:12px 0 0;color:var(--nq-s-muted);font-size:13px;line-height:1.6;
+  background:var(--nq-s-deep);border:1px dashed #3a5261;border-radius:12px;
+}
+.nq-reference-layout.nq-shell .table-wrap :is(.empty,.nq-selection-empty){margin:0;border:0;border-radius:0;background:transparent}
+
+/* ---- 8. status words ---- */
+.nq-reference-layout.nq-shell :is(.status,.nuqati-status-pill){display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:750;line-height:1.5}
+
+@media (max-width:760px){
+  .nq-reference-layout.nq-shell .panel{padding:14px}
+  .nq-reference-layout.nq-shell :is(.nq-privacy-nav,.nq-config .nq-config-nav) button{flex:1 1 calc(50% - 8px)}
+}
+
+/* ---- 9. choice pills and small leftovers that were set in a larger type ---- */
+.nq-reference-layout.nq-shell .nq-class-scope button{min-height:38px;padding:7px 13px;border-radius:10px;font-size:12.5px;font-weight:700}
+.nq-reference-layout.nq-shell .nq-trips-empty span{font-size:13px}
+.nq-reference-layout.nq-shell .nq-trips-empty strong{font-size:15px}
