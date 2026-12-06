@@ -51,7 +51,7 @@ def test_markers_show_direction_plates_and_groups_and_they_glide():
                   "v.data.vehicle_id!==selectedId"):
         assert piece in MAP, piece
     # the view is fitted once and when the company or the status filter changes, not at every refresh
-    assert "var refit=!fitted||d.fitKey!==fitKey" in MAP and "fitKey={`${reportCompany}|${liveMotionFilter}`}" in APP
+    assert "var refit=!fitted||d.fitKey!==fitKey" in MAP and "fitKey={`${reportCompany}|${liveMotionFilter}|" in APP
 
 
 def test_it_refreshes_faster_but_not_for_a_hidden_tab_or_blindly_for_a_large_fleet():
