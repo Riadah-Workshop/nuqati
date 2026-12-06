@@ -36,14 +36,14 @@ def test_follow_belongs_to_one_vehicle_and_ends_when_the_map_is_moved_by_hand():
     assert "onFollowOff={()=>setLiveFollow(false)}" in APP
     assert "map.on('dragstart',function(){if(following){following=false;" in MAP and "{type:'nq-live-follow-off'}" in MAP
     assert "else if(following)map.panTo(chosen.at," in MAP
-    assert "follow:Boolean(follow&&selectedVehicleId)" in MAP and "trail:selectedVehicleId?trail:null" in MAP
+    assert "follow:Boolean(follow&&selectedVehicleId)" in MAP and "trail:selectedVehicleId&&trail?{" in MAP
 
 
 def test_the_trail_is_coloured_by_speed_and_redrawn_only_when_it_changes():
     assert "function band(kmh){return !num(kmh)||kmh<40?'#38bdf8':kmh<80?'#22a565':kmh<120?'#f59e0b':'#e11d48'}" in MAP
     assert "if(key===trailKey)return;" in MAP and "document.body.classList.toggle('has-trail',pts.length>1)" in MAP
     assert "useEffect(()=>()=>{trail.current(null);},[]);" in PANEL, "closing the panel removes the trail"
-    assert "'live: the trail is a white line, 3 coloured stretches, the start and 1 event (6 shapes)'" in CHECK
+    assert "'live: the trail is a white line, 3 coloured stretches, the start and the speeding stretch (6 shapes)'" in CHECK
 
 
 def test_the_outside_link_cannot_reach_back_into_the_dashboard():

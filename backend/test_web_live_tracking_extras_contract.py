@@ -25,7 +25,7 @@ def test_replay_moves_one_marker_by_small_messages_and_leaves_the_map_alone():
 def test_history_is_a_day_of_this_vehicle_and_the_day_is_the_saudi_one():
     assert "max={riyadhDate(Date.now())}" in PANEL and "const from=riyadhDateStart(histDate);" in PANEL
     assert "vehicle_id:String(p.vehicle_id)" in PANEL
-    assert "if(mode==='history'){trail.current(histRoute?toLiveTrail(histRoute,words):null);return;}" in PANEL
+    assert "if(mode==='history'){trail.current(histRoute?drawn(histRoute):null);return;}" in PANEL
     assert "onClick={()=>{setMode('history');onFollow(false);}}" in PANEL
 
 

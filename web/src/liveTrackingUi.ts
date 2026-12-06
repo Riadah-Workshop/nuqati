@@ -18,7 +18,7 @@ export function riyadhDayStart(now:number):number{ return Math.floor((now+RIYADH
 export function toLiveTrail(route:Route,words:EventWords,limit=800):LiveTrail{
   const every = Math.max(1,Math.ceil(route.points.length/limit));
   const points = route.points.filter((_,i)=>i%every===0||i===route.points.length-1).map(p=>[p.latitude,p.longitude,p.speed_kmh] as [number,number,number|null]);
-  return {tripId:route.trip_id,points,events:route.violations.map(v=>({...words(v.type,v.value),latitude:v.latitude,longitude:v.longitude,recorded_at:v.recorded_at}))};
+  return {tripId:route.trip_id,points,events:route.violations.map(v=>({type:v.type,...words(v.type,v.value),latitude:v.latitude,longitude:v.longitude,recorded_at:v.recorded_at}))};
 }
 
 // Where each of today's trips sits on a 24-hour line, in percent. A trip still running ends "now".

@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: each kind of violation has its own mark on the maps (dashboard)
+
+Asked for: violations on the map were all red; make them distinguishable.
+
+- **A shape and a colour per kind,** the same everywhere (`web/src/eventMarks.ts`): harsh braking a red stop sign, harsh acceleration a purple triangle with a double arrow, harsh cornering an amber diamond with a bend, geofence a teal hexagon, phone use a blue rounded square, speeding an orange speed sign. The shape differs as well as the colour, so it does not rely on colour.
+- **Severe events** ("excessive ...", a restricted zone) are a quarter larger with a ring.
+- **Speeding is road, not a pin.** On a trip's route the piece driven while speeding is drawn wide and orange (dark red when excessive) with its top speed on it. The piece is the run of route points at 95 % of the event's speed or more around the event; when the route does not show that speed there, the event keeps a pin.
+- **Crowded places:** zoomed out on Live Tracking, events on top of each other become one disc split in the colours of their kinds, with their number; a click opens it.
+- **The legend is the filter** (Live Tracking): it lists the kinds on the map with their counts; a click hides or shows a kind.
+- The same marks are in the Events list, the vehicle panel and the Historical trip map. "Speeding for 40 s" session events are no longer pinned beside their speeding event.
+- Tests: `web/tests/event_marks.test.ts`, `backend/test_web_violation_marks_contract.py`; CI draws marks, a mixed disc and a speeding stretch in the real map frames.
+
+To know: phone use has a mark but is not on the maps yet. Those events are stored apart from trip events, without a position.
+
 ### Added: Live Tracking replay, layers, nearest vehicles, events list and wall screen (dashboard)
 
 Asked for: proposal items 7, 8, 9, 11 and 12 (`claude/nuqati-live-tracking-redesign-proposal.md`). Item 10 (share link) is its own entry.

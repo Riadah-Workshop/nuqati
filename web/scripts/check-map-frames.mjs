@@ -48,19 +48,26 @@ try {
     ],
     events: [
       { id: 1, driver_id: 11, type: 'speeding', latitude: 26.305, longitude: 50.205, recorded_at: '2026-11-26T10:01:00Z', value: 130, layer: 'active' },
-      { id: 2, driver_id: 12, type: 'harsh_braking', latitude: 26.306, longitude: 50.206, recorded_at: '2026-11-26T10:02:00Z', value: 9, layer: 'passive' },
+      { id: 2, driver_id: 12, type: 'excessive_harsh_braking', latitude: 26.325, longitude: 50.215, recorded_at: '2026-11-26T10:02:00Z', value: 9, layer: 'passive' },
+      { id: 3, driver_id: 12, type: 'speeding_session', latitude: 26.326, longitude: 50.216, recorded_at: '2026-11-26T10:02:00Z', value: 40, layer: 'active' },
     ],
   };
   liveHtml = live.buildLiveMapHtml({ lang: 'en', initial: live.liveMapPayload({ ...liveData,
     positions: [position(1, 26.31, 50.2, 'moving', 11), position(2, 26.32, 50.21, 'stationary', 12), position(3, null, null, 'stale', 13)] }) });
   // Two vehicles 100 m apart and a third 300 km away: zoomed out to show all three, the two become one counted bubble.
-  liveFarHtml = live.buildLiveMapHtml({ lang: 'en', initial: live.liveMapPayload({ zones: [], events: [],
+  liveFarHtml = live.buildLiveMapHtml({ lang: 'en', initial: live.liveMapPayload({ zones: [],
+    // three events within 60 m of each other: zoomed out they are one disc split in the colours of their kinds
+    events: [{ id: 1, driver_id: 11, type: 'speeding', latitude: 26.31, longitude: 50.2, recorded_at: '2026-11-26T10:01:00Z', value: 130, layer: 'active' },
+      { id: 2, driver_id: 11, type: 'harsh_braking', latitude: 26.3102, longitude: 50.2002, recorded_at: '2026-11-26T10:01:30Z', value: 3, layer: 'active' },
+      { id: 3, driver_id: 11, type: 'harsh_braking', latitude: 26.3104, longitude: 50.2004, recorded_at: '2026-11-26T10:02:00Z', value: 3, layer: 'active' }],
     positions: [position(1, 26.31, 50.2, 'moving', 11), position(2, 26.3105, 50.2008, 'stationary', 12), position(4, 24.7, 46.7, 'moving', 14)] }) });
   // A selected vehicle with the route of its trip behind it: slow, then fast, then slow again (three coloured stretches) and one event.
   liveTrailHtml = live.buildLiveMapHtml({ lang: 'en', initial: live.liveMapPayload({ zones: [], events: [], selectedVehicleId: 1, follow: true,
     positions: [position(1, 26.31, 50.2, 'moving', 11)],
     trail: { tripId: 7, points: [[26.3, 50.19, 20], [26.302, 50.192, 30], [26.304, 50.194, 95], [26.306, 50.196, 100], [26.308, 50.198, 35], [26.31, 50.2, 30]],
-      events: [{ label: 'Speeding', detail: '100 km/h', latitude: 26.306, longitude: 50.196, recorded_at: '2026-11-26T10:01:00Z' }] } }) });
+      stretches: [{ path: [[26.304, 50.194], [26.306, 50.196]], top: 100, severe: false }],
+      events: [{ type: 'speeding', label: 'Speeding', detail: '100 km/h', latitude: 26.306, longitude: 50.196, recorded_at: '2026-11-26T10:01:00Z' },
+        { type: 'harsh_cornering', label: 'Harsh cornering', detail: '14 km/h/s', latitude: 26.308, longitude: 50.198, recorded_at: '2026-11-26T10:02:00Z' }] } }) });
   // A past trip being replayed (the blue arrow) and the point "nearest vehicles" are measured from, with plates always shown.
   liveReplayHtml = live.buildLiveMapHtml({ lang: 'en', initialReplay: { latitude: 26.305, longitude: 50.195, heading: 45 },
     initial: live.liveMapPayload({ zones: [], events: [], labels: true, pin: [26.32, 50.21], picking: true,
@@ -121,14 +128,20 @@ const vehicleMarkers = dom => count(dom, /class="[^"]*\bveh\b/g);
 const bubbles = dom => count(dom, /class="[^"]*\bcluster\b/g);
 expect('live: the map container exists', hasClass(liveDom, 'leaflet-container'));
 expect('live: 2 vehicles are markers, the one without a position is not', vehicleMarkers(liveDom) === 2, `${vehicleMarkers(liveDom)} vehicle markers`);
-expect('live: 2 geofences + 2 events are drawn (4 shapes)', paths(liveDom) === 4, `${paths(liveDom)} shapes`);
-expect('live: 2 vehicles + 2 geofence labels are the only markers, no bubble', markers(liveDom) === 4 && bubbles(liveDom) === 0, `${markers(liveDom)} markers, ${bubbles(liveDom)} bubbles`);
+const eventMarks = dom => count(dom, /class="[^"]*\bev\b[^"]*"/g);
+const eventDiscs = dom => count(dom, /class="evb"/g);
+expect('live: 2 geofences are the only shapes; events are marks now', paths(liveDom) === 2, `${paths(liveDom)} shapes`);
+expect('live: 2 events are 2 marks (the speeding-session event is not drawn), the reference one faded', eventMarks(liveDom) === 2 && count(liveDom, /class="[^"]*\bev faded\b/g) === 1, `${eventMarks(liveDom)} marks`);
+expect('live: the excessive event is the larger mark with a ring', /<svg[^>]*width="30"[^>]*viewBox="-3 -3 34 34"/.test(liveDom) && /<svg[^>]*width="24"[^>]*viewBox="0 0 28 28"/.test(liveDom));
+expect('live: 2 vehicles + 2 geofence labels + 2 event marks are the only markers, no bubble', markers(liveDom) === 6 && bubbles(liveDom) === 0 && eventDiscs(liveDom) === 0, `${markers(liveDom)} markers, ${bubbles(liveDom)} bubbles`);
 expect('live: plates are written on the markers', liveDom.includes('<span class="plate">ABC 100</span>'));
 expect('live: the legend and the fit button are there', liveDom.includes('class="legend"') && liveDom.includes('id="fit"'));
 const liveFarDom = render('live-far', liveFarHtml);
 expect('live: zoomed out, two close vehicles are one bubble with "2" and the far one stays a marker', bubbles(liveFarDom) === 1 && vehicleMarkers(liveFarDom) === 1 && /class="[^"]*\bcluster\b[^>]*><b>2<\/b>/.test(liveFarDom), `${bubbles(liveFarDom)} bubbles, ${vehicleMarkers(liveFarDom)} vehicle markers`);
+expect('live: zoomed out, three events at one place are one disc with "3" in the colours of their kinds', eventDiscs(liveFarDom) === 1 && eventMarks(liveFarDom) === 0 && /conic-gradient/.test(liveFarDom) && /class="evb"[^>]*><b>3<\/b>/.test(liveFarDom), `${eventDiscs(liveFarDom)} discs, ${eventMarks(liveFarDom)} marks`);
 const liveTrailDom = render('live-trail', liveTrailHtml);
-expect('live: the trail is a white line, 3 coloured stretches, the start and 1 event (6 shapes)', paths(liveTrailDom) === 6, `${paths(liveTrailDom)} shapes`);
+expect('live: the trail is a white line, 3 coloured stretches, the start and the speeding stretch (6 shapes)', paths(liveTrailDom) === 6, `${paths(liveTrailDom)} shapes`);
+expect('live: speeding is road with its top speed, not a pin; the cornering event is a mark', liveTrailDom.includes('<span class="spd">100</span>') && eventMarks(liveTrailDom) === 1, `${eventMarks(liveTrailDom)} marks`);
 expect('live: with a trail the speed colours are explained and the vehicle is marked as selected', hasClass(liveTrailDom, 'has-trail') && /class="[^"]*\bveh\b[^"]*\bsel\b/.test(liveTrailDom));
 expect('live: without a trail the speed colours are not shown', !hasClass(liveDom, 'has-trail'));
 const liveReplayDom = render('live-replay', liveReplayHtml);
@@ -138,7 +151,7 @@ expect('live: "plates always" shows plates at any zoom', /<body[^>]*class="[^"]*
 
 const tripDom = render('trip', tripHtml);
 expect('trip: the map container exists', hasClass(tripDom, 'leaflet-container'));
-expect('trip: route, travelled line, start, end, vehicle and event are drawn (6 shapes)', paths(tripDom) === 6, `${paths(tripDom)} shapes`);
+expect('trip: route, travelled line, start, end and vehicle are drawn (5 shapes) and the event is a mark of its kind', paths(tripDom) === 5 && count(tripDom, /class="[^"]*\bev\b[^"]*"/g) === 1, `${paths(tripDom)} shapes`);
 expect('trip: the library error message is absent', !/id="map"[^>]*>\s*Map library unavailable/.test(tripDom));
 expect('trip: the playback bar has timed data', tripDom.includes('id="playback"') && !tripDom.includes('Not enough timed points') && !/<output id="progress"[^>]*>—/.test(tripDom));
 
