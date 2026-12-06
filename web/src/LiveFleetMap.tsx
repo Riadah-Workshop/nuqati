@@ -4,20 +4,25 @@
 // bubble when zoomed out. The frame is the same kind of sandboxed `srcDoc` iframe with Leaflet inline (see leafletInline.ts).
 import { useEffect, useMemo, useRef } from 'react';
 import { leafletScriptTag, leafletStyleTag } from './leafletInline';
+import { isSessionEvent, markOf, markTable } from './eventMarks';
 
 type Zone = {id:string;name:string;latitude:number;longitude:number;radius_m:number;mode:string;vehicle_ids?:number[]|null;speed_limit_kmh?:number|null;shape?:string;polygon_points?:number[][]|null};
 type Area = {id:string;name:string;status:string;speed_limit_kmh?:number|null};
 type Position = {vehicle_id:number;plate:string;driver_name:string|null;driver_id:number|null;latitude:number|null;longitude:number|null;recorded_at:string|null;speed_kmh:number|null;accuracy_m?:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:Area[]};
-type Event = {id:number;driver_id:number;type:string;latitude:number;longitude:number;recorded_at:string;value:number;layer:'active'|'passive'};
+type Event = {id:number;driver_id:number;type:string;latitude:number;longitude:number;recorded_at:string;value:number;layer:'active'|'passive';label?:string;detail?:string};
+// What the frame gets for an event: which mark to draw (eventMarks.ts) and the words for its popup.
+type MapEvent = {latitude:number;longitude:number;recorded_at:string;mark:string;severe:boolean;label:string;detail:string;faded?:boolean};
 
 // The route of the selected vehicle's trip: [latitude, longitude, km/h] points, oldest first, and the trip's events with their wording.
-export type LiveTrail = {tripId:number;points:[number,number,number|null][];events:{label:string;detail:string;latitude:number;longitude:number;recorded_at:string}[]};
-export type LiveMapPayload = {type:'nq-live';positions:Position[];zones:Zone[];events:Event[];selectedId:number|null;fitKey:string;trail:LiveTrail|null;follow:boolean;
+// `stretches` are the pieces of road driven while speeding (eventMarks.speedingStretches): speeding is drawn as road, not as a pin.
+export type LiveTrail = {tripId:number;points:[number,number,number|null][];events:{type:string;label:string;detail:string;latitude:number;longitude:number;recorded_at:string}[];
+  stretches?:{path:[number,number][];top:number;severe:boolean}[]};
+export type LiveMapPayload = {type:'nq-live';positions:Position[];zones:Zone[];events:MapEvent[];selectedId:number|null;fitKey:string;trail:(Omit<LiveTrail,'events'>&{events:MapEvent[]})|null;follow:boolean;
   base:'streets'|'satellite';labels:boolean;picking:boolean;pin:[number,number]|null;focus:{latitude:number;longitude:number;key:string}|null};
 // Where the replayed vehicle is right now. Sent on its own, many times a second, so the rest of the map is not redrawn for it.
 export type LiveReplayPoint = {latitude:number;longitude:number;heading:number|null}|null;
 
-type MapProps = {positions:Position[];lang:'en'|'ar';zones?:Zone[];events?:Event[];selectedVehicleId?:number|null;showActive?:boolean;showPassive?:boolean;showZones?:boolean;limitEventsToPositions?:boolean;fitKey?:string;trail?:LiveTrail|null;follow?:boolean;base?:'streets'|'satellite';labels?:boolean;picking?:boolean;pin?:[number,number]|null;focus?:{latitude:number;longitude:number;key:string}|null;replay?:LiveReplayPoint;
+type MapProps = {positions:Position[];lang:'en'|'ar';zones?:Zone[];events?:Event[];selectedVehicleId?:number|null;showActive?:boolean;showPassive?:boolean;showZones?:boolean;limitEventsToPositions?:boolean;fitKey?:string;trail?:LiveTrail|null;follow?:boolean;base?:'streets'|'satellite';labels?:boolean;picking?:boolean;pin?:[number,number]|null;focus?:{latitude:number;longitude:number;key:string}|null;replay?:LiveReplayPoint;hiddenMarks?:string[];
   onSelect?:(vehicleId:number)=>void;onFollowOff?:()=>void;onPoint?:(latitude:number,longitude:number)=>void};
 
 // Satellite needs the map provider's key; without one only the street map exists.
@@ -26,11 +31,21 @@ export const liveMapHasSatellite = Boolean(import.meta.env.VITE_MAPTILER_API_KEY
 const serialize = (value:unknown)=>JSON.stringify(value).replace(/</g,'\\u003c').replace(/\u2028|\u2029/g,' ');
 
 // What the frame is told. Kept apart from the component so that CI can build a frame with data already in it.
-export function liveMapPayload({positions,zones=[],events=[],selectedVehicleId=null,showActive=true,showPassive=false,showZones=true,limitEventsToPositions=false,fitKey='',trail=null,follow=false,base='streets',labels=false,picking=false,pin=null,focus=null}:Omit<MapProps,'lang'|'onSelect'|'onFollowOff'|'onPoint'|'replay'>):LiveMapPayload{
+export function liveMapPayload({positions,zones=[],events=[],selectedVehicleId=null,showActive=true,showPassive=false,showZones=true,limitEventsToPositions=false,fitKey='',trail=null,follow=false,base='streets',labels=false,picking=false,pin=null,focus=null,hiddenMarks=[]}:Omit<MapProps,'lang'|'onSelect'|'onFollowOff'|'onPoint'|'replay'>):LiveMapPayload{
   const drivers = new Set((selectedVehicleId?positions.filter(p=>p.vehicle_id===selectedVehicleId):positions).map(p=>p.driver_id).filter((id):id is number=>id!==null));
-  return {type:'nq-live',positions,selectedId:selectedVehicleId,fitKey,trail:selectedVehicleId?trail:null,follow:Boolean(follow&&selectedVehicleId),base,labels,picking,pin,focus,
+  // An event becomes a mark of its kind. Kinds switched off in the legend are left out, and so are the "speeding for 40 s" session
+  // events, which repeat the speeding event beside them.
+  const shown=(type:string)=>!isSessionEvent(type)&&!hiddenMarks.includes(markOf(type).group);
+  const toMark=(e:{type:string;latitude:number;longitude:number;recorded_at:string;label?:string;detail?:string},faded=false):MapEvent=>{
+    const m=markOf(e.type);
+    return {latitude:e.latitude,longitude:e.longitude,recorded_at:e.recorded_at,mark:m.group,severe:m.severe,label:e.label||String(e.type).replace(/_/g,' '),detail:e.detail||'',faded};
+  };
+  const stretches=trail&&!hiddenMarks.includes('speeding')?(trail.stretches||[]):[];
+  return {type:'nq-live',positions,selectedId:selectedVehicleId,fitKey,follow:Boolean(follow&&selectedVehicleId),base,labels,picking,pin,focus,
+    // with the stretches drawn, the speeding pins on the trail would only repeat them
+    trail:selectedVehicleId&&trail?{tripId:trail.tripId,points:trail.points,stretches,events:trail.events.filter(e=>shown(e.type)&&!(stretches.length&&markOf(e.type).group==='speeding')).map(e=>toMark(e))}:null,
     zones:showZones?zones.filter(z=>!selectedVehicleId||z.vehicle_ids==null||z.vehicle_ids.includes(selectedVehicleId)):[],
-    events:events.filter(e=>(e.layer==='active'?showActive:showPassive)&&((!selectedVehicleId&&!limitEventsToPositions)||drivers.has(e.driver_id)))};
+    events:events.filter(e=>shown(e.type)&&(e.layer==='active'?showActive:showPassive)&&((!selectedVehicleId&&!limitEventsToPositions)||drivers.has(e.driver_id))).map(e=>toMark(e,e.layer!=='active'))};
 }
 
 // The whole frame as one HTML string. `initial` puts a first payload inside it (CI opens the frame on its own, with no parent page).
@@ -38,7 +53,7 @@ export function buildLiveMapHtml({lang,initial=null,initialReplay=null}:{lang:'e
   const en = lang==='en';
   const words = {status:en?'Status':'الحالة',speed:en?'Speed':'السرعة',last:en?'Last GPS':'آخر تحديث',accuracy:en?'GPS accuracy':'دقة GPS',geofence:en?'Geofence':'المنطقة',
     outside:en?'Outside assigned geofences':'خارج المناطق المحددة',boundary:en?'Boundary uncertain':'الحد غير مؤكد',moving:en?'Moving':'متحركة',stationary:en?'Stopped':'متوقفة',
-    offline:en?'Offline / uncertain':'غير متصلة / غير مؤكدة',fit:en?'Show all vehicles':'عرض كل المركبات',start:en?'Trip start':'بداية الرحلة',replay:en?'Replay':'إعادة العرض',pin:en?'Nearest vehicles are measured from here':'تُقاس أقرب المركبات من هنا',kmh:en?'km/h':'كم/س',vehicles:en?'vehicles':'مركبات',locale:en?'en-GB':'ar-SA'};
+    offline:en?'Offline / uncertain':'غير متصلة / غير مؤكدة',fit:en?'Show all vehicles':'عرض كل المركبات',start:en?'Trip start':'بداية الرحلة',speeding:en?'Speeding':'تجاوز السرعة',replay:en?'Replay':'إعادة العرض',pin:en?'Nearest vehicles are measured from here':'تُقاس أقرب المركبات من هنا',kmh:en?'km/h':'كم/س',vehicles:en?'vehicles':'مركبات',locale:en?'en-GB':'ar-SA'};
   const key = serialize(import.meta.env.VITE_MAPTILER_API_KEY||'');
   return `<!doctype html><html dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${leafletStyleTag}<style>
 html,body,#map{height:100%;width:100%;margin:0}body{font:13px system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
@@ -54,6 +69,10 @@ body.labels .veh .plate,.veh.sel .plate{display:block}
 #fit:hover{background:#f4f4f4}
 body.picking #map,body.picking .leaflet-interactive{cursor:crosshair}
 .ghost svg{display:block;filter:drop-shadow(0 1px 3px #0008)}.ghost .dot{display:block;width:16px;height:16px;margin:5px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 1px 4px #0008}
+.ev svg{display:block;filter:drop-shadow(0 1px 2px #0006)}.ev.faded{opacity:.55}
+.evb{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 5px #0007;cursor:pointer}
+.evb b{display:flex;align-items:center;justify-content:center;width:62%;height:62%;border-radius:50%;background:#fff;color:#10283d;font-size:11.5px;font-weight:800}
+.spd{display:inline-block;min-width:22px;padding:1px 4px;border-radius:11px;background:#fff;border:3px solid #ea580c;color:#10283d;font-size:11px;font-weight:800;text-align:center;line-height:16px;box-shadow:0 1px 3px #0006;white-space:nowrap}.spd.severe{border-color:#b91c1c}
 .pin{width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#2563eb;border:3px solid #fff;box-shadow:0 1px 4px #0008}
 .legend{position:absolute;bottom:22px;inset-inline-end:10px;background:#fffffff2;color:#10283d;padding:6px 9px;border-radius:8px;z-index:900;box-shadow:0 1px 5px #0004;display:flex;gap:10px;font-size:11px}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:4px}
@@ -64,7 +83,7 @@ body.picking #map,body.picking .leaflet-interactive{cursor:crosshair}
 <div class="legend"><span><i style="background:#22a565"></i>${words.moving}</span><span><i style="background:#f0a63a"></i>${words.stationary}</span><span><i style="background:#94a3b8"></i>${words.offline}</span><span class="bands"><span><b style="background:#38bdf8"></b>0–40</span><span><b style="background:#22a565"></b>40–80</span><span><b style="background:#f59e0b"></b>80–120</span><span><b style="background:#e11d48"></b>120+ ${words.kmh}</span></span></div>
 ${leafletScriptTag}<script>
 (function(){
-var T=${serialize(words)},KEY=${key},INITIAL=${serialize(initial)},REPLAY=${serialize(initialReplay?{at:[initialReplay.latitude,initialReplay.longitude],heading:initialReplay.heading}:null)};
+var T=${serialize(words)},M=${serialize(markTable(24))},KEY=${key},INITIAL=${serialize(initial)},REPLAY=${serialize(initialReplay?{at:[initialReplay.latitude,initialReplay.longitude],heading:initialReplay.heading}:null)};
 var map=L.map('map',{zoomSnap:.5}).setView([24.7,46.7],6);
 var streets=KEY?L.tileLayer('https://api.maptiler.com/maps/streets-v4/256/{z}/{x}/{y}.png?key='+encodeURIComponent(KEY),{maxZoom:19,attribution:'&copy; MapTiler &copy; OpenStreetMap'}):L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'});
 // Satellite with road names, from the same provider; only with its key.
@@ -72,7 +91,7 @@ var satellite=KEY?L.tileLayer('https://api.maptiler.com/maps/hybrid/256/{z}/{x}/
 var baseName='streets';streets.addTo(map);
 function setBase(name){if(name!=='satellite'||!satellite)name='streets';if(name===baseName)return;map.removeLayer(baseName==='satellite'?satellite:streets);baseName=name;(name==='satellite'?satellite:streets).addTo(map)}
 var zoneLayer=L.layerGroup().addTo(map),trailLayer=L.layerGroup().addTo(map),eventLayer=L.layerGroup().addTo(map),clusterLayer=L.layerGroup().addTo(map);
-var vehicles={},selectedId=null,fitKey=null,fitted=false,trailKey='',following=false,alwaysLabels=false,picking=false,pinMarker=null,pinKey='',focusKey='',ghost=null,ghostSeen=false;
+var vehicles={},selectedId=null,fitKey=null,fitted=false,trailKey='',following=false,alwaysLabels=false,picking=false,pinMarker=null,pinKey='',focusKey='',ghost=null,ghostSeen=false,eventItems=[];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function num(v){return typeof v==='number'&&isFinite(v)}
 function fmtDate(s){if(!s)return '—';try{return new Date(s).toLocaleString(T.locale,{timeZone:'Asia/Riyadh'})}catch(e){return String(s)}}
@@ -96,7 +115,7 @@ function glide(v,from,to,metres){
 // Zoomed out, vehicles that would sit on top of each other (the same 64-pixel square) are shown as one bubble with their number;
 // the small green number is how many of them are moving. The selected vehicle is never hidden in a bubble.
 function layout(){
-  clusterLayer.clearLayers();
+  clusterLayer.clearLayers();layoutEvents();
   var z=map.getZoom(),ids=Object.keys(vehicles),cells={},grouping=z<13;
   document.body.classList.toggle('labels',alwaysLabels||z>=14);
   ids.forEach(function(id){var v=vehicles[id];v.cell=null;
@@ -120,17 +139,33 @@ function drawZones(zones){
     zoneLayer.addLayer(shape.bindPopup('<b>'+esc(z.name)+'</b>'+(num(z.speed_limit_kmh)?'<br>'+Math.round(z.speed_limit_kmh)+' km/h':'')));
     zoneLayer.addLayer(L.marker(center,{interactive:false,keyboard:false,icon:L.divIcon({className:'',html:'<span class="zone-name">'+esc(z.name)+'</span>'})}))});
 }
-function drawEvents(events){
+// An event is drawn as the mark of its kind (a stop sign for braking, a triangle for acceleration ...; eventMarks.ts). Zoomed out,
+// events that would sit on top of each other become one disc split in the colours of their kinds, with their number in the middle.
+function markIcon(e){var m=M[e.mark]||M.other,size=e.severe?m.severeSize:m.size;
+  return L.divIcon({className:'ev'+(e.faded?' faded':''),html:e.severe?m.severe:m.normal,iconSize:[size,size],iconAnchor:[size/2,size/2],popupAnchor:[0,-size/2]})}
+function eventPopup(e){return '<b>'+esc(e.label)+'</b>'+(e.detail?'<br>'+esc(e.detail):'')+'<br>'+esc(fmtDate(e.recorded_at))}
+function drawEvents(events){eventItems=events.filter(function(e){return num(e.latitude)&&num(e.longitude)});layoutEvents()}
+function layoutEvents(){
   eventLayer.clearLayers();
-  events.forEach(function(e){if(!num(e.latitude)||!num(e.longitude))return;var color=e.layer==='active'?'#e65d50':'#64748b';
-    eventLayer.addLayer(L.circleMarker([e.latitude,e.longitude],{radius:5,color:color,weight:2,fillColor:color,fillOpacity:.85}).bindPopup('<b>'+esc(String(e.type).replace(/_/g,' '))+'</b><br>'+esc(fmtDate(e.recorded_at))+'<br>'+esc(e.value)))});
+  var z=map.getZoom(),cells={},order=[];
+  eventItems.forEach(function(e){var key='one:'+order.length;
+    if(z<15){var pt=map.project([e.latitude,e.longitude],z);key=Math.floor(pt.x/46)+':'+Math.floor(pt.y/46)}
+    if(!cells[key]){cells[key]=[];order.push(key)}cells[key].push(e)});
+  order.forEach(function(key){var group=cells[key];
+    if(group.length===1){var e=group[0];eventLayer.addLayer(L.marker([e.latitude,e.longitude],{keyboard:false,zIndexOffset:300,icon:markIcon(e)}).bindPopup(eventPopup(e)));return}
+    var lat=0,lng=0,by={},kinds=[];group.forEach(function(e){lat+=e.latitude;lng+=e.longitude;if(!by[e.mark]){by[e.mark]=0;kinds.push(e.mark)}by[e.mark]++});
+    var from=0,parts=kinds.map(function(k){var to=from+by[k]/group.length*100,part=(M[k]||M.other).color+' '+from.toFixed(1)+'% '+to.toFixed(1)+'%';from=to;return part});
+    var size=group.length>=10?40:34;
+    var bubble=L.marker([lat/group.length,lng/group.length],{keyboard:false,zIndexOffset:300,icon:L.divIcon({className:'',html:'<div class="evb" style="width:'+size+'px;height:'+size+'px;background:conic-gradient('+parts.join(',')+')"><b>'+group.length+'</b></div>',iconSize:[size,size],iconAnchor:[size/2,size/2]})});
+    bubble.on('click',function(){map.fitBounds(L.latLngBounds(group.map(function(e){return [e.latitude,e.longitude]})).pad(.5),{maxZoom:17})});
+    eventLayer.addLayer(bubble)});
 }
 // The selected vehicle's trip behind it: a white line with the route on top, coloured by the speed at each stretch, the place the
 // trip started and a pin for each event. Redrawn only when the trip or its number of points changes.
 function band(kmh){return !num(kmh)||kmh<40?'#38bdf8':kmh<80?'#22a565':kmh<120?'#f59e0b':'#e11d48'}
 function drawTrail(trail){
   var pts=trail&&Array.isArray(trail.points)?trail.points.filter(function(p){return num(p[0])&&num(p[1])}):[];
-  var key=pts.length?trail.tripId+':'+pts.length+':'+(trail.events||[]).length:'';
+  var key=pts.length?trail.tripId+':'+pts.length+':'+(trail.events||[]).length+':'+(trail.stretches||[]).length:'';
   if(key===trailKey)return;trailKey=key;trailLayer.clearLayers();document.body.classList.toggle('has-trail',pts.length>1);
   if(pts.length<2)return;
   trailLayer.addLayer(L.polyline(pts.map(function(p){return [p[0],p[1]]}),{color:'#fff',weight:8,opacity:.9,interactive:false}));
@@ -140,8 +175,13 @@ function drawTrail(trail){
     run.push([pts[i][0],pts[i][1]])}
   trailLayer.addLayer(L.polyline(run,{color:colour,weight:4,opacity:1,interactive:false}));
   trailLayer.addLayer(L.circleMarker([pts[0][0],pts[0][1]],{radius:6,color:'#fff',weight:2,fillColor:'#10283d',fillOpacity:1}).bindTooltip(T.start));
+  // Speeding: the piece of road, wide and orange (dark red when excessive) under the route, with its top speed written on it.
+  (trail.stretches||[]).forEach(function(st){if(!Array.isArray(st.path)||st.path.length<2)return;var colour=st.severe?'#b91c1c':'#ea580c';
+    trailLayer.addLayer(L.polyline(st.path,{color:colour,weight:14,opacity:.5,lineCap:'round'}).bindTooltip(T.speeding+' · '+Math.round(st.top)+' '+T.kmh,{sticky:true}));
+    var mid=st.path[Math.floor(st.path.length/2)];
+    trailLayer.addLayer(L.marker(mid,{interactive:false,keyboard:false,zIndexOffset:250,icon:L.divIcon({className:'',html:'<span class="spd'+(st.severe?' severe':'')+'">'+Math.round(st.top)+'</span>',iconSize:[30,22],iconAnchor:[15,11]})}))});
   (trail.events||[]).forEach(function(e){if(!num(e.latitude)||!num(e.longitude))return;
-    trailLayer.addLayer(L.circleMarker([e.latitude,e.longitude],{radius:6,color:'#fff',weight:2,fillColor:'#e11d48',fillOpacity:1}).bindPopup('<b>'+esc(e.label)+'</b><br>'+esc(e.detail)+'<br>'+esc(fmtDate(e.recorded_at))))});
+    trailLayer.addLayer(L.marker([e.latitude,e.longitude],{keyboard:false,zIndexOffset:350,icon:markIcon(e)}).bindPopup(eventPopup(e)))});
 }
 function apply(d){
   var before=selectedId,seen={};selectedId=num(d.selectedId)?d.selectedId:null;
@@ -208,9 +248,9 @@ export default function LiveFleetMap({lang,onSelect,onFollowOff,onPoint,replay=n
   const point = useRef(onPoint); point.current = onPoint;
   const replayNow = useRef(replay); replayNow.current = replay;
   const html = useMemo(()=>buildLiveMapHtml({lang}),[lang]);
-  const {positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow,base,labels,picking,pin,focus} = data;
-  const payload = useMemo(()=>liveMapPayload({positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow,base,labels,picking,pin,focus}),
-    [positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow,base,labels,picking,pin,focus]);
+  const {positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow,base,labels,picking,pin,focus,hiddenMarks} = data;
+  const payload = useMemo(()=>liveMapPayload({positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow,base,labels,picking,pin,focus,hiddenMarks}),
+    [positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow,base,labels,picking,pin,focus,hiddenMarks]);
   const replayMessage = (r:LiveReplayPoint)=>({type:'nq-live-replay',at:r?[r.latitude,r.longitude]:null,heading:r?r.heading:null});
   const latest = useRef(payload); latest.current = payload;
   // A new frame (the language changed) says "ready" again and then gets everything.

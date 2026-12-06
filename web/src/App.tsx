@@ -25,6 +25,8 @@ import { sendPhoto } from './photoApi';
 import { photoWords } from './photoUi';
 import LiveFleetMap, { liveMapHasSatellite, type LiveReplayPoint, type LiveTrail } from './LiveFleetMap';
 import { distanceKm, distanceText } from './liveTrackingUi';
+import { MARKS, MARK_GROUPS, countByGroup, type MarkGroup } from './eventMarks';
+import EventMark from './EventMark';
 import { eventLabel as liveEventLabel, eventValueText as liveEventValue } from './tripDialogUi';
 import LiveVehiclePanel from './LiveVehiclePanel';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -699,6 +701,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [liveFocus,setLiveFocus]=useState<{latitude:number;longitude:number;key:string}|null>(null);
   const [liveListView,setLiveListView]=useState<'vehicles'|'events'>('vehicles');
   const [liveWall,setLiveWall]=useState(false);
+  // Kinds of violation switched off in the map's legend (the legend is also the filter).
+  const [liveHiddenMarks,setLiveHiddenMarks]=useState<MarkGroup[]>([]);
   const liveSection=useRef<HTMLElement>(null);
   // Wall screen: the page itself goes full screen (an operations-room display). Esc leaves it, as in any browser.
   useEffect(()=>{
@@ -1196,6 +1200,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     const rows=(Array.isArray(liveSnapshot?.events)?liveSnapshot.events:[]) as {id:number;driver_id:number;type:string;latitude:number;longitude:number;recorded_at:string;value:number;layer:string}[];
     return rows.filter(e=>e.layer==='active'||liveShowPassive).sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)).slice(0,60);
   },[liveSnapshot,liveShowPassive]);
+  // The legend: how many events of each kind the map could show now (the snapshot's, or the selected vehicle's trip).
+  const liveMarkCounts=useMemo(()=>countByGroup(liveTrail?liveTrail.events.map(e=>e.type):liveFeed.filter(e=>e.layer==='active'?liveShowActive:liveShowPassive).map(e=>e.type)),[liveTrail,liveFeed,liveShowActive,liveShowPassive]);
   const liveUpdatedSeconds=liveFetchedAt===null?null:Math.max(0,Math.round((liveNow-liveFetchedAt)/1000));
   const displayedLiveVehicleId=liveVehicleId!==null&&visibleLivePositions.some(p=>p.vehicle_id===liveVehicleId)?liveVehicleId:null;
   const selectedLivePosition=displayedLiveVehicleId!==null?visibleLivePositions.find(p=>p.vehicle_id===displayedLiveVehicleId)||null:null;
@@ -1597,7 +1603,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
               {liveFeed.map(e=>{
                 const who=livePositions.find(p=>p.driver_id===e.driver_id);
                 return <button key={e.id} type="button" className={'nq-lt-feed-row '+(e.layer==='active'?'is-active':'')} onClick={()=>{if(who&&visibleLivePositions.some(p=>p.vehicle_id===who.vehicle_id))setLiveVehicleId(who.vehicle_id);setLiveFocus({latitude:e.latitude,longitude:e.longitude,key:`${e.id}:${Date.now()}`});}}>
-                  <i/><span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong>{liveEventLabel(e.type,lang)}</strong><span className="nq-lt-speed">{liveEventValue(e.type,e.value,lang)}</span></span>
+                  <EventMark type={e.type} size={20} lang={lang}/><span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong>{liveEventLabel(e.type,lang)}</strong><span className="nq-lt-speed">{liveEventValue(e.type,e.value,lang)}</span></span>
                   <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{who?`${who.plate} · ${who.driver_name||'—'}`:'—'}</span><span className="nq-lt-age">{new Date(e.recorded_at).toLocaleTimeString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'})}</span></span></span>
                 </button>;})}
               {liveFeed.length===0&&<div className="nq-lt-none"><strong>{lang==='en'?'No events in the last 30 minutes':'لا أحداث خلال آخر ٣٠ دقيقة'}</strong></div>}
@@ -1644,8 +1650,12 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
               {liveMapHasSatellite&&<label><input type="checkbox" checked={liveBase==='satellite'} onChange={e=>setLiveBase(e.target.checked?'satellite':'streets')}/>{lang==='en'?'Satellite':'القمر الصناعي'}</label>}
             </div></details>
             <button type="button" className={'nq-lt-nearest '+(livePicking?'is-on':'')} aria-pressed={livePicking} title={lang==='en'?'Click the map to list the nearest vehicles':'انقر على الخريطة لعرض أقرب المركبات'} onClick={()=>{setLivePicking(v=>!v);if(livePicking)setLivePin(null);}}>{livePicking?(lang==='en'?'Click the map…':'انقر على الخريطة…'):(lang==='en'?'Nearest':'الأقرب')}</button>
-            <LiveFleetMap lang={lang} positions={visibleLivePositions} zones={liveSnapshot.zones||[]} events={liveSnapshot.events||[]} selectedVehicleId={displayedLiveVehicleId} showZones={liveShowZones} showActive={liveShowActive} showPassive={liveShowPassive} limitEventsToPositions={liveMotionFilter!=='all'||Boolean(fleetVehicleSearch.trim())} fitKey={`${reportCompany}|${liveMotionFilter}|${liveWall&&displayedLiveVehicleId===null?liveFetchedAt:''}`} trail={liveTrail} follow={liveFollow} base={liveBase} labels={liveLabels||liveWall} picking={livePicking} pin={livePin} focus={liveFocus} replay={liveReplay}
+            <LiveFleetMap lang={lang} positions={visibleLivePositions} zones={liveSnapshot.zones||[]} events={liveSnapshot.events||[]} selectedVehicleId={displayedLiveVehicleId} showZones={liveShowZones} showActive={liveShowActive} showPassive={liveShowPassive} limitEventsToPositions={liveMotionFilter!=='all'||Boolean(fleetVehicleSearch.trim())} fitKey={`${reportCompany}|${liveMotionFilter}|${liveWall&&displayedLiveVehicleId===null?liveFetchedAt:''}`} trail={liveTrail} follow={liveFollow} base={liveBase} labels={liveLabels||liveWall} picking={livePicking} pin={livePin} focus={liveFocus} replay={liveReplay} hiddenMarks={liveHiddenMarks}
               onFollowOff={()=>setLiveFollow(false)} onSelect={id=>setLiveVehicleId(id)} onPoint={(latitude,longitude)=>{setLivePin([latitude,longitude]);setLivePicking(false);setLiveListView('vehicles');setLiveListFolded(false);}}/>
+            {MARK_GROUPS.some(g=>liveMarkCounts[g]>0)&&<div className="nq-lt-marks" role="group" aria-label={lang==='en'?'Violations on the map: click a kind to hide or show it':'المخالفات على الخريطة: انقر على نوع لإخفائه أو إظهاره'}>
+              {MARK_GROUPS.filter(g=>liveMarkCounts[g]>0).map(g=>{const off=liveHiddenMarks.includes(g);
+                return <button key={g} type="button" className={off?'is-off':''} aria-pressed={!off} title={(off?(lang==='en'?'Show: ':'إظهار: '):(lang==='en'?'Hide: ':'إخفاء: '))+MARKS[g][lang]} onClick={()=>setLiveHiddenMarks(v=>off?v.filter(x=>x!==g):[...v,g])}><EventMark group={g} size={18} lang={lang}/><span>{MARKS[g][lang]}</span><b>{liveMarkCounts[g]}</b></button>;})}
+            </div>}
             <div className="nq-lt-about">
               <InfoTip lang={lang} text={lang==='en'?'Locations reflect the last reported GPS fix, not guaranteed current positions. Grey status means stale, private or uncertain GPS. Vehicle status uses valid GPS from the last 5 minutes: moving ≥5 km/h, stationary ≤2 km/h. Other readings are uncertain or offline. Active event layers can be configured independently of historical records.':'المواقع هي آخر قراءات GPS وليست بالضرورة المواقع الحالية. الحالة الرمادية تعني معلومات قديمة أو خاصة أو غير مؤكدة. تعتمد حالة المركبة على GPS صالح خلال آخر ٥ دقائق: متحركة بسرعة ٥ كم/س فأكثر ومتوقفة بسرعة ٢ كم/س فأقل. القراءات الأخرى غير مؤكدة أو غير متصلة. يمكن ضبط طبقات الأحداث بمعزل عن السجل التاريخي.'}/>
             </div>

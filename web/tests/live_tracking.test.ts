@@ -43,7 +43,7 @@ test('the trail keeps at most the asked number of points, always the last one, a
   assert.ok(trail.points.length <= 800 + 1 && trail.points.length >= 600, String(trail.points.length));
   assert.deepEqual(trail.points[trail.points.length - 1], [24 + 1999 / 1e4, 46, 1999 % 130]);
   assert.deepEqual(trail.points[0], [24, 46, 0]);
-  assert.deepEqual(trail.events, [{ label: 'SPEEDING', detail: '130 km/h', latitude: 24.1, longitude: 46, recorded_at: '2026-12-06T08:10:00Z' }]);
+  assert.deepEqual(trail.events, [{ type: 'speeding', label: 'SPEEDING', detail: '130 km/h', latitude: 24.1, longitude: 46, recorded_at: '2026-12-06T08:10:00Z' }]);
 });
 
 test('a short route is sent whole and an empty one gives an empty trail', () => {

@@ -4,6 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock3, Gauge, MapPin, RefreshCw, X } from 'lucide-react';
 import { eventLabel, eventValueText } from './tripDialogUi';
+import { isSessionEvent, speedingStretches } from './eventMarks';
+import EventMark from './EventMark';
 import type { LiveReplayPoint, LiveTrail } from './LiveFleetMap';
 import { DAY_MS, dayBars, replayAt, riyadhDate, riyadhDateStart, riyadhDayStart, timedPoints, toLiveTrail, type Route, type TripRow } from './liveTrackingUi';
 
@@ -62,8 +64,10 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
   },[shownTripId,shownTripActive?refreshKey:0]);
   // What the map draws behind the vehicle: in History the chosen trip, otherwise the running (or last) trip while Trail is on.
   useEffect(()=>{
-    if(mode==='history'){trail.current(histRoute?toLiveTrail(histRoute,words):null);return;}
-    trail.current(trailOn&&route&&route.trip_id===shownTripId?toLiveTrail(route,words):null);
+    // with the pieces of road driven while speeding (drawn as road, not as pins)
+    const drawn=(r:Route)=>({...toLiveTrail(r,words),stretches:speedingStretches(r.points,r.violations)});
+    if(mode==='history'){trail.current(histRoute?drawn(histRoute):null);return;}
+    trail.current(trailOn&&route&&route.trip_id===shownTripId?drawn(route):null);
   },[mode,histRoute,route,trailOn,lang,shownTripId]);
   useEffect(()=>()=>{trail.current(null);},[]);
 
@@ -106,7 +110,7 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
   const kind = p.state==='moving'?'moving':p.state==='stationary'?'stationary':'unknown';
   const inside = (p.geofences||[]).filter(z=>z.status==='inside').map(z=>z.name).join(', ');
   const hasPlace = typeof p.latitude==='number'&&typeof p.longitude==='number';
-  const events = route&&route.trip_id===shownTripId?[...route.violations].reverse().slice(0,5):[];
+  const events = route&&route.trip_id===shownTripId?route.violations.filter(v=>!isSessionEvent(v.type)).reverse().slice(0,5):[];
 
   return <aside className="nq-lt-panel" aria-label={en?`Vehicle ${p.plate}`:`المركبة ${p.plate}`}>
     <header className="nq-lt-panel-head">
@@ -136,7 +140,7 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
         </div>
         <div className="nq-lt-player-read"><time>{new Date(spot.ms).toLocaleTimeString(en?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time><b>{spot.speed_kmh==null?'—':`${Math.round(spot.speed_kmh)} ${en?'km/h':'كم/س'}`}</b></div>
       </div>:<p className="nq-lt-panel-empty">{en?'This trip has no route to replay.':'لا يوجد مسار لإعادة عرض هذه الرحلة.'}</p>)}
-      {histRoute&&histRoute.violations.length>0&&<ul className="nq-lt-events">{histRoute.violations.slice(0,8).map(v=><li key={v.id}><i/><span>{eventLabel(v.type,lang)}</span><span>{eventValueText(v.type,v.value,lang)}</span><time>{clock(v.recorded_at)}</time></li>)}</ul>}
+      {histRoute&&histRoute.violations.length>0&&<ul className="nq-lt-events">{histRoute.violations.filter(v=>!isSessionEvent(v.type)).slice(0,8).map(v=><li key={v.id}><EventMark type={v.type} size={16} lang={lang}/><span>{eventLabel(v.type,lang)}</span><span>{eventValueText(v.type,v.value,lang)}</span><time>{clock(v.recorded_at)}</time></li>)}</ul>}
       <button type="button" className="nq-lt-hist-more" onClick={onHistory}>{en?'Open Historical Tracking':'فتح التتبع التاريخي'}</button>
     </section>}
 
@@ -169,7 +173,7 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
 
     {events.length>0&&<section className="nq-lt-panel-block">
       <h4>{shownTripActive?(en?'Events of this trip':'أحداث هذه الرحلة'):(en?'Events of the last trip':'أحداث آخر رحلة')}</h4>
-      <ul className="nq-lt-events">{events.map(v=><li key={v.id}><i/><span>{eventLabel(v.type,lang)}</span><span>{eventValueText(v.type,v.value,lang)}</span><time>{clock(v.recorded_at)}</time></li>)}</ul>
+      <ul className="nq-lt-events">{events.map(v=><li key={v.id}><EventMark type={v.type} size={16} lang={lang}/><span>{eventLabel(v.type,lang)}</span><span>{eventValueText(v.type,v.value,lang)}</span><time>{clock(v.recorded_at)}</time></li>)}</ul>
     </section>}
     </>}
   </aside>;
