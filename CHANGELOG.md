@@ -5,6 +5,21 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: Historical Tracking on a map: a vehicle's day, violation hotspots, "who was here?" (dashboard and server)
+
+Asked for: make Historical Tracking more powerful, in the layout of Live Tracking.
+
+Historical Tracking has two views now, **Trips** (the table, filters and trip dialog, unchanged) and **Map** (new). The Map view is the Live Tracking layout: list on the left, map filling the page.
+
+- **Day.** Choose a vehicle and a day. The map shows the whole day's route coloured by speed, the violations as marks, speeding as road, and the stops numbered. Beside it: trips, km, driving time, idle time, stops and events, then the list of stops and of events (a click goes there). Under the map a time strip: driving / idle / parked as one line, the violations above it, the speed as a chart. **Pointing at a time moves a marker to where the vehicle was.** The strip shows the hours the vehicle was used, or the 24 hours.
+  - Idle: standing two minutes or more inside a trip. Parked: between trips. A stop is pinned from 3 minutes.
+- **Hotspots.** Choose a period (up to 92 days), optionally a vehicle. Every violation with a place is on the map as the mark of its kind (crowded places as discs in the colours of the kinds), the legend filters by kind, and the list names the places with the most, each with its mix.
+- **Who was here.** Click the map, choose a distance (100 m to 2 km) and a range (up to 7 days): every vehicle that was within that distance, with driver, time in and out, and top speed. A click draws that trip and puts a marker where it entered.
+- Server: `GET /api/v1/fleet/events-map` and `GET /api/v1/fleet/passed-through` (`backend/app/features/history_map.py`, `backend/app/area_search.py`). One company only, chosen as every list is; not open to the driver role; rate limited as reports.
+- Tests: `web/tests/live_tracking.test.ts` (day pieces, stops, speed chart, hotspots), `backend/test_area_search.py`, `backend/test_history_map_contract.py`; CI draws the route, stops and area in the real map frame.
+
+Already there before (in the Trips view's trip dialog): several trips on one map and comparing trips ("Compare"), playing a list of trips one after the other, KML export. Not done: PDF export of a day.
+
 ### Changed: each kind of violation has its own mark on the maps (dashboard)
 
 Asked for: violations on the map were all red; make them distinguishable.
