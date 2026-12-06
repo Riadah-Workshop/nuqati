@@ -12,7 +12,13 @@ export type FormMode = 'create' | 'edit';
 /** What the editor knows about an existing driver (the list row). */
 export type DriverRecord = { full_name: string; phone: string; status: string };
 /** GET /api/v1/drivers/details for that driver. */
-export type DriverDetailsRecord = { id_number: string; site_name: string; vehicle_id: number | null };
+export type DriverDetailsRecord = { id_number: string; site_name: string; vehicle_id: number | null; kind?: string };
+
+/** 'driver', or 'passenger': signs in to the app and rides the buses, never has a vehicle (backend/app/rider_rules.py). */
+export const KINDS = ['driver', 'passenger'] as const;
+export function kindOf(details: DriverDetailsRecord | null): string {
+  return details && details.kind === 'passenger' ? 'passenger' : 'driver';
+}
 
 /** What is in the form's boxes: everything is text until it is sent. */
 export type DriverForm = {
@@ -23,6 +29,7 @@ export type DriverForm = {
   vehicle: string;
   status: string;
   password: string;
+  kind: string;
 };
 
 /** PATCH /api/v1/drivers/{id}: only what changed. */
@@ -33,6 +40,7 @@ export type DriverUpdateBody = {
   id_number?: string;
   site_name?: string;
   vehicle_id?: number | null;
+  kind?: string;
 };
 
 /** POST /api/v1/drivers/onboard: the driver, the phone login and the vehicle link in one step. */
@@ -44,6 +52,7 @@ export type DriverCreateBody = {
   site_name: string;
   vehicle_id: number | null;
   initial_password: string;
+  kind: string;
 };
 
 export const MIN_NAME = 2;
@@ -76,7 +85,7 @@ export function phoneIsInternational(value: string): boolean {
 
 /** The form for an existing driver, or a blank one for a new driver (nothing filled in, status active). */
 export function formFromDriver(driver: DriverRecord | null, details: DriverDetailsRecord | null): DriverForm {
-  if (!driver || !details) return { name: '', phone: '', idNumber: '', site: '', vehicle: '', status: 'active', password: '' };
+  if (!driver || !details) return { name: '', phone: '', idNumber: '', site: '', vehicle: '', status: 'active', password: '', kind: 'driver' };
   return {
     name: driver.full_name,
     phone: driver.phone,
@@ -85,22 +94,24 @@ export function formFromDriver(driver: DriverRecord | null, details: DriverDetai
     vehicle: details.vehicle_id == null ? '' : String(details.vehicle_id),
     status: driver.status,
     password: '',
+    kind: kindOf(details),
   };
 }
 
+/** The vehicle chosen; a passenger never has one, whatever the box still holds. */
 export function parsedVehicle(form: DriverForm): number | null {
-  return form.vehicle === '' ? null : Number(form.vehicle);
+  return form.kind === 'passenger' || form.vehicle === '' ? null : Number(form.vehicle);
 }
 
 /** Whether there is anything to save: for an existing driver, a difference from the record; for a new one, anything typed or chosen. */
 export function formChanged(driver: DriverRecord | null, details: DriverDetailsRecord | null, form: DriverForm, needsSite: boolean): boolean {
   if (!driver || !details) {
     return form.name.trim() !== '' || form.phone.trim() !== '' || form.idNumber.trim() !== '' || (needsSite && form.site.trim() !== '') ||
-      form.vehicle !== '' || form.password !== '';
+      form.vehicle !== '' || form.password !== '' || form.kind !== 'driver';
   }
   return form.name.trim() !== driver.full_name || form.phone.trim() !== driver.phone || form.status !== driver.status ||
     form.idNumber.trim() !== details.id_number || (needsSite && form.site.trim() !== details.site_name) ||
-    parsedVehicle(form) !== details.vehicle_id;
+    parsedVehicle(form) !== details.vehicle_id || form.kind !== kindOf(details);
 }
 
 /** '' when the form can be sent, otherwise what to tell the person (the first problem only). */
@@ -149,6 +160,7 @@ export function updateBody(driver: DriverRecord, details: DriverDetailsRecord, f
   if (needsSite && form.site.trim() !== details.site_name) changes.site_name = form.site.trim();
   const vehicle = parsedVehicle(form);
   if (vehicle !== details.vehicle_id) changes.vehicle_id = vehicle;
+  if (form.kind !== kindOf(details)) changes.kind = form.kind;
   return changes;
 }
 
@@ -162,6 +174,7 @@ export function createBody(companyId: number, form: DriverForm, needsSite: boole
     site_name: needsSite ? form.site.trim() : '',
     vehicle_id: parsedVehicle(form),
     initial_password: form.password,
+    kind: form.kind,
   };
 }
 

@@ -18,6 +18,7 @@ from sqlalchemy import (
     select,
     String,
     Table,
+    text,
 )
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -126,6 +127,9 @@ def company_delete_counts(db: Session, company_id: int):
 def purge_company_records(db: Session, company_id: int):
     from ..vehicle_handover import purge_handover_company
     purge_handover_company(db,company_id)
+    # passenger accounts (features/passenger_accounts.py): both tables point at drivers, vehicles and users
+    db.execute(text('DELETE FROM sos_alerts WHERE company_id = :c'),{'c':company_id})
+    db.execute(text('DELETE FROM passenger_attendance WHERE company_id = :c'),{'c':company_id})
     user_ids = select(User.id).where(User.company_id == company_id)
     driver_ids = select(Driver.id).where(Driver.company_id == company_id)
     db.execute(delete(AccountInvitation).where(AccountInvitation.user_id.in_(user_ids)))
@@ -245,6 +249,8 @@ class DriverEdit(BaseModel):
     site_name: str | None = Field(default=None,min_length=1,max_length=160)
     vehicle_id: int | None = None
     company_id: int | None = None
+    # 'driver' or 'passenger'. To passenger: the vehicle is unlinked in the same save. To driver: a vehicle can be linked again.
+    kind: str | None = None
 
 @app.get('/api/v1/drivers/details')
 def driver_details(db:Session=Depends(get_db),user:User=Depends(current_user)):
@@ -255,7 +261,7 @@ def driver_details(db:Session=Depends(get_db),user:User=Depends(current_user)):
     for d in db.scalars(q):
         meta=db.get(DriverMetadata,d.id)
         vehicle=db.scalar(select(Vehicle).where(Vehicle.assigned_driver_id==d.id))
-        result[str(d.id)]={'id_number':meta.id_number if meta else '', 'site_name':meta.site_name if meta else '', 'vehicle_id':vehicle.id if vehicle else None}
+        result[str(d.id)]={'id_number':meta.id_number if meta else '', 'site_name':meta.site_name if meta else '', 'vehicle_id':vehicle.id if vehicle else None, 'kind':d.kind}
     return {'drivers':result}
 
 @app.patch('/api/v1/drivers/{driver_id}',response_model=DriverOut)
@@ -267,6 +273,19 @@ def edit_driver(driver_id:int,payload:DriverEdit,db:Session=Depends(get_db),user
     if 'status' in changes and changes['status'] not in ('active','inactive','archived'):raise HTTPException(422,'Invalid status')
     new_company=changes.get('company_id',row.company_id)
     if new_company!=row.company_id:raise HTTPException(422,'Company transfer requires a separate audited workflow; edit within the same company')
+    # Driver or passenger (app/rider_rules.py). A passenger never has a vehicle: turning a driver into a passenger unlinks his in this
+    # same save (by the rules of any unlinking: not during a trip, not past a documented handover), and nothing can be linked to one.
+    kind_before=row.kind
+    if 'kind' in changes:
+        from ..rider_rules import clean_kind
+        changes['kind']=clean_kind(changes['kind'])
+        if not changes['kind']:raise HTTPException(422,'Choose driver or passenger')
+    kind_after=changes.get('kind',row.kind)
+    if kind_after=='passenger':
+        if changes.get('vehicle_id') is not None:raise HTTPException(422,'A passenger has no vehicle')
+        if kind_before!='passenger':
+            if db.scalar(select(Trip.id).where(Trip.driver_id==driver_id,Trip.status=='active').limit(1)):raise HTTPException(409,'Finish the active trip before changing this driver to a passenger')
+            changes['vehicle_id']=None
     if 'phone' in changes and changes['phone']:
         normalized=normalize_phone(changes['phone'])
         if any(d.id!=row.id and normalize_phone(d.phone)==normalized for d in db.scalars(select(Driver).where(Driver.company_id==row.company_id))):raise HTTPException(409,'Phone already in use')
@@ -297,14 +316,14 @@ def edit_driver(driver_id:int,payload:DriverEdit,db:Session=Depends(get_db),user
             v.assigned_driver_id=None
         db.flush()
         if target:target.assigned_driver_id=driver_id
-    for key in ('full_name','phone','status'):
+    for key in ('full_name','phone','status','kind'):
         if key in changes:setattr(row,key,changes[key])
     if 'full_name' in changes:
         account=db.scalar(select(DriverAccount).where(DriverAccount.driver_id==driver_id))
         if account:
             linked=db.get(User,account.user_id)
             if linked:linked.full_name=row.full_name
-    audit(db,'driver.update',actor=user,target_type='driver',target_id=driver_id,company_id=row.company_id)
+    audit(db,'driver.update',actor=user,target_type='driver',target_id=driver_id,company_id=row.company_id,detail={'kind_from':kind_before,'kind_to':kind_after} if kind_after!=kind_before else None)
     try:db.commit()
     except IntegrityError:db.rollback();raise HTTPException(409,'Update conflicts with another record')
     db.refresh(row)
@@ -360,6 +379,7 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,db:Session=Depends(get_db),u
     if changes.get('assigned_driver_id') is not None:
         driver=db.get(Driver,changes['assigned_driver_id'])
         if not driver or driver.company_id!=row.company_id: raise HTTPException(422,'Driver must belong to vehicle company')
+        if driver.kind!='driver': raise HTTPException(422,'A passenger has no vehicle')
     for k,v in changes.items(): setattr(row,k,v)
     if correction_km is not None:
         db.add(OdometerReading(company_id=row.company_id,vehicle_id=row.id,

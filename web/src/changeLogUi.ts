@@ -24,6 +24,7 @@ export const TABLES: Record<string, [string, string]> = {
   handover_inspections: ['Handover inspection', 'فحص التسليم'], handover_photos: ['Handover photo', 'صورة التسليم'],
   report_email_subscriptions: ['Scheduled report', 'تقرير مجدول'], telematics_devices: ['Tracking device', 'جهاز تتبع'],
   workshop_assistance_requests: ['Workshop request', 'طلب ورشة'],
+  passenger_attendance: ['Passenger boarding', 'صعود راكب'], sos_alerts: ['SOS alert', 'نداء استغاثة'],
 };
 
 const ROLES: Record<string, [string, string]> = {

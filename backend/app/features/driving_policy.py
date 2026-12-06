@@ -135,7 +135,7 @@ def driving_policy_ack_status(company_id:int|None=None,db:Session=Depends(get_db
     rows=[]
     versions=set()
     classes={v.assigned_driver_id:v.vehicle_class for v in db.scalars(select(Vehicle).where(Vehicle.company_id==cid,Vehicle.assigned_driver_id.is_not(None))).all()}
-    for driver in db.scalars(select(Driver).where(Driver.company_id==cid)).all():
+    for driver in db.scalars(select(Driver).where(Driver.company_id==cid,Driver.kind=='driver')).all():
         expected_version=driver_mobile_policy_payload(db,driver)['policy_version']
         versions.add(expected_version)
         record=db.get(AppSetting,f'driving_policy_ack:{cid}:{driver.id}')

@@ -62,6 +62,7 @@ def link_existing_driver(driver_id:int, data:DriverLinkIn, db:Session=Depends(ge
     if other and other.driver_id!=d.id: raise HTTPException(409,'This login is already linked to another driver')
     if existing and existing.user_id!=u.id: raise HTTPException(409,'This driver already has a different login; contact Super Admin')
     v=None
+    if data.vehicle_id is not None and d.kind!='driver': raise HTTPException(422,'A passenger has no vehicle')
     if data.vehicle_id is not None:
         from ..vehicle_handover import enforce_managed_link
         current_vehicle=db.scalar(select(Vehicle).where(Vehicle.assigned_driver_id==d.id))
@@ -83,8 +84,9 @@ def link_existing_driver(driver_id:int, data:DriverLinkIn, db:Session=Depends(ge
 @app.get('/api/v1/mobile/me')
 def mobile_me(db:Session=Depends(get_db),user:User=Depends(current_user)):
     d=own_driver(db,user)
-    v=db.scalar(select(Vehicle).where(Vehicle.assigned_driver_id==d.id,Vehicle.company_id==d.company_id))
-    return {'driver_id':d.id,'full_name':d.full_name,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number} if v else None}
+    v=db.scalar(select(Vehicle).where(Vehicle.assigned_driver_id==d.id,Vehicle.company_id==d.company_id)) if d.kind=='driver' else None
+    # kind: 'driver' or 'passenger'; the app shows the passenger's home (no vehicle, no trips) for the second
+    return {'driver_id':d.id,'full_name':d.full_name,'kind':d.kind,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number} if v else None}
 
 # Company driver-app logos: keep one setting per company without altering fleet data.
 # Dashboard and mobile clients already depend on these routes.

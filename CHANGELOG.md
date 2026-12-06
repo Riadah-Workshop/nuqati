@@ -24,6 +24,25 @@ Asked for: when a passenger signs in he sees none of the driver's details; a big
 - Tests: `driver_app/test/driving_board_test.dart`, `backend/test_driver_passenger_account_contract.py`.
 
 Needs the server change "passenger accounts" to be deployed. Not tested on a phone.
+### Added: passenger accounts, attendance sheet and SOS alerts (server and dashboard)
+
+Asked for: accounts for people who ride the company's buses, chosen as "Passenger" instead of "Driver" when the account is made; no
+vehicle for them; an attendance sheet; a panic button.
+
+- **Account type.** The driver form has "Account type": Driver or Passenger. A passenger has no vehicle section and no vehicle can be
+  linked to one by any route. Changing a driver to a passenger unlinks his vehicle in the same save (not during a trip); changing
+  back lets a vehicle be linked again. Passengers are left out of the score lists, the monthly reports and the connection alerts.
+- **Attendance Sheet** (new page): one line per boarding (passenger, bus, check-in, check-out, time on board, arrived safely), by
+  period and bus, with search and export to Excel (CSV). "Bus stickers" shows and prints each bus's QR code and its 6-letter code.
+- **SOS Alerts** (new page): who, when, which bus, the place on the map, acknowledge with a note. While an SOS is open a red strip
+  shows on every page, and the company's managers are e-mailed (when e-mail is set up on the server).
+- **Privacy.** A passenger's place is sent with a check-in, a check-out and an SOS, and at no other time.
+- Server: database revision 0019 (`drivers.kind`, `vehicles.boarding_code`, `passenger_attendance`, `sos_alerts`), routes in
+  `backend/app/features/passenger_accounts.py`, rules in `backend/app/rider_rules.py`.
+- Tests: `backend/test_rider_rules.py`, `backend/test_passenger_accounts_contract.py`, `web/tests/attendance.test.ts`,
+  `web/tests/driver_form.test.ts`.
+
+The passenger's side of the app (SOS circle, check in by QR, my bus, my attendance) is a separate change to the driver app.
 
 ### Changed: the passenger button has its own card above "Request workshop help" (driver app)
 

@@ -33,6 +33,6 @@ def test_driver_can_be_registered_without_preassigning_vehicle():
     page=(ROOT/'web/src/DriverEditPage.tsx').read_text()
     assert 'vehicle_id: int | None = None' in backend
     # the dashboard's ONE driver page: no vehicle chosen is sent as null, and "no vehicle" is the first, default choice
-    assert "return form.vehicle === '' ? null : Number(form.vehicle);" in form
+    assert "return form.kind === 'passenger' || form.vehicle === '' ? null : Number(form.vehicle);" in form
     assert 'vehicle_id: parsedVehicle(form),' in form
     assert '<option value="">{words.noVehicle}</option>' in page
