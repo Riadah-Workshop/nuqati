@@ -9,6 +9,7 @@ import RowMenu from '../src/RowMenu';
 import GuidedTour from '../src/GuidedTour';
 import AccountMenu, { accountInitials } from '../src/AccountMenu';
 import '../src/nuqati-shell.css';
+import InfoTip from '../src/InfoTip';
 import { tourStepsFor } from '../src/tourSteps';
 
 const CONTROL = window.location.hash === '#control';
@@ -291,12 +292,48 @@ async function runAccount() {
   check('account: nothing else ran', accountCalls.join() === 'tour', accountCalls.join());
 }
 
-function Scenes() { return <><MenuScene /><AccountScene /><TourScene /></>; }
+// ---------------------------------------------------------------- scene 4: the ⓘ that holds a long note
+const NOTE = 'Locations reflect the last reported GPS fix, not guaranteed current positions. Grey status means stale, private or uncertain GPS.';
+function TipScene() {
+  return (
+    <div id="tips" style={{ padding: 8 }}>
+      {/* a clipping box at the far edge: the bubble must still be whole and inside the window */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', overflow: 'hidden', height: 30 }}>
+        <h3 id="tip-heading" style={{ margin: 0, fontSize: 14 }}>Fleet location map<InfoTip lang="en" text={NOTE} /></h3>
+      </div>
+      <div id="tip-caption"><InfoTip lang="en" caption="About this data" text="Counted per UTC day." /></div>
+    </div>
+  );
+}
+async function runTips() {
+  const button = () => $('#tip-heading .nq-tip-button');
+  const bubble = () => $('#tip-heading .nq-tip-bubble');
+  const shown = (el) => getComputedStyle(el).visibility === 'visible';
+  check('tip: the note is in the page for screen readers but not shown', bubble().textContent === NOTE && !shown(bubble()) && button().getAttribute('aria-describedby') === bubble().id);
+  check('tip: the ⓘ has a name', button().getAttribute('aria-label') === 'More information');
+  button().dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await sleep(80);
+  check('tip: hovering shows the note', shown(bubble()) && button().getAttribute('aria-expanded') === 'true');
+  check('tip: the note is inside the window, not cut by the box around it', fits(bubble().getBoundingClientRect()), JSON.stringify(bubble().getBoundingClientRect()));
+  check('tip: the note does not cover its ⓘ', !touches(bubble().getBoundingClientRect(), button().getBoundingClientRect()));
+  button().dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); await sleep(80);
+  check('tip: moving away hides it', !shown(bubble()));
+  button().click(); await sleep(80);
+  check('tip: a tap shows it and it stays', shown(bubble()));
+  press('Escape', button()); await sleep(60);
+  check('tip: Esc hides it', !shown(bubble()));
+  button().click(); await sleep(80);
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await sleep(60);
+  check('tip: a tap elsewhere hides it', !shown(bubble()));
+  const captioned = $('#tip-caption .nq-tip-button');
+  check('tip: a captioned ⓘ shows its words and takes its name from them', captioned.textContent === 'About this data' && !captioned.hasAttribute('aria-label'));
+}
+
+function Scenes() { return <><MenuScene /><AccountScene /><TipScene /><TourScene /></>; }
 
 createRoot(document.getElementById('root')).render(<Scenes />);
 (async () => {
   await sleep(200);
-  for (const [name, run] of [['menu', runMenu], ['account', runAccount], ['tour', runTour]]) {
+  for (const [name, run] of [['menu', runMenu], ['account', runAccount], ['tips', runTips], ['tour', runTour]]) {
     try { await run(); } catch (error) { check(`the ${name} checks ran to the end`, false, error && error.stack ? error.stack : error); }
   }
   check('no script error was raised on the page', errors.length === 0, errors.join(' | '));
