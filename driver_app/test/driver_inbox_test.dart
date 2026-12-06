@@ -435,4 +435,20 @@ void main() {
       }
     });
   });
+
+  group('the redesign', () {
+    test('every category has its own picture and colour', () {
+      const categories = ['announcement', 'advertising', 'meeting', 'recognition', 'other'];
+      expect({for (final c in categories) inboxCategoryIcon(c)}.length, categories.length);
+      expect({for (final c in categories) inboxCategoryColor(c)}.length, categories.length);
+    });
+
+    testWidgets('each card shows the picture of its category', (tester) async {
+      await pumpInbox(tester, FakeInboxApi());
+      for (final id in [1, 2, 3]) {
+        expect(find.descendant(of: find.byKey(Key('message-$id')), matching: find.byType(Icon)), findsWidgets);
+      }
+      expect(find.byIcon(Icons.mark_email_unread_rounded), findsOneWidget, reason: 'the unread strip');
+    });
+  });
 }

@@ -816,5 +816,30 @@ void main() {
       await tester.pumpWidget(host(const Row(children: [Expanded(child: NuqatiToggleChip(label: 'A fire extinguisher of the large kind', selected: true, onTap: null))]), width: 180, scale: 1.35));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('the step strip: one bar per step, the count always left to right, and it fits a narrow screen', (tester) async {
+      await tester.pumpWidget(host(const NuqatiStepStrip(done: [true, true, false, false, false]), rtl: true));
+      expect(find.text('2 / 5'), findsOneWidget);
+      expect(Directionality.of(tester.element(find.text('2 / 5'))), TextDirection.ltr);
+      expect(find.byType(AnimatedContainer), findsNWidgets(5));
+      await tester.pumpWidget(host(const NuqatiStepStrip(done: [true, true, true, true]), width: 160, scale: 1.35));
+      expect(find.text('4 / 4'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the vehicle card draws its car, and the card, badge and section title fit a narrow screen at a large font', (tester) async {
+      await tester.pumpWidget(host(const NuqatiVehicleCard(caption: 'Your vehicle', plate: 'ABC 1234', model: 'Toyota Hilux', odometerLabel: 'Odometer', odometer: '84,000 km')));
+      expect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is NuqatiCarPainter), findsOneWidget);
+      await tester.pumpWidget(host(
+          const NuqatiCard(
+            child: Column(children: [
+              NuqatiSectionTitle(text: 'Service reminders with a very long title for a small phone', icon: Icons.event_repeat_rounded, trailing: '12'),
+              Row(children: [NuqatiIconBadge(icon: Icons.build, color: Colors.orange), Expanded(child: Text('A row next to the badge'))]),
+            ]),
+          ),
+          width: 160,
+          scale: 1.35));
+      expect(tester.takeException(), isNull);
+    });
   });
 }

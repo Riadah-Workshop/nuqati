@@ -465,4 +465,17 @@ void main() {
       }
     });
   });
+
+  group('the redesign', () {
+    testWidgets('a trophy at the top counts the awards, each award has its medal, and there is no trophy without awards', (tester) async {
+      await pumpAwards(tester, FakeAwardsApi());
+      expect(find.byKey(const Key('awards-trophy')), findsOneWidget);
+      expect(find.textContaining('awards won'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('award-2026-10-rank')), matching: find.byType(AwardsMedal)), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const Key('awards-trophy'))).dy, lessThan(tester.getTopLeft(find.byKey(const Key('award-2026-10-rank'))).dy));
+      await pumpAwards(tester, FakeAwardsApi(mine: <Map<String, dynamic>>[]));
+      expect(find.byKey(const Key('awards-trophy')), findsNothing);
+      expect(find.byType(AwardsMedal), findsNothing);
+    });
+  });
 }

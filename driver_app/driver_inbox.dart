@@ -40,6 +40,38 @@ String inboxCategoryName(String language, String category) {
   }
 }
 
+/// The picture and colour of a category: a megaphone for announcements, a tag for offers, a calendar for meetings, a trophy for
+/// recognition. The colour is only a help; the category is always written too.
+IconData inboxCategoryIcon(String category) {
+  switch (category) {
+    case 'announcement':
+      return Icons.campaign_rounded;
+    case 'advertising':
+      return Icons.local_offer_rounded;
+    case 'meeting':
+      return Icons.event_rounded;
+    case 'recognition':
+      return Icons.emoji_events_rounded;
+    default:
+      return Icons.mail_rounded;
+  }
+}
+
+Color inboxCategoryColor(String category) {
+  switch (category) {
+    case 'announcement':
+      return const Color(0xff7cc4ff);
+    case 'advertising':
+      return const Color(0xffffb454);
+    case 'meeting':
+      return const Color(0xff36c2b4);
+    case 'recognition':
+      return const Color(0xffe3b93c);
+    default:
+      return const Color(0xffb8c4cf);
+  }
+}
+
 /// The server's times are UTC; one without a zone is read as UTC too. null when it is not a time.
 DateTime? parseServerTime(Object? value) {
   if (value is! String || value.trim().isEmpty) return null;
@@ -316,10 +348,10 @@ class _DriverInboxPageState extends State<DriverInboxPage> {
     }
   }
 
-  Widget chip(String text, Color color) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-        decoration: BoxDecoration(border: Border.all(color: color), borderRadius: BorderRadius.circular(20)),
-        child: Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+  Widget newPill() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: _lime, borderRadius: BorderRadius.circular(20)),
+        child: Text(t('New', 'جديدة', 'نیا'), style: const TextStyle(color: _navy, fontSize: 11, fontWeight: FontWeight.w900)),
       );
 
   Widget card(Map<String, dynamic> item) {
@@ -329,47 +361,114 @@ class _DriverInboxPageState extends State<DriverInboxPage> {
     final sender = '${item['sender'] ?? ''}'.trim();
     final meeting = formatServerTime(item['meeting_at']);
     final when = formatServerTime(item['created_at']);
+    final category = '${item['category']}';
+    final color = inboxCategoryColor(category);
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: _blue,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: isNew ? _lime : Colors.white12),
-      ),
-      child: InkWell(
-        key: Key('message-$id'),
-        borderRadius: BorderRadius.circular(15),
-        onTap: () => openMessage(item),
-        child: Padding(
-          padding: const EdgeInsets.all(15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(spacing: 8, runSpacing: 6, children: [
-                chip(inboxCategoryName(widget.language, '${item['category']}'), Colors.white70),
-                if (isNew) chip(t('New', 'جديدة', 'نیا'), _lime),
-              ]),
-              const SizedBox(height: 8),
-              Text('${item['title'] ?? ''}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-              if (meeting.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text('${t('Meeting', 'الاجتماع', 'میٹنگ')}: $meeting', style: const TextStyle(color: _lime, fontWeight: FontWeight.w600)),
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: _inboxCard(isNew),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: Key('message-$id'),
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => openMessage(item),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The category as a picture: a rounded square glowing in its colour.
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(13),
+                    gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [color.withOpacity(0.32), color.withOpacity(0.08)]),
+                    border: Border.all(color: color.withOpacity(0.40)),
+                  ),
+                  child: Icon(inboxCategoryIcon(category), color: color, size: 21),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Expanded(
+                          child: Text(inboxCategoryName(widget.language, category),
+                              style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
+                        ),
+                        if (isNew) ...[const SizedBox(width: 6), newPill()],
+                      ]),
+                      const SizedBox(height: 3),
+                      Text('${item['title'] ?? ''}',
+                          style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: isNew ? FontWeight.w900 : FontWeight.w700, height: 1.25)),
+                      if (meeting.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(color: _lime.withOpacity(0.10), borderRadius: BorderRadius.circular(10), border: Border.all(color: _lime.withOpacity(0.35))),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.schedule_rounded, size: 14, color: _lime),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text('${t('Meeting', 'الاجتماع', 'میٹنگ')}: $meeting',
+                                  style: const TextStyle(color: _lime, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                            ),
+                          ]),
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      Text('${item['body'] ?? ''}',
+                          maxLines: isOpen ? null : 3,
+                          overflow: isOpen ? TextOverflow.visible : TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4)),
+                      const SizedBox(height: 7),
+                      Row(children: [
+                        const Icon(Icons.person_outline_rounded, size: 14, color: Colors.white38),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text([if (sender.isNotEmpty) sender, if (when.isNotEmpty) when].join(' · '),
+                              style: const TextStyle(color: Colors.white38, fontSize: 11.5)),
+                        ),
+                        Icon(isOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: Colors.white38),
+                      ]),
+                    ],
+                  ),
+                ),
               ],
-              const SizedBox(height: 6),
-              Text('${item['body'] ?? ''}',
-                  maxLines: isOpen ? null : 3,
-                  overflow: isOpen ? TextOverflow.visible : TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, height: 1.35)),
-              const SizedBox(height: 8),
-              Text(
-                  [if (sender.isNotEmpty) sender, if (when.isNotEmpty) when].join(' · '),
-                  style: const TextStyle(color: Colors.white38, fontSize: 12)),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// "2 unread": a lime strip at the top with an envelope, shown only while something is new.
+  Widget unreadStrip() => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [_lime.withOpacity(0.22), _lime.withOpacity(0.05)]),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _lime.withOpacity(0.45)),
+        ),
+        child: Row(children: [
+          const Icon(Icons.mark_email_unread_rounded, color: _lime, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(t('$unread unread', '$unread غير مقروءة', '$unread نہ پڑھے ہوئے'),
+                style: const TextStyle(color: _lime, fontSize: 14.5, fontWeight: FontWeight.w900)),
+          ),
+        ]),
+      );
+
+  Widget notice(Widget child, {Color? border}) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(13),
+        decoration: _inboxCard(false).copyWith(border: Border.all(color: (border ?? Colors.white).withOpacity(border == null ? 0.08 : 0.55))),
+        child: child,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -397,33 +496,42 @@ class _DriverInboxPageState extends State<DriverInboxPage> {
       body: Directionality(
         textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
           children: [
             if (loading && !loaded) const Center(child: CircularProgressIndicator(color: _lime)),
             if (loading && loaded) const Padding(padding: EdgeInsets.only(bottom: 10), child: LinearProgressIndicator(color: _lime)),
             if (message.isNotEmpty)
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(color: _blue, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
-                child: Text(message, style: const TextStyle(color: Colors.orangeAccent)),
+              notice(
+                Row(children: [
+                  const Icon(Icons.wifi_off_rounded, color: Colors.orangeAccent, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(message, style: const TextStyle(color: Colors.orangeAccent, fontSize: 13.5, fontWeight: FontWeight.w600))),
+                ]),
+                border: Colors.orangeAccent,
               ),
             if (loaded && items.isEmpty && message.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(color: _blue, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
-                child: Text(
+              notice(Column(children: [
+                const SizedBox(height: 8),
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(colors: [_lime.withOpacity(0.22), _lime.withOpacity(0.04)]),
+                    border: Border.all(color: _lime.withOpacity(0.35)),
+                  ),
+                  child: const Icon(Icons.inbox_rounded, color: _lime, size: 30),
+                ),
+                const SizedBox(height: 12),
+                Text(
                     t('No messages yet. Announcements and meetings from your fleet manager appear here.',
                         'لا توجد رسائل بعد. تظهر هنا إعلانات واجتماعات مدير الأسطول.',
                         'ابھی کوئی پیغام نہیں۔ فلیٹ مینیجر کے اعلانات اور میٹنگز یہاں نظر آئیں گی۔'),
-                    style: const TextStyle(color: Colors.white70)),
-              ),
-            if (unread > 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Text(t('$unread unread', '$unread غير مقروءة', '$unread نہ پڑھے ہوئے'),
-                    style: const TextStyle(color: _lime, fontWeight: FontWeight.bold)),
-              ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                const SizedBox(height: 6),
+              ])),
+            if (unread > 0) unreadStrip(),
             for (final item in items) card(item),
           ],
         ),
@@ -431,3 +539,14 @@ class _DriverInboxPageState extends State<DriverInboxPage> {
     );
   }
 }
+
+BoxDecoration _inboxCard(bool highlighted) => BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: highlighted ? [Color.alphaBlend(_lime.withOpacity(0.08), _blue), const Color(0xff162d40)] : const [Color(0xff1f3c53), Color(0xff162d40)],
+      ),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: highlighted ? _lime.withOpacity(0.55) : Colors.white.withOpacity(0.08), width: highlighted ? 1.3 : 1),
+      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 6))],
+    );

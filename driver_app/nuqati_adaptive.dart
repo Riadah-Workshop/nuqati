@@ -1212,6 +1212,203 @@ IconData nuqatiLevelIcon(NuqatiLevel level) {
   }
 }
 
+// ---- The card style of the driver's pages (December 2026) ---------------------------------------------------------------
+// One surface for every card: a soft navy gradient, rounded corners, a hairline border and a faint shadow. Compact on purpose: 12 to 14
+// dp inside, 10 dp between cards, so more fits on a phone without anything getting small to touch.
+
+const Color nuqatiCardTop = Color(0xff1f3c53);
+const Color nuqatiCardBottom = Color(0xff162d40);
+const Color nuqatiLime = Color(0xffc3ec61);
+const Color nuqatiInk = Color(0xff0b1c30);
+
+BoxDecoration nuqatiCardDecoration({Color? accent, double radius = 18}) => BoxDecoration(
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [nuqatiCardTop, nuqatiCardBottom]),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: accent == null ? Colors.white.withOpacity(0.08) : accent.withOpacity(0.55), width: accent == null ? 1 : 1.3),
+      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 6))],
+    );
+
+/// A card of the driver's pages. [accent] tints its border (a record that needs something, an award's metal).
+class NuqatiCard extends StatelessWidget {
+  const NuqatiCard({super.key, required this.child, this.accent, this.padding, this.margin = const EdgeInsets.only(bottom: 10)});
+
+  final Widget child;
+  final Color? accent;
+  final EdgeInsetsGeometry? padding;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = NuqatiScreen.of(context);
+    return Container(
+      margin: margin,
+      padding: padding ?? EdgeInsets.all(screen.fit(13)),
+      decoration: nuqatiCardDecoration(accent: accent),
+      child: child,
+    );
+  }
+}
+
+/// A small rounded square with an icon on a glow of its colour: the picture at the start of a row.
+class NuqatiIconBadge extends StatelessWidget {
+  const NuqatiIconBadge({super.key, required this.icon, required this.color, this.size = 36, this.circle = false});
+
+  final IconData icon;
+  final Color color;
+  final double size;
+  final bool circle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: circle ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: circle ? null : BorderRadius.circular(size * 0.32),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [color.withOpacity(0.30), color.withOpacity(0.08)]),
+        border: Border.all(color: color.withOpacity(0.35)),
+      ),
+      child: Icon(icon, size: size * 0.52, color: color),
+    );
+  }
+}
+
+/// The small title above a group of cards: an icon and a word in lime, and an optional count or word on the far side.
+class NuqatiSectionTitle extends StatelessWidget {
+  const NuqatiSectionTitle({super.key, required this.text, this.icon, this.trailing});
+
+  final String text;
+  final IconData? icon;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: Row(
+        children: [
+          if (icon != null) ...[Icon(icon, size: 17, color: nuqatiLime), const SizedBox(width: 6)],
+          Expanded(child: Text(text, style: const TextStyle(color: nuqatiLime, fontSize: 14.5, fontWeight: FontWeight.w800, letterSpacing: 0.2))),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            Directionality(textDirection: TextDirection.ltr, child: Text(trailing!, style: const TextStyle(color: Colors.white54, fontSize: 12.5, fontWeight: FontWeight.w700))),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// How far a long form is: one short bar per step, lime when the step is done, with the count beside it ("3 / 5").
+class NuqatiStepStrip extends StatelessWidget {
+  const NuqatiStepStrip({super.key, required this.done, this.label});
+
+  /// One entry per step, in order.
+  final List<bool> done;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = done.where((d) => d).length;
+    return Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              for (var i = 0; i < done.length; i++) ...[
+                if (i > 0) const SizedBox(width: 5),
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    height: 6,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(4),
+                      color: done[i] ? nuqatiLime : Colors.white.withOpacity(0.12),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Text(label ?? '$count / ${done.length}', style: TextStyle(color: count == done.length ? nuqatiLime : Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w800)),
+        ),
+      ],
+    );
+  }
+}
+
+/// A side view of a car, drawn (no picture file): a soft gradient body, dark windows and two wheels. Used as a quiet picture behind
+/// the vehicle card.
+class NuqatiCarPainter extends CustomPainter {
+  const NuqatiCarPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const w = 200.0, h = 80.0;
+    final scale = math.min(size.width / w, size.height / h);
+    canvas.translate((size.width - w * scale) / 2, (size.height - h * scale) / 2);
+    canvas.scale(scale);
+    final body = Path()
+      ..moveTo(10, 58)
+      ..lineTo(10, 47)
+      ..quadraticBezierTo(12, 38, 26, 36)
+      ..lineTo(60, 32)
+      ..quadraticBezierTo(74, 15, 98, 14)
+      ..lineTo(132, 14)
+      ..quadraticBezierTo(150, 15, 165, 32)
+      ..lineTo(183, 36)
+      ..quadraticBezierTo(194, 39, 194, 50)
+      ..lineTo(194, 58)
+      ..close();
+    canvas.drawPath(
+      body,
+      Paint()
+        ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [color.withOpacity(0.55), color.withOpacity(0.12)])
+            .createShader(const Rect.fromLTWH(0, 10, w, 50)),
+    );
+    canvas.drawPath(body, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = color.withOpacity(0.7));
+    final glass = Paint()..color = nuqatiInk.withOpacity(0.55);
+    canvas.drawPath(
+        Path()
+          ..moveTo(80, 32)
+          ..quadraticBezierTo(88, 20, 101, 19)
+          ..lineTo(118, 19)
+          ..lineTo(118, 32)
+          ..close(),
+        glass);
+    canvas.drawPath(
+        Path()
+          ..moveTo(124, 19)
+          ..lineTo(134, 19)
+          ..quadraticBezierTo(147, 21, 155, 32)
+          ..lineTo(124, 32)
+          ..close(),
+        glass);
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(183, 41, 9, 5), const Radius.circular(2)), Paint()..color = const Color(0xffffe08a).withOpacity(0.8));
+    for (final x in const [52.0, 156.0]) {
+      canvas.drawCircle(Offset(x, 58), 14, Paint()..color = nuqatiInk);
+      canvas.drawCircle(Offset(x, 58), 14, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = color.withOpacity(0.75));
+      canvas.drawCircle(Offset(x, 58), 5, Paint()..color = color.withOpacity(0.8));
+    }
+  }
+
+  @override
+  bool shouldRepaint(NuqatiCarPainter old) => old.color != color;
+}
+
 /// A small rounded word: a status ("OK", "Needs invoice"). Its text wraps rather than overflowing.
 class NuqatiChip extends StatelessWidget {
   const NuqatiChip({super.key, required this.text, required this.color, this.icon});
@@ -1223,13 +1420,13 @@ class NuqatiChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: color.withOpacity(0.10), border: Border.all(color: color.withOpacity(0.85)), borderRadius: BorderRadius.circular(20)),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: color.withOpacity(0.14), border: Border.all(color: color.withOpacity(0.40)), borderRadius: BorderRadius.circular(20)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 4)],
-          Flexible(child: Text(text, style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w700))),
+          if (icon != null) ...[Icon(icon, size: 13, color: color), const SizedBox(width: 4)],
+          Flexible(child: Text(text, style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w800))),
         ],
       ),
     );
@@ -1250,25 +1447,35 @@ class NuqatiStatusBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = nuqatiLevelColor(level);
     final screen = NuqatiScreen.of(context);
+    final badge = screen.fit(36);
     return Semantics(
       container: true,
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.all(screen.fit(14)),
-        decoration: BoxDecoration(color: color.withOpacity(0.12), border: Border.all(color: color.withOpacity(0.6)), borderRadius: BorderRadius.circular(18)),
+        padding: EdgeInsets.all(screen.fit(12)),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: AlignmentDirectional.centerStart, end: AlignmentDirectional.centerEnd, colors: [color.withOpacity(0.20), color.withOpacity(0.05)]),
+          border: Border.all(color: color.withOpacity(0.45)),
+          borderRadius: BorderRadius.circular(16),
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon ?? nuqatiLevelIcon(level), color: color, size: screen.fit(30)),
-            const SizedBox(width: 12),
+            Container(
+              width: badge,
+              height: badge,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: color.withOpacity(0.18)),
+              child: Icon(icon ?? nuqatiLevelIcon(level), color: color, size: badge * 0.58),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: TextStyle(color: color, fontSize: 17, fontWeight: FontWeight.w800, height: 1.25)),
+                  Text(title, style: TextStyle(color: color, fontSize: 15.5, fontWeight: FontWeight.w800, height: 1.25)),
                   if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(subtitle!, style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.3)),
+                    const SizedBox(height: 2),
+                    Text(subtitle!, style: const TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.3)),
                   ],
                 ],
               ),
@@ -1280,8 +1487,8 @@ class NuqatiStatusBanner extends StatelessWidget {
   }
 }
 
-/// The vehicle the driver holds, as a card: a small caption, the plate in a plate-shaped frame (always left-to-right, in every language),
-/// the model, and the odometer. [badge] is a status word at the top (for the handover: "Waiting for approval").
+/// The vehicle the driver holds, as a card: a small caption, the plate drawn as a white number plate (always left-to-right, in every
+/// language), the model, and the odometer, over a drawn car. [badge] is a status word at the top (for the handover: "Waiting for approval").
 class NuqatiVehicleCard extends StatelessWidget {
   const NuqatiVehicleCard({
     super.key,
@@ -1309,58 +1516,116 @@ class NuqatiVehicleCard extends StatelessWidget {
     final screen = NuqatiScreen.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(screen.fit(16)),
-      decoration: BoxDecoration(color: const Color(0xff1b3548), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white12)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xff24496a), Color(0xff142a3c)]),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.10)),
+        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 18, offset: Offset(0, 8))],
+      ),
+      child: Stack(
         children: [
-          Wrap(
-            spacing: 10,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(caption, style: const TextStyle(color: Color(0xffc3ec61), fontSize: 13.5, fontWeight: FontWeight.w800)),
-              if (badge != null && badge!.isNotEmpty) NuqatiChip(text: badge!, color: nuqatiLevelColor(badgeLevel)),
-            ],
-          ),
-          SizedBox(height: screen.fit(10)),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
+          // A lime glow in the top corner and a drawn car at the bottom: pictures only, behind the words.
+          PositionedDirectional(
+            top: -40,
+            end: -30,
+            child: IgnorePointer(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(color: const Color(0x44000000), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white24, width: 1.4)),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(plate, maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 2)),
-                ),
+                width: 140,
+                height: 140,
+                decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [nuqatiLime.withOpacity(0.18), nuqatiLime.withOpacity(0)])),
               ),
             ),
           ),
-          if (model.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Directionality(textDirection: TextDirection.ltr, child: Align(alignment: AlignmentDirectional.centerStart, child: Text(model, style: const TextStyle(color: Colors.white70, fontSize: 14.5, fontWeight: FontWeight.w600)))),
-          ],
-          if (odometer != null) ...[
-            SizedBox(height: screen.fit(10)),
-            Row(
+          PositionedDirectional(
+            end: 6,
+            bottom: 6,
+            child: IgnorePointer(child: Opacity(opacity: 0.22, child: SizedBox(width: 150, height: 60, child: CustomPaint(painter: NuqatiCarPainter(Colors.white))))),
+          ),
+          Padding(
+            padding: EdgeInsets.all(screen.fit(14)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.speed_rounded, color: Colors.white54, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(children: [
-                      TextSpan(text: '${odometerLabel ?? ''}  ', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w500)),
-                      TextSpan(text: odometer, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.directions_car_filled_rounded, size: 16, color: nuqatiLime),
+                      const SizedBox(width: 6),
+                      Flexible(child: Text(caption, style: const TextStyle(color: nuqatiLime, fontSize: 12.5, fontWeight: FontWeight.w800, letterSpacing: 0.3))),
                     ]),
-                    style: const TextStyle(fontSize: 15.5),
+                    if (badge != null && badge!.isNotEmpty) NuqatiChip(text: badge!, color: nuqatiLevelColor(badgeLevel)),
+                  ],
+                ),
+                SizedBox(height: screen.fit(10)),
+                // The plate: a white number plate with a blue band, as on the road. Forced left-to-right in every language.
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: const Color(0xfff7f9fb),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: nuqatiInk, width: 1.6),
+                        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 3))],
+                      ),
+                      child: IntrinsicHeight(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(width: 10, color: const Color(0xff1f6fd1)),
+                            Flexible(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(plate, maxLines: 1, style: const TextStyle(color: nuqatiInk, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
+                if (model.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Directionality(textDirection: TextDirection.ltr, child: Align(alignment: AlignmentDirectional.centerStart, child: Text(model, style: const TextStyle(color: Colors.white70, fontSize: 13.5, fontWeight: FontWeight.w600)))),
+                ],
+                if (odometer != null) ...[
+                  SizedBox(height: screen.fit(10)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(color: Colors.black.withOpacity(0.22), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withOpacity(0.08))),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.speed_rounded, color: nuqatiLime, size: 17),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text.rich(
+                            TextSpan(children: [
+                              TextSpan(text: '${odometerLabel ?? ''}  ', style: const TextStyle(color: Colors.white60, fontWeight: FontWeight.w600)),
+                              TextSpan(text: odometer, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                            ]),
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (footer != null) ...[SizedBox(height: screen.fit(10)), footer!],
               ],
             ),
-          ],
-          if (footer != null) ...[SizedBox(height: screen.fit(10)), footer!],
+          ),
         ],
       ),
     );
@@ -1395,40 +1660,43 @@ class NuqatiReminderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = nuqatiLevelColor(level);
     final screen = NuqatiScreen.of(context);
-    final chip = screen.fit(40);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: chip,
-          height: chip,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: color.withOpacity(0.14)),
-          child: Icon(icon, size: chip * 0.52, color: color),
-        ),
-        const SizedBox(width: 12),
+        NuqatiIconBadge(icon: icon, color: color, size: screen.fit(36)),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            // stretch: the last line spreads "what is left" and "due at" to both ends.
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(name, style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w800)),
+                  Text(name, style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w800)),
                   NuqatiChip(text: status, color: color),
                 ],
               ),
               if (progress != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 7),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(value: progress!.clamp(0.0, 1.0).toDouble(), minHeight: 8, backgroundColor: Colors.white12, valueColor: AlwaysStoppedAnimation<Color>(color)),
+                  child: LinearProgressIndicator(value: progress!.clamp(0.0, 1.0).toDouble(), minHeight: 6, backgroundColor: Colors.white.withOpacity(0.10), valueColor: AlwaysStoppedAnimation<Color>(color)),
                 ),
               ],
-              const SizedBox(height: 6),
-              Text(remaining, style: TextStyle(color: level == NuqatiLevel.ok ? Colors.white : color, fontSize: 15.5, fontWeight: FontWeight.w800)),
-              if (detail != null && detail!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(detail!, style: const TextStyle(color: Colors.white60, fontSize: 12.5))),
+              const SizedBox(height: 5),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(remaining, style: TextStyle(color: level == NuqatiLevel.ok ? Colors.white : color, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                  if (detail != null && detail!.isNotEmpty) Text(detail!, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                ],
+              ),
             ],
           ),
         ),
@@ -1448,24 +1716,33 @@ class NuqatiStepHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const lime = Color(0xffc3ec61);
     final screen = NuqatiScreen.of(context);
-    final size = screen.fit(32);
+    final size = screen.fit(28);
     return Row(
       children: [
         Container(
           width: size,
           height: size,
           alignment: Alignment.center,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: done ? lime : Colors.transparent, border: Border.all(color: lime, width: 2)),
-          child: done ? Icon(Icons.check_rounded, size: size * 0.64, color: const Color(0xff0b1c30)) : Text('$number', style: const TextStyle(color: lime, fontSize: 15, fontWeight: FontWeight.w900)),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: done ? const LinearGradient(colors: [Color(0xffd8f78a), nuqatiLime]) : null,
+            color: done ? null : nuqatiLime.withOpacity(0.10),
+            border: Border.all(color: nuqatiLime, width: 1.6),
+            boxShadow: done ? [BoxShadow(color: nuqatiLime.withOpacity(0.35), blurRadius: 10)] : null,
+          ),
+          child: done ? Icon(Icons.check_rounded, size: size * 0.66, color: nuqatiInk) : Text('$number', style: const TextStyle(color: nuqatiLime, fontSize: 13.5, fontWeight: FontWeight.w900)),
         ),
-        const SizedBox(width: 12),
-        Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 17.5, fontWeight: FontWeight.w800))),
+        const SizedBox(width: 10),
+        Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800))),
         if (trailing != null) ...[
           const SizedBox(width: 8),
-          // "5 / 8" reads the same in every language: forced left-to-right so it never turns into "8 / 5" in Arabic or Urdu.
-          Directionality(textDirection: TextDirection.ltr, child: Text(trailing!, style: TextStyle(color: done ? lime : Colors.white70, fontSize: 15, fontWeight: FontWeight.w800))),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: (done ? nuqatiLime : Colors.white).withOpacity(0.12), borderRadius: BorderRadius.circular(20)),
+            // "5 / 8" reads the same in every language: forced left-to-right so it never turns into "8 / 5" in Arabic or Urdu.
+            child: Directionality(textDirection: TextDirection.ltr, child: Text(trailing!, style: TextStyle(color: done ? nuqatiLime : Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w800))),
+          ),
         ],
       ],
     );
@@ -1486,60 +1763,68 @@ class NuqatiPhotoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const lime = Color(0xffc3ec61);
     final scale = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, nuqatiMaxTextScale).toDouble();
-    final height = 104 * scale;
+    final height = 94 * scale;
     final done = bytes != null;
-    final frame = done ? lime : (highlight ? nuqatiLevelColor(NuqatiLevel.soon) : Colors.white24);
+    final frame = done ? nuqatiLime : (highlight ? nuqatiLevelColor(NuqatiLevel.soon) : Colors.white.withOpacity(0.16));
+    final accent = highlight ? nuqatiLevelColor(NuqatiLevel.soon) : nuqatiLime;
     return Semantics(
       button: true,
       label: done ? '$label ✓' : label,
       onTap: onTap,
       child: ExcludeSemantics(
         child: Material(
-          color: const Color(0x330b1c30),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: frame, width: done || highlight ? 2 : 1.4)),
+          color: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: frame, width: done || highlight ? 1.8 : 1.2)),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox(
-              height: height,
-              child: done
-                  ? Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.memory(bytes!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (c, e, s) => const Center(child: Icon(Icons.image_not_supported_outlined, color: Colors.white38))),
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
-                            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xcc000000)])),
-                            child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
-                          ),
-                        ),
-                        PositionedDirectional(
-                          top: 6,
-                          end: 6,
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: const BoxDecoration(shape: BoxShape.circle, color: lime),
-                            child: const Icon(Icons.check_rounded, size: 16, color: Color(0xff0b1c30)),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
+          child: Ink(
+            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xff1d3a51), Color(0xff112436)])),
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox(
+                height: height,
+                child: done
+                    ? Stack(
+                        fit: StackFit.expand,
                         children: [
-                          Icon(Icons.photo_camera_outlined, size: 28, color: highlight ? frame : lime),
-                          const SizedBox(height: 6),
-                          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                          Image.memory(bytes!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (c, e, s) => const Center(child: Icon(Icons.image_not_supported_outlined, color: Colors.white38))),
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.fromLTRB(8, 16, 8, 5),
+                              decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xdd000000)])),
+                              child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                            ),
+                          ),
+                          PositionedDirectional(
+                            top: 5,
+                            end: 5,
+                            child: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(shape: BoxShape.circle, color: nuqatiLime, boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 4)]),
+                              child: const Icon(Icons.check_rounded, size: 14, color: nuqatiInk),
+                            ),
+                          ),
                         ],
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withOpacity(0.14), border: Border.all(color: accent.withOpacity(0.4))),
+                              child: Icon(Icons.photo_camera_outlined, size: 19, color: accent),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          ],
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ),
@@ -1590,7 +1875,7 @@ class NuqatiToggleChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? selectedColor : Colors.white70;
+    final color = selected ? selectedColor : Colors.white60;
     return Semantics(
       button: true,
       selected: selected,
@@ -1598,21 +1883,21 @@ class NuqatiToggleChip extends StatelessWidget {
       onTap: onTap,
       child: ExcludeSemantics(
         child: Material(
-          color: selected ? selectedColor.withOpacity(0.16) : Colors.transparent,
-          shape: StadiumBorder(side: BorderSide(color: selected ? selectedColor : Colors.white24, width: 1.4)),
+          color: selected ? selectedColor.withOpacity(0.16) : Colors.white.withOpacity(0.04),
+          shape: StadiumBorder(side: BorderSide(color: selected ? selectedColor : Colors.white.withOpacity(0.16), width: 1.2)),
           child: InkWell(
             customBorder: const StadiumBorder(),
             onTap: onTap,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 44),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(selected ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded, size: 20, color: color),
-                    const SizedBox(width: 8),
-                    Flexible(child: Text(label, style: TextStyle(color: selected ? Colors.white : Colors.white70, fontSize: 14.5, fontWeight: FontWeight.w700))),
+                    Icon(selected ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded, size: 18, color: color),
+                    const SizedBox(width: 6),
+                    Flexible(child: Text(label, style: TextStyle(color: selected ? Colors.white : Colors.white70, fontSize: 13.5, fontWeight: FontWeight.w700))),
                   ],
                 ),
               ),
@@ -1633,10 +1918,15 @@ class NuqatiBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(color: Color(0xff0f2233), border: Border(top: BorderSide(color: Colors.white12))),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xff132a3d), Color(0xff0d1d2c)]),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(top: BorderSide(color: Colors.white.withOpacity(0.10))),
+        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 16, offset: Offset(0, -4))],
+      ),
       child: SafeArea(
         top: false,
-        child: Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 10), child: child),
+        child: Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 8), child: child),
       ),
     );
   }

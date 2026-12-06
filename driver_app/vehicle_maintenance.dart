@@ -401,17 +401,9 @@ List<Map<String, dynamic>> _maps(Object? value) =>
 
 double? _num(Object? value) => value is num ? value.toDouble() : null;
 
-Widget _panel(Widget child) => Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(color: _blue, borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
-      child: child,
-    );
+Widget _panel(Widget child) => NuqatiCard(child: child);
 
-Widget _heading(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(text, style: const TextStyle(color: _lime, fontSize: 16, fontWeight: FontWeight.bold)),
-    );
+Widget _heading(String text, {IconData? icon, String? trailing}) => NuqatiSectionTitle(text: text, icon: icon, trailing: trailing);
 
 /// A wide button whose label wraps instead of overflowing, on a small phone and at a large font size.
 Widget _bigButton({required IconData icon, required String label, required VoidCallback? onPressed, bool primary = true, Key? key}) {
@@ -441,17 +433,20 @@ Widget _rowButton({required Key key, required IconData icon, required String lab
     key: key,
     onPressed: onPressed,
     style: OutlinedButton.styleFrom(
-      foregroundColor: Colors.white,
-      side: const BorderSide(color: Colors.white38),
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      foregroundColor: _lime,
+      backgroundColor: _lime.withOpacity(0.06),
+      side: BorderSide(color: _lime.withOpacity(0.35)),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+      minimumSize: const Size(0, 44),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(icon, size: 20),
-        const SizedBox(width: 8),
-        Flexible(child: Text(label, textAlign: TextAlign.center)),
+        Icon(icon, size: 18),
+        const SizedBox(width: 6),
+        Flexible(child: Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
       ],
     ),
   );
@@ -658,7 +653,7 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
     final summary = maintenanceSummary(widget.language, _maps(data?['schedules']));
     if (summary == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: NuqatiStatusBanner(key: const Key('summary'), level: summary.level, title: summary.title, subtitle: summary.subtitle),
     );
   }
@@ -674,12 +669,12 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
     return _panel(Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading(t('Changed the battery or the tyres?', 'غيّرت البطارية أو الإطارات؟', 'بیٹری یا ٹائر بدلے؟')),
+        _heading(t('Changed the battery or the tyres?', 'غيّرت البطارية أو الإطارات؟', 'بیٹری یا ٹائر بدلے؟'), icon: Icons.add_task_rounded),
         Text(
             t('Add the invoice and the warranty with the current odometer reading.',
                 'أضف الفاتورة والضمان مع قراءة العداد الحالية.', 'انوائس اور وارنٹی موجودہ اوڈومیٹر ریڈنگ کے ساتھ شامل کریں۔'),
-            style: const TextStyle(color: Colors.white70, fontSize: 13.5)),
-        const SizedBox(height: 12),
+            style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+        const SizedBox(height: 10),
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -696,30 +691,41 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
   }
 
   Widget _changeTile({required Key key, required String kind, required VoidCallback? onTap}) {
+    // A bright lime tile with a soft light in one corner: the one action of the page that is in colour.
     return Material(
-      color: _lime,
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        key: key,
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(_kindIcon(kind), color: _navy, size: 30),
-              const SizedBox(height: 6),
-              Text(
-                  kind == 'BATTERY'
-                      ? t('New battery', 'بطارية جديدة', 'نئی بیٹری')
-                      : t('New tyres', 'إطارات جديدة', 'نئے ٹائر'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: _navy, fontSize: 16, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 2),
-              Text(t('invoice · warranty', 'فاتورة · ضمان', 'انوائس · وارنٹی'),
-                  textAlign: TextAlign.center, style: const TextStyle(color: Color(0xff2d4a12), fontSize: 12.5, fontWeight: FontWeight.w700)),
-            ],
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xffdaf79a), _lime, Color(0xffa9d743)]),
+        ),
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: _navy.withOpacity(0.10), border: Border.all(color: _navy.withOpacity(0.25))),
+                  child: Icon(_kindIcon(kind), color: _navy, size: 22),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                    kind == 'BATTERY'
+                        ? t('New battery', 'بطارية جديدة', 'نئی بیٹری')
+                        : t('New tyres', 'إطارات جديدة', 'نئے ٹائر'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: _navy, fontSize: 14.5, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 1),
+                Text(t('invoice · warranty', 'فاتورة · ضمان', 'انوائس · وارنٹی'),
+                    textAlign: TextAlign.center, style: const TextStyle(color: Color(0xff3a5a18), fontSize: 11.5, fontWeight: FontWeight.w700)),
+              ],
+            ),
           ),
         ),
       ),
@@ -732,23 +738,23 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
     return _panel(Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _heading(t('Warranties', 'الضمانات', 'وارنٹیاں')),
+        _heading(t('Warranties', 'الضمانات', 'وارنٹیاں'), icon: Icons.verified_user_outlined),
         for (var i = 0; i < warranties.length; i++) ...[
-          if (i > 0) const Divider(color: Colors.white12, height: 18),
+          if (i > 0) const Divider(color: Colors.white10, height: 16),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(_kindIcon('${warranties[i]['kind']}'), color: nuqatiLevelColor(warrantyLevel('${warranties[i]['status']}')), size: 24),
-              const SizedBox(width: 12),
+              NuqatiIconBadge(icon: _kindIcon('${warranties[i]['kind']}'), color: nuqatiLevelColor(warrantyLevel('${warranties[i]['status']}')), size: 34),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(serviceKindName(widget.language, '${warranties[i]['kind']}'),
-                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
+                        style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 3),
                     Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      Text('${t('until', 'حتى', 'تک')} ${warranties[i]['warranty_until']}', style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                      Text('${t('until', 'حتى', 'تک')} ${warranties[i]['warranty_until']}', style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
                       NuqatiChip(text: warrantyStatusName(widget.language, '${warranties[i]['status']}'), color: nuqatiLevelColor(warrantyLevel('${warranties[i]['status']}'))),
                     ]),
                   ],
@@ -767,9 +773,9 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
     return _panel(Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading(t('Service reminders', 'تذكيرات الصيانة', 'سروس کی یاد دہانیاں')),
+        _heading(t('Service reminders', 'تذكيرات الصيانة', 'سروس کی یاد دہانیاں'), icon: Icons.event_repeat_rounded, trailing: '${schedules.length}'),
         for (var i = 0; i < schedules.length; i++) ...[
-          if (i > 0) const Divider(color: Colors.white12, height: 22),
+          if (i > 0) const Divider(color: Colors.white10, height: 18),
           NuqatiReminderRow(
             icon: _kindIcon('${schedules[i]['service_type']}'),
             name: serviceKindName(widget.language, '${schedules[i]['service_type']}'),
@@ -794,42 +800,31 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
     final status = '${record['warranty_status']}';
     final note = '${record['detail'] ?? ''}';
     final attention = needsInvoice && mine;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: _blue,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: attention ? nuqatiLevelColor(NuqatiLevel.soon).withOpacity(0.7) : Colors.white12, width: attention ? 1.6 : 1),
-      ),
+    return NuqatiCard(
+      accent: attention ? nuqatiLevelColor(NuqatiLevel.soon) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: _lime.withOpacity(0.14)),
-              child: Icon(_kindIcon(kind), color: _lime, size: 21),
-            ),
-            const SizedBox(width: 12),
+            NuqatiIconBadge(icon: _kindIcon(kind), color: _lime, size: 36),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(serviceKindName(widget.language, kind), style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w800)),
+                Text(serviceKindName(widget.language, kind), style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),
                 Text('${record['serviced_on']} · ${formatKm(_num(record['odometer_km']))} ${t('km', 'كم', 'کلومیٹر')}',
-                    style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                    style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
               ]),
             ),
           ]),
           if (until != null) ...[
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text('${t('Warranty until', 'الضمان حتى', 'وارنٹی تک')} $until', style: const TextStyle(color: Colors.white70, fontSize: 14)),
+              Text('${t('Warranty until', 'الضمان حتى', 'وارنٹی تک')} $until', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
               NuqatiChip(text: warrantyStatusName(widget.language, status), color: nuqatiLevelColor(warrantyLevel(status))),
             ]),
           ],
-          if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(note, style: const TextStyle(color: Colors.white70))),
+          if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(note, style: const TextStyle(color: Colors.white70, fontSize: 13))),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 6, children: [
             if (needsInvoice)
@@ -840,7 +835,7 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
               NuqatiChip(text: t('Recorded by the company', 'سجّلتها الشركة', 'کمپنی نے درج کیا'), color: Colors.white70),
           ]),
           if (mine && files < 6) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             _rowButton(
               key: Key('add-invoice-${record['id']}'),
               icon: Icons.camera_alt,
@@ -874,7 +869,7 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading(t('Service history', 'سجل الصيانة', 'سروس کی ہسٹری')),
+        _heading(t('Service history', 'سجل الصيانة', 'سروس کی ہسٹری'), icon: Icons.history_rounded, trailing: records.isEmpty ? null : '${records.length}'),
         if (records.isEmpty)
           _panel(Text(
               t('Nothing is recorded yet. When the battery or the tyres are changed, add them above.',
@@ -890,7 +885,7 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
                 showAllHistory
                     ? t('Show fewer', 'عرض أقل', 'کم دکھائیں')
                     : t('Show all (${records.length})', 'عرض الكل (${records.length})', 'سب دکھائیں (${records.length})'),
-                style: const TextStyle(color: _lime, fontSize: 15, fontWeight: FontWeight.w800)),
+                style: const TextStyle(color: _lime, fontSize: 14, fontWeight: FontWeight.w800)),
           ),
       ],
     );
@@ -916,7 +911,7 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
       body: Directionality(
         textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
           children: [
             if (loading && data == null) const Center(child: CircularProgressIndicator(color: _lime)),
             if (loading && data != null) const Padding(padding: EdgeInsets.only(bottom: 10), child: LinearProgressIndicator(color: _lime)),
@@ -943,7 +938,7 @@ class _VehicleMaintenancePageState extends State<VehicleMaintenancePage> {
               )),
             if (data != null) ...[
               vehiclePanel(),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               summaryBanner(),
               schedulesPanel(),
               addButtons(),
