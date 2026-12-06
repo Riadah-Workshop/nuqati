@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: Live Tracking replay, layers, nearest vehicles, events list and wall screen (dashboard)
+
+Asked for: proposal items 7, 8, 9, 11 and 12 (`claude/nuqati-live-tracking-redesign-proposal.md`). Item 10 (share link) is its own entry.
+
+- **Replay (7).** The vehicle panel has two tabs, Live and History. History: pick a day, pick one of that day's trips, and it is drawn on the map with a blue arrow that replays it. Play / pause, a slider, speed 10x to 120x, and the time and speed at the arrow. "Open Historical Tracking" still leads to the full page.
+- **Layers (8).** "Plates always" and, when the map provider's key is set, "Satellite" (satellite with road names). Geofences and events were already there. Traffic is not included: it needs a paid traffic provider.
+- **Nearest (9).** Press Nearest, click the map: a pin is placed, the vehicle list is put in order of distance and each row shows the distance. Clear removes it. Straight-line distance; typing an address is not included (it needs an address service the dashboard is not allowed to call today).
+- **Events list (11).** The list beside the map has two views, Vehicles and Events. Events shows the last 30 minutes, newest first; a click selects the vehicle and takes the map to the place.
+- **Wall screen (12).** A button puts the page in the browser's full screen for an operations-room display: plates always shown, and with no vehicle selected the map fits the whole fleet at every refresh. Esc leaves it.
+- No server change. Tests: `web/tests/live_tracking.test.ts` (10 cases), `backend/test_web_live_tracking_extras_contract.py`; CI draws the replay arrow and the pin in the real map frame.
+
 ### Added: Live Tracking vehicle panel, follow and trail (dashboard)
 
 Asked for: proposal items 5 and 6 (`claude/nuqati-live-tracking-redesign-proposal.md`).

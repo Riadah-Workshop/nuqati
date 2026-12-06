@@ -30,3 +30,50 @@ export function dayBars(trips:TripRow[],dayStart:number,now:number):{id:number;l
   }).filter(b=>Number.isFinite(b.left)&&Number.isFinite(b.width)&&b.left<100);
 }
 
+
+// ---- replaying a past trip, the nearest vehicles and the day picker (December 2026) ----
+
+export type TimedPoint = {latitude:number;longitude:number;speed_kmh:number|null;ms:number};
+
+// The points of a route that have a place and a time, in time order, at most `limit` of them (every n-th, always the last).
+export function timedPoints(route:Route,limit=1500):TimedPoint[]{
+  const all = route.points.map(p=>({latitude:p.latitude,longitude:p.longitude,speed_kmh:p.speed_kmh,ms:Date.parse(p.recorded_at)}))
+    .filter(p=>Number.isFinite(p.ms)&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)).sort((a,b)=>a.ms-b.ms);
+  const every = Math.max(1,Math.ceil(all.length/limit));
+  return all.filter((_,i)=>i%every===0||i===all.length-1);
+}
+
+export function bearingDeg(fromLat:number,fromLng:number,toLat:number,toLng:number):number{
+  const r=Math.PI/180, y=Math.sin((toLng-fromLng)*r)*Math.cos(toLat*r);
+  const x=Math.cos(fromLat*r)*Math.sin(toLat*r)-Math.sin(fromLat*r)*Math.cos(toLat*r)*Math.cos((toLng-fromLng)*r);
+  return (Math.atan2(y,x)/r+360)%360;
+}
+
+// Where the vehicle was `elapsedMs` after the first point: between two points it is placed in proportion to the time. Before the
+// start it is the first point, after the end the last. `heading` is null while it does not move.
+export function replayAt(points:TimedPoint[],elapsedMs:number):{latitude:number;longitude:number;speed_kmh:number|null;heading:number|null;ms:number}|null{
+  if(!points.length)return null;
+  const first=points[0], last=points[points.length-1], at=first.ms+Math.max(0,elapsedMs);
+  if(points.length===1||at<=first.ms)return {latitude:first.latitude,longitude:first.longitude,speed_kmh:first.speed_kmh,heading:null,ms:first.ms};
+  if(at>=last.ms)return {latitude:last.latitude,longitude:last.longitude,speed_kmh:last.speed_kmh,heading:null,ms:last.ms};
+  let low=0, high=points.length-1;
+  while(high-low>1){const mid=(low+high)>>1; if(points[mid].ms<=at)low=mid; else high=mid;}
+  const a=points[low], b=points[high], k=b.ms===a.ms?0:(at-a.ms)/(b.ms-a.ms);
+  const moved=a.latitude!==b.latitude||a.longitude!==b.longitude;
+  return {latitude:a.latitude+(b.latitude-a.latitude)*k,longitude:a.longitude+(b.longitude-a.longitude)*k,speed_kmh:a.speed_kmh,
+    heading:moved?bearingDeg(a.latitude,a.longitude,b.latitude,b.longitude):null,ms:at};
+}
+
+// Straight-line distance in km (the earth as a sphere): good enough to say which vehicle is nearest.
+export function distanceKm(lat1:number,lng1:number,lat2:number,lng2:number):number{
+  const r=Math.PI/180, h=Math.sin((lat2-lat1)*r/2)**2+Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin((lng2-lng1)*r/2)**2;
+  return 12742*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+export function distanceText(km:number,lang:'en'|'ar'):string{
+  if(km<1)return `${Math.round(km*1000/10)*10} ${lang==='en'?'m':'م'}`;
+  return `${km<10?km.toFixed(1):Math.round(km)} ${lang==='en'?'km':'كم'}`;
+}
+
+// The calendar day in Saudi time: "2026-12-06" for an instant, and the instant a day begins.
+export function riyadhDate(now:number):string{ return new Date(now+RIYADH_OFFSET_MS).toISOString().slice(0,10); }
+export function riyadhDateStart(date:string):number{ return Date.parse(`${date}T00:00:00+03:00`); }

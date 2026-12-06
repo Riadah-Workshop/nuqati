@@ -16,10 +16,10 @@ def page():
 
 def test_the_map_comes_first_and_the_phone_table_is_its_own_view():
     body = page()
-    assert body.index("nq-lt-views") < body.index("nq-lt-stage") and "liveView==='phones'&&" in body and "liveView==='map'&&" in body
-    phones = body[body.index("liveView==='phones'&&"):body.index("liveView==='map'&&")]
+    assert body.index("nq-lt-views") < body.index("nq-lt-stage")
+    phones = body[body.index("{liveView==='phones'&&<>"):body.index("{liveView==='map'&&(liveSnapshot?")]
     assert "nq-live-connection-panel" in phones and "nuqati-live-active-settings" in phones
-    stage = body[body.index("liveView==='map'&&"):]
+    stage = body[body.index("{liveView==='map'&&(liveSnapshot?"):]
     assert "nq-live-connection-panel" not in stage
     # the old rows above the map are gone
     for old in ("nuqati-live-stats", "nuqati-live-filterbar", "Jump to vehicle", "<FleetPositionMap"):
@@ -47,11 +47,11 @@ def test_the_frame_is_made_once_and_then_only_told_what_changed():
 
 def test_markers_show_direction_plates_and_groups_and_they_glide():
     for piece in ("function bearing(a,b)", "if(metres>6)v.heading=bearing(from,to)", "transform:rotate(", "function glide(v,from,to,metres)",
-                  "requestAnimationFrame(step)", "grouping=z<13", "document.body.classList.toggle('labels',z>=14)", "className:'cluster'",
+                  "requestAnimationFrame(step)", "grouping=z<13", "document.body.classList.toggle('labels',alwaysLabels||z>=14)", "className:'cluster'",
                   "v.data.vehicle_id!==selectedId"):
         assert piece in MAP, piece
     # the view is fitted once and when the company or the status filter changes, not at every refresh
-    assert "var refit=!fitted||d.fitKey!==fitKey" in MAP and "fitKey={`${reportCompany}|${liveMotionFilter}`}" in APP
+    assert "var refit=!fitted||d.fitKey!==fitKey" in MAP and "fitKey={`${reportCompany}|${liveMotionFilter}|" in APP
 
 
 def test_it_refreshes_faster_but_not_for_a_hidden_tab_or_blindly_for_a_large_fleet():

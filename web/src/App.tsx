@@ -23,7 +23,9 @@ import SmartOilEstimator from './SmartOilEstimator';
 import ServiceRecords from './ServiceRecords';
 import { sendPhoto } from './photoApi';
 import { photoWords } from './photoUi';
-import LiveFleetMap, { type LiveTrail } from './LiveFleetMap';
+import LiveFleetMap, { liveMapHasSatellite, type LiveReplayPoint, type LiveTrail } from './LiveFleetMap';
+import { distanceKm, distanceText } from './liveTrackingUi';
+import { eventLabel as liveEventLabel, eventValueText as liveEventValue } from './tripDialogUi';
 import LiveVehiclePanel from './LiveVehiclePanel';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import TripDialog from './TripDialog';
@@ -689,6 +691,25 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [liveFollow,setLiveFollow]=useState(false);
   const [liveTrailOn,setLiveTrailOn]=useState(true);
   const [liveTrail,setLiveTrail]=useState<LiveTrail|null>(null);
+  const [liveReplay,setLiveReplay]=useState<LiveReplayPoint>(null);
+  const [liveBase,setLiveBase]=useState<'streets'|'satellite'>('streets');
+  const [liveLabels,setLiveLabels]=useState(false);
+  const [livePicking,setLivePicking]=useState(false);
+  const [livePin,setLivePin]=useState<[number,number]|null>(null);
+  const [liveFocus,setLiveFocus]=useState<{latitude:number;longitude:number;key:string}|null>(null);
+  const [liveListView,setLiveListView]=useState<'vehicles'|'events'>('vehicles');
+  const [liveWall,setLiveWall]=useState(false);
+  const liveSection=useRef<HTMLElement>(null);
+  // Wall screen: the page itself goes full screen (an operations-room display). Esc leaves it, as in any browser.
+  useEffect(()=>{
+    const changed=()=>setLiveWall(Boolean(liveSection.current)&&document.fullscreenElement===liveSection.current);
+    document.addEventListener('fullscreenchange',changed);
+    return ()=>document.removeEventListener('fullscreenchange',changed);
+  },[]);
+  const toggleLiveWall=()=>{
+    if(document.fullscreenElement){void document.exitFullscreen();return;}
+    try{void liveSection.current?.requestFullscreen?.()?.catch(()=>{});}catch{/* a browser without full screen: the button does nothing */}
+  };
   const [liveFetchedAt,setLiveFetchedAt]=useState<number|null>(null);
   const [liveNow,setLiveNow]=useState(()=>Date.now());
   const [liveShowActive,setLiveShowActive]=useState(true);
@@ -1155,21 +1176,31 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     const rows=livePositions.filter(p=>(liveMotionFilter==='all'||(liveMotionFilter==='offline'?group(p)===2:p.state===liveMotionFilter))
       &&(!search||`${p.plate} ${p.driver_name||''}`.toLocaleLowerCase().includes(search)));
     // livePositions arrives newest first. "Moving first" keeps that order inside each group; "plate" is alphabetical.
+    // "Nearest": a point was chosen on the map, so the nearest vehicle comes first and those without a position last.
+    if(livePin){
+      const far=(p:LivePosition)=>typeof p.latitude==='number'&&typeof p.longitude==='number'?distanceKm(livePin[0],livePin[1],p.latitude,p.longitude):Infinity;
+      return [...rows].sort((a,b)=>far(a)-far(b));
+    }
     if(liveSort==='moving')return [...rows].sort((a,b)=>group(a)-group(b));
     if(liveSort==='plate')return [...rows].sort((a,b)=>a.plate.localeCompare(b.plate));
     return rows;
-  },[livePositions,liveMotionFilter,fleetVehicleSearch,liveSort]);
+  },[livePositions,liveMotionFilter,fleetVehicleSearch,liveSort,livePin]);
   // Drivers with an active event in the snapshot's window: their row carries a mark.
   const liveEventCounts=useMemo(()=>{
     const counts=new Map<number,number>();
     for(const e of (Array.isArray(liveSnapshot?.events)?liveSnapshot.events:[]) as {driver_id:number;layer:string}[])if(e.layer==='active')counts.set(e.driver_id,(counts.get(e.driver_id)||0)+1);
     return counts;
   },[liveSnapshot]);
+  // The newest events of the snapshot (the last 30 minutes), for the Events list: active ones, and reference ones when that layer is on.
+  const liveFeed=useMemo(()=>{
+    const rows=(Array.isArray(liveSnapshot?.events)?liveSnapshot.events:[]) as {id:number;driver_id:number;type:string;latitude:number;longitude:number;recorded_at:string;value:number;layer:string}[];
+    return rows.filter(e=>e.layer==='active'||liveShowPassive).sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)).slice(0,60);
+  },[liveSnapshot,liveShowPassive]);
   const liveUpdatedSeconds=liveFetchedAt===null?null:Math.max(0,Math.round((liveNow-liveFetchedAt)/1000));
   const displayedLiveVehicleId=liveVehicleId!==null&&visibleLivePositions.some(p=>p.vehicle_id===liveVehicleId)?liveVehicleId:null;
   const selectedLivePosition=displayedLiveVehicleId!==null?visibleLivePositions.find(p=>p.vehicle_id===displayedLiveVehicleId)||null:null;
   // "Follow" belongs to one vehicle: choosing another one, or none, ends it.
-  useEffect(()=>{setLiveFollow(false);setLiveTrail(null);},[displayedLiveVehicleId]);
+  useEffect(()=>{setLiveFollow(false);setLiveTrail(null);setLiveReplay(null);},[displayedLiveVehicleId]);
   const chooseLiveMotion=(motion:LiveMotionFilter)=>{
     setLiveMotionFilter(previous=>previous===motion?'all':motion);
     setLiveVehicleId(null);
@@ -1528,7 +1559,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
       </>}
       </section>}
       </ReportSuite>}
-      {tab==='live-tracking'&&<section className="panel nuqati-tracking-page nq-lt" dir={lang==='ar'?'rtl':'ltr'}>
+      {tab==='live-tracking'&&<section ref={liveSection} className={'panel nuqati-tracking-page nq-lt '+(liveWall?'is-wall':'')} dir={lang==='ar'?'rtl':'ltr'}>
         <div className="nq-lt-top">
           <div className="nq-lt-views" role="tablist" aria-label={lang==='en'?'Live Tracking views':'عروض التتبع المباشر'}>
             <button type="button" role="tab" aria-selected={liveView==='map'} className={liveView==='map'?'is-active':''} onClick={()=>setLiveView('map')}>{lang==='en'?'Map':'الخريطة'}</button>
@@ -1536,6 +1567,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
           </div>
           <div className="nq-lt-fresh">
             {liveUpdatedSeconds!==null&&<span className={'nq-lt-pulse '+(liveUpdatedSeconds>45?'is-late':'')} role="status"><i/>{lang==='en'?`Updated ${liveAgeText(liveUpdatedSeconds,lang)} ago`:`آخر تحديث قبل ${liveAgeText(liveUpdatedSeconds,lang)}`}</span>}
+            {liveView==='map'&&<button type="button" className={'nq-lt-wall '+(liveWall?'is-on':'')} aria-pressed={liveWall} onClick={toggleLiveWall}>{liveWall?(lang==='en'?'Leave wall screen':'إنهاء شاشة العرض'):(lang==='en'?'Wall screen':'شاشة العرض')}</button>}
             <button type="button" className="nq-icon-button nq-lt-refresh" disabled={!reportCompany&&me.role==='super_admin'} title={lang==='en'?'Refresh positions':'تحديث المواقع'} aria-label={lang==='en'?'Refresh positions':'تحديث المواقع'} onClick={()=>void fetchLiveSnapshot()}><RefreshCw size={16}/></button>
           </div>
         </div>
@@ -1557,6 +1589,20 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         </>}
         {liveView==='map'&&(liveSnapshot?<div className={'nq-lt-stage '+(liveListFolded?'is-folded':'')}>
           <aside className="nq-lt-list" aria-label={lang==='en'?'Vehicles':'المركبات'}>
+            <div className="nq-lt-listviews" role="tablist">
+              <button type="button" role="tab" aria-selected={liveListView==='vehicles'} className={liveListView==='vehicles'?'is-active':''} onClick={()=>setLiveListView('vehicles')}>{lang==='en'?'Vehicles':'المركبات'}</button>
+              <button type="button" role="tab" aria-selected={liveListView==='events'} className={liveListView==='events'?'is-active':''} onClick={()=>setLiveListView('events')}>{lang==='en'?'Events':'الأحداث'}{liveFeed.length>0&&<b>{liveFeed.length}</b>}</button>
+            </div>
+            {liveListView==='events'&&<div className="nq-lt-rows nq-lt-feed">
+              {liveFeed.map(e=>{
+                const who=livePositions.find(p=>p.driver_id===e.driver_id);
+                return <button key={e.id} type="button" className={'nq-lt-feed-row '+(e.layer==='active'?'is-active':'')} onClick={()=>{if(who&&visibleLivePositions.some(p=>p.vehicle_id===who.vehicle_id))setLiveVehicleId(who.vehicle_id);setLiveFocus({latitude:e.latitude,longitude:e.longitude,key:`${e.id}:${Date.now()}`});}}>
+                  <i/><span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong>{liveEventLabel(e.type,lang)}</strong><span className="nq-lt-speed">{liveEventValue(e.type,e.value,lang)}</span></span>
+                  <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{who?`${who.plate} · ${who.driver_name||'—'}`:'—'}</span><span className="nq-lt-age">{new Date(e.recorded_at).toLocaleTimeString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'})}</span></span></span>
+                </button>;})}
+              {liveFeed.length===0&&<div className="nq-lt-none"><strong>{lang==='en'?'No events in the last 30 minutes':'لا أحداث خلال آخر ٣٠ دقيقة'}</strong></div>}
+            </div>}
+            {liveListView==='vehicles'&&<>
             <div className="nq-lt-chips" role="group" aria-label={lang==='en'?'Filter by status':'التصفية حسب الحالة'}>
               {([['all',lang==='en'?'All':'الكل',livePositions.length,''],['moving',lang==='en'?'Moving':'متحركة',liveMovingCount,'moving'],['stationary',lang==='en'?'Stopped':'متوقفة',liveStationaryCount,'stationary'],['offline',lang==='en'?'Offline':'غير متصلة',liveUnknownCount,'unknown']] as [LiveMotionFilter,string,number,string][]).map(([id,text,count,dot])=>
                 <button key={id} type="button" className={'nq-lt-chip '+(liveMotionFilter===id?'is-active':'')} aria-pressed={liveMotionFilter===id} onClick={()=>{if(id==='all'){setLiveMotionFilter('all');setLiveVehicleId(null);}else chooseLiveMotion(id);}}>{dot&&<i className={'nuqati-live-dot '+dot}/>}<span>{text}</span><b>{count}</b></button>)}
@@ -1567,6 +1613,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
                 <option value="moving">{lang==='en'?'Moving first':'المتحركة أولاً'}</option><option value="recent">{lang==='en'?'Last update':'آخر تحديث'}</option><option value="plate">{lang==='en'?'Plate':'اللوحة'}</option>
               </select>
             </div>
+            {livePin&&<div className="nq-lt-near"><MapPin size={13}/><span>{lang==='en'?'Nearest to the pin first':'الأقرب إلى العلامة أولاً'}</span><button type="button" onClick={()=>{setLivePin(null);setLivePicking(false);}}>{lang==='en'?'Clear':'مسح'}</button></div>}
             <div className="nq-lt-rows">
               {visibleLivePositions.map(p=>{
                 const kind=p.state==='moving'?'moving':p.state==='stationary'?'stationary':'unknown';
@@ -1577,13 +1624,14 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
                     <i className={'nuqati-live-dot '+kind} title={kind==='moving'?(lang==='en'?'Moving':'متحركة'):kind==='stationary'?(lang==='en'?'Stopped':'متوقفة'):(lang==='en'?'Offline / uncertain':'غير متصلة / غير مؤكدة')}/>
                     <span className="nq-lt-row-text">
                       <span className="nq-lt-row-line"><strong dir="auto">{p.plate}</strong>{p.vehicle_class&&<span className={'nq-vclass nq-vclass-'+String(p.vehicle_class).toLowerCase()}>{p.vehicle_class}</span>}{alerts>0&&<span className="nq-lt-alert" title={lang==='en'?`${alerts} active event(s) in the last 30 minutes`:`${alerts} حدث نشط خلال آخر ٣٠ دقيقة`}>{alerts}</span>}<span className="nq-lt-speed">{kind==='unknown'||p.speed_kmh==null?'—':<><b>{Math.round(Number(p.speed_kmh))}</b> {lang==='en'?'km/h':'كم/س'}</>}</span></span>
-                      <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{p.driver_name||(lang==='en'?'No driver':'لا يوجد سائق')}{inside&&<> · <MapPin size={11}/>{inside}</>}</span><span className="nq-lt-age" title={p.recorded_at?new Date(p.recorded_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh'}):''}>{p.state==='privacy'?(lang==='en'?'Private':'خاص'):liveAgeText(p.age_seconds,lang)}</span></span>
+                      <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{p.driver_name||(lang==='en'?'No driver':'لا يوجد سائق')}{inside&&<> · <MapPin size={11}/>{inside}</>}</span><span className="nq-lt-age" title={p.recorded_at?new Date(p.recorded_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh'}):''}>{livePin&&typeof p.latitude==='number'&&typeof p.longitude==='number'?distanceText(distanceKm(livePin[0],livePin[1],p.latitude,p.longitude),lang):p.state==='privacy'?(lang==='en'?'Private':'خاص'):liveAgeText(p.age_seconds,lang)}</span></span>
                     </span>
                   </button>
                   {['super_admin','company_admin','fleet_manager'].includes(me.role)&&<button type="button" className="nq-lt-ask" title={lang==='en'?'Request position':'طلب الموقع'} aria-label={lang==='en'?`Request position of ${p.plate}`:`طلب موقع ${p.plate}`} onClick={()=>void requestNewLivePosition(p.vehicle_id)}><RefreshCw size={13}/></button>}
                 </div>;})}
               {visibleLivePositions.length===0&&<div className="nq-lt-none"><Search size={22}/><strong>{lang==='en'?'No matching vehicles':'لا توجد مركبات مطابقة'}</strong><button type="button" className="refresh" onClick={clearLiveFilters}>{lang==='en'?'Reset filters':'إعادة التصفية'}</button></div>}
             </div>
+            </>}
             {liveRequestMessage&&<div className="nq-lt-feedback" role="status">{liveRequestMessage}</div>}
           </aside>
           <div className="nq-lt-map">
@@ -1592,15 +1640,19 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
               <label><input type="checkbox" checked={liveShowZones} onChange={e=>setLiveShowZones(e.target.checked)}/>{lang==='en'?'Geofences':'المناطق الجغرافية'}</label>
               <label><input type="checkbox" checked={liveShowActive} onChange={e=>setLiveShowActive(e.target.checked)}/>{lang==='en'?'Active events':'الأحداث النشطة'}</label>
               {['super_admin','company_admin','fleet_manager'].includes(me.role)&&<label><input type="checkbox" checked={liveShowPassive} onChange={e=>setLiveShowPassive(e.target.checked)}/>{lang==='en'?'Reference events':'أحداث مرجعية'}</label>}
+              <label><input type="checkbox" checked={liveLabels} onChange={e=>setLiveLabels(e.target.checked)}/>{lang==='en'?'Plates always':'اللوحات دائماً'}</label>
+              {liveMapHasSatellite&&<label><input type="checkbox" checked={liveBase==='satellite'} onChange={e=>setLiveBase(e.target.checked?'satellite':'streets')}/>{lang==='en'?'Satellite':'القمر الصناعي'}</label>}
             </div></details>
-            <LiveFleetMap lang={lang} positions={visibleLivePositions} zones={liveSnapshot.zones||[]} events={liveSnapshot.events||[]} selectedVehicleId={displayedLiveVehicleId} showZones={liveShowZones} showActive={liveShowActive} showPassive={liveShowPassive} limitEventsToPositions={liveMotionFilter!=='all'||Boolean(fleetVehicleSearch.trim())} fitKey={`${reportCompany}|${liveMotionFilter}`} trail={liveTrail} follow={liveFollow} onFollowOff={()=>setLiveFollow(false)} onSelect={id=>setLiveVehicleId(id)}/>
+            <button type="button" className={'nq-lt-nearest '+(livePicking?'is-on':'')} aria-pressed={livePicking} title={lang==='en'?'Click the map to list the nearest vehicles':'انقر على الخريطة لعرض أقرب المركبات'} onClick={()=>{setLivePicking(v=>!v);if(livePicking)setLivePin(null);}}>{livePicking?(lang==='en'?'Click the map…':'انقر على الخريطة…'):(lang==='en'?'Nearest':'الأقرب')}</button>
+            <LiveFleetMap lang={lang} positions={visibleLivePositions} zones={liveSnapshot.zones||[]} events={liveSnapshot.events||[]} selectedVehicleId={displayedLiveVehicleId} showZones={liveShowZones} showActive={liveShowActive} showPassive={liveShowPassive} limitEventsToPositions={liveMotionFilter!=='all'||Boolean(fleetVehicleSearch.trim())} fitKey={`${reportCompany}|${liveMotionFilter}|${liveWall&&displayedLiveVehicleId===null?liveFetchedAt:''}`} trail={liveTrail} follow={liveFollow} base={liveBase} labels={liveLabels||liveWall} picking={livePicking} pin={livePin} focus={liveFocus} replay={liveReplay}
+              onFollowOff={()=>setLiveFollow(false)} onSelect={id=>setLiveVehicleId(id)} onPoint={(latitude,longitude)=>{setLivePin([latitude,longitude]);setLivePicking(false);setLiveListView('vehicles');setLiveListFolded(false);}}/>
             <div className="nq-lt-about">
               <InfoTip lang={lang} text={lang==='en'?'Locations reflect the last reported GPS fix, not guaranteed current positions. Grey status means stale, private or uncertain GPS. Vehicle status uses valid GPS from the last 5 minutes: moving ≥5 km/h, stationary ≤2 km/h. Other readings are uncertain or offline. Active event layers can be configured independently of historical records.':'المواقع هي آخر قراءات GPS وليست بالضرورة المواقع الحالية. الحالة الرمادية تعني معلومات قديمة أو خاصة أو غير مؤكدة. تعتمد حالة المركبة على GPS صالح خلال آخر ٥ دقائق: متحركة بسرعة ٥ كم/س فأكثر ومتوقفة بسرعة ٢ كم/س فأقل. القراءات الأخرى غير مؤكدة أو غير متصلة. يمكن ضبط طبقات الأحداث بمعزل عن السجل التاريخي.'}/>
             </div>
           </div>
           {selectedLivePosition&&<LiveVehiclePanel key={selectedLivePosition.vehicle_id} lang={lang} position={selectedLivePosition} companyId={me.role==='super_admin'?reportCompany:''} refreshKey={liveFetchedAt}
             canAsk={['super_admin','company_admin','fleet_manager'].includes(me.role)} canMessage={['super_admin','company_admin','fleet_manager'].includes(me.role)} load={request} ageText={liveAgeText}
-            follow={liveFollow} trailOn={liveTrailOn} onFollow={setLiveFollow} onTrailOn={setLiveTrailOn} onTrail={setLiveTrail} onClose={()=>setLiveVehicleId(null)}
+            follow={liveFollow} trailOn={liveTrailOn} onFollow={setLiveFollow} onTrailOn={setLiveTrailOn} onTrail={setLiveTrail} onReplay={setLiveReplay} onClose={()=>setLiveVehicleId(null)}
             onHistory={()=>{setHistoryVehicleId(String(selectedLivePosition.vehicle_id));setTab('historical-tracking');}} onMessage={()=>setTab('messages')} onAsk={()=>void requestNewLivePosition(selectedLivePosition.vehicle_id)}/>}
         </div>:<div className="empty">{lang==='en'?'Choose a company to load vehicle positions.':'اختر شركة لعرض مواقع المركبات.'}</div>)}
       </section>}
