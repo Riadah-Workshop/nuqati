@@ -25,7 +25,7 @@ def test_the_servers_own_events_come_from_the_window_not_from_the_phones_number(
     # only earlier points of this trip (the last 6 s), oldest first, plus the point being stored
     assert "if p is not row and 0<(captured-utc(p.recorded_at)).total_seconds()<=6" in body
     # no extra read per GPS point: cornering takes its three points from the same read
-    assert body.count("select(DriverLocation).where(DriverLocation.trip_id==trip.id).order_by(DriverLocation.id.desc())") == 1
+    assert body.count("order_by(DriverLocation.id.desc()).limit(9)") == 1 and "DriverLocation.recorded_at>=captured-timedelta(seconds=6)" not in body
     assert "phase4_candidates(db,trip,previous,data,captured,newest=newest[:3])" in body
     assert "points=newest if newest is not None else" in ZONES
 
