@@ -124,7 +124,8 @@ def test_the_iphone_recorder_no_longer_needs_a_full_second_between_fixes_to_coun
     assert "if dt > 0 && dt <= 15 {" in block
     assert block.index("acceptedMeters = meters") < block.index("if dt >= 0.5 {") < block.index("evaluateEvents(trip: tid")
     assert "measured = (fix.speed - previous.speed) / dt" in block, "the acceleration is still divided by the real step"
-    assert "dt >= 0.7 && dt <= 8 && fix.course >= 0" in SWIFT, "cornering keeps a floor against noisy headings"
+    # cornering (and since December 2026 braking and acceleration) are judged over a window of about two seconds: any fix rate has one
+    assert "minSeconds: Double = 1.8, maxSeconds: Double = 4.5" in SWIFT and "angular: true" in SWIFT
 
 
 def test_the_recorder_reports_the_step_and_the_app_writes_a_numbers_only_line_once_a_minute_during_a_trip():

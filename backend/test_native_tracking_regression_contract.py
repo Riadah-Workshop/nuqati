@@ -80,7 +80,7 @@ def test_alert_pref_affects_notifications_not_local_persistence():
 def test_exclusive_severity_and_shared_cooldown():
     assert 'val kind = if (severeNow) "excessive_speeding" else "speeding"' in NATIVE
     assert 'if (!isNewEpisode)' in NATIVE
-    assert 'if (now - (lastAlert[group] ?: 0L) < 12000)' in NATIVE
+    assert 'if (now - (lastAlert[group] ?: 0L) < 15000)' in NATIVE
     assert 'enabled("excessive_harsh_braking")' in NATIVE
     assert 'enabled("excessive_harsh_acceleration")' in NATIVE
     assert "DrivingEvent.event_type.in_((base,'excessive_'+base))" in BACKEND

@@ -5,6 +5,19 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: fewer false harsh braking, acceleration and cornering events (driver app, iPhone and Android)
+
+Asked for: reduce false triggers (review `claude/nuqati-harsh-events-review.md`, items 1, 2, 3, 5 and 6; the server's part and the motion sensors follow in their own pull requests).
+
+- **Judged over about two seconds, not one pair of GPS readings.** The speed change is measured from the newest good reading that is at least 1.8 s old (at most 4.5 s). When the window holds two or more steps, a change that is really one jump (one step carries more than four fifths of it, or a step goes the other way) is not an event. One wrong reading under a bridge or leaving a tunnel no longer counts.
+- **iPhone asks for the same GPS quality as Android** for these events: position within 15 m, speed within 2.5 m/s, course within 20 degrees for cornering. The trip itself is still recorded from readings up to 30 m.
+- **Only while really driving:** 10 s at 7 km/h or more (a stop of up to 20 s does not end it), and the faster end of the window at 15 km/h or more. Nothing fires while creeping, parking or in the first seconds of a trip.
+- **Cornering on iPhone** is judged over the same window instead of two course readings. Cornering on Android keeps its rule and gains the "really driving" condition.
+- **One wait everywhere: 15 s** per kind of incident (was 8 s on iPhone, per exact kind, and 12 s on Android). Harsh and severe braking of one stop are one event on iPhone too.
+- When the phone has no company values yet, cornering uses 4.0 m/s2 from 25 km/h (was 3.5 from 20). Saved company values are untouched.
+
+To know: a real hard stop shorter than about 2 s can now be missed, and the first event of a hard stop arrives up to 1 s later on iPhone. Not road-tested here.
+
 ### Added: "Phone use" count on My points (driver app, iPhone and Android)
 
 Asked for: show how many times the phone was used for a call or video call, in the empty place next to the five event tiles.
