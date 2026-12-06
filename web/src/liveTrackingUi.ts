@@ -77,3 +77,95 @@ export function distanceText(km:number,lang:'en'|'ar'):string{
 // The calendar day in Saudi time: "2026-12-06" for an instant, and the instant a day begins.
 export function riyadhDate(now:number):string{ return new Date(now+RIYADH_OFFSET_MS).toISOString().slice(0,10); }
 export function riyadhDateStart(date:string):number{ return Date.parse(`${date}T00:00:00+03:00`); }
+
+// ---- Historical Tracking: one vehicle's whole day, and where violations gather (December 2026) ----
+
+export type DaySegment = {kind:'driving'|'idle'|'parked';from:number;to:number;latitude:number|null;longitude:number|null};
+export type DayStop = {n:number;kind:'idle'|'parked';from:number;to:number;minutes:number;latitude:number;longitude:number};
+const STANDING_KMH = 3;          // slower than this is standing
+const IDLE_MIN_MS = 120000;      // standing this long inside a trip is "idle" (engine on, not moving), shorter is traffic
+
+// The day as pieces in time order: driving, idle (standing two minutes or more inside a trip) and parked (between trips, before the
+// first and after the last, up to `until`). `routes` are the day's trips; each piece of standing carries the place it happened.
+export function daySegments(routes:Route[],dayStart:number,until:number):DaySegment[]{
+  const trips = routes.map(r=>timedPoints(r,100000)).filter(p=>p.length>0).sort((a,b)=>a[0].ms-b[0].ms);
+  const out:DaySegment[] = [];
+  const push = (s:DaySegment)=>{ if(s.to>s.from) out.push(s); };
+  let cursor = dayStart, last:TimedPoint|null = null;
+  for(const points of trips){
+    const first = points[0], end = points[points.length-1];
+    push({kind:'parked',from:cursor,to:Math.max(cursor,first.ms),latitude:(last||first).latitude,longitude:(last||first).longitude});
+    let runStart = first.ms, standingFrom = -1;
+    for(let i=0;i<points.length;i++){
+      const standing = (points[i].speed_kmh??0)<STANDING_KMH;
+      if(standing&&standingFrom<0)standingFrom=i;
+      const closes = standingFrom>=0&&(!standing||i===points.length-1);
+      if(closes){
+        const lastStanding = standing?i:i-1;
+        if(points[lastStanding].ms-points[standingFrom].ms>=IDLE_MIN_MS){
+          push({kind:'driving',from:runStart,to:points[standingFrom].ms,latitude:null,longitude:null});
+          push({kind:'idle',from:points[standingFrom].ms,to:points[lastStanding].ms,latitude:points[standingFrom].latitude,longitude:points[standingFrom].longitude});
+          runStart = points[lastStanding].ms;
+        }
+        standingFrom = -1;
+      }
+    }
+    push({kind:'driving',from:runStart,to:end.ms,latitude:null,longitude:null});
+    cursor = Math.max(cursor,end.ms); last = end;
+  }
+  if(last)push({kind:'parked',from:cursor,to:Math.max(cursor,until),latitude:last.latitude,longitude:last.longitude});
+  return out.filter(s=>s.to>dayStart).map(s=>({...s,from:Math.max(s.from,dayStart)}));
+}
+
+// The stops worth a pin: idle or parked for `minMinutes` or more, numbered in time order.
+export function dayStops(segments:DaySegment[],minMinutes=3):DayStop[]{
+  const stops:DayStop[] = [];
+  for(const s of segments){
+    if(s.kind==='driving'||s.latitude===null||s.longitude===null)continue;
+    const minutes = (s.to-s.from)/60000;
+    if(minutes>=minMinutes)stops.push({n:stops.length+1,kind:s.kind,from:s.from,to:s.to,minutes:Math.round(minutes),latitude:s.latitude,longitude:s.longitude});
+  }
+  return stops;
+}
+
+// The day's points of every trip in one list, in time order (for the map's route and for moving the marker to a time).
+export function dayPoints(routes:Route[],limit=3000):TimedPoint[]{
+  const all = routes.flatMap(r=>timedPoints(r,100000)).sort((a,b)=>a.ms-b.ms);
+  const every = Math.max(1,Math.ceil(all.length/limit));
+  return all.filter((_,i)=>i%every===0||i===all.length-1);
+}
+
+// The top speed in each of `buckets` equal slices of time between `from` and `to` (null where nothing was driven): the speed chart.
+export function speedSeries(points:TimedPoint[],from:number,to:number,buckets=240):(number|null)[]{
+  const series:(number|null)[] = Array.from({length:buckets},()=>null);
+  if(to<=from)return series;
+  for(const p of points){
+    if(p.ms<from||p.ms>to||p.speed_kmh==null)continue;
+    const i = Math.min(buckets-1,Math.floor((p.ms-from)/(to-from)*buckets));
+    if(series[i]===null||p.speed_kmh>(series[i] as number))series[i]=p.speed_kmh;
+  }
+  return series;
+}
+
+export function durationText(minutes:number,lang:'en'|'ar'):string{
+  const h=Math.floor(minutes/60), m=Math.round(minutes%60);
+  if(lang==='en')return h?`${h} h ${m} min`:`${m} min`;
+  return h?`${h} س ${m} د`:`${m} د`;
+}
+
+// Where violations gather: the map cut into squares of about `cellM` metres, the squares with the most events first. `groupOf`
+// names the kind of an event type (eventMarks.markOf), so each place also says what happens there.
+export function hotspots<T extends {type:string;latitude:number;longitude:number}>(events:T[],groupOf:(type:string)=>string,cellM=250,top=15):{latitude:number;longitude:number;count:number;kinds:Record<string,number>}[]{
+  const cells = new Map<string,{lat:number;lng:number;count:number;kinds:Record<string,number>}>();
+  for(const e of events){
+    if(!Number.isFinite(e.latitude)||!Number.isFinite(e.longitude))continue;
+    const dLat = cellM/111195, dLng = cellM/(111195*Math.max(0.01,Math.cos(e.latitude*Math.PI/180)));
+    const key = `${Math.floor(e.latitude/dLat)}:${Math.floor(e.longitude/dLng)}`;
+    const cell = cells.get(key)||{lat:0,lng:0,count:0,kinds:{}};
+    cell.lat+=e.latitude; cell.lng+=e.longitude; cell.count++;
+    const kind = groupOf(e.type); cell.kinds[kind]=(cell.kinds[kind]||0)+1;
+    cells.set(key,cell);
+  }
+  return [...cells.values()].filter(c=>c.count>=2).sort((a,b)=>b.count-a.count).slice(0,top)
+    .map(c=>({latitude:c.lat/c.count,longitude:c.lng/c.count,count:c.count,kinds:c.kinds}));
+}

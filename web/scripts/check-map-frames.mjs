@@ -14,7 +14,7 @@ const chrome = process.env.CHROME_BIN || 'google-chrome';
 console.log('browser:', execFileSync(chrome, ['--version'], { encoding: 'utf8' }).trim());
 
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
-let fleetHtml, tripHtml, liveHtml, liveFarHtml, liveTrailHtml, liveReplayHtml, leafletTag;
+let fleetHtml, tripHtml, liveHtml, liveFarHtml, liveTrailHtml, liveReplayHtml, historyHtml, leafletTag;
 try {
   const fleet = await server.ssrLoadModule('/src/FleetPositionMap.tsx');
   const trip = await server.ssrLoadModule('/src/TripLiveMap.tsx');
@@ -72,6 +72,11 @@ try {
   liveReplayHtml = live.buildLiveMapHtml({ lang: 'en', initialReplay: { latitude: 26.305, longitude: 50.195, heading: 45 },
     initial: live.liveMapPayload({ zones: [], events: [], labels: true, pin: [26.32, 50.21], picking: true,
       positions: [position(1, 26.31, 50.2, 'moving', 11), position(2, 26.33, 50.22, 'stationary', 12)] }) });
+  // Historical Tracking uses the same frame with no vehicles: a day's route, its numbered stops and a search area.
+  historyHtml = live.buildLiveMapHtml({ lang: 'en', initial: live.liveMapPayload({ zones: [], events: [], positions: [],
+    trail: { tripId: 9, points: [[26.3, 50.19, 30], [26.302, 50.192, 35], [26.31, 50.2, 30]], events: [] },
+    stops: [{ n: 1, latitude: 26.3, longitude: 50.19, label: '1 · Parked', parked: true }, { n: 2, latitude: 26.302, longitude: 50.192, label: '2 · Idle', parked: false }],
+    area: { latitude: 26.31, longitude: 50.2, radius_m: 250 } }) });
   const points = [0, 1, 2, 3, 4, 5].map(i => ({ latitude: 26.3 + i * 0.002, longitude: 50.2 + i * 0.002, recorded_at: new Date(Date.UTC(2026, 10, 26, 10, i)).toISOString(), speed_kmh: 40 + i }));
   tripHtml = trip.buildTripMapHtml({
     isAr: false, maptilerKey: 'ci-placeholder', autoPlay: false, overlayRoutes: [],
@@ -148,6 +153,10 @@ const liveReplayDom = render('live-replay', liveReplayHtml);
 expect('live: the replayed vehicle is one blue arrow, apart from the 2 vehicles', count(liveReplayDom, /class="[^"]*\bghost\b/g) === 1 && vehicleMarkers(liveReplayDom) === 2, `${count(liveReplayDom, /class="[^"]*\bghost\b/g)} replay markers, ${vehicleMarkers(liveReplayDom)} vehicle markers`);
 expect('live: the nearest-point pin is drawn and the map waits for a click', liveReplayDom.includes('<div class="pin"></div>') && /<body[^>]*class="[^"]*\bpicking\b/.test(liveReplayDom));
 expect('live: "plates always" shows plates at any zoom', /<body[^>]*class="[^"]*\blabels\b/.test(liveReplayDom));
+const historyDom = render('history', historyHtml);
+expect('history: with no vehicles the route is still drawn (white line, 1 stretch, start) with the search area (4 shapes)', paths(historyDom) === 4 && vehicleMarkers(historyDom) === 0, `${paths(historyDom)} shapes`);
+expect('history: 2 numbered stops, the idle one marked', count(historyDom, /<div class="stop[ "]/g) === 2 && historyDom.includes('<div class="stop idle">2</div>'));
+expect('history: the vehicle status legend is not shown where there are no vehicles', /<body[^>]*class="[^"]*\bno-vehicles\b/.test(historyDom) && !/<body[^>]*class="[^"]*\bno-vehicles\b/.test(liveDom));
 
 const tripDom = render('trip', tripHtml);
 expect('trip: the map container exists', hasClass(tripDom, 'leaflet-container'));

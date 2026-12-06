@@ -97,3 +97,53 @@ test('the calendar day is the Saudi one', () => {
   assert.equal(riyadhDate(Date.parse('2026-12-06T21:00:00Z')), '2026-12-07');
   assert.equal(riyadhDateStart('2026-12-07'), Date.parse('2026-12-06T21:00:00Z'));
 });
+
+// ---- a vehicle's whole day, and where violations gather ----
+import { dayPoints, daySegments, dayStops, durationText, hotspots, speedSeries } from '../src/liveTrackingUi.ts';
+
+const D0 = Date.parse('2026-12-05T21:00:00Z');   // midnight in Riyadh
+const min = (m: number) => new Date(D0 + m * 60000).toISOString();
+// a trip from `start` (minutes after midnight): one point a minute with these speeds, moving north while it moves
+const tripOf = (id: number, start: number, speeds: number[]) => { let lat = 24 + id; return { trip_id: id, status: 'completed', violations: [],
+  points: speeds.map((speed_kmh, i) => { if (speed_kmh >= 3) lat += 0.001; return { latitude: lat, longitude: 46, recorded_at: min(start + i), speed_kmh }; }) }; };
+
+test('the day is parked, driving, idle, driving, parked: a short standstill is traffic, a long one is idle', () => {
+  const trip = tripOf(1, 480, [40, 50, 0, 45, 50, 0, 0, 0, 0, 55, 60]);   // 08:00; 1 min at a light; 3 min idle
+  const segments = daySegments([trip], D0, D0 + 600 * 60000);
+  assert.deepEqual(segments.map(s => [s.kind, (s.from - D0) / 60000, (s.to - D0) / 60000]),
+    [['parked', 0, 480], ['driving', 480, 485], ['idle', 485, 488], ['driving', 488, 490], ['parked', 490, 600]]);
+  assert.equal(segments[2].latitude, trip.points[5].latitude);
+});
+
+test('the gap between two trips is parked where the first one ended; stops are numbered in time order', () => {
+  const a = tripOf(1, 60, [30, 30, 30]), b = tripOf(2, 120, [30, 0, 0, 0, 0, 0, 30]);
+  const segments = daySegments([b, a], D0, D0 + 200 * 60000);   // given out of order on purpose
+  assert.deepEqual(segments.map(s => s.kind), ['parked', 'driving', 'parked', 'driving', 'idle', 'driving', 'parked']);
+  assert.equal(segments[2].latitude, a.points[2].latitude);
+  const stops = dayStops(segments);
+  assert.deepEqual(stops.map(s => [s.n, s.kind, s.minutes]), [[1, 'parked', 60], [2, 'parked', 58], [3, 'idle', 4], [4, 'parked', 74]]);
+});
+
+test('a day without trips has no pieces, and a stop shorter than the minimum is not pinned', () => {
+  assert.deepEqual(daySegments([], D0, D0 + 1000), []);
+  const segments = daySegments([tripOf(1, 0, [30, 0, 0, 0, 30])], D0, D0 + 4 * 60000 + 1);
+  assert.deepEqual(dayStops(segments, 3).map(s => s.kind), []);          // idle for 2 min, parked for 1 ms
+  assert.deepEqual(dayStops(segments, 2).map(s => s.kind), ['idle']);
+});
+
+test('the speed chart keeps the top speed of each slice and leaves empty slices empty', () => {
+  const points = dayPoints([tripOf(1, 0, [10, 80, 30, 120])]);
+  assert.deepEqual(speedSeries(points, D0, D0 + 4 * 60000, 4), [10, 80, 30, 120]);
+  assert.deepEqual(speedSeries(points, D0, D0 + 8 * 60000, 4), [80, 120, null, null]);
+  assert.deepEqual(speedSeries(points, D0, D0, 3), [null, null, null]);
+  assert.equal(durationText(134, 'en'), '2 h 14 min');
+  assert.equal(durationText(9, 'ar'), '9 د');
+});
+
+test('hotspots: the squares with the most events first, each with its mix of kinds; a lone event is not a hotspot', () => {
+  const ev = (type: string, lat: number, lng: number) => ({ type, latitude: lat, longitude: lng });
+  const spots = hotspots([ev('harsh_braking', 24.7001, 46.7001), ev('harsh_braking', 24.7002, 46.7002), ev('speeding', 24.7003, 46.7001),
+    ev('speeding', 24.8001, 46.8001), ev('speeding', 24.8002, 46.8001), ev('harsh_cornering', 24.9, 46.9)], t => t.replace('harsh_', ''));
+  assert.deepEqual(spots.map(s => [s.count, s.kinds]), [[3, { braking: 2, speeding: 1 }], [2, { speeding: 2 }]]);
+  assert.ok(Math.abs(spots[0].latitude - 24.7002) < 1e-6);
+});

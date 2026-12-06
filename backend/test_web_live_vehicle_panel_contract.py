@@ -36,7 +36,7 @@ def test_follow_belongs_to_one_vehicle_and_ends_when_the_map_is_moved_by_hand():
     assert "onFollowOff={()=>setLiveFollow(false)}" in APP
     assert "map.on('dragstart',function(){if(following){following=false;" in MAP and "{type:'nq-live-follow-off'}" in MAP
     assert "else if(following)map.panTo(chosen.at," in MAP
-    assert "follow:Boolean(follow&&selectedVehicleId)" in MAP and "trail:selectedVehicleId&&trail?{" in MAP
+    assert "follow:Boolean(follow&&selectedVehicleId)" in MAP and "trail:trail?{tripId" in MAP
 
 
 def test_the_trail_is_coloured_by_speed_and_redrawn_only_when_it_changes():

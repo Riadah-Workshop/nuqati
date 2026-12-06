@@ -29,6 +29,7 @@ import { MARKS, MARK_GROUPS, countByGroup, type MarkGroup } from './eventMarks';
 import EventMark from './EventMark';
 import { eventLabel as liveEventLabel, eventValueText as liveEventValue } from './tripDialogUi';
 import LiveVehiclePanel from './LiveVehiclePanel';
+import HistoryExplorer from './HistoryExplorer';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import TripDialog from './TripDialog';
 import TripsTable from './TripsTable';
@@ -701,6 +702,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [liveFocus,setLiveFocus]=useState<{latitude:number;longitude:number;key:string}|null>(null);
   const [liveListView,setLiveListView]=useState<'vehicles'|'events'>('vehicles');
   const [liveWall,setLiveWall]=useState(false);
+  // Historical Tracking has two views: the trips table, and the map (a vehicle's day, violation hotspots, who was here).
+  const [historyView,setHistoryView]=useState<'trips'|'map'>('trips');
   // Kinds of violation switched off in the map's legend (the legend is also the filter).
   const [liveHiddenMarks,setLiveHiddenMarks]=useState<MarkGroup[]>([]);
   const liveSection=useRef<HTMLElement>(null);
@@ -1667,6 +1670,15 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         </div>:<div className="empty">{lang==='en'?'Choose a company to load vehicle positions.':'اختر شركة لعرض مواقع المركبات.'}</div>)}
       </section>}
       {tab==='historical-tracking'&&<section className="panel nuqati-trips-page nuqati-history-page">
+        <div className="nq-lt nq-hx-switch"><div className="nq-lt-views" role="tablist" aria-label={lang==='en'?'Historical Tracking views':'عروض التتبع التاريخي'}>
+          <button type="button" role="tab" aria-selected={historyView==='trips'} className={historyView==='trips'?'is-active':''} onClick={()=>setHistoryView('trips')}>{lang==='en'?'Trips':'الرحلات'}</button>
+          <button type="button" role="tab" aria-selected={historyView==='map'} className={historyView==='map'?'is-active':''} onClick={()=>setHistoryView('map')}>{lang==='en'?'Map':'الخريطة'}</button>
+        </div></div>
+        {historyView==='map'&&((me.role!=='super_admin'||Boolean(reportCompany))
+          ?<HistoryExplorer key={reportCompany} lang={lang} companyId={me.role==='super_admin'?reportCompany:''} load={request} initialVehicleId={historyVehicleId}
+              vehicles={vehicles.filter(v=>me.role!=='super_admin'||String(v.company_id)===reportCompany).map(v=>({id:v.id,plate_number:v.plate_number,make_model:v.make_model}))}/>
+          :<div className="nuqati-history-no-company"><Route size={32}/><strong>{lang==='en'?'Select a company above':'اختر شركة من الأعلى'}</strong></div>)}
+        {historyView==='trips'&&<>
         <header className="nuqati-history-hero">
           <div className="nuqati-history-hero-title">
             
@@ -1750,6 +1762,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
             <InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'GPS paths and safety events reflect uploaded records. Custom date searches may be limited to the first 1,000 results; narrow the range for complete results. Times are displayed in Saudi Arabia time.':'تعرض مسارات GPS وأحداث السلامة البيانات التي رُفعت إلى الخادم. قد يقتصر البحث الزمني المخصص على أول ١٠٠٠ نتيجة؛ قلّص النطاق للحصول على نتائج كاملة. تُعرض الأوقات بتوقيت السعودية.'}/>
           </div>;
         })():<div className="nuqati-history-no-company"><Route size={32}/><strong>{lang==='en'?'No trip records loaded yet':'لم تُحمّل سجلات الرحلات بعد'}</strong><p>{lang==='en'?'Select a company above and refresh to view its trips.':'اختر شركة من الأعلى ثم حدّث لعرض رحلاتها.'}</p></div>}
+        </>}
       </section>}
       {tab==='overview' && <>
         <section className="nuqati-intelligence-hero">
