@@ -827,9 +827,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the vehicle card draws its car, and the card, badge and section title fit a narrow screen at a large font', (tester) async {
+    testWidgets('the vehicle card shows the emblem of the make, and the card, badge and section title fit a narrow screen at a large font', (tester) async {
       await tester.pumpWidget(host(const NuqatiVehicleCard(caption: 'Your vehicle', plate: 'ABC 1234', model: 'Toyota Hilux', odometerLabel: 'Odometer', odometer: '84,000 km')));
-      expect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is NuqatiCarPainter), findsOneWidget);
+      // the first letter of the make in a ring (our own emblem, not the maker's badge); the drawn car is gone
+      expect(find.descendant(of: find.byType(NuqatiMakeEmblem), matching: find.text('T')), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is NuqatiCarPainter), findsNothing);
+      expect(NuqatiMakeEmblem.initial('audi A8'), 'A');
+      expect(NuqatiMakeEmblem.initial('  نيسان صني'), 'ن');
+      expect(NuqatiMakeEmblem.initial(''), '');
+      await tester.pumpWidget(host(const NuqatiVehicleCard(caption: 'Your vehicle', plate: 'ABC 1234', model: '')));
+      expect(find.descendant(of: find.byType(NuqatiMakeEmblem), matching: find.byIcon(Icons.directions_car_filled_rounded)), findsOneWidget, reason: 'no make known: a small car');
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(host(
           const NuqatiCard(
             child: Column(children: [

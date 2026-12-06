@@ -258,7 +258,6 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
   bool hideName = false;
   bool loading = true;
   bool rollLoading = false;
-  bool savingName = false;
   String message = '';
 
   bool get rtl => widget.language != 'en';
@@ -319,30 +318,6 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
     }
   }
 
-  Future<void> changeHideName(bool value) async {
-    if (savingName) return;
-    final before = hideName;
-    setState(() {
-      hideName = value;
-      savingName = true;
-      message = '';
-    });
-    try {
-      final stored = await widget.api.setHideName(value);
-      if (!mounted) return;
-      setState(() {
-        hideName = stored;
-        savingName = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        hideName = before;
-        savingName = false;
-        message = awardsProblemText(widget.language, error);
-      });
-    }
-  }
 
   Widget panel({required Widget child, Color? border, Key? key, Color? tint}) => Container(
         key: key,
@@ -609,41 +584,6 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
         Expanded(child: Text(text, style: const TextStyle(color: Colors.white70, fontSize: 13))),
       ]);
 
-  // A switch row paints its touch feedback on the nearest Material, so this card is a Material itself (a coloured box around it would
-  // hide the feedback, and Flutter refuses that in debug builds).
-  Widget privacyPanel() => Container(
-        margin: const EdgeInsets.only(top: 4, bottom: 10),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white.withOpacity(0.08))),
-        child: Material(
-          color: _blue,
-          borderRadius: BorderRadius.circular(18),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-            child: SwitchListTile.adaptive(
-              key: const Key('awards-hide-name'),
-              contentPadding: EdgeInsets.zero,
-              activeColor: _lime,
-              secondary: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(11), color: _lime.withOpacity(0.12), border: Border.all(color: _lime.withOpacity(0.35))),
-                child: Icon(hideName ? Icons.visibility_off_rounded : Icons.visibility_rounded, color: _lime, size: 19),
-              ),
-              title: Text(t('Hide my name from other drivers', 'إخفاء اسمي عن السائقين الآخرين', 'میرا نام دوسرے ڈرائیورز سے چھپائیں'),
-                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
-              subtitle: Text(
-                  t('On the honour roll other drivers will see "A driver" instead of your name. Your fleet manager still sees your name.',
-                      'في لوحة الشرف سيرى السائقون الآخرون «سائق» بدل اسمك. يبقى اسمك ظاهرًا لمدير الأسطول.',
-                      'اعزازی فہرست میں دوسرے ڈرائیورز کو آپ کے نام کی جگہ "ایک ڈرائیور" نظر آئے گا۔ فلیٹ مینیجر کو آپ کا نام پھر بھی نظر آئے گا۔'),
-                  style: const TextStyle(color: Colors.white60, fontSize: 12)),
-              value: hideName,
-              onChanged: savingName ? null : changeHideName,
-            ),
-          ),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final data = summary;
@@ -692,7 +632,6 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
               else
                 for (final award in data.mine) awardCard(award),
               rollSection(data),
-              privacyPanel(),
             ],
           ],
         ),

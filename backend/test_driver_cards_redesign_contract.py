@@ -38,9 +38,10 @@ def test_the_handover_no_longer_says_photos_are_never_kept():
     assert "If the connection drops, they stay on this phone." in HANDOVER
 
 
-def test_the_vehicle_card_draws_a_car_and_a_number_plate():
+def test_the_vehicle_card_shows_the_emblem_of_the_make_and_a_number_plate():
     card = ADAPTIVE[ADAPTIVE.index("class NuqatiVehicleCard"):ADAPTIVE.index("class NuqatiReminderRow")]
-    assert "CustomPaint(painter: NuqatiCarPainter(" in card
+    # December 2026: the drawn car became the make's initial in a ring (our own emblem; a maker's badge is its trademark and is not drawn)
+    assert "NuqatiMakeEmblem(model: model," in card and "NuqatiCarPainter(" not in card
     assert "IgnorePointer(" in card, "the pictures never take a tap"
     assert "textDirection: TextDirection.ltr" in card and "FittedBox(" in card, "the plate stays left to right and shrinks instead of overflowing"
 
@@ -71,14 +72,14 @@ def test_the_keys_the_tests_and_tour_use_are_kept():
         assert f"Key('{key}')" in MAINTENANCE, key
     for key in ("submit", "todo", "confirm-box", "add-damage", "odometer-field", "draft-start-over", "previous-report"):
         assert f"Key('{key}')" in HANDOVER, key
-    for key in ("awards-hide-name", "awards-refresh"):
-        assert f"Key('{key}')" in AWARDS, key
+    assert "Key('awards-refresh')" in AWARDS
+    assert "awards-hide-name" not in AWARDS, "the hide-my-name switch was removed in December 2026"
     assert "Key('award-$month-$kind')" in AWARDS and "Key('roll-$index')" in AWARDS and "Key('month-$month')" in AWARDS
     assert "Key('message-$id')" in INBOX and "Key('inbox-read-all')" in INBOX
 
 
 def test_the_new_pieces_have_widget_tests():
     handover = (APP / "test" / "vehicle_handover_test.dart").read_text(encoding="utf-8")
-    assert "NuqatiStepStrip(" in handover and "NuqatiCarPainter" in handover and "NuqatiCard(" in handover
+    assert "NuqatiStepStrip(" in handover and "NuqatiMakeEmblem" in handover and "NuqatiCard(" in handover
     assert "awards-trophy" in (APP / "test" / "driver_awards_test.dart").read_text(encoding="utf-8")
     assert "inboxCategoryIcon(" in (APP / "test" / "driver_inbox_test.dart").read_text(encoding="utf-8")

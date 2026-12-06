@@ -1342,6 +1342,48 @@ class NuqatiStepStrip extends StatelessWidget {
   }
 }
 
+/// The vehicle's make as an emblem of our own: the first letter of the make ("Toyota Camry" -> "T") inside two plain rings.
+/// It is not the maker's badge. Those badges are the makers' trademarks, so they are not drawn in this app; the letter is enough to
+/// tell one make from another at a glance. With no make known it shows a small car.
+class NuqatiMakeEmblem extends StatelessWidget {
+  const NuqatiMakeEmblem({super.key, required this.model, this.size = 68, this.color = Colors.white});
+  final String model;
+  final double size;
+  final Color color;
+
+  /// The letter shown for a make and model as typed in the dashboard: the first character of the first word, in capitals.
+  static String initial(String model) {
+    final text = model.trim();
+    if (text.isEmpty) return '';
+    return text.characters.first.toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final letter = initial(model);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: color, width: size * 0.045)),
+        child: Padding(
+          padding: EdgeInsets.all(size * 0.09),
+          child: DecoratedBox(
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: color.withOpacity(0.55), width: size * 0.02)),
+            child: Center(
+              child: letter.isEmpty
+                  ? Icon(Icons.directions_car_filled_rounded, color: color, size: size * 0.42)
+                  : Text(letter,
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(color: color, fontSize: size * 0.44, fontWeight: FontWeight.w900, height: 1.0)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A side view of a car, drawn (no picture file): a soft gradient body, dark windows and two wheels. Used as a quiet picture behind
 /// the vehicle card.
 class NuqatiCarPainter extends CustomPainter {
@@ -1525,7 +1567,7 @@ class NuqatiVehicleCard extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          // A lime glow in the top corner and a drawn car at the bottom: pictures only, behind the words.
+          // A lime glow in the top corner and the make's emblem at the bottom: pictures only, behind the words.
           PositionedDirectional(
             top: -40,
             end: -30,
@@ -1540,7 +1582,7 @@ class NuqatiVehicleCard extends StatelessWidget {
           PositionedDirectional(
             end: 6,
             bottom: 6,
-            child: IgnorePointer(child: Opacity(opacity: 0.22, child: SizedBox(width: 150, height: 60, child: CustomPaint(painter: NuqatiCarPainter(Colors.white))))),
+            child: IgnorePointer(child: Opacity(opacity: 0.32, child: NuqatiMakeEmblem(model: model, size: screen.tight ? 58 : 68))),
           ),
           Padding(
             padding: EdgeInsets.all(screen.fit(14)),
