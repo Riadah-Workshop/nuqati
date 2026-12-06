@@ -35,6 +35,7 @@ from ..schemas import (
     VehicleCreate,
     VehicleOut,
 )
+from ..rider_rules import clean_kind
 from .auth_accounts import normalize_phone, user_view, UserIn
 
 @app.get('/api/v1/users')
@@ -128,6 +129,8 @@ class DriverOnboarding(BaseModel):
     site_name: str = Field(default='',max_length=160)
     vehicle_id: int | None = None
     initial_password: str = Field(min_length=12,max_length=128)
+    # 'driver' or 'passenger' (app/rider_rules.py). A passenger rides the buses: no vehicle is linked, ever.
+    kind: str = 'driver'
 
 @app.post('/api/v1/drivers/onboard', status_code=201)
 def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=Depends(current_user)):
@@ -136,6 +139,9 @@ def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=
     account=db.get(Company,data.company_id)
     if not account: raise HTTPException(404,'Company not found')
     site_name=data.site_name.strip()
+    kind=clean_kind(data.kind)
+    if not kind: raise HTTPException(422,'Choose driver or passenger')
+    if kind=='passenger' and data.vehicle_id is not None: raise HTTPException(422,'A passenger has no vehicle')
     if account.account_type!='individual' and len(site_name)<2: raise HTTPException(422,'Enter the site / department of the driver')
     phone=normalize_phone(data.phone)
     if not phone.startswith('+') or not phone[1:].isdigit() or not 9<=len(phone[1:])<=15: raise HTTPException(422,'Enter an international mobile number, e.g. +9665XXXXXXXX')
@@ -151,7 +157,7 @@ def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=
         enforce_managed_link(db,vehicle_id=v.id)
     # Internal unique identifier: drivers are never required to provide an email.
     email=f'driver-{secrets.token_hex(16)}@login.nuqati.invalid'
-    d=Driver(company_id=data.company_id,full_name=data.full_name.strip(),phone=phone,status='active')
+    d=Driver(company_id=data.company_id,full_name=data.full_name.strip(),phone=phone,status='active',kind=kind)
     u=User(company_id=data.company_id,full_name=data.full_name.strip(),email=email,role='driver',password_hash=hash_password(data.initial_password),is_active=True)
     try:
         db.add(d);db.add(u);db.flush()
@@ -159,10 +165,10 @@ def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=
         if v is not None: v.assigned_driver_id=d.id
         # ID and site are recorded separately in the driver metadata table.
         db.add(DriverMetadata(driver_id=d.id,id_number=data.id_number.strip(),site_name=site_name))
-        audit(db,'driver.onboard',actor=user,target_type='driver',target_id=d.id,company_id=data.company_id,detail={'vehicle_id':v.id if v else None})
+        audit(db,'driver.onboard',actor=user,target_type='driver',target_id=d.id,company_id=data.company_id,detail={'vehicle_id':v.id if v else None,'kind':kind})
         db.commit()
     except IntegrityError: db.rollback();raise HTTPException(409,'Driver account could not be created; check existing assignments')
-    return {'driver_id':d.id,'user_id':u.id,'vehicle_id':v.id if v else None,'phone':phone,'status':'ready'}
+    return {'driver_id':d.id,'user_id':u.id,'vehicle_id':v.id if v else None,'phone':phone,'status':'ready','kind':kind}
 
 @app.get("/api/v1/drivers", response_model=list[DriverOut])
 def list_drivers(response:Response,limit:int=500,offset:int=0,db: Session = Depends(get_db), user:User=Depends(current_user)):
@@ -185,6 +191,7 @@ def create_vehicle(payload: VehicleCreate, db: Session = Depends(get_db), user:U
     if payload.assigned_driver_id:
         assigned=db.get(Driver,payload.assigned_driver_id)
         if not assigned or assigned.company_id!=payload.company_id: raise HTTPException(422,'Driver must belong to the vehicle company')
+        if assigned.kind!='driver': raise HTTPException(422,'A passenger has no vehicle')
     if db.scalar(select(Vehicle).where(Vehicle.plate_number == payload.plate_number)):
         raise HTTPException(409, "Plate number already exists")
     row = Vehicle(**payload.model_dump())

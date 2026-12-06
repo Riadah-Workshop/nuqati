@@ -25,7 +25,7 @@ def _monthly_fleet_data(db, cid, year, month, driver_id=None):
     end=datetime(year+1,1,1,tzinfo=timezone.utc) if month==12 else datetime(year,month+1,1,tzinfo=timezone.utc)
     company=db.get(Company,cid)
     vehicles=list(db.scalars(select(Vehicle).where(Vehicle.company_id==cid).order_by(Vehicle.plate_number)).all())
-    drivers=list(db.scalars(select(Driver).where(Driver.company_id==cid,*([Driver.id==driver_id] if driver_id is not None else [])).order_by(Driver.full_name)).all())
+    drivers=list(db.scalars(select(Driver).where(Driver.company_id==cid,Driver.kind=='driver',*([Driver.id==driver_id] if driver_id is not None else [])).order_by(Driver.full_name)).all())
     if driver_id is not None and not drivers:raise HTTPException(404,'Driver not found in company')
     all_drivers={d.id:d for d in db.scalars(select(Driver).where(Driver.company_id==cid)).all()}
     trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.started_at>=start,Trip.started_at<end,Trip.status=='completed',REAL_TRIP)).all())

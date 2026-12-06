@@ -285,6 +285,8 @@ def driver_status(db: Session = Depends(get_db), user: User = Depends(current_us
 @router.post('/driver/receive', status_code=201)
 def receive(payload: InspectionInput, db: Session = Depends(get_db), user: User = Depends(current_user)):
     d = driver_of(db, user)
+    if d.kind != 'driver':
+        raise HTTPException(403, 'This is a passenger account: it has no vehicle')
     require_ack(payload)
     reject_active_trip(db, d)
     if payload.vehicle_id is None:

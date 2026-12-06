@@ -16,9 +16,9 @@ const filled = (change: Partial<DriverForm> = {}): DriverForm => ({
 const existing = (change: Partial<DriverForm> = {}): DriverForm => ({ ...formFromDriver(driver, details), ...change });
 
 test('a new driver starts blank and active; an existing one starts as it is recorded', () => {
-  assert.deepEqual(blank(), { name: '', phone: '', idNumber: '', site: '', vehicle: '', status: 'active', password: '' });
+  assert.deepEqual(blank(), { name: '', phone: '', idNumber: '', site: '', vehicle: '', status: 'active', password: '', kind: 'driver' });
   assert.deepEqual(formFromDriver(driver, details), {
-    name: 'Ali Hassan', phone: '+966501234567', idNumber: '1234567890', site: 'Riyadh depot', vehicle: '7', status: 'active', password: '',
+    name: 'Ali Hassan', phone: '+966501234567', idNumber: '1234567890', site: 'Riyadh depot', vehicle: '7', status: 'active', password: '', kind: 'driver',
   });
   assert.equal(formFromDriver(driver, { ...details, vehicle_id: null }).vehicle, '');
 });
@@ -108,10 +108,10 @@ test('editing sends only what changed, and never a site for an individual', () =
 
 test('adding sends every field the server takes, trimmed, with no site for an individual and null for no vehicle', () => {
   assert.deepEqual(createBody(1, filled({ name: ' Omar Saleh ', phone: ' +966501112233 ', idNumber: ' 2345678901 ', site: ' Jeddah ', vehicle: '4' }), true), {
-    company_id: 1, full_name: 'Omar Saleh', phone: '+966501112233', id_number: '2345678901', site_name: 'Jeddah', vehicle_id: 4, initial_password: 'a-long-private-one',
+    company_id: 1, full_name: 'Omar Saleh', phone: '+966501112233', id_number: '2345678901', site_name: 'Jeddah', vehicle_id: 4, initial_password: 'a-long-private-one', kind: 'driver',
   });
   assert.deepEqual(createBody(2, filled(), false), {
-    company_id: 2, full_name: 'Omar Saleh', phone: '+966501112233', id_number: '2345678901', site_name: '', vehicle_id: null, initial_password: 'a-long-private-one',
+    company_id: 2, full_name: 'Omar Saleh', phone: '+966501112233', id_number: '2345678901', site_name: '', vehicle_id: null, initial_password: 'a-long-private-one', kind: 'driver',
   });
   // the password is sent as typed: spaces are part of it
   assert.equal(createBody(1, filled({ password: '  twelve chars  ' }), true).initial_password, '  twelve chars  ');
@@ -153,4 +153,24 @@ test('the wording that differs between adding and editing', () => {
     const text = modeText(mode, lang);
     for (const key of ['aria', 'kicker', 'heading', 'intro', 'save', 'saving', 'discard', 'pending', 'clean', 'noVehicle'] as const) assert.ok(text[key], `${mode} ${lang} ${key}`);
   }
+});
+
+test('a passenger never has a vehicle: none is sent when adding, and changing a driver to a passenger unlinks his', () => {
+  // adding: the box may still hold a vehicle chosen before the type was changed
+  const added = createBody(1, filled({ kind: 'passenger', vehicle: '4' }), true);
+  assert.equal(added.kind, 'passenger');
+  assert.equal(added.vehicle_id, null);
+  assert.equal(formChanged(null, null, { ...blank(), kind: 'passenger' }, true), true, 'choosing the type is something to save');
+  // editing a driver who has vehicle 7
+  assert.deepEqual(updateBody(driver, details, existing({ kind: 'passenger' }), true), { vehicle_id: null, kind: 'passenger' });
+  assert.equal(formChanged(driver, details, existing({ kind: 'passenger' }), true), true);
+  // a passenger opened and left alone has nothing to save; back to driver sends only the type, then with a vehicle both
+  const rider: DriverDetailsRecord = { ...details, vehicle_id: null, kind: 'passenger' };
+  const open = formFromDriver(driver, rider);
+  assert.equal(open.kind, 'passenger');
+  assert.equal(formChanged(driver, rider, open, true), false);
+  assert.deepEqual(updateBody(driver, rider, { ...open, kind: 'driver' }, true), { kind: 'driver' });
+  assert.deepEqual(updateBody(driver, rider, { ...open, kind: 'driver', vehicle: '9' }, true), { vehicle_id: 9, kind: 'driver' });
+  // records from before the type existed are drivers
+  assert.equal(formFromDriver(driver, details).kind, 'driver');
 });

@@ -29,6 +29,7 @@ class DriverOut(BaseModel):
     full_name: str
     phone: str
     status: str
+    kind: str = 'driver'
     model_config = ConfigDict(from_attributes=True)
 
 class VehicleCreate(BaseModel):

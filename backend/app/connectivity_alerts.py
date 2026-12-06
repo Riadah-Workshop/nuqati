@@ -38,7 +38,7 @@ ACTIVE_DRIVER_SQL = """
   SELECT d.id AS driver_id, d.company_id,
      GREATEST(ds.last_login_at, COALESCE(h.received_at,ds.last_login_at)) AS last_contact_at
   FROM driver_accounts da
-  JOIN drivers d ON d.id=da.driver_id
+  JOIN drivers d ON d.id=da.driver_id AND d.kind='driver'
   JOIN users u ON u.id=da.user_id AND u.is_active=TRUE
   JOIN driver_device_sessions ds ON ds.user_id=da.user_id
   LEFT JOIN mobile_tracking_heartbeat h ON h.driver_id=d.id AND h.company_id=d.company_id

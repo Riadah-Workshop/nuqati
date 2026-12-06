@@ -174,6 +174,9 @@ AUDITED_HANDLERS = {
     "admin_reset_driver_password": "driver.password_reset",
     "driver_change_password": "account.password_changed",
     "add_user": "user.create",
+    "raise_sos": "sos.raise",  # features/passenger_accounts.py: an SOS from the app
+    "acknowledge_sos": "sos.acknowledge",  # a manager has seen it
+    "vehicle_boarding_code": "vehicle.boarding_code",  # the code of a bus's boarding sticker is made
     "mark_fleet_trip_passenger": "trip.passenger_mark",  # a manager turns a trip into a passenger trip or back
     "deactivate_user": "user.deactivate",
     "edit_user": "user.update",

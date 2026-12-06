@@ -153,7 +153,7 @@ def generate_csv(db,p,send_at):
     from .main import calculate_safety_score, score_policy, speed_limits_for_trips, flexible_rag_policy
     start,end=report_window(p,send_at)
     cid=p['company_id']
-    drivers=db.scalars(select(Driver).where(Driver.company_id==cid)).all()
+    drivers=db.scalars(select(Driver).where(Driver.company_id==cid,Driver.kind=='driver')).all()
     vehicles=db.scalars(select(Vehicle).where(Vehicle.company_id==cid)).all()
     meta={m.driver_id:m.site_name for m in db.scalars(select(DriverMetadata).join(Driver,Driver.id==DriverMetadata.driver_id).where(Driver.company_id==cid)).all()}
     selected=set(json.loads(p['selected_ids']))

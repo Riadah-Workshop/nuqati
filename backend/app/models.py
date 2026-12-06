@@ -23,6 +23,8 @@ class Driver(Base):
     full_name: Mapped[str] = mapped_column(String(160), nullable=False)
     phone: Mapped[str] = mapped_column(String(40), default="")
     status: Mapped[str] = mapped_column(String(20), default="active")
+    # 'driver', or 'passenger': signs in to the app, rides the buses, never drives and never has a vehicle (app/rider_rules.py)
+    kind: Mapped[str] = mapped_column(String(16), default="driver", server_default=sql_text("'driver'"), nullable=False)
 
 class DriverMetadata(Base):
     __tablename__ = 'driver_metadata'
@@ -43,6 +45,8 @@ class Vehicle(Base):
     assigned_driver_id: Mapped[int | None] = mapped_column(ForeignKey("drivers.id"), nullable=True)
     odometer_km: Mapped[float | None] = mapped_column(Float, nullable=True)
     vehicle_class: Mapped[str] = mapped_column(String(2), nullable=False, default="LV", server_default=sql_text("'LV'"))
+    # the code on the bus's boarding sticker; made the first time a manager asks for it (features/passenger_accounts.py)
+    boarding_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 class Trip(Base):
     __tablename__ = "trips"
