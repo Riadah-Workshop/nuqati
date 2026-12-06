@@ -272,9 +272,11 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
         kinds.append((speed_kind,data.speed_kmh))
     # Harsh acceleration and braking: the speed change over about two seconds of this trip's own points (app/harsh_events.py), the rule
     # the phones use. The "acceleration" a phone sends with a point is the change between two readings; it is no longer what decides.
-    recent=db.scalars(select(DriverLocation).where(DriverLocation.trip_id==trip.id,
-        DriverLocation.recorded_at>=captured-timedelta(seconds=6),DriverLocation.recorded_at<captured).order_by(DriverLocation.recorded_at)).all()
-    measured=harsh_events.speed_change_ms2([harsh_events.Point(utc(p.recorded_at).timestamp(),p.speed_kmh or 0.0,p.accuracy_m) for p in recent if p is not row]
+    # One read serves this and cornering: the trip's newest points, newest first (points arrive oldest first, so that is by id). The
+    # point being stored is among them (the Session writes it before reading).
+    newest=db.scalars(select(DriverLocation).where(DriverLocation.trip_id==trip.id).order_by(DriverLocation.id.desc()).limit(9)).all()
+    recent=sorted((p for p in newest if p is not row and 0<(captured-utc(p.recorded_at)).total_seconds()<=6),key=lambda p:p.recorded_at)
+    measured=harsh_events.speed_change_ms2([harsh_events.Point(utc(p.recorded_at).timestamp(),p.speed_kmh or 0.0,p.accuracy_m) for p in recent]
         +[harsh_events.Point(captured.timestamp(),data.speed_kmh,data.accuracy_m)])
     if measured is not None and policy['enabled']['harsh_acceleration'] and measured>=cfg.harsh_accel_ms2:
         kind='excessive_harsh_acceleration' if measured>=cfg.aggressive_accel_ms2 and policy['enabled'].get('excessive_harsh_acceleration',True) else 'harsh_acceleration'
@@ -282,7 +284,7 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
     if measured is not None and policy['enabled']['harsh_braking'] and measured<=-cfg.harsh_brake_ms2:
         kind='excessive_harsh_braking' if -measured>=cfg.aggressive_brake_ms2 and policy['enabled'].get('excessive_harsh_braking',True) else 'harsh_braking'
         kinds.append((kind,round(-measured,2)))
-    kinds.extend((kind,value) for kind,value in phase4_candidates(db,trip,previous,data,captured) if policy['enabled'].get(kind,False))
+    kinds.extend((kind,value) for kind,value in phase4_candidates(db,trip,previous,data,captured,newest=newest[:3]) if policy['enabled'].get(kind,False))
     # Time inside each geofence (app/geofence_visits.py), whether or not the entry and exit events are switched on.
     geofence_visits.record(db,trip,data,captured,first_point=previous is None,zones=phase4_zones(db,trip.company_id),contains=zone_contains)
     # Fail closed for missing or stale GPS metadata when a condition is enabled.

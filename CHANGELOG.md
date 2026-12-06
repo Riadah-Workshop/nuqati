@@ -14,6 +14,7 @@ Asked for: reduce false triggers (review items 4, 5 and 6; the phones' part is t
 - **Cornering on the server:** each of the two legs that give the heading must be 15 m and twice the worst accuracy (was 8 m), and the turn must be 18 degrees a second or more (there was no minimum).
 - **One wait of 15 s per harsh incident**, harsh and severe together (was 30 s per exact kind).
 - **New defaults for cornering: 4.0 m/s2 from 25 km/h** (were 3.5 from 20). Only companies that never saved these values change; saved values are untouched.
+- No extra database read per GPS point: the window and cornering share one read of the trip's newest points.
 - Tests: `backend/test_harsh_events.py` (the rule, no database), `backend/test_harsh_events_server_contract.py`.
 
 To know: events already recorded are not re-judged. Counts of harsh events will drop from the day this is deployed, so a month that spans the change is not comparable half to half.

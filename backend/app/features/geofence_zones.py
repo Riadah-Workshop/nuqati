@@ -201,10 +201,11 @@ def _heading_degrees(lat1,lon1,lat2,lon2):
     x=math.cos(lat1)*math.sin(lat2)-math.sin(lat1)*math.cos(lat2)*math.cos(delta)
     return (math.degrees(math.atan2(y,x))+360)%360
 
-def phase4_candidates(db,trip,previous,data,captured):
+def phase4_candidates(db,trip,previous,data,captured,newest=None):
     events=[];cfg=phase4_settings(db,trip.company_id)
     if data.accuracy_m>25:return events
-    points=db.scalars(select(DriverLocation).where(DriverLocation.trip_id==trip.id).order_by(DriverLocation.id.desc()).limit(3)).all()
+    # The trip's three newest points, newest first; submit_sample has already read them.
+    points=newest if newest is not None else db.scalars(select(DriverLocation).where(DriverLocation.trip_id==trip.id).order_by(DriverLocation.id.desc()).limit(3)).all()
     # The current sample has been added to this Session; use only previous persisted points.
     if previous and len(points)>=3 and data.speed_kmh>=cfg['min_cornering_speed_kmh']:
         before=points[2];middle=previous
