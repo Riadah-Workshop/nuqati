@@ -14,7 +14,7 @@ const chrome = process.env.CHROME_BIN || 'google-chrome';
 console.log('browser:', execFileSync(chrome, ['--version'], { encoding: 'utf8' }).trim());
 
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
-let fleetHtml, tripHtml, liveHtml, liveFarHtml, leafletTag;
+let fleetHtml, tripHtml, liveHtml, liveFarHtml, liveTrailHtml, leafletTag;
 try {
   const fleet = await server.ssrLoadModule('/src/FleetPositionMap.tsx');
   const trip = await server.ssrLoadModule('/src/TripLiveMap.tsx');
@@ -56,6 +56,11 @@ try {
   // Two vehicles 100 m apart and a third 300 km away: zoomed out to show all three, the two become one counted bubble.
   liveFarHtml = live.buildLiveMapHtml({ lang: 'en', initial: live.liveMapPayload({ zones: [], events: [],
     positions: [position(1, 26.31, 50.2, 'moving', 11), position(2, 26.3105, 50.2008, 'stationary', 12), position(4, 24.7, 46.7, 'moving', 14)] }) });
+  // A selected vehicle with the route of its trip behind it: slow, then fast, then slow again (three coloured stretches) and one event.
+  liveTrailHtml = live.buildLiveMapHtml({ lang: 'en', initial: live.liveMapPayload({ zones: [], events: [], selectedVehicleId: 1, follow: true,
+    positions: [position(1, 26.31, 50.2, 'moving', 11)],
+    trail: { tripId: 7, points: [[26.3, 50.19, 20], [26.302, 50.192, 30], [26.304, 50.194, 95], [26.306, 50.196, 100], [26.308, 50.198, 35], [26.31, 50.2, 30]],
+      events: [{ label: 'Speeding', detail: '100 km/h', latitude: 26.306, longitude: 50.196, recorded_at: '2026-11-26T10:01:00Z' }] } }) });
   const points = [0, 1, 2, 3, 4, 5].map(i => ({ latitude: 26.3 + i * 0.002, longitude: 50.2 + i * 0.002, recorded_at: new Date(Date.UTC(2026, 10, 26, 10, i)).toISOString(), speed_kmh: 40 + i }));
   tripHtml = trip.buildTripMapHtml({
     isAr: false, maptilerKey: 'ci-placeholder', autoPlay: false, overlayRoutes: [],
@@ -118,6 +123,10 @@ expect('live: plates are written on the markers', liveDom.includes('<span class=
 expect('live: the legend and the fit button are there', liveDom.includes('class="legend"') && liveDom.includes('id="fit"'));
 const liveFarDom = render('live-far', liveFarHtml);
 expect('live: zoomed out, two close vehicles are one bubble with "2" and the far one stays a marker', bubbles(liveFarDom) === 1 && vehicleMarkers(liveFarDom) === 1 && /class="[^"]*\bcluster\b[^>]*><b>2<\/b>/.test(liveFarDom), `${bubbles(liveFarDom)} bubbles, ${vehicleMarkers(liveFarDom)} vehicle markers`);
+const liveTrailDom = render('live-trail', liveTrailHtml);
+expect('live: the trail is a white line, 3 coloured stretches, the start and 1 event (6 shapes)', paths(liveTrailDom) === 6, `${paths(liveTrailDom)} shapes`);
+expect('live: with a trail the speed colours are explained and the vehicle is marked as selected', hasClass(liveTrailDom, 'has-trail') && /class="[^"]*\bveh\b[^"]*\bsel\b/.test(liveTrailDom));
+expect('live: without a trail the speed colours are not shown', !hasClass(liveDom, 'has-trail'));
 
 const tripDom = render('trip', tripHtml);
 expect('trip: the map container exists', hasClass(tripDom, 'leaflet-container'));

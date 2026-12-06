@@ -10,16 +10,18 @@ type Area = {id:string;name:string;status:string;speed_limit_kmh?:number|null};
 type Position = {vehicle_id:number;plate:string;driver_name:string|null;driver_id:number|null;latitude:number|null;longitude:number|null;recorded_at:string|null;speed_kmh:number|null;accuracy_m?:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:Area[]};
 type Event = {id:number;driver_id:number;type:string;latitude:number;longitude:number;recorded_at:string;value:number;layer:'active'|'passive'};
 
-export type LiveMapPayload = {type:'nq-live';positions:Position[];zones:Zone[];events:Event[];selectedId:number|null;fitKey:string};
+// The route of the selected vehicle's trip: [latitude, longitude, km/h] points, oldest first, and the trip's events with their wording.
+export type LiveTrail = {tripId:number;points:[number,number,number|null][];events:{label:string;detail:string;latitude:number;longitude:number;recorded_at:string}[]};
+export type LiveMapPayload = {type:'nq-live';positions:Position[];zones:Zone[];events:Event[];selectedId:number|null;fitKey:string;trail:LiveTrail|null;follow:boolean};
 
-type MapProps = {positions:Position[];lang:'en'|'ar';zones?:Zone[];events?:Event[];selectedVehicleId?:number|null;showActive?:boolean;showPassive?:boolean;showZones?:boolean;limitEventsToPositions?:boolean;fitKey?:string;onSelect?:(vehicleId:number)=>void};
+type MapProps = {positions:Position[];lang:'en'|'ar';zones?:Zone[];events?:Event[];selectedVehicleId?:number|null;showActive?:boolean;showPassive?:boolean;showZones?:boolean;limitEventsToPositions?:boolean;fitKey?:string;trail?:LiveTrail|null;follow?:boolean;onSelect?:(vehicleId:number)=>void;onFollowOff?:()=>void};
 
 const serialize = (value:unknown)=>JSON.stringify(value).replace(/</g,'\\u003c').replace(/\u2028|\u2029/g,' ');
 
 // What the frame is told. Kept apart from the component so that CI can build a frame with data already in it.
-export function liveMapPayload({positions,zones=[],events=[],selectedVehicleId=null,showActive=true,showPassive=false,showZones=true,limitEventsToPositions=false,fitKey=''}:Omit<MapProps,'lang'|'onSelect'>):LiveMapPayload{
+export function liveMapPayload({positions,zones=[],events=[],selectedVehicleId=null,showActive=true,showPassive=false,showZones=true,limitEventsToPositions=false,fitKey='',trail=null,follow=false}:Omit<MapProps,'lang'|'onSelect'|'onFollowOff'>):LiveMapPayload{
   const drivers = new Set((selectedVehicleId?positions.filter(p=>p.vehicle_id===selectedVehicleId):positions).map(p=>p.driver_id).filter((id):id is number=>id!==null));
-  return {type:'nq-live',positions,selectedId:selectedVehicleId,fitKey,
+  return {type:'nq-live',positions,selectedId:selectedVehicleId,fitKey,trail:selectedVehicleId?trail:null,follow:Boolean(follow&&selectedVehicleId),
     zones:showZones?zones.filter(z=>!selectedVehicleId||z.vehicle_ids==null||z.vehicle_ids.includes(selectedVehicleId)):[],
     events:events.filter(e=>(e.layer==='active'?showActive:showPassive)&&((!selectedVehicleId&&!limitEventsToPositions)||drivers.has(e.driver_id)))};
 }
@@ -29,7 +31,7 @@ export function buildLiveMapHtml({lang,initial=null}:{lang:'en'|'ar';initial?:Li
   const en = lang==='en';
   const words = {status:en?'Status':'الحالة',speed:en?'Speed':'السرعة',last:en?'Last GPS':'آخر تحديث',accuracy:en?'GPS accuracy':'دقة GPS',geofence:en?'Geofence':'المنطقة',
     outside:en?'Outside assigned geofences':'خارج المناطق المحددة',boundary:en?'Boundary uncertain':'الحد غير مؤكد',moving:en?'Moving':'متحركة',stationary:en?'Stopped':'متوقفة',
-    offline:en?'Offline / uncertain':'غير متصلة / غير مؤكدة',fit:en?'Show all vehicles':'عرض كل المركبات',vehicles:en?'vehicles':'مركبات',locale:en?'en-GB':'ar-SA'};
+    offline:en?'Offline / uncertain':'غير متصلة / غير مؤكدة',fit:en?'Show all vehicles':'عرض كل المركبات',start:en?'Trip start':'بداية الرحلة',kmh:en?'km/h':'كم/س',vehicles:en?'vehicles':'مركبات',locale:en?'en-GB':'ar-SA'};
   const key = serialize(import.meta.env.VITE_MAPTILER_API_KEY||'');
   return `<!doctype html><html dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${leafletStyleTag}<style>
 html,body,#map{height:100%;width:100%;margin:0}body{font:13px system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
@@ -45,16 +47,18 @@ body.labels .veh .plate,.veh.sel .plate{display:block}
 #fit:hover{background:#f4f4f4}
 .legend{position:absolute;bottom:22px;inset-inline-end:10px;background:#fffffff2;color:#10283d;padding:6px 9px;border-radius:8px;z-index:900;box-shadow:0 1px 5px #0004;display:flex;gap:10px;font-size:11px}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:4px}
+.legend .bands{display:none;gap:8px;padding-inline-start:10px;border-inline-start:1px solid #0002}body.has-trail .legend .bands{display:flex}
+.legend .bands b{display:inline-block;width:14px;height:4px;border-radius:2px;margin-inline-end:4px;vertical-align:middle}
 .leaflet-popup-content{margin:10px 12px;line-height:1.5}.leaflet-popup-content b{font-size:14px}
 </style></head><body><div id="map"></div><button id="fit" type="button" title="${words.fit}" aria-label="${words.fit}">⤢</button>
-<div class="legend"><span><i style="background:#22a565"></i>${words.moving}</span><span><i style="background:#f0a63a"></i>${words.stationary}</span><span><i style="background:#94a3b8"></i>${words.offline}</span></div>
+<div class="legend"><span><i style="background:#22a565"></i>${words.moving}</span><span><i style="background:#f0a63a"></i>${words.stationary}</span><span><i style="background:#94a3b8"></i>${words.offline}</span><span class="bands"><span><b style="background:#38bdf8"></b>0–40</span><span><b style="background:#22a565"></b>40–80</span><span><b style="background:#f59e0b"></b>80–120</span><span><b style="background:#e11d48"></b>120+ ${words.kmh}</span></span></div>
 ${leafletScriptTag}<script>
 (function(){
 var T=${serialize(words)},KEY=${key},INITIAL=${serialize(initial)};
 var map=L.map('map',{zoomSnap:.5}).setView([24.7,46.7],6);
 if(KEY){L.tileLayer('https://api.maptiler.com/maps/streets-v4/256/{z}/{x}/{y}.png?key='+encodeURIComponent(KEY),{maxZoom:19,attribution:'&copy; MapTiler &copy; OpenStreetMap'}).addTo(map)}else{L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map)}
-var zoneLayer=L.layerGroup().addTo(map),eventLayer=L.layerGroup().addTo(map),clusterLayer=L.layerGroup().addTo(map);
-var vehicles={},selectedId=null,fitKey=null,fitted=false;
+var zoneLayer=L.layerGroup().addTo(map),trailLayer=L.layerGroup().addTo(map),eventLayer=L.layerGroup().addTo(map),clusterLayer=L.layerGroup().addTo(map);
+var vehicles={},selectedId=null,fitKey=null,fitted=false,trailKey='',following=false;
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function num(v){return typeof v==='number'&&isFinite(v)}
 function fmtDate(s){if(!s)return '—';try{return new Date(s).toLocaleString(T.locale,{timeZone:'Asia/Riyadh'})}catch(e){return String(s)}}
@@ -66,11 +70,7 @@ function iconFor(v){
   var shape=moving?'<svg width="30" height="30" viewBox="0 0 30 30" style="transform:rotate('+Math.round(v.heading)+'deg)"><path d="M15 3 L24 25 L15 20 L6 25 Z" fill="'+c+'" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>':'<span class="dot" style="background:'+c+'"></span>';
   return L.divIcon({className:'veh'+(v.data.vehicle_id===selectedId?' sel':'')+(moving?' arrow':''),html:shape+'<span class="plate">'+esc(v.data.plate)+'</span>',iconSize:[30,30],iconAnchor:[15,15],popupAnchor:[0,-14]});
 }
-function popupFor(p){
-  var inside=(p.geofences||[]).filter(function(z){return z.status==='inside'}),unsure=(p.geofences||[]).filter(function(z){return z.status==='boundary_uncertain'});
-  var area=inside.length?inside.map(function(z){return esc(z.name)}).join(', '):unsure.length?T.boundary+': '+unsure.map(function(z){return esc(z.name)}).join(', '):T.outside;
-  return '<b>'+esc(p.plate)+'</b><br>'+esc(p.driver_name||'—')+'<br>'+T.status+': '+stateWord(p.state)+'<br>'+T.speed+': '+(num(p.speed_kmh)?Math.round(p.speed_kmh):'—')+' km/h<br>'+T.last+': '+esc(fmtDate(p.recorded_at))+'<br>'+T.accuracy+': '+(num(p.accuracy_m)?Math.round(p.accuracy_m):'—')+' m<br>'+T.geofence+': '+area;
-}
+function tipFor(p){return '<b>'+esc(p.plate)+'</b> · '+stateWord(p.state)+(num(p.speed_kmh)&&p.state==='moving'?' · '+Math.round(p.speed_kmh)+' '+T.kmh:'')+(p.driver_name?'<br>'+esc(p.driver_name):'')}
 // A vehicle moves to its new place over a second and a half instead of jumping there. A long jump (a new trip elsewhere) is not animated.
 function glide(v,from,to,metres){
   if(v.frame){cancelAnimationFrame(v.frame);v.frame=null}
@@ -111,6 +111,24 @@ function drawEvents(events){
   events.forEach(function(e){if(!num(e.latitude)||!num(e.longitude))return;var color=e.layer==='active'?'#e65d50':'#64748b';
     eventLayer.addLayer(L.circleMarker([e.latitude,e.longitude],{radius:5,color:color,weight:2,fillColor:color,fillOpacity:.85}).bindPopup('<b>'+esc(String(e.type).replace(/_/g,' '))+'</b><br>'+esc(fmtDate(e.recorded_at))+'<br>'+esc(e.value)))});
 }
+// The selected vehicle's trip behind it: a white line with the route on top, coloured by the speed at each stretch, the place the
+// trip started and a pin for each event. Redrawn only when the trip or its number of points changes.
+function band(kmh){return !num(kmh)||kmh<40?'#38bdf8':kmh<80?'#22a565':kmh<120?'#f59e0b':'#e11d48'}
+function drawTrail(trail){
+  var pts=trail&&Array.isArray(trail.points)?trail.points.filter(function(p){return num(p[0])&&num(p[1])}):[];
+  var key=pts.length?trail.tripId+':'+pts.length+':'+(trail.events||[]).length:'';
+  if(key===trailKey)return;trailKey=key;trailLayer.clearLayers();document.body.classList.toggle('has-trail',pts.length>1);
+  if(pts.length<2)return;
+  trailLayer.addLayer(L.polyline(pts.map(function(p){return [p[0],p[1]]}),{color:'#fff',weight:8,opacity:.9,interactive:false}));
+  var run=[[pts[0][0],pts[0][1]]],colour=band(pts[1][2]);
+  for(var i=1;i<pts.length;i++){var c=band(pts[i][2]);
+    if(c!==colour){trailLayer.addLayer(L.polyline(run,{color:colour,weight:4,opacity:1,interactive:false}));run=[[pts[i-1][0],pts[i-1][1]]];colour=c}
+    run.push([pts[i][0],pts[i][1]])}
+  trailLayer.addLayer(L.polyline(run,{color:colour,weight:4,opacity:1,interactive:false}));
+  trailLayer.addLayer(L.circleMarker([pts[0][0],pts[0][1]],{radius:6,color:'#fff',weight:2,fillColor:'#10283d',fillOpacity:1}).bindTooltip(T.start));
+  (trail.events||[]).forEach(function(e){if(!num(e.latitude)||!num(e.longitude))return;
+    trailLayer.addLayer(L.circleMarker([e.latitude,e.longitude],{radius:6,color:'#fff',weight:2,fillColor:'#e11d48',fillOpacity:1}).bindPopup('<b>'+esc(e.label)+'</b><br>'+esc(e.detail)+'<br>'+esc(fmtDate(e.recorded_at))))});
+}
 function apply(d){
   var before=selectedId,seen={};selectedId=num(d.selectedId)?d.selectedId:null;
   (d.positions||[]).forEach(function(p){
@@ -118,25 +136,29 @@ function apply(d){
     var id=p.vehicle_id,to=[p.latitude,p.longitude],v=vehicles[id];seen[id]=true;
     if(!v){
       v=vehicles[id]={data:p,heading:null,at:to,frame:null,cell:null,marker:null};
-      v.marker=L.marker(to,{keyboard:false,riseOnHover:true}).bindPopup('');
+      v.marker=L.marker(to,{keyboard:false,riseOnHover:true});
       v.marker.on('click',function(){try{parent.postMessage({type:'nq-live-select',id:id},'*')}catch(e){}});
     }else{
       var from=v.at,metres=map.distance(from,to);
       if(metres>6)v.heading=bearing(from,to);   // direction of travel, from where it was at the previous update
       v.data=p;v.at=to;glide(v,from,to,metres);
     }
-    v.marker.setIcon(iconFor(v));v.marker.setZIndexOffset(id===selectedId?1000:p.state==='moving'?500:0);v.marker.setPopupContent(popupFor(p));
+    v.marker.setIcon(iconFor(v));v.marker.setZIndexOffset(id===selectedId?1000:p.state==='moving'?500:0);v.marker.unbindTooltip();v.marker.bindTooltip(tipFor(p),{direction:'top',offset:[0,-12]});
   });
   Object.keys(vehicles).forEach(function(id){if(seen[id])return;var v=vehicles[id];if(v.frame)cancelAnimationFrame(v.frame);map.removeLayer(v.marker);delete vehicles[id]});
-  drawZones(d.zones||[]);drawEvents(d.events||[]);
+  drawZones(d.zones||[]);drawEvents(d.events||[]);drawTrail(d.trail||null);following=Boolean(d.follow);
   var refit=!fitted||d.fitKey!==fitKey;fitKey=d.fitKey;
   if(refit&&Object.keys(vehicles).length){fitted=true;if(selectedId===null||!vehicles[selectedId])fitAll()}
   else if(!fitted&&(d.zones||[]).length&&num(d.zones[0].latitude)){map.setView([d.zones[0].latitude,d.zones[0].longitude],12)}
   layout();
-  if(selectedId!==null&&vehicles[selectedId]&&(selectedId!==before||refit)){var chosen=vehicles[selectedId];map.setView(chosen.at,Math.max(map.getZoom(),15));layout();chosen.marker.openPopup()}
-  if(selectedId===null&&before!==null)map.closePopup();
+  if(selectedId!==null&&vehicles[selectedId]){var chosen=vehicles[selectedId];
+    if(selectedId!==before||refit){map.setView(chosen.at,Math.max(map.getZoom(),15));layout()}
+    else if(following)map.panTo(chosen.at,{animate:true,duration:1.2});   // follow: the vehicle stays in the middle
+  }
 }
 map.on('zoomend',layout);
+// Moving the map by hand ends "follow": the page is told, so its button shows it.
+map.on('dragstart',function(){if(following){following=false;try{parent.postMessage({type:'nq-live-follow-off'},'*')}catch(e){}}});
 document.getElementById('fit').addEventListener('click',fitAll);
 window.addEventListener('message',function(e){if(e.source!==parent)return;var d=e.data;if(d&&d.type==='nq-live')apply(d)});
 if(INITIAL)apply(INITIAL);
@@ -145,14 +167,15 @@ try{parent.postMessage({type:'nq-live-ready'},'*')}catch(e){}
 </script></body></html>`;
 }
 
-export default function LiveFleetMap({lang,onSelect,...data}:MapProps){
+export default function LiveFleetMap({lang,onSelect,onFollowOff,...data}:MapProps){
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useRef(false);
   const select = useRef(onSelect); select.current = onSelect;
+  const followOff = useRef(onFollowOff); followOff.current = onFollowOff;
   const html = useMemo(()=>buildLiveMapHtml({lang}),[lang]);
-  const {positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey} = data;
-  const payload = useMemo(()=>liveMapPayload({positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey}),
-    [positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey]);
+  const {positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow} = data;
+  const payload = useMemo(()=>liveMapPayload({positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow}),
+    [positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow]);
   const latest = useRef(payload); latest.current = payload;
   // A new frame (the language changed) says "ready" again and then gets everything.
   useEffect(()=>{ready.current=false;},[html]);
@@ -162,6 +185,7 @@ export default function LiveFleetMap({lang,onSelect,...data}:MapProps){
       const d=e.data as {type?:string;id?:unknown}|null;
       if(d?.type==='nq-live-ready'){ready.current=true;frame.current.contentWindow?.postMessage(latest.current,'*');}
       else if(d?.type==='nq-live-select'&&typeof d.id==='number')select.current?.(d.id);
+      else if(d?.type==='nq-live-follow-off')followOff.current?.();
     };
     window.addEventListener('message',onMessage);
     return ()=>window.removeEventListener('message',onMessage);

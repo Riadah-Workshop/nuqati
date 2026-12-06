@@ -23,7 +23,8 @@ import SmartOilEstimator from './SmartOilEstimator';
 import ServiceRecords from './ServiceRecords';
 import { sendPhoto } from './photoApi';
 import { photoWords } from './photoUi';
-import LiveFleetMap from './LiveFleetMap';
+import LiveFleetMap, { type LiveTrail } from './LiveFleetMap';
+import LiveVehiclePanel from './LiveVehiclePanel';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import TripDialog from './TripDialog';
 import TripsTable from './TripsTable';
@@ -685,6 +686,9 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [liveView,setLiveView]=useState<'map'|'phones'>('map');
   const [liveSort,setLiveSort]=useState<LiveSort>('moving');
   const [liveListFolded,setLiveListFolded]=useState(false);
+  const [liveFollow,setLiveFollow]=useState(false);
+  const [liveTrailOn,setLiveTrailOn]=useState(true);
+  const [liveTrail,setLiveTrail]=useState<LiveTrail|null>(null);
   const [liveFetchedAt,setLiveFetchedAt]=useState<number|null>(null);
   const [liveNow,setLiveNow]=useState(()=>Date.now());
   const [liveShowActive,setLiveShowActive]=useState(true);
@@ -1163,6 +1167,9 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   },[liveSnapshot]);
   const liveUpdatedSeconds=liveFetchedAt===null?null:Math.max(0,Math.round((liveNow-liveFetchedAt)/1000));
   const displayedLiveVehicleId=liveVehicleId!==null&&visibleLivePositions.some(p=>p.vehicle_id===liveVehicleId)?liveVehicleId:null;
+  const selectedLivePosition=displayedLiveVehicleId!==null?visibleLivePositions.find(p=>p.vehicle_id===displayedLiveVehicleId)||null:null;
+  // "Follow" belongs to one vehicle: choosing another one, or none, ends it.
+  useEffect(()=>{setLiveFollow(false);setLiveTrail(null);},[displayedLiveVehicleId]);
   const chooseLiveMotion=(motion:LiveMotionFilter)=>{
     setLiveMotionFilter(previous=>previous===motion?'all':motion);
     setLiveVehicleId(null);
@@ -1586,11 +1593,15 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
               <label><input type="checkbox" checked={liveShowActive} onChange={e=>setLiveShowActive(e.target.checked)}/>{lang==='en'?'Active events':'الأحداث النشطة'}</label>
               {['super_admin','company_admin','fleet_manager'].includes(me.role)&&<label><input type="checkbox" checked={liveShowPassive} onChange={e=>setLiveShowPassive(e.target.checked)}/>{lang==='en'?'Reference events':'أحداث مرجعية'}</label>}
             </div></details>
-            <LiveFleetMap lang={lang} positions={visibleLivePositions} zones={liveSnapshot.zones||[]} events={liveSnapshot.events||[]} selectedVehicleId={displayedLiveVehicleId} showZones={liveShowZones} showActive={liveShowActive} showPassive={liveShowPassive} limitEventsToPositions={liveMotionFilter!=='all'||Boolean(fleetVehicleSearch.trim())} fitKey={`${reportCompany}|${liveMotionFilter}`} onSelect={id=>setLiveVehicleId(id)}/>
+            <LiveFleetMap lang={lang} positions={visibleLivePositions} zones={liveSnapshot.zones||[]} events={liveSnapshot.events||[]} selectedVehicleId={displayedLiveVehicleId} showZones={liveShowZones} showActive={liveShowActive} showPassive={liveShowPassive} limitEventsToPositions={liveMotionFilter!=='all'||Boolean(fleetVehicleSearch.trim())} fitKey={`${reportCompany}|${liveMotionFilter}`} trail={liveTrail} follow={liveFollow} onFollowOff={()=>setLiveFollow(false)} onSelect={id=>setLiveVehicleId(id)}/>
             <div className="nq-lt-about">
               <InfoTip lang={lang} text={lang==='en'?'Locations reflect the last reported GPS fix, not guaranteed current positions. Grey status means stale, private or uncertain GPS. Vehicle status uses valid GPS from the last 5 minutes: moving ≥5 km/h, stationary ≤2 km/h. Other readings are uncertain or offline. Active event layers can be configured independently of historical records.':'المواقع هي آخر قراءات GPS وليست بالضرورة المواقع الحالية. الحالة الرمادية تعني معلومات قديمة أو خاصة أو غير مؤكدة. تعتمد حالة المركبة على GPS صالح خلال آخر ٥ دقائق: متحركة بسرعة ٥ كم/س فأكثر ومتوقفة بسرعة ٢ كم/س فأقل. القراءات الأخرى غير مؤكدة أو غير متصلة. يمكن ضبط طبقات الأحداث بمعزل عن السجل التاريخي.'}/>
             </div>
           </div>
+          {selectedLivePosition&&<LiveVehiclePanel key={selectedLivePosition.vehicle_id} lang={lang} position={selectedLivePosition} companyId={me.role==='super_admin'?reportCompany:''} refreshKey={liveFetchedAt}
+            canAsk={['super_admin','company_admin','fleet_manager'].includes(me.role)} canMessage={['super_admin','company_admin','fleet_manager'].includes(me.role)} load={request} ageText={liveAgeText}
+            follow={liveFollow} trailOn={liveTrailOn} onFollow={setLiveFollow} onTrailOn={setLiveTrailOn} onTrail={setLiveTrail} onClose={()=>setLiveVehicleId(null)}
+            onHistory={()=>{setHistoryVehicleId(String(selectedLivePosition.vehicle_id));setTab('historical-tracking');}} onMessage={()=>setTab('messages')} onAsk={()=>void requestNewLivePosition(selectedLivePosition.vehicle_id)}/>}
         </div>:<div className="empty">{lang==='en'?'Choose a company to load vehicle positions.':'اختر شركة لعرض مواقع المركبات.'}</div>)}
       </section>}
       {tab==='historical-tracking'&&<section className="panel nuqati-trips-page nuqati-history-page">
