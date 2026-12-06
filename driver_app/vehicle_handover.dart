@@ -670,7 +670,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
-            receiving ? tr('Receiving the vehicle', 'استلام المركبة', 'گاڑی کی وصولی') : tr('Returning the vehicle', 'تسليم المركبة', 'گاڑی کی واپسی'),
+            receiving ? tr('Receiving the vehicle', 'خطوات استلام المركبة', 'گاڑی کی وصولی') : tr('Returning the vehicle', 'خطوات تسليم المركبة', 'گاڑی کی واپسی'),
             style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 7),

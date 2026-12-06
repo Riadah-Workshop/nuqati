@@ -25,6 +25,8 @@ def test_maintenance_and_handover_use_the_shared_card():
     assert "NuqatiCard(" in MAINTENANCE and "NuqatiIconBadge(" in MAINTENANCE and "NuqatiSectionTitle(" in MAINTENANCE
     assert "NuqatiCard(" in HANDOVER and "NuqatiStepStrip(" in HANDOVER
     assert "progressHeader(left, selectionLocked)," in HANDOVER and "Key('handover-progress')" in HANDOVER
+    # the header's words differ from the button's ("استلام المركبة" / "تسليم المركبة"), so each is found once
+    assert "'خطوات استلام المركبة'" in HANDOVER and "'خطوات تسليم المركبة'" in HANDOVER
     # the old cards built their own blue box
     assert "color: _blue, borderRadius: BorderRadius.circular(15)" not in MAINTENANCE
     assert "decoration: BoxDecoration(color: blue, borderRadius: BorderRadius.circular(16)" not in HANDOVER
