@@ -209,3 +209,36 @@
   .nq-reference-layout.nq-shell .nq-lt .nq-lt-fold{display:none}
   .nq-lt .nq-lt-stage.is-folded .nq-lt-list{display:flex}
 }
+/* Attendance sheet, bus stickers and SOS alerts (December 2026) */
+.nq-lt .nq-att-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:12px 0}
+.nq-lt .nq-att-filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--nq-s-muted,#9fb4c2);min-width:200px}
+.nq-lt .nq-att-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:12px}
+.nq-lt .nq-att-strip div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:var(--nq-s-deep,#101c27);border:1px solid var(--nq-s-line,#2e4150)}
+.nq-lt .nq-att-strip b{font-size:22px;line-height:1.1}
+.nq-lt .nq-att-strip span{font-size:12px;color:var(--nq-s-muted,#9fb4c2)}
+.nq-lt .nq-att-strip .is-live b{color:var(--nq-s-lime,#a5d84c)}
+.nq-lt .nq-att-strip .is-warn b{color:#f6ad55}
+.nq-lt .nq-att-state{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#2e4150;color:#dbe7ee}
+.nq-lt .nq-att-state.is-on_board{background:var(--nq-s-lime,#a5d84c);color:#10283d}
+.nq-lt .nq-att-state.is-no_check_out{background:#b7791f;color:#fff}
+.nq-lt .nq-att-help{color:var(--nq-s-muted,#9fb4c2);font-size:13px;max-width:60ch}
+.nq-lt .nq-att-sticker{display:flex;flex-direction:column;align-items:center;gap:8px;width:300px;padding:18px;border-radius:16px;background:#fff;color:#10283d;text-align:center}
+.nq-lt .nq-att-sticker-title{font-size:15px}
+.nq-lt .nq-att-qr{width:220px;height:220px}
+.nq-lt .nq-att-code{font:800 30px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px}
+.nq-lt .nq-att-plate{font-size:17px;font-weight:800}
+.nq-kind-tag{display:inline-block;margin-inline-start:8px;padding:1px 8px;border-radius:999px;background:#ea580c;color:#fff;font-size:11px;font-weight:700;vertical-align:middle}
+.nq-lt .nq-sos-count{font-size:15px}
+.nq-lt .nq-sos-count.is-open{color:#ff8a80}
+.nq-lt .nq-pt-badge.nq-sos-badge{background:#dc2626}
+.nq-lt .nq-pt-badge.nq-sos-badge.is-done{background:#475569}
+.nq-lt .nq-lt-pill.nq-sos-pill{background:#dc2626;color:#fff}
+.nq-lt .nq-sos-ack label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--nq-s-muted,#9fb4c2);margin:8px 0}
+.nq-sos-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:14px;border-radius:12px;background:#7f1d1d;border:1px solid #f87171;color:#fff}
+.nq-sos-banner strong{font-size:15px}
+.nq-reference-layout.nq-shell .nq-sos-banner button{min-height:34px;padding:0 14px;border-radius:999px;border:0;background:#fff;color:#7f1d1d;font-weight:800;cursor:pointer}
+@media print{
+  body.nq-print-sticker *{visibility:hidden}
+  body.nq-print-sticker .nq-att-sticker,body.nq-print-sticker .nq-att-sticker *{visibility:visible}
+  body.nq-print-sticker .nq-att-sticker{position:fixed;left:10mm;top:10mm;border:1px solid #000}
+}

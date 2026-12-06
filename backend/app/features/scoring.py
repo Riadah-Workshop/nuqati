@@ -244,7 +244,7 @@ def flexible_rag_reports(view:Literal['daily','summary','ytd']='summary',
     finish=end_date or (min(today,date(y,12,31)) if view=='ytd' else today)
     if finish<start or (finish-start).days>731:
         raise HTTPException(422,'Date range must be chronological and at most two years')
-    drivers=list(db.scalars(select(Driver).where(Driver.company_id==cid,*([Driver.id==driver_id] if driver_id is not None else [])).order_by(Driver.full_name)).all())
+    drivers=list(db.scalars(select(Driver).where(Driver.company_id==cid,Driver.kind=='driver',*([Driver.id==driver_id] if driver_id is not None else [])).order_by(Driver.full_name)).all())
     if driver_id is not None and not drivers:raise HTTPException(404,'Driver not found in company')
     from_dt=datetime.combine(start,datetime.min.time(),tzinfo=timezone.utc)
     to_dt=datetime.combine(finish+timedelta(days=1),datetime.min.time(),tzinfo=timezone.utc)
@@ -280,7 +280,7 @@ def phase4_risk(period:str='weekly',company_id:int|None=None,db:Session=Depends(
     if period not in ('daily','weekly','monthly'):raise HTTPException(422,'Invalid period')
     since=datetime.now(timezone.utc)-timedelta(days={'daily':1,'weekly':7,'monthly':30}[period])
     policy=score_policy(db,cid);output=[]
-    for driver in db.scalars(select(Driver).where(Driver.company_id==cid)).all():
+    for driver in db.scalars(select(Driver).where(Driver.company_id==cid,Driver.kind=='driver')).all():
         events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.driver_id==driver.id,DrivingEvent.recorded_at>=since,DrivingEvent.trip_id.in_(select(Trip.id).where(Trip.status=='completed',REAL_TRIP)))).all())
         trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.driver_id==driver.id,Trip.started_at>=since,Trip.status=='completed',REAL_TRIP)).all())
         km=sum(max(0,t.distance_km or 0) for t in trips)

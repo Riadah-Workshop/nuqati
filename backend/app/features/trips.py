@@ -21,7 +21,7 @@ from .driving_policy import event_condition_view, gps_compare
 from .fleet_settings import event_policy, event_values_for_vehicle, speed_limits_for_trips
 from .geofence_zones import _zone_contains as zone_contains, phase4_candidates, phase4_settings, phase4_zones
 from .scoring import calculate_safety_score, flexible_rag_policy, score_policy
-from .shared import own_driver
+from .shared import own_driver, own_driving_driver
 
 # Driver/company-scoped human-facing trip numbers are separate from the global,
 # PostgreSQL-assigned trips.id. Backfill existing trips once in a transaction.
@@ -117,7 +117,7 @@ def _safe_device_time(value:datetime | None):
 
 @app.post('/api/v1/mobile/trips/start', status_code=201)
 def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(get_db),user:User=Depends(trip_upload_user)):
-    d=own_driver(db,user)
+    d=own_driving_driver(db,user)
     # Serialize starts for this driver so concurrent retries cannot allocate two trips.
     db.scalar(select(Driver).where(Driver.id==d.id).with_for_update())
     client_id=payload.client_trip_id if payload else None
@@ -719,7 +719,7 @@ def fleet_report(period:Literal['daily','weekly','monthly','yearly']='daily',com
         d=db.get(Driver,driver_id)
         if not d or d.company_id!=cid: raise HTTPException(404,'Driver not found in company')
     since=period_start(period)
-    drivers=list(db.scalars(select(Driver).where(Driver.company_id==cid,*([Driver.id==driver_id] if driver_id else []))).all())
+    drivers=list(db.scalars(select(Driver).where(Driver.company_id==cid,Driver.kind=='driver',*([Driver.id==driver_id] if driver_id else []))).all())
     output=[]
     for d in drivers:
         trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.driver_id==d.id,Trip.started_at>=since,passenger_trips.REAL_TRIP).order_by(Trip.started_at.desc())).all())

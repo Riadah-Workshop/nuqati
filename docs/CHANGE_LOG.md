@@ -39,7 +39,7 @@ record, and what was it before".
 
 ## 3. What is recorded
 
-33 tables:
+35 tables:
 
 - **Accounts and companies:** `companies`, `users`, `account_invitations`, `company_subscriptions`, `billing_config`, `billing_invoices`
 - **Drivers:** `drivers`, `driver_metadata`, `driver_accounts`, `driver_photos`, `driver_privacy_requests`, `driver_recognition_prefs`,
@@ -51,6 +51,8 @@ record, and what was it before".
   `company_class_thresholds`, `company_event_conditions`, `report_email_subscriptions`
 - **Messages and recognition:** `announcements`, `recognition_periods`, `recognition_awards`, `recognition_exclusions`
 - **Workshop:** `workshop_assistance_requests`
+- **Passenger accounts:** `passenger_attendance` (each boarding: check-in, check-out, arrived safely), `sos_alerts` (raised, acknowledged);
+  the places are hidden as every coordinate is
 
 Details:
 
