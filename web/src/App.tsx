@@ -660,7 +660,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [policyAcks,setPolicyAcks]=useState<{driver_id:number;driver_name:string;vehicle_class?:'LV'|'HV'|null;status:string;received_at:string|null}[]>([]);
   const [scorePolicy,setScorePolicy]=useState<any>(null);
   const [scorePolicyCompany,setScorePolicyCompany]=useState('');
-  const [phase4Settings,setPhase4Settings]=useState({cornering_ms2:3.5,min_cornering_speed_kmh:20,camera_use_speed_kmh:30,risk_medium_below:85,risk_high_below:70,risk_critical_below:50});
+  const [phase4Settings,setPhase4Settings]=useState({cornering_ms2:4,min_cornering_speed_kmh:25,camera_use_speed_kmh:30,risk_medium_below:85,risk_high_below:70,risk_critical_below:50});
   const [phase4Company,setPhase4Company]=useState('');
   const [phase4Period,setPhase4Period]=useState('weekly');
   const [selectedGeoId,setSelectedGeoId]=useState<string|null>(null);

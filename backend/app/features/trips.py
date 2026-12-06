@@ -15,7 +15,7 @@ from ..auth import allow, current_user, scope, trip_upload_user, limited, tenant
 from ..db import engine, get_db
 from ..models import Driver, DriverLocation, DrivingEvent, OdometerReading, Trip, User, Vehicle
 from ..rate_limits import limit
-from .. import geofence_visits, trip_distance
+from .. import geofence_visits, harsh_events, trip_distance
 from .driving_policy import event_condition_view, gps_compare
 from .fleet_settings import event_policy, event_values_for_vehicle, speed_limits_for_trips
 from .geofence_zones import _zone_contains as zone_contains, phase4_candidates, phase4_settings, phase4_zones
@@ -270,26 +270,18 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
         severe_speed=cfg.speeding_kmh+score_policy(db,d.company_id)['excessive_speed_margin_kmh']
         speed_kind='excessive_speeding' if data.speed_kmh>severe_speed and policy['enabled'].get('excessive_speeding',True) else 'speeding'
         kinds.append((speed_kind,data.speed_kmh))
-    if policy['enabled']['harsh_acceleration'] and data.acceleration_ms2>=cfg.harsh_accel_ms2:
-        severe=cfg.aggressive_accel_ms2
-        kind='excessive_harsh_acceleration' if data.acceleration_ms2>=severe and policy['enabled'].get('excessive_harsh_acceleration',True) else 'harsh_acceleration'
-        kinds.append((kind,data.acceleration_ms2))
-    if policy['enabled']['harsh_braking'] and data.acceleration_ms2<=-cfg.harsh_brake_ms2:
-        severe=cfg.aggressive_brake_ms2
-        kind='excessive_harsh_braking' if -data.acceleration_ms2>=severe and policy['enabled'].get('excessive_harsh_braking',True) else 'harsh_braking'
-        kinds.append((kind,abs(data.acceleration_ms2)))
-    # Confirm accelerometer-like GPS speed delta independently; a single GPS speed
-    # glitch or a large gap must not deduct driver points.
-    if previous:
-        delta=(captured-previous.recorded_at.replace(tzinfo=timezone.utc)).total_seconds()
-        prev_speed=previous.speed_kmh or 0.0
-        if 0.7 <= delta <= 5 and previous.accuracy_m <= 20 and data.accuracy_m <= 20 and max(prev_speed,data.speed_kmh)>=15:
-            derived=(data.speed_kmh-prev_speed)/3.6/delta
-            kinds=[(kind,value) for kind,value in kinds if kind.removeprefix('excessive_') not in ('harsh_braking','harsh_acceleration') or (kind.removeprefix('excessive_')=='harsh_braking' and derived<=-cfg.harsh_brake_ms2 and abs(derived-data.acceleration_ms2)<=2.0) or (kind.removeprefix('excessive_')=='harsh_acceleration' and derived>=cfg.harsh_accel_ms2 and abs(derived-data.acceleration_ms2)<=2.0)]
-        else:
-            kinds=[(kind,value) for kind,value in kinds if kind.removeprefix('excessive_') not in ('harsh_braking','harsh_acceleration')]
-    else:
-        kinds=[(kind,value) for kind,value in kinds if kind.removeprefix('excessive_') not in ('harsh_braking','harsh_acceleration')]
+    # Harsh acceleration and braking: the speed change over about two seconds of this trip's own points (app/harsh_events.py), the rule
+    # the phones use. The "acceleration" a phone sends with a point is the change between two readings; it is no longer what decides.
+    recent=db.scalars(select(DriverLocation).where(DriverLocation.trip_id==trip.id,
+        DriverLocation.recorded_at>=captured-timedelta(seconds=6),DriverLocation.recorded_at<captured).order_by(DriverLocation.recorded_at)).all()
+    measured=harsh_events.speed_change_ms2([harsh_events.Point(utc(p.recorded_at).timestamp(),p.speed_kmh or 0.0,p.accuracy_m) for p in recent if p is not row]
+        +[harsh_events.Point(captured.timestamp(),data.speed_kmh,data.accuracy_m)])
+    if measured is not None and policy['enabled']['harsh_acceleration'] and measured>=cfg.harsh_accel_ms2:
+        kind='excessive_harsh_acceleration' if measured>=cfg.aggressive_accel_ms2 and policy['enabled'].get('excessive_harsh_acceleration',True) else 'harsh_acceleration'
+        kinds.append((kind,round(measured,2)))
+    if measured is not None and policy['enabled']['harsh_braking'] and measured<=-cfg.harsh_brake_ms2:
+        kind='excessive_harsh_braking' if -measured>=cfg.aggressive_brake_ms2 and policy['enabled'].get('excessive_harsh_braking',True) else 'harsh_braking'
+        kinds.append((kind,round(-measured,2)))
     kinds.extend((kind,value) for kind,value in phase4_candidates(db,trip,previous,data,captured) if policy['enabled'].get(kind,False))
     # Time inside each geofence (app/geofence_visits.py), whether or not the entry and exit events are switched on.
     geofence_visits.record(db,trip,data,captured,first_point=previous is None,zones=phase4_zones(db,trip.company_id),contains=zone_contains)
@@ -308,10 +300,16 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
         elif cond['min_satellites'] is not None and (data.gps_satellites is None or not gps_compare(data.gps_satellites,cond['satellites_operator'],cond['min_satellites'])): reason='gps_satellites_missing_or_low'
         if reason: rejected[kind]=reason
         else: qualified.append((kind,value))
-    # One event per category per 30 seconds, to avoid counting every sample as a separate violation.
+    # One event per category per 30 seconds, to avoid counting every sample as a separate violation. A harsh incident (braking,
+    # acceleration, cornering) waits 15 s and counts harsh and severe together, as the phones do.
     for kind,value in qualified:
-        latest=db.scalar(select(DrivingEvent).where(DrivingEvent.trip_id==trip.id,DrivingEvent.event_type==kind).order_by(DrivingEvent.id.desc()).limit(1))
-        if latest and (captured-latest.recorded_at.replace(tzinfo=timezone.utc)).total_seconds()<30: continue
+        group=kind.removeprefix('excessive_')
+        if group in ('harsh_braking','harsh_acceleration','harsh_cornering'):
+            same,wait=(group,'excessive_'+group),harsh_events.REPEAT_S
+        else:
+            same,wait=(kind,),30
+        latest=db.scalar(select(DrivingEvent).where(DrivingEvent.trip_id==trip.id,DrivingEvent.event_type.in_(same)).order_by(DrivingEvent.id.desc()).limit(1))
+        if latest and (captured-latest.recorded_at.replace(tzinfo=timezone.utc)).total_seconds()<wait: continue
         db.add(DrivingEvent(company_id=d.company_id,driver_id=d.id,trip_id=trip.id,event_type=kind,value=value,latitude=data.latitude,longitude=data.longitude,recorded_at=captured))
     if data.sample_id:
         db.execute(text('INSERT INTO mobile_gps_sample_receipts (trip_id,sample_id,captured_at) VALUES (:t,:s,:c)'),
@@ -423,6 +421,20 @@ def sync_mobile_safety_event(trip_id:int,data:LocalSafetyEvent,db:Session=Depend
         raise HTTPException(422,'Cornering below minimum speed')
     if data.value is not None and (not math.isfinite(data.value) or data.value<0 or data.value>350):
         raise HTTPException(422,'Invalid event value')
+    if base in ('harsh_braking','harsh_acceleration'):
+        # The phone's event must show in the trip's own GPS points (they are uploaded before the events). One that does not is
+        # acknowledged, so the phone stops sending it, and not recorded: the same answer as a speeding event below the limit.
+        around=db.scalars(select(DriverLocation).where(DriverLocation.trip_id==trip.id,
+            DriverLocation.recorded_at>=captured-timedelta(seconds=8),DriverLocation.recorded_at<=captured+timedelta(seconds=2))
+            .order_by(DriverLocation.recorded_at)).all()
+        stands,measured=harsh_events.phone_event_stands(
+            [harsh_events.Point((p.recorded_at.replace(tzinfo=timezone.utc) if p.recorded_at.tzinfo is None else p.recorded_at).timestamp(),p.speed_kmh or 0.0,p.accuracy_m) for p in around],
+            captured.timestamp(),base,settings.harsh_brake_ms2 if base=='harsh_braking' else settings.harsh_accel_ms2)
+        if not stands:
+            db.execute(text('INSERT INTO mobile_safety_event_receipts(driver_id,event_id,trip_id) VALUES (:d,:e,:t)'),
+                       {'d':d.id,'e':data.event_id,'t':trip.id})
+            db.commit()
+            return {'accepted':True,'recorded':False,'reason':'NOT_CONFIRMED_BY_GPS','measured_ms2':measured}
     # A backend-derived event in the same 30-second window is the same incident.
     existing=db.scalar(select(DrivingEvent).where(DrivingEvent.trip_id==trip.id,
         DrivingEvent.event_type.in_((base,'excessive_'+base)),
