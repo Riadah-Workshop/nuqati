@@ -5,6 +5,14 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: an unfinished vehicle handover is kept and resumed; Face ID is for signing in only
+
+Asked for: when receiving or returning a vehicle, if the internet drops or the app closes while the driver takes the photos, keep the photos and let him continue where he stopped instead of starting again; Face ID only to sign in (first sign-in, after signing out), and while signed in the app opens by itself.
+
+- **Handover draft** (`driver_app/vehicle_handover.dart`): the photos and answers (vehicle, odometer, engine, interior, warnings, missing items, damage, notes) are saved on the phone after every change, in one private folder per driver (`handover_drafts/<company>_<driver>` in the app's data folder). A dropped connection, a failed or timed-out send, or a closed app keeps them; opening **Vehicle handover** again brings them back ("Continuing where you stopped: N photos kept") and scrolls to the next step. Messages about a lost connection now say the progress is saved, instead of "nothing was saved". The draft is deleted when the server has the handover, after 7 days, when it no longer fits (other direction, other assignment, waiting for approval, vehicle no longer offered), or with **Start over** (asks first). Sending still needs internet, each photo is still checked against the server, the camera's temporary file is still deleted at once, and the confirmation box has to be ticked again.
+- **Face ID / fingerprint:** no lock any more when opening the app or coming back to it: while signed in, the app opens by itself. It is used on the sign-in screen only, and now also after signing out (it was removed by sign-out before). Turning it off in Settings, a refused password or a fresh install removes the kept password.
+- Tests: `backend/test_driver_handover_draft_contract.py` (draft source), the handover widget test now checks that a dropped connection keeps the photo, and the Face ID, tour and redesign checks follow the new rules.
+
 ### Changed: camera use while driving is always watched, at the company's speed; Privacy Mode moved to Settings
 
 Asked for: remove the on/off switch of the camera activity warning; always record on the system when the driver's speed is above a value the administrator can change, and at the same time tell the driver not to use video calls while driving; move Privacy Mode from My points to Settings, in place of the camera switch.

@@ -1985,7 +1985,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
    }
   }catch(e){await nuqatiLog('TRIP_NUMBER_READ_FAILED',e);}
  }
- bool online=true; Timer? onlineProbe; bool rememberMe=true; bool biometricLocked=false; bool biometricSignInReady=false; bool biometricEnabled=false; String biometricName=''; DateTime? backgroundSince; int? lastLoginFailureStatus; bool loginPasswordVisible=false; bool odometerPromptChecking=false; bool historyPromptShowing=false; bool initialHistoryDue=false;
+ bool online=true; Timer? onlineProbe; bool rememberMe=true; bool biometricSignInReady=false; bool biometricEnabled=false; String biometricName=''; int? lastLoginFailureStatus; bool loginPasswordVisible=false; bool odometerPromptChecking=false; bool historyPromptShowing=false; bool initialHistoryDue=false;
  double? displayedOdometer; double? pendingOdometerFloor; double liveTripKm=0; int? liveTripKmId; Map<String,dynamic>? smartOil; List<dynamic> careReminders=[]; bool monthlyOdometerDue=false, careBusy=false, monthlyPromptShowing=false; DateTime? careLastFetch; Timer? careRefreshTimer;
  String phone=''; int? tripEndRemaining; bool completedTrip=false; int tab=0; double speedKmh=0, accelerationKmhS=0, score=100;
  int speedingCount=0, brakingCount=0, accelerationCount=0, corneringCount=0, severeCount=0;
@@ -2618,11 +2618,6 @@ Future<void> checkTrackingRequirements() async {
   }
  }
  @override void didChangeAppLifecycleState(AppLifecycleState state){
-   if(state==AppLifecycleState.paused||state==AppLifecycleState.hidden)backgroundSince??=DateTime.now();
-   if(state==AppLifecycleState.resumed){
-    final since=backgroundSince;backgroundSince=null;
-    if(since!=null&&token.isNotEmpty&&!biometricLocked&&DateTime.now().difference(since)>=NuqatiBiometric.relockAfter)unawaited(lockWithBiometric());
-   }
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
  @override void dispose(){WidgetsBinding.instance.removeObserver(this);onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
@@ -2831,11 +2826,9 @@ Future<void> checkTrackingRequirements() async {
    final saved=await _secureStore.read(key:'nuqati_driver_access_token');
    if(saved==null||saved.isEmpty||!mounted)return;
    if(await _secureStore.read(key:'nuqati_remember_me')!='1')return;
-   // Face ID / fingerprint: the lock screen is up before the home screen shows. Recording is not affected.
-   if(biometricEnabled&&mounted)setState(()=>biometricLocked=true);
    // Local restoration must not depend on DNS, mobile data, or API availability.
    await enterSavedSession(saved,offline:true);
-   if(biometricLocked)unawaited(unlockWithBiometric());else unawaited(showTourIfNew());
+   unawaited(showTourIfNew());   // signed in: the app opens straight away (Face ID is only for signing in)
    try {
     final me=await call('/api/v1/mobile/me');
     Map<String,dynamic> branding={};try{branding=await call('/api/v1/mobile/branding');}catch(_){}
@@ -3318,10 +3311,10 @@ Future<void> checkTrackingRequirements() async {
    if(mounted)setState(()=>busy=false);
    return;
   }
-  await NuqatiBiometric.forget(nuqatiSecureStorage);
-  await _secureStore.delete(key:'nuqati_last_iqama');
+  // Face ID / fingerprint stays available to sign in again after signing out (owner's choice, December 2026); turning it off in
+  // Settings, a refused password or a fresh install removes it.
   await clearLocalSession();
-  iqama.clear();password.clear();
+  password.clear();
   await refreshBiometricState();
  }
  // ---- Errors the driver can read, and the "No internet" banner ----
@@ -3396,9 +3389,9 @@ Future<void> checkTrackingRequirements() async {
    final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
     icon:Icon(method=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint,size:40),
     title:Text(say('Use $method next time?','استخدام $method في المرة القادمة؟','اگلی بار $method استعمال کریں؟')),
-    content:Text(say('Open Nuqati and sign in with $method instead of your password. You can turn it off in Settings.',
-     'افتح نقاطي وسجّل الدخول باستخدام $method بدلاً من كلمة المرور. يمكنك إيقافه من الإعدادات.',
-     'پاس ورڈ کے بجائے $method سے نقاطی کھولیں اور سائن ان کریں۔ اسے سیٹنگز میں بند کر سکتے ہیں۔')),
+    content:Text(say('Next time you sign in, use $method instead of typing your password. While you are signed in, Nuqati opens by itself. You can turn it off in Settings.',
+     'في المرة القادمة التي تسجّل فيها الدخول، استخدم $method بدلاً من كتابة كلمة المرور. أثناء تسجيل دخولك يفتح نقاطي تلقائياً. يمكنك إيقافه من الإعدادات.',
+     'اگلی بار سائن ان کرتے وقت پاس ورڈ لکھنے کے بجائے $method استعمال کریں۔ سائن ان رہنے پر نقاطی خود کھل جاتا ہے۔ اسے سیٹنگز میں بند کر سکتے ہیں۔')),
     actions:[TextButton(onPressed:()=>Navigator.of(ctx).pop(false),child:Text(say('Not now','ليس الآن','ابھی نہیں'))),
      FilledButton(onPressed:()=>Navigator.of(ctx).pop(true),child:Text(say('Use $method','استخدام $method','$method استعمال کریں')))],
    ));
@@ -3410,22 +3403,13 @@ Future<void> checkTrackingRequirements() async {
    await refreshBiometricState();
   }catch(e){await nuqatiLog('BIOMETRIC_OFFER_FAILED',e);}
  }
- Future<void> unlockWithBiometric() async {
-  final ok=await NuqatiBiometric.authenticate(say('Unlock Nuqati','افتح نقاطي','نقاطی کھولیں'));
-  if(ok&&mounted){setState(()=>biometricLocked=false);unawaited(showTourIfNew());}
- }
  // The app tour (nuqati_tour.dart): once per driver on this phone, never over the lock screen; replayed from Settings.
  Future<void> showTourIfNew() async {
   try{
    final owner=await recordingOwner();
-   if(owner==null||!mounted||biometricLocked||token.isEmpty)return;
+   if(owner==null||!mounted||token.isEmpty)return;
    await nuqatiShowTourOnce(context,nuqatiSecureStorage,owner['driver_id']!,language);
   }catch(e){await nuqatiLog('TOUR_FAILED',e);}
- }
- Future<void> lockWithBiometric() async {
-  if(token.isEmpty||!await NuqatiBiometric.enabled(nuqatiSecureStorage))return;
-  if(mounted)setState(()=>biometricLocked=true);
-  await unlockWithBiometric();
  }
  Future<void> signInWithBiometric() async {
   final kept=await NuqatiBiometric.credentials(nuqatiSecureStorage);
@@ -3691,7 +3675,13 @@ Future<void> checkTrackingRequirements() async {
   if(token.isEmpty)return;
   await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>VehicleHandoverPage(
    api:api,language:language,accessToken:()=>nuqatiValidDriverToken(api),
-   canSwitchVehicle:handoverPreflight,onAssignmentChanged:refreshHandoverIdentity)));
+   canSwitchVehicle:handoverPreflight,onAssignmentChanged:refreshHandoverIdentity,
+   // One folder per driver in the app's private storage: an unfinished handover survives a lost connection or a closed app.
+   draftFolder:()async{
+    final owner=await recordingOwner();
+    if(owner==null)return null;
+    return Directory(path.join(await getDatabasesPath(),'handover_drafts','${owner['company_id']}_${owner['driver_id']}'));
+   })));
   // Supervisor might have approved the handover while the page was open.
   try{await refreshHandoverIdentity();}catch(_){}
  }
@@ -3796,9 +3786,9 @@ Future<void> checkTrackingRequirements() async {
    ]),
    group([
     NuqatiSwitchRow(icon:Icons.fingerprint,title:say('Face ID / fingerprint','بصمة الوجه / الإصبع','فیس آئی ڈی / فنگر پرنٹ'),
-     description:say('Open Nuqati and sign in again with Face ID, a fingerprint or the phone passcode instead of your password. The app locks again after 5 minutes in the background. Signing out turns it off.',
-      'افتح نقاطي وسجّل الدخول مجدداً بالوجه أو البصمة أو رمز الهاتف بدلاً من كلمة المرور. يُقفل التطبيق مجدداً بعد 5 دقائق في الخلفية. تسجيل الخروج يوقفه.',
-      'پاس ورڈ کے بجائے چہرے، فنگر پرنٹ یا فون پاس کوڈ سے نقاطی کھولیں اور دوبارہ سائن ان کریں۔ پس منظر میں 5 منٹ بعد ایپ دوبارہ لاک ہو جاتی ہے۔ سائن آؤٹ اسے بند کر دیتا ہے۔'),
+     description:say('Sign in with Face ID, a fingerprint or the phone passcode instead of typing your password, also after signing out. While you are signed in, Nuqati opens by itself without asking.',
+      'سجّل الدخول بالوجه أو البصمة أو رمز الهاتف بدلاً من كتابة كلمة المرور، حتى بعد تسجيل الخروج. أثناء تسجيل دخولك يفتح نقاطي تلقائياً دون أن يطلب شيئاً.',
+      'پاس ورڈ لکھنے کے بجائے چہرے، فنگر پرنٹ یا فون پاس کوڈ سے سائن ان کریں، سائن آؤٹ کے بعد بھی۔ سائن ان رہنے پر نقاطی بغیر پوچھے خود کھل جاتا ہے۔'),
      showLabel:localizedAlert(language,'Show details','عرض التفاصيل','تفصیل دکھائیں'),hideLabel:localizedAlert(language,'Hide details','إخفاء التفاصيل','تفصیل چھپائیں'),
      value:biometricEnabled,onChanged:(value)=>unawaited(setBiometric(value))),
     hairline,
@@ -3864,12 +3854,7 @@ Future<void> checkTrackingRequirements() async {
  @override Widget build(BuildContext context)=>Scaffold(
  backgroundColor:navy,
  appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[IconButton(tooltip:'Diagnostics',onPressed:showDiagnostics,icon:const Icon(Icons.bug_report_outlined)),if(token.isNotEmpty)IconButton(tooltip:tr('Log out','خروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
- bottomNavigationBar:(token.isEmpty||biometricLocked)?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
- body:(biometricLocked&&token.isNotEmpty)?NuqatiBiometricLock(methodName:biometricName,
-   title:say('Nuqati is locked','نقاطي مقفل','نقاطی لاک ہے'),
-   hint:say('Unlock with $biometricName or your phone passcode. Trips keep recording meanwhile.','افتح باستخدام $biometricName أو رمز الهاتف. يستمر تسجيل الرحلات في الأثناء.','$biometricName یا فون پاس کوڈ سے کھولیں۔ اس دوران سفر ریکارڈ ہوتے رہیں گے۔'),
-   unlockLabel:say('Unlock with $biometricName','فتح باستخدام $biometricName','$biometricName سے کھولیں'),
-   signOutLabel:say('Sign out','تسجيل الخروج','سائن آؤٹ'),onUnlock:()=>unawaited(unlockWithBiometric()),onSignOut:logout)
-  :Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
+ bottomNavigationBar:token.isEmpty?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
+ body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
 
 }
