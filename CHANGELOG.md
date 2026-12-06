@@ -5,6 +5,13 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: dashboard word diet (item 3 of the dashboard redesign)
+
+- **Removed:** the sentence under page and section titles ("Explore journeys, replay GPS routes…", "Click a vehicle to open its complete editor…"), helper lines in search and filter bars, the caption under each number on Live Tracking and Historical Tracking, the small-caps line above in-page titles ("FLEET JOURNEYS", "NUQATI / FLEET SAFETY", "01 / EVENTS"), section subtitles in the company, driver, user and vehicle editors, and "Dark blue · Lime green" in the footer.
+- **Kept behind an ⓘ** (new `web/src/InfoTip.tsx`; opens on hover, keyboard focus or tap, and stays inside the window): 27 notes that explain a number or a status, for example that a stale heartbeat does not mean tracking stopped, that camera-busy is not proof of a video call, that locations are the last reported GPS fix, and the UTC and 1,000-trip limits. The four "★ More details" blocks use the same ⓘ.
+- **Left as they are:** short form hints that prevent a mistake (password length, file limits), empty-state and loading messages, the Subscription notes, and the Overview banner (replaced by item 10). Table headings were not reworded.
+- Tests: `backend/test_web_word_diet_contract.py`; the ⓘ is driven in Chrome (`web/scripts/ui-harness.jsx`).
+
 ### Changed: dashboard slim shell (item 1 of the dashboard redesign)
 
 Approved from `claude/nuqati-dashboard-redesign-proposal.md` (Project docs), items 1, 3 and 4; this is item 1.

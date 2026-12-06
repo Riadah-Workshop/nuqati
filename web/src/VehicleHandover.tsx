@@ -106,7 +106,7 @@ export default function VehicleHandover({token,lang,api,companyId,isSuperAdmin}:
  </section>}
  return <section className="panel nuqati-handover">
   <div className="handover-heading"><div><h3><CarFront size={21}/> {t('Vehicle Handover & Condition Reports','استلام وتسليم المركبات وفحص الحالة')}</h3>
-   <p>{t('Online-only inspection, driver accountability and permanent vehicle condition history.','فحص إلكتروني متصل، توثيق عهدة السائق، وسجل مستمر لحالة المركبات.')}</p></div>
+   </div>
    <button disabled={busy} className="refresh" onClick={()=>void refresh()}><RefreshCw size={16}/> {t('Refresh','تحديث')}</button></div>
   <div className="handover-kpis"><div><span>{t('Pending approvals','بانتظار الموافقة')}</span><strong>{data.pending_count}</strong></div>
    <div><span>{t('Active handovers','العهد النشطة')}</span><strong>{data.active_count}</strong></div>

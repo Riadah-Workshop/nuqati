@@ -1,0 +1,11 @@
+/* The ⓘ of InfoTip.tsx. The bubble has a fixed position (placed by the component), so a table or card that clips cannot cut it off. */
+.nq-tip{display:inline-flex;align-items:center;vertical-align:middle;margin-inline-start:6px;font-weight:400;letter-spacing:0;text-transform:none}
+.nq-tip.block{display:flex;margin:8px 0 0}
+.nq-tip-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:24px;height:24px;padding:0;border:0;border-radius:999px;background:transparent;color:#8ea6b6;font:inherit;font-size:12px;font-weight:650;cursor:help}
+.nq-tip-button.with-caption{padding:0 8px 0 5px;border:1px solid #2f4658;background:#16242f}
+[dir="rtl"] .nq-tip-button.with-caption{padding:0 5px 0 8px}
+.nq-tip-button:hover,.nq-tip-button[aria-expanded="true"]{color:#c6f275}
+.nq-tip-button.with-caption:hover,.nq-tip-button.with-caption[aria-expanded="true"]{border-color:#7da05a}
+.nq-tip-button:focus-visible{outline:2px solid #b9eb61;outline-offset:2px}
+.nq-tip-bubble{position:fixed;z-index:9500;top:0;left:0;box-sizing:border-box;width:max-content;max-width:min(360px,calc(100vw - 16px));padding:10px 12px;border-radius:10px;border:1px solid #3b566a;background:#0f1f2d;box-shadow:0 12px 34px #000b;color:#e3eef4;font-size:12.5px;font-weight:500;line-height:1.55;text-align:start;white-space:normal;visibility:hidden;opacity:0;pointer-events:none}
+.nq-tip-bubble.open{visibility:visible;opacity:1}

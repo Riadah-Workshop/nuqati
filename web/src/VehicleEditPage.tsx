@@ -109,7 +109,7 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
           <div className="nq-ve-aside-tip"><Wrench size={18}/><p>{t('Maintenance, hardware and trip records remain on their existing pages.','تبقى الصيانة وأجهزة التتبع والرحلات في صفحاتها الحالية.')}</p></div>
         </aside>
         <div className="nq-ve-main">
-          <section id="nq-vehicle-details" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><ClipboardList size={19}/></span><div><h3>{t('Asset details','تفاصيل المركبة')}</h3><p>{t('Vehicle identity and registration information','بيانات هوية المركبة والتسجيل')}</p></div></div>
+          <section id="nq-vehicle-details" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><ClipboardList size={19}/></span><div><h3>{t('Asset details','تفاصيل المركبة')}</h3></div></div>
             <div className="nq-ve-fields">
               <label>{t('Plate number','رقم اللوحة')} <span className="nq-ve-required">*</span><input required maxLength={40} value={form.plate} onChange={e=>set('plate',e.target.value)} disabled={!editable}/></label>
               <label>{t('Company / fleet','الشركة / الأسطول')}<input value={companyName} readOnly aria-readonly="true" title={t('Company cannot be changed here','لا يمكن تغيير الشركة هنا')}/></label>
@@ -125,10 +125,10 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
               {vehicle&&<label>{t('Vehicle ID','معرّف المركبة')}<input value={String(vehicle.id)} readOnly aria-readonly="true"/></label>}
             </div>
           </section>
-          <section id="nq-vehicle-assignment" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><UserRound size={19}/></span><div><h3>{t('Driver assignment','تعيين السائق')}</h3><p>{t('Assign an available driver from this company','تحديد سائق متاح من نفس الشركة')}</p></div></div>
+          <section id="nq-vehicle-assignment" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><UserRound size={19}/></span><div><h3>{t('Driver assignment','تعيين السائق')}</h3></div></div>
             <div className="nq-ve-fields"><label>{t('Assigned driver','السائق المعيّن')}<select value={form.driver} onChange={e=>set('driver',e.target.value)} disabled={!editable}><option value="">{t('Unassigned — no driver','غير معيّن — بدون سائق')}</option>{choices.map(d=><option key={d.id} value={d.id}>{d.full_name} (#{d.id})</option>)}{form.driver!==''&&!choices.some(d=>String(d.id)===form.driver)&&<option value={form.driver}>{assigned?.full_name||`#${form.driver}`}</option>}</select></label><div className="nq-ve-info"><BadgeCheck size={17}/>{t('Existing vehicle / driver assignment rules remain enforced by Nuqati.','تبقى قواعد الربط والتسليم بين المركبة والسائق مفعّلة في نقاطي.')}</div></div>
           </section>
-          {photo&&<section id="nq-vehicle-photo" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><CarFront size={19}/></span><div><h3>{t('Vehicle photo','صورة المركبة')}</h3><p>{t('A picture of the vehicle for managers to recognise it','صورة للمركبة تساعد المديرين على التعرف عليها')}</p></div></div>
+          {photo&&<section id="nq-vehicle-photo" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><CarFront size={19}/></span><div><h3>{t('Vehicle photo','صورة المركبة')}</h3></div></div>
             <ProfilePhoto kind="vehicles" ownerId={vehicle?vehicle.id:null} api={photo.api} token={photo.token} lang={lang} canEdit={editable} subject={shownPlate} onPending={creating?setPendingPhoto:undefined}/>
           </section>}
           <section id="nq-vehicle-odometer" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><Gauge size={19}/></span><div><h3>{t('Meter readings','قراءة العداد')}</h3><p>{words.meterSub}</p></div></div>

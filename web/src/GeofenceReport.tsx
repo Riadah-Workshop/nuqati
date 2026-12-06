@@ -29,7 +29,7 @@ export default function GeofenceReport({request,lang,companyId,drivers}:{request
   const cell=(v:unknown)=>'"'+String(v??'').replaceAll('"','""')+'"';const content=[keys.join(','),...rows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n');
   const url=URL.createObjectURL(new Blob(['\ufeff'+content],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='nuqati-geofence-crossings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
- return <section className="panel nuqati-geo-report"><div className="panel-heading"><div><h3>{lang==='en'?'Geofence Entry & Exit Report':'تقرير الدخول والخروج من المناطق الجغرافية'}</h3><p>{lang==='en'?'Search named geofence crossings with driver, timestamp and crossing speed.':'البحث عن الدخول والخروج حسب اسم المنطقة والسائق والوقت والسرعة.'}</p></div></div>
+ return <section className="panel nuqati-geo-report"><div className="panel-heading"><div><h3>{lang==='en'?'Geofence Entry & Exit Report':'تقرير الدخول والخروج من المناطق الجغرافية'}</h3></div></div>
   <div className="nuqati-geo-report-filters">
    <label>{lang==='en'?'Driver':'السائق'}<select value={driver} onChange={e=>{setDriver(e.target.value);setRows(null);}}><option value="">{lang==='en'?'All drivers':'جميع السائقين'}</option>{drivers.filter(d=>String(d.company_id)===cid).map(d=><option key={d.id} value={d.id}>{d.full_name}</option>)}</select></label>
    <label>{lang==='en'?'Geofence':'المنطقة'}<select value={zone} onChange={e=>{setZone(e.target.value);setRows(null);}}><option value="">{lang==='en'?'All geofences':'جميع المناطق'}</option>{zones.map(z=><option key={z.id} value={z.id}>{z.name}</option>)}</select></label>

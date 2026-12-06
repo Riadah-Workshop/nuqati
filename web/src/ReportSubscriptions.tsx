@@ -23,7 +23,7 @@ export default function ReportSubscriptions({request,lang,role,companyId,selecte
  async function save(){if(!cid){setError(ar?'اختر الشركة':'Select a company');return;}setBusy(true);setError('');try{await request('/api/v1/fleet/report-subscriptions',{method:'POST',body:JSON.stringify({...form,company_id:cid,scope_type:form.kind==='rag'?'all':form.scope_type,selected_ids:form.kind==='rag'?[]:form.selected_ids})});await reload();setError(ar?'تمت إضافة الاشتراك':'Report subscription saved');}catch(e){setError(String(e));}finally{setBusy(false);}}
  async function modify(id:number,enabled:boolean,remove=false){try{await request(`/api/v1/fleet/report-subscriptions/${id}${remove?'':`?enabled=${enabled}`}`,{method:remove?'DELETE':'PATCH'});await reload();}catch(e){setError(String(e));}}
  return <section className="nuqati-scheduled-reports" dir={ar?'rtl':'ltr'}>
- <div className="nuqati-scheduled-heading"><div><h3>{ar?'اشتراكات التقارير بالبريد الإلكتروني':'Email Report Subscriptions'}</h3><p>{ar?'اختر التقرير والمستلمين والأيام ووقت الإرسال':'Choose report, recipient, coverage and delivery schedule'}</p></div></div>
+ <div className="nuqati-scheduled-heading"><div><h3>{ar?'اشتراكات التقارير بالبريد الإلكتروني':'Email Report Subscriptions'}</h3></div></div>
  <div className="nuqati-scheduled-grid">
  <label>{ar?'نوع التقرير':'Report type'}<select value={form.kind} onChange={e=>all({kind:e.target.value,scope_type:'all',selected_ids:[]})}>{kinds.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
  <label>{ar?'التكرار':'Frequency'}<select value={form.frequency} onChange={e=>all({frequency:e.target.value})}>{frequencies.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
