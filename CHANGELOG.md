@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the phone's motion sensors as a second witness for harsh events (off by default)
+
+Asked for: reduce false triggers (review item 7).
+
+- New company setting on the Configuration page, next to the cornering values: **Confirm harsh events with the phone's motion sensors**. Off until you turn it on.
+- When on, the iPhone and Android recorders read the accelerometer during a trip (10 readings a second). A harsh braking, acceleration or cornering event that the GPS rule raised is dropped when the sensors felt less than half of the limit in the four seconds before it.
+- What "felt" means: gravity is removed, only the horizontal part is kept (so the way the phone is mounted does not matter), it is averaged per second (so road vibration cancels), and the strongest second counts.
+- The sensors can only drop an event, never add one. If they give nothing (no sensor, the system paused them), the GPS decides alone, as before.
+- The sensors stop when the trip ends. The iPhone app gains the usage text `NSMotionUsageDescription`.
+- Tests: `backend/test_harsh_events_motion_witness_contract.py` (source checks). **Not tried on a phone**: this is why it is off by default. Try it on one company's vehicles first.
+
 ### Changed: the server confirms harsh events from the trip's own GPS points
 
 Asked for: reduce false triggers (review items 4, 5 and 6; the phones' part is the entry below).

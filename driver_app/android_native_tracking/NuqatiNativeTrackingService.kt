@@ -6,6 +6,10 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -239,6 +243,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         previousPreviousEvent = null
         lastAlert.clear()
         resetEventWindow()
+        setMotionWitness(false)
         movementWindow.clear()
         consecutivePretripStillFixes = 0
         resetStationaryState()
@@ -263,6 +268,81 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
     private val motionHistory = ArrayList<MotionPoint>()
     private var drivingSinceMs = 0L
     private var slowSinceMs = 0L
+    // The motion sensors as a second witness (company setting phase4.motion_sensor_check, off by default). They can only drop an
+    // event the GPS raised, never add one, and when they give nothing the GPS decides alone.
+    private class MotionSample(val atMs: Long, val x: Float, val y: Float, val z: Float)
+    private val motionSamples = ArrayList<MotionSample>()
+    private val gravityNow = FloatArray(3)
+    private var gravityKnown = false
+    private var motionListening = false
+    private val motionListener = object : SensorEventListener {
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        override fun onSensorChanged(event: SensorEvent) {
+            if (event.sensor.type == Sensor.TYPE_GRAVITY) {
+                gravityNow[0] = event.values[0]; gravityNow[1] = event.values[1]; gravityNow[2] = event.values[2]
+                gravityKnown = true
+                return
+            }
+            if (!gravityKnown) return
+            val g = sqrt(gravityNow[0] * gravityNow[0] + gravityNow[1] * gravityNow[1] + gravityNow[2] * gravityNow[2])
+            if (g < 1f) return
+            // Of what the phone feels without gravity, only the part across gravity: a vehicle brakes, speeds up and turns in the
+            // horizontal plane however the phone is mounted. In m/s2.
+            val ux = gravityNow[0] / g; val uy = gravityNow[1] / g; val uz = gravityNow[2] / g
+            val along = event.values[0] * ux + event.values[1] * uy + event.values[2] * uz
+            synchronized(motionSamples) {
+                motionSamples.add(MotionSample(SystemClock.elapsedRealtime(), event.values[0] - along * ux, event.values[1] - along * uy, event.values[2] - along * uz))
+                while (motionSamples.size > 80) motionSamples.removeAt(0)
+            }
+        }
+    }
+
+    private fun setMotionWitness(wanted: Boolean) {
+        if (wanted == motionListening) return
+        val manager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
+        if (!wanted) {
+            manager.unregisterListener(motionListener)
+            motionListening = false; gravityKnown = false
+            synchronized(motionSamples) { motionSamples.clear() }
+            return
+        }
+        val linear = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) ?: return
+        val gravity = manager.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: return
+        manager.registerListener(motionListener, gravity, 200000)
+        manager.registerListener(motionListener, linear, 100000)
+        motionListening = true
+    }
+
+    /** What the sensors felt (m/s2) in the four seconds before now: the largest of the one-second averages of the horizontal
+     *  acceleration (a second's average removes road vibration). null when fewer than two of the seconds have five samples.
+     */
+    private fun motionWitness(nowMs: Long): Double? {
+        val samples = synchronized(motionSamples) { ArrayList(motionSamples) }
+        var best = 0.0
+        var seconds = 0
+        for (bucket in 0 until 4) {
+            val from = nowMs - (bucket + 1) * 1000L
+            val to = nowMs - bucket * 1000L
+            val inside = samples.filter { it.atMs > from && it.atMs <= to }
+            if (inside.size < 5) continue
+            val x = inside.sumOf { it.x.toDouble() } / inside.size
+            val y = inside.sumOf { it.y.toDouble() } / inside.size
+            val z = inside.sumOf { it.z.toDouble() } / inside.size
+            best = max(best, sqrt(x * x + y * y + z * z))
+            seconds += 1
+        }
+        return if (seconds >= 2) best else null
+    }
+
+    /** false only when the check is on, the sensors answered, and they felt less than half of [limit]. */
+    private fun sensorsAgree(limit: Double): Boolean {
+        if (lastPolicy.optJSONObject("phase4")?.optBoolean("motion_sensor_check", false) != true) return true
+        val felt = motionWitness(SystemClock.elapsedRealtime()) ?: return true
+        if (felt >= 0.5 * limit) return true
+        diagnostic("harsh_event_not_felt_by_sensors")
+        return false
+    }
+
     private fun resetEventWindow() { motionHistory.clear(); drivingSinceMs = 0L; slowSinceMs = 0L }
 
     /** Speed change (m/s) and seconds over the last two seconds or so of good fixes; the same rule as the iPhone recorder's windowChange
@@ -804,6 +884,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
             if (atMs - slowSinceMs > 20000L) drivingSinceMs = 0L
         }
         val driving = drivingSinceMs != 0L && atMs - drivingSinceMs >= 10000L
+        setMotionWitness(lastPolicy.optJSONObject("phase4")?.optBoolean("motion_sensor_check", false) == true)
         if (prev == null || elapsedBetweenMs(prev, fix) !in 700L..12000L || !prev.hasSpeed()) return
         val dt = elapsedBetweenMs(prev, fix) / 1000.0
         val speed = fix.speed * 3.6
@@ -853,10 +934,10 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         // accelerationMs2 (two fixes) is still what is stored with the point and uploaded; an event is judged over the window.
         val window = if (driving && accelerationMs2 != null) speedWindow() else null
         val windowMs2 = if (window != null && max(fix.speed.toDouble(), fix.speed - window.first) * 3.6 >= 15.0) window.first / window.second else null
-        if (enabled("harsh_braking") && windowMs2 != null && windowMs2 <= -brakeLimit) {
+        if (enabled("harsh_braking") && windowMs2 != null && windowMs2 <= -brakeLimit && sensorsAgree(brakeLimit)) {
             event(id, if (enabled("excessive_harsh_braking") && windowMs2 <= -severeBrake) "excessive_harsh_braking" else "harsh_braking", -windowMs2, now, fix.time)
         }
-        if (enabled("harsh_acceleration") && windowMs2 != null && windowMs2 >= accelLimit) {
+        if (enabled("harsh_acceleration") && windowMs2 != null && windowMs2 >= accelLimit && sensorsAgree(accelLimit)) {
             event(id, if (enabled("excessive_harsh_acceleration") && windowMs2 >= severeAccel) "excessive_harsh_acceleration" else "harsh_acceleration", windowMs2, now, fix.time)
         }
         val verifiedCornerMotion = prev.speed * 3.6 >= minimumCorneringKmh * 0.7 &&
@@ -873,7 +954,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
             val routeLateral = if (route != null) fix.speed * Math.toRadians(route.first) / route.second else 0.0
             val bearingQualified = bearingAngle != null && bearingAngle / dt >= 18.0 && bearingLateral >= cornerLimit
             val routeQualified = route != null && route.first / route.second >= 18.0 && routeLateral >= cornerLimit
-            if (bearingQualified || routeQualified) {
+            if ((bearingQualified || routeQualified) && sensorsAgree(cornerLimit)) {
                 event(id, "harsh_cornering", if (bearingQualified) bearingLateral else routeLateral, now, fix.time)
                 diagnostic("cornering_qualified_source=" + (if (bearingQualified) "gps_bearing" else "verified_route"))
             } else if (now - lastCornerDiagnosticAtMs >= 30000L) {
@@ -964,6 +1045,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
     override fun onDestroy() {
         trace("service_destroyed_" + permissionsSummary())
         stopLocation()
+        setMotionWitness(false)
         if (screenReceiverRegistered) {
             try { unregisterReceiver(screenReceiver) } catch (_: Exception) { }
             screenReceiverRegistered = false
