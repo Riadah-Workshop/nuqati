@@ -14,11 +14,11 @@ def test_the_rule_and_the_button_sit_with_the_shared_widgets_above_the_app_icon_
         assert name in ADAPTIVE[:marker], name
 
 
-def test_orange_passenger_then_green_driver_mode_in_three_languages():
+def test_passenger_on_is_orange_and_off_is_light_orange_in_three_languages():
     button = ADAPTIVE[ADAPTIVE.index("class NuqatiPassengerButton"):ADAPTIVE.index("class NuqatiMarkPainter")]
-    assert "static const Color orange = Color(0xffea580c);" in button and "static const Color green = Color(0xff16a34a);" in button
-    assert "final Color color = on ? green : orange;" in button
-    assert "_t('Driver mode', 'وضع السائق', 'ڈرائیور موڈ') : _t('Passenger', 'راكب', 'مسافر')" in button
+    assert "static const Color orange = Color(0xffea580c);" in button and "static const Color lightOrange = Color(0xfffed7aa);" in button
+    assert "final Color color = on ? orange : lightOrange;" in button and "green" not in button, "no green Driver mode any more"
+    assert "_t('Passenger Mode ON', 'وضع الراكب: مفعّل', 'مسافر موڈ آن') : _t('Passenger Mode OFF', 'وضع الراكب: متوقف', 'مسافر موڈ آف')" in button
 
 
 def test_the_mark_goes_up_with_the_trips_start_and_finish():
