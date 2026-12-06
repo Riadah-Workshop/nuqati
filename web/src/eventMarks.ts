@@ -71,13 +71,13 @@ export function markTable(size = 24): Record<string, { color: string; normal: st
 // A point event of a speeding session ("speeding for 40 s") repeats the speeding event beside it: it is counted, not pinned.
 export function isSessionEvent(type: string): boolean { return /_session$/.test(String(type || '')); }
 
-type RoutePointLike = { latitude: number; longitude: number; speed_kmh: number | null; recorded_at: string };
+type RoutePointLike = { latitude: number; longitude: number; speed_kmh?: number | null; recorded_at?: string | null };
 type ViolationLike = { type: string; value: number; recorded_at: string };
 
 // Speeding is a stretch of road, not a place: for each speeding event, the run of route points around its time that were driven at
 // 95 % of the event's speed or more (at most three minutes each way). Stretches that touch are joined. Each has its top speed.
 export function speedingStretches(points: RoutePointLike[], violations: ViolationLike[]): { path: [number, number][]; top: number; severe: boolean }[] {
-  const timed = points.map((p, i) => ({ i, ms: Date.parse(p.recorded_at), speed: p.speed_kmh })).filter(p => Number.isFinite(p.ms));
+  const timed = points.map((p, i) => ({ i, ms: Date.parse(p.recorded_at || ''), speed: p.speed_kmh ?? null })).filter(p => Number.isFinite(p.ms));
   if (timed.length < 2) return [];
   const runs: { from: number; to: number; severe: boolean }[] = [];
   for (const v of violations) {
