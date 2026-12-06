@@ -621,6 +621,109 @@ Future<Map<String,int>?> recordingOwner() async {
  if(d==null||c==null||v==null)return null;
  return {'driver_id':d,'company_id':c,'vehicle_id':v};
 }
+// ---- Passenger mode: what the button changes and what a trip is uploaded as (the rule is nuqatiPassengerResolve) ----------
+// Two small tables in the queue database, made when first needed: what the driver chose for one trip, and the presses made while no
+// trip was running. A trip that is already on the server and gone from the phone is remembered under minus its server number.
+Future<void> nuqatiPassengerTables(Database db) async {
+ await db.execute('CREATE TABLE IF NOT EXISTS trip_passenger (local_id INTEGER PRIMARY KEY, passenger INTEGER NOT NULL, changed_at TEXT NOT NULL)');
+ await db.execute('CREATE TABLE IF NOT EXISTS passenger_presses (at TEXT NOT NULL, passenger INTEGER NOT NULL)');
+}
+DateTime? nuqatiPassengerTime(Object? value)=>value is String?DateTime.tryParse(value)?.toUtc():null;
+Future<List<NuqatiPassengerPress>> nuqatiPassengerPresses(Database db) async {
+ final presses=<NuqatiPassengerPress>[];
+ for(final row in await db.query('passenger_presses',orderBy:'at DESC',limit:20)){
+  final at=nuqatiPassengerTime(row['at']);
+  if(at!=null)presses.add(NuqatiPassengerPress(at,row['passenger']==1));
+ }
+ return presses;
+}
+// When every other trip on this phone began and ended: a press made before a trip holds for one trip only.
+Future<List<DateTime>> nuqatiPassengerOtherTrips(Database db,int? exceptLocalId) async {
+ final times=<DateTime>[];
+ for(final row in await db.query('local_trips',columns:['local_id','started_at','ended_at'])){
+  if(row['local_id']==exceptLocalId)continue;
+  for(final key in ['started_at','ended_at']){final at=nuqatiPassengerTime(row[key]);if(at!=null)times.add(at);}
+ }
+ try{
+  for(final row in await db.query('completed_trip_uploads',columns:['ended_at'],orderBy:'ended_at DESC',limit:20)){
+   final at=nuqatiPassengerTime(row['ended_at']);if(at!=null)times.add(at);
+  }
+ }catch(_){/* a phone that has never finished an upload has no such table yet */}
+ return times;
+}
+// Is this trip, still on the phone, a passenger trip? Sent with its start and its finish.
+Future<bool> nuqatiPassengerForTrip(Database db,int localId) async {
+ try{
+  await nuqatiPassengerTables(db);
+  final rows=await db.query('local_trips',where:'local_id=?',whereArgs:[localId],limit:1);
+  if(rows.isEmpty)return false;
+  final started=nuqatiPassengerTime(rows.first['started_at']);
+  if(started==null)return false;
+  final chosen=await db.query('trip_passenger',where:'local_id=?',whereArgs:[localId],limit:1);
+  return nuqatiPassengerResolve(startedAt:started,endedAt:nuqatiPassengerTime(rows.first['ended_at']),explicit:chosen.isEmpty?null:chosen.first['passenger']==1,
+   presses:await nuqatiPassengerPresses(db),otherTripTimes:await nuqatiPassengerOtherTrips(db,localId));
+ }catch(e){await nuqatiLog('PASSENGER_READ_FAILED local_trip=$localId',e);return false;}
+}
+// The trip a press changes now: the one running, otherwise the one that ended up to 30 seconds ago. null = none: the next trip.
+Future<Map<String,Object?>?> nuqatiPassengerTarget(Database db) async {
+ final owner=await recordingOwner();
+ if(owner==null)return null;
+ final now=DateTime.now().toUtc();
+ final mine=await db.query('local_trips',where:'driver_id=? AND company_id=?',whereArgs:[owner['driver_id'],owner['company_id']],orderBy:'started_at DESC',limit:5);
+ for(final row in mine){if(row['ended_at']==null)return {'local_id':row['local_id'],'remote_id':row['remote_id'],'scope':'trip'};}
+ for(final row in mine){
+  final ended=nuqatiPassengerTime(row['ended_at']);
+  if(ended!=null&&now.difference(ended)<=nuqatiPassengerAfterEnd)return {'local_id':row['local_id'],'remote_id':row['remote_id'],'scope':'ended'};
+ }
+ try{
+  for(final row in await db.query('completed_trip_uploads',orderBy:'ended_at DESC',limit:3)){
+   final ended=nuqatiPassengerTime(row['ended_at']);
+   if(ended!=null&&!now.isBefore(ended)&&now.difference(ended)<=nuqatiPassengerAfterEnd)return {'local_id':null,'remote_id':row['remote_id'],'scope':'ended'};
+  }
+ }catch(_){/* no finished upload yet */}
+ return null;
+}
+// What the button shows now.
+Future<NuqatiPassengerView> nuqatiPassengerViewNow(Database db) async {
+ await nuqatiPassengerTables(db);
+ final target=await nuqatiPassengerTarget(db);
+ if(target!=null){
+  final local=target['local_id'] as int?;
+  if(local!=null)return NuqatiPassengerView(passenger:await nuqatiPassengerForTrip(db,local),scope:target['scope'] as String);
+  final kept=await db.query('trip_passenger',where:'local_id=?',whereArgs:[-((target['remote_id'] as int?)??0)],limit:1);
+  return NuqatiPassengerView(passenger:kept.isNotEmpty&&kept.first['passenger']==1,scope:'ended');
+ }
+ // No trip: was "Passenger" pressed for the next one?
+ final armed=nuqatiPassengerResolve(startedAt:DateTime.now().toUtc(),presses:await nuqatiPassengerPresses(db),otherTripTimes:await nuqatiPassengerOtherTrips(db,null));
+ return NuqatiPassengerView(passenger:armed,scope:'next');
+}
+// The button was pressed. Returns the server number of the trip to tell at once, when the server already knows the trip.
+Future<int?> nuqatiPassengerPressed(Database db,bool passenger) async {
+ await nuqatiPassengerTables(db);
+ final now=DateTime.now().toUtc().toIso8601String();
+ final target=await nuqatiPassengerTarget(db);
+ if(target==null){
+  await db.insert('passenger_presses',{'at':now,'passenger':passenger?1:0});
+  await db.rawDelete('DELETE FROM passenger_presses WHERE at NOT IN (SELECT at FROM passenger_presses ORDER BY at DESC LIMIT 20)');
+  return null;
+ }
+ final local=target['local_id'] as int?;
+ final remote=target['remote_id'] as int?;
+ if(local==null&&remote==null)return null;
+ await db.insert('trip_passenger',{'local_id':local??-remote!,'passenger':passenger?1:0,'changed_at':now},conflictAlgorithm:ConflictAlgorithm.replace);
+ return remote;
+}
+// The trip is finished on the server: remember how it went up (the button still works for 30 seconds), and close a "Passenger"
+// press made before it, so it does not reach the trip after.
+Future<void> nuqatiPassengerTripUploaded(Database db,int localId,int remoteId,bool passenger) async {
+ try{
+  final now=DateTime.now().toUtc().toIso8601String();
+  await db.insert('trip_passenger',{'local_id':-remoteId,'passenger':passenger?1:0,'changed_at':now},conflictAlgorithm:ConflictAlgorithm.replace);
+  await db.delete('trip_passenger',where:'local_id=?',whereArgs:[localId]);
+  if(passenger)await db.insert('passenger_presses',{'at':now,'passenger':0});
+  await db.rawDelete('DELETE FROM trip_passenger WHERE local_id<0 AND local_id NOT IN (SELECT local_id FROM trip_passenger WHERE local_id<0 ORDER BY changed_at DESC LIMIT 10)');
+ }catch(e){await nuqatiLog('PASSENGER_NOTE_FAILED local_trip=$localId',e);}
+}
 Future<void> bindTripOwner(Database db,int id) async {
  final owner=await recordingOwner();
  if(owner==null)throw StateError('Verified driver, company and vehicle required to record a trip');
@@ -1096,7 +1199,7 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
     final clientTripId=await stableClientTripId(localId);
     int? remoteId=trip['remote_id'] as int?;
     if(remoteId==null){
-     final r=await nuqatiHttpPost(Uri.parse('$api/api/v1/mobile/trips/start'),headers:headers,body:jsonEncode({'client_trip_id':clientTripId,'started_at':trip['started_at'],'recorded_driver_id':trip['driver_id'],'recorded_company_id':trip['company_id'],'recorded_vehicle_id':trip['vehicle_id']}));
+     final r=await nuqatiHttpPost(Uri.parse('$api/api/v1/mobile/trips/start'),headers:headers,body:jsonEncode({'client_trip_id':clientTripId,'started_at':trip['started_at'],'recorded_driver_id':trip['driver_id'],'recorded_company_id':trip['company_id'],'recorded_vehicle_id':trip['vehicle_id'],'passenger':await nuqatiPassengerForTrip(db,localId)}));
      if(r.statusCode==410){
       await db.insert('admin_deleted_trip_sync_block',{'local_id':localId,'blocked_at':DateTime.now().toUtc().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
       await nuqatiLog('TRIP_ADMIN_DELETED_UPLOAD_BLOCKED local_trip=$localId');
@@ -1263,8 +1366,11 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
     final remaining=Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM gps_queue WHERE trip_id = ?',[localId]))??0;
     if(remaining>0)break;
     if(trip['ended_at']!=null){
-     final r=await nuqatiHttpPost(Uri.parse('$api/api/v1/mobile/trips/$remoteId/finish'),headers:headers,body:jsonEncode({'ended_at':trip['ended_at']}));
+     // "passenger" is how the trip ended up on this phone: the driver may have pressed the button at any time during it.
+     final asPassenger=await nuqatiPassengerForTrip(db,localId);
+     final r=await nuqatiHttpPost(Uri.parse('$api/api/v1/mobile/trips/$remoteId/finish'),headers:headers,body:jsonEncode({'ended_at':trip['ended_at'],'passenger':asPassenger}));
      if(r.statusCode<200||r.statusCode>=300){await nuqatiLog('SYNC_HTTP_ERROR stage=trip_finish status=${r.statusCode}');return;}
+     await nuqatiPassengerTripUploaded(db,localId,remoteId,asPassenger);
      // Persist the receipt before removing the queue row; native history remains on disk.
      // Import and completion use transactions so a concurrent importer cannot resurrect it.
      await db.transaction((txn) async {
@@ -1989,6 +2095,8 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  double? displayedOdometer; double? pendingOdometerFloor; double liveTripKm=0; int? liveTripKmId; Map<String,dynamic>? smartOil; List<dynamic> careReminders=[]; bool monthlyOdometerDue=false, careBusy=false, monthlyPromptShowing=false; DateTime? careLastFetch; Timer? careRefreshTimer;
  String phone=''; int? tripEndRemaining; bool completedTrip=false; int tab=0; double speedKmh=0, accelerationKmhS=0, score=100;
  int speedingCount=0, brakingCount=0, accelerationCount=0, corneringCount=0, severeCount=0;
+ // Passenger mode (nuqati_adaptive.dart, NuqatiPassengerButton): what the button shows, read again every few seconds.
+ NuqatiPassengerView passengerView=const NuqatiPassengerView(passenger:false,scope:'next'); bool passengerBusy=false; Timer? passengerTimer;
  // How many times this trip the driver was warned for a call or video call while driving (evaluateCameraActivity). Shown as the
  // sixth tile of My points; it is information only and does not change the trip points.
  int phoneUseCount=0;
@@ -2473,7 +2581,7 @@ Future<void> checkTrackingRequirements() async {
  // This app never requests, converts, or validates a backend driver score.
  Future<void> _checkOfficialTripScore() async {}
  void _scheduleOfficialScoreCheck() {}
- @override void initState(){super.initState();updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) async { if(!mounted || privacyMode) return; if(token.isNotEmpty || (await nuqatiUploadPasses()).isNotEmpty) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
+ @override void initState(){super.initState();passengerTimer=Timer.periodic(const Duration(seconds:5),(_)=>unawaited(refreshPassenger()));unawaited(refreshPassenger());updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) async { if(!mounted || privacyMode) return; if(token.isNotEmpty || (await nuqatiUploadPasses()).isNotEmpty) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
       // One line a minute while a trip is recorded, numbers only (no position): shows in Maintenance > App Diagnostics whether the phone is counting distance and why not.
       if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh notifications=${state['notification_auth']} last_alert_error=${state['last_alert_error']} presenter=${state['presenter']} stopped_notice=${state['stopped_notice']} trip_notices=${state['trip_notices']} limit_kmh=${state['limit_kmh']} peak_kmh=${((state['peak_speed_kmh'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} brake_limit=${state['brake_limit_ms2']} peak_brake=${((state['peak_brake_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} accel_limit=${state['accel_limit_ms2']} peak_accel=${((state['peak_accel_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} policy=${state['policy_loaded']} zones=${state['zone_count']}'));}
       // With no trip: once in 5 minutes, what decides whether a closed app starts a trip by itself (numbers and words only, no position).
@@ -2626,7 +2734,7 @@ Future<void> checkTrackingRequirements() async {
  @override void didChangeAppLifecycleState(AppLifecycleState state){
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);passengerTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  // Tap on the GPS sign (iPhone and Android): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
  // orange means it has not, and this says what is missing.
  void showGpsExplanation(){
@@ -3518,6 +3626,7 @@ Future<void> checkTrackingRequirements() async {
     NuqatiFact(icon:Icons.straighten,label:tr('Odometer','عداد المركبة'),text:"${tripId!=null?'≈ ':''}${displayedOdometer==null?'—':((pendingOdometerFloor!=null && pendingOdometerFloor!>displayedOdometer! ? pendingOdometerFloor! : displayedOdometer!)+(tripId!=null&&liveTripKmId==tripId?liveTripKm:0)).toStringAsFixed(1)} km"),
    ]),
    const SizedBox(height:10),Row(children:[Icon(tripId!=null?Icons.directions_car:Icons.flag_outlined,color:lime,size:19),const SizedBox(width:7),Expanded(child:Text(tripId!=null&&displayedNumberForTrip==tripId&&displayedTripNumber!=null?'${tr('Trip','الرحلة')} #$displayedTripNumber · $tripStateLabel':tripStateLabel,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),if(tripId!=null&&tripEndRemaining!=null)Text('${tr('Ends in','تنتهي خلال')} $tripEndRemaining s',style:const TextStyle(color:Colors.orangeAccent,fontSize:12,fontWeight:FontWeight.bold))]),
+   const SizedBox(height:9),passengerButton(),
    const SizedBox(height:9),NuqatiScoreRing(value:officialScoreReady&&officialScoreBreakdown?['score']==null?'—':score.toStringAsFixed(officialScoreReady?1:0),label:rating,progress:score/100,color:scoreColor),
    if(tripId!=null)Text(tr('2 pts per event · 3 severe','نقطتان للحدث · ٣ للشديد'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70,fontSize:10)),
    if(tripId!=null)Padding(padding:const EdgeInsets.only(top:10),child:NuqatiEqualGrid(spacing:7,minTileWidth:72,children:[
@@ -3613,11 +3722,47 @@ Future<void> checkTrackingRequirements() async {
  Widget coachingTip(IconData icon,String heading,String detail)=>Padding(padding:const EdgeInsets.only(bottom:14),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,color:lime,size:22),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(heading,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),const SizedBox(height:4),Text(detail,style:const TextStyle(color:Colors.white70,fontSize:12))]))]));
  // The Driving page: one screen for any phone (nuqati_adaptive.dart, NuqatiDrivingBoard). The speed gauge and the four counters share the
  // height between the top bar and the bottom tabs; the connection status and the GPS note are small lines at the bottom of the same page.
+ Future<void> refreshPassenger() async {
+  if(token.isEmpty)return;
+  try{
+   final view=await nuqatiPassengerViewNow(await openTrackingDatabase());
+   if(mounted&&(view.passenger!=passengerView.passenger||view.scope!=passengerView.scope))setState((){passengerView=view;});
+  }catch(e){await nuqatiLog('PASSENGER_VIEW_FAILED',e);}
+ }
+ // The Passenger / Driver button. The choice is kept on the phone and goes up with the trip; when the server already knows the
+ // trip it is told at once as well (the dashboard then shows it without waiting for the trip to finish).
+ Future<void> togglePassenger() async {
+  if(passengerBusy)return;
+  final wanted=!passengerView.passenger;
+  setState((){passengerBusy=true;});
+  try{
+   final db=await openTrackingDatabase();
+   final remote=await nuqatiPassengerPressed(db,wanted);
+   await nuqatiLog('PASSENGER_${wanted?'ON':'OFF'} scope=${passengerView.scope} remote_trip=${remote??'-'}');
+   if(remote!=null){
+    try{
+     final bearer=await nuqatiValidDriverToken(api);
+     if(bearer!=null){
+      final r=await nuqatiHttpPost(Uri.parse('$api/api/v1/mobile/trips/$remote/passenger'),headers:{'Content-Type':'application/json','Authorization':'Bearer $bearer'},body:jsonEncode({'passenger':wanted}));
+      if(r.statusCode==409){
+       // A manager has already decided this trip, or it ended too long ago: the phone's choice is not taken.
+       await db.insert('trip_passenger',{'local_id':-remote,'passenger':wanted?0:1,'changed_at':DateTime.now().toUtc().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
+       if(mounted)setState((){status=tr('This trip can now only be changed by your manager.','لا يمكن تغيير هذه الرحلة الآن إلا من المدير.');});
+      }
+     }
+    }catch(e){await nuqatiLog('PASSENGER_NOT_SENT remote_trip=$remote',e);}   // it still goes up with the trip's finish
+   }
+   await refreshPassenger();
+  }catch(e){await nuqatiLog('PASSENGER_PRESS_FAILED',e);}
+  finally{if(mounted)setState((){passengerBusy=false;});}
+ }
+ Widget passengerButton()=>NuqatiPassengerButton(view:passengerView,language:language,busy:passengerBusy,onPressed:()=>unawaited(togglePassenger()));
  Widget drivingPage(BoxConstraints box){
   final screen=NuqatiScreen.of(context);
   final side=nuqatiPageSidePadding(box.maxWidth,minPadding:screen.tight?14:18);
   return Padding(padding:EdgeInsets.fromLTRB(side,screen.fit(10),side,screen.fit(10)),child:Column(children:[
    if(powerSaveOn)Padding(padding:EdgeInsets.only(bottom:screen.fit(8)),child:powerSaveBanner()),
+   Padding(padding:EdgeInsets.only(bottom:screen.fit(8)),child:passengerButton()),
    Expanded(child:NuqatiDrivingBoard(
     speedKmh:speedKmh,limitKmh:speedLimit,
     speedLabel:tr('CURRENT SPEED','السرعة الحالية'),limitLabel:tr('Speed limit','حد السرعة'),

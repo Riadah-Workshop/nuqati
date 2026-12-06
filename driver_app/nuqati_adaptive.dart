@@ -1931,6 +1931,121 @@ class NuqatiBottomBar extends StatelessWidget {
     );
   }
 }
+// ---- Passenger mode (December 2026) --------------------------------------------------------------------------------------------
+// A driver who rides in someone else's car presses "Passenger": that trip is uploaded like any trip but marked as a passenger trip
+// (no score, no odometer; a manager sees it on its own page and can change it). Pressing again goes back to "Driver".
+// The button can be pressed before the trip starts (it then holds for the next trip only), during the trip, and up to 30 seconds
+// after it ended. The rule is here, with no database, so it is tested on its own (test/driving_board_test.dart).
+
+/// How long after a trip ended the button still changes that trip.
+const Duration nuqatiPassengerAfterEnd = Duration(seconds: 30);
+
+/// How long a press made before any trip waits for that trip to start. After this it is forgotten: a driver who pressed
+/// "Passenger" and then did not travel does not find tomorrow's own trip unscored.
+const Duration nuqatiPassengerArmedFor = Duration(hours: 2);
+
+/// One press of the button made while no trip was running: [on] = "Passenger", otherwise "Driver".
+class NuqatiPassengerPress {
+  const NuqatiPassengerPress(this.at, this.on);
+  final DateTime at;
+  final bool on;
+}
+
+/// Is this trip a passenger trip?
+///
+/// [explicit] is what the driver chose for this very trip (pressed during it, or just after it ended): it always wins.
+/// Otherwise the last press that could concern the trip decides: one made during the trip or within 30 seconds of its end
+/// applies; one made before the trip applies only when it is recent ([nuqatiPassengerArmedFor]) and no other trip began or
+/// ended between the press and this trip ([otherTripTimes]): a press holds for one trip.
+bool nuqatiPassengerResolve({
+  required DateTime startedAt,
+  DateTime? endedAt,
+  bool? explicit,
+  List<NuqatiPassengerPress> presses = const [],
+  List<DateTime> otherTripTimes = const [],
+}) {
+  if (explicit != null) return explicit;
+  final DateTime? limit = endedAt?.add(nuqatiPassengerAfterEnd);
+  NuqatiPassengerPress? last;
+  for (final press in presses) {
+    if (limit != null && press.at.isAfter(limit)) continue;
+    if (last == null || press.at.isAfter(last.at)) last = press;
+  }
+  if (last == null || !last.on) return false;
+  if (!last.at.isBefore(startedAt)) return true;
+  if (startedAt.difference(last.at) > nuqatiPassengerArmedFor) return false;
+  for (final time in otherTripTimes) {
+    if (time.isAfter(last.at) && time.isBefore(startedAt)) return false;
+  }
+  return true;
+}
+
+/// What the button shows: whether the driver is in passenger mode, and which trip a press would change.
+class NuqatiPassengerView {
+  const NuqatiPassengerView({required this.passenger, required this.scope});
+  final bool passenger;
+
+  /// 'trip' = the trip running now, 'ended' = the trip that just ended, 'next' = the next trip.
+  final String scope;
+}
+
+/// The Passenger / Driver button. Orange "Passenger" while driving; once pressed it turns green and offers "Driver mode".
+class NuqatiPassengerButton extends StatelessWidget {
+  const NuqatiPassengerButton({super.key, required this.view, required this.language, required this.onPressed, this.busy = false});
+  final NuqatiPassengerView view;
+  final String language;
+  final VoidCallback? onPressed;
+  final bool busy;
+
+  static const Color orange = Color(0xffea580c);
+  static const Color green = Color(0xff16a34a);
+
+  String _t(String en, String ar, String ur) => language == 'ar' ? ar : (language == 'ur' ? ur : en);
+
+  @override
+  Widget build(BuildContext context) {
+    final bool on = view.passenger;
+    final String title = on ? _t('Driver mode', 'وضع السائق', 'ڈرائیور موڈ') : _t('Passenger', 'راكب', 'مسافر');
+    final String note = on
+        ? (view.scope == 'next'
+            ? _t('Passenger for the next trip. Tap to drive.', 'راكب في الرحلة القادمة. اضغط للقيادة.', 'اگلے سفر میں مسافر۔ ڈرائیونگ کے لیے دبائیں۔')
+            : _t('Passenger trip: not counted. Tap if you are driving.', 'رحلة راكب: لا تُحتسب. اضغط إن كنت السائق.', 'مسافر کا سفر: شمار نہیں ہوگا۔ اگر آپ ڈرائیور ہیں تو دبائیں۔'))
+        : (view.scope == 'next'
+            ? _t('Not driving the next trip? Tap here.', 'لن تقود الرحلة القادمة؟ اضغط هنا.', 'اگلا سفر آپ نہیں چلا رہے؟ یہاں دبائیں۔')
+            : _t('Not driving this trip? Tap here.', 'لست سائق هذه الرحلة؟ اضغط هنا.', 'یہ سفر آپ نہیں چلا رہے؟ یہاں دبائیں۔'));
+    final Color color = on ? green : orange;
+    return Semantics(
+      button: true,
+      label: '$title. $note',
+      child: Material(
+        color: color,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: busy ? null : onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(children: [
+              Icon(on ? Icons.directions_car : Icons.airline_seat_recline_normal, color: Colors.white, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(title, maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+                  ),
+                  Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.2)),
+                ]),
+              ),
+              if (busy) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class NuqatiMarkPainter extends CustomPainter {
   const NuqatiMarkPainter(this.color);
