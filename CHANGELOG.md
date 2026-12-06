@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: new card design for Periodic maintenance, Vehicle handover, My awards and Messages (driver app, iPhone and Android)
+
+Asked for: a more comfortable, more compact layout with modern, professional cards and better graphics on these four screens.
+
+- **One card style** (`driver_app/nuqati_adaptive.dart`): a soft navy gradient, rounded corners, a hairline border and a faint shadow. There is less padding and smaller type for secondary lines, so more fits on the screen; touch targets stay at least 44 dp. New shared pieces: `NuqatiCard`, `NuqatiIconBadge`, `NuqatiSectionTitle`, `NuqatiStepStrip`, `NuqatiCarPainter`. Banners, chips, reminder rows, step headers, photo tiles, toggle chips and the bottom bar are restyled.
+- **Vehicle card:** the plate is drawn as a white number plate with a blue band, over a drawn car and a lime glow; the odometer is shown in a small pill.
+- **Periodic maintenance:** section titles with icons and counts; reminders with a coloured badge and a slimmer bar; gradient lime tiles for a new battery or new tyres; compact history cards with lime buttons.
+- **Vehicle handover:** a header shows "Receiving / Returning the vehicle" with a key or return icon and one bar per step that turns lime as steps are done. Finished steps get a lime border. The inputs are compact, and the odometer field has an icon. The photo hint now says the photos stay on the phone if the connection drops (since #110).
+- **My awards:** a drawn gold trophy at the top with the number of awards. Each award is a medal on ribbons in its metal (gold, silver, bronze, teal), and the certificate number sits in a small ticket box. Honour-roll lines are compact with a metal rank badge, and the driver's own line is tinted lime. The hide-my-name switch has an icon.
+- **Messages:** each category has its own picture and colour (megaphone, tag, calendar, trophy). A lime strip shows the unread count. New messages have a "New" pill and a lime border, meetings show their time in a pill, and the empty inbox shows a picture.
+- Nothing changes in what is sent to the server or stored on the phone; every key used by the tests and the tour is kept. Tests: `backend/test_driver_cards_redesign_contract.py`; new widget tests in the handover, awards and inbox tests.
+
 ### Changed: an unfinished vehicle handover is kept and resumed; Face ID is for signing in only
 
 Asked for: when receiving or returning a vehicle, if the internet drops or the app closes while the driver takes the photos, keep the photos and let him continue where he stopped instead of starting again; Face ID only to sign in (first sign-in, after signing out), and while signed in the app opens by itself.

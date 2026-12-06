@@ -344,24 +344,94 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
     }
   }
 
-  Widget panel({required Widget child, Color? border, Key? key}) => Container(
+  Widget panel({required Widget child, Color? border, Key? key, Color? tint}) => Container(
         key: key,
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(15),
-        decoration: BoxDecoration(color: _blue, borderRadius: BorderRadius.circular(15), border: Border.all(color: border ?? Colors.white12)),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(13),
+        decoration: _cardDecoration(border: border, tint: tint),
         child: child,
       );
 
-  Widget heading(String text) => Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 10),
-        child: Text(text, style: const TextStyle(color: _lime, fontSize: 15, fontWeight: FontWeight.bold)),
+  Widget heading(String text, {IconData? icon}) => Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 8),
+        child: Row(children: [
+          if (icon != null) ...[Icon(icon, size: 17, color: _lime), const SizedBox(width: 6)],
+          Expanded(child: Text(text, style: const TextStyle(color: _lime, fontSize: 14.5, fontWeight: FontWeight.w800, letterSpacing: 0.2))),
+        ]),
       );
 
-  Widget chip(String text, Color color) => Container(
+  Widget chip(String text, Color color, {bool filled = false, IconData? icon}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-        decoration: BoxDecoration(border: Border.all(color: color), borderRadius: BorderRadius.circular(20)),
-        child: Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+        decoration: BoxDecoration(
+          color: filled ? color : color.withOpacity(0.12),
+          border: Border.all(color: color.withOpacity(filled ? 1 : 0.45)),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 12, color: filled ? _navy : color), const SizedBox(width: 4)],
+          Flexible(child: Text(text, style: TextStyle(color: filled ? _navy : color, fontSize: 11.5, fontWeight: FontWeight.w800))),
+        ]),
       );
+
+  /// The top of the page: a drawn trophy and how many awards the driver has, with one small medal per gold, silver and bronze.
+  Widget trophyHeader(AwardsSummary data) {
+    final count = data.mine.length;
+    if (count == 0) return const SizedBox.shrink();
+    final tones = [for (final award in data.mine) awardTone('${award['kind']}', _intOrNull(award['rank']))];
+    return Container(
+      key: const Key('awards-trophy'),
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xff2c4a63), Color(0xff15283a)]),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _gold.withOpacity(0.35)),
+        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 18, offset: Offset(0, 8))],
+      ),
+      child: Stack(children: [
+        PositionedDirectional(
+          top: -50,
+          start: -30,
+          child: IgnorePointer(
+            child: Container(
+              width: 170,
+              height: 170,
+              decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [_gold.withOpacity(0.28), _gold.withOpacity(0)])),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            const SizedBox(width: 72, height: 72, child: CustomPaint(painter: AwardsTrophyPainter())),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t('$count awards won', 'عدد جوائزك: $count', 'آپ کے اعزازات: $count'),
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 3),
+                Text(t('Thank you for driving safely.', 'شكرًا لقيادتك الآمنة.', 'محفوظ ڈرائیونگ کا شکریہ۔'),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 4, runSpacing: 4, children: [
+                  for (final tone in tones.take(12))
+                    Container(
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: _metal(awardColor(tone)),
+                        border: Border.all(color: Colors.black26),
+                      ),
+                    ),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
 
   Widget awardCard(Map<String, dynamic> award) {
     final kind = '${award['kind']}';
@@ -374,33 +444,56 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
     return panel(
       key: Key('award-$month-$kind'),
       border: color,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      tint: color,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CircleAvatar(radius: 22, backgroundColor: color, child: Icon(awardIcon(tone), color: _navy, size: 24)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(awardTitle(widget.language, kind, rank), style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 3),
-                Text(awardsMonthTitle(widget.language, month), style: TextStyle(color: color, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                Text(awardsScoreLine(widget.language, _doubleOrNull(award['score']), awardsDirection(award['score_model'])),
-                    style: const TextStyle(color: Colors.white70)),
-                if (company.isNotEmpty) Text(company, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                if (number.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(t('Certificate number', 'رقم الشهادة', 'سرٹیفکیٹ نمبر'), style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                  Text(number,
-                      key: Key('award-number-$month-$kind'),
-                      textDirection: TextDirection.ltr,
-                      style: const TextStyle(color: Colors.white, fontFamily: 'monospace', letterSpacing: 1, fontWeight: FontWeight.w600)),
-                ],
-              ],
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AwardsMedal(tone: tone, size: 46),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(awardTitle(widget.language, kind, rank), style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 4),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.calendar_month_rounded, size: 14, color: color),
+                      const SizedBox(width: 4),
+                      Flexible(child: Text(awardsMonthTitle(widget.language, month), style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w800))),
+                    ]),
+                    const SizedBox(height: 4),
+                    Text(awardsScoreLine(widget.language, _doubleOrNull(award['score']), awardsDirection(award['score_model'])),
+                        style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                    if (company.isNotEmpty) Text(company, style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
+                  ],
+                ),
+              ),
+            ],
           ),
+          if (number.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            // The certificate as a small ticket: an icon, the words and the number, always left to right.
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(color: Colors.black.withOpacity(0.22), borderRadius: BorderRadius.circular(10), border: Border.all(color: color.withOpacity(0.30))),
+              child: Row(children: [
+                Icon(Icons.workspace_premium_rounded, size: 18, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(t('Certificate number', 'رقم الشهادة', 'سرٹیفکیٹ نمبر'), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                    Text(number,
+                        key: Key('award-number-$month-$kind'),
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 13, letterSpacing: 1, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ]),
+            ),
+          ],
         ],
       ),
     );
@@ -413,37 +506,45 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
     final color = awardColor(tone);
     final mine = item['is_me'] == true;
     final nameHidden = mine ? hideName : item['name'] == null;
+    final podium = tone != 'roll';
     return Container(
       key: Key('roll-$index'),
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: _blue, borderRadius: BorderRadius.circular(13), border: Border.all(color: mine ? _lime : Colors.white12)),
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: _cardDecoration(border: mine ? _lime : null, tint: mine ? _lime : null, radius: 14),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: color,
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: podium ? _metal(color) : null,
+              color: podium ? null : Colors.white.withOpacity(0.08),
+              border: Border.all(color: podium ? Colors.black26 : Colors.white24),
+            ),
             child: rank != null && kind != 'most_improved'
-                ? Text('$rank', style: const TextStyle(color: _navy, fontWeight: FontWeight.bold))
-                : Icon(awardIcon(tone), color: _navy, size: 20),
+                ? Text('$rank', style: TextStyle(color: podium ? _navy : Colors.white, fontSize: 14, fontWeight: FontWeight.w900))
+                : Icon(awardIcon(tone), color: _navy, size: 18),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(awardsRollName(widget.language, item),
-                    style: TextStyle(color: nameHidden && !mine ? Colors.white54 : Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                    style: TextStyle(color: nameHidden && !mine ? Colors.white54 : Colors.white, fontSize: 14.5, fontWeight: FontWeight.w800)),
                 if (kind == 'most_improved')
-                  Text(awardTitle(widget.language, kind, rank), style: TextStyle(color: color, fontWeight: FontWeight.w600)),
-                Text(awardsScoreLine(widget.language, _doubleOrNull(item['score']), direction), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                  Text(awardTitle(widget.language, kind, rank), style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                Text(awardsScoreLine(widget.language, _doubleOrNull(item['score']), direction), style: const TextStyle(color: Colors.white60, fontSize: 12)),
                 if (mine)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Wrap(spacing: 8, runSpacing: 6, children: [
-                      chip(t('You', 'أنت', 'آپ'), _lime),
-                      if (hideName) chip(t('Your name is hidden from other drivers', 'اسمك مخفي عن السائقين الآخرين', 'آپ کا نام دوسرے ڈرائیورز سے چھپا ہوا ہے'), Colors.white70),
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Wrap(spacing: 6, runSpacing: 5, children: [
+                      chip(t('You', 'أنت', 'آپ'), _lime, filled: true),
+                      if (hideName) chip(t('Your name is hidden from other drivers', 'اسمك مخفي عن السائقين الآخرين', 'آپ کا نام دوسرے ڈرائیورز سے چھپا ہوا ہے'), Colors.white70, icon: Icons.visibility_off_rounded),
                     ]),
                   ),
               ],
@@ -461,61 +562,81 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        heading(current == null
-            ? t('Honour roll', 'لوحة الشرف', 'اعزازی فہرست')
-            : '${t('Honour roll', 'لوحة الشرف', 'اعزازی فہرست')} · ${awardsMonthTitle(widget.language, rollMonth)}'),
+        heading(
+            current == null
+                ? t('Honour roll', 'لوحة الشرف', 'اعزازی فہرست')
+                : '${t('Honour roll', 'لوحة الشرف', 'اعزازی فہرست')} · ${awardsMonthTitle(widget.language, rollMonth)}',
+            icon: Icons.leaderboard_rounded),
         if (data.months.length > 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
+            child: Wrap(spacing: 6, runSpacing: 6, children: [
               for (final month in data.months)
                 InkWell(
                   key: Key('month-$month'),
                   borderRadius: BorderRadius.circular(20),
                   onTap: rollLoading ? null : () => chooseMonth(month),
-                  child: chip(awardsMonthTitle(widget.language, month), month == rollMonth ? _lime : Colors.white54),
+                  child: chip(awardsMonthTitle(widget.language, month), month == rollMonth ? _lime : Colors.white60, filled: month == rollMonth),
                 ),
             ]),
           ),
         if (rollLoading) const Padding(padding: EdgeInsets.only(bottom: 10), child: LinearProgressIndicator(color: _lime)),
         if (current == null)
           panel(
-            child: Text(
+            child: emptyState(
+                Icons.leaderboard_outlined,
                 t('No honour roll has been published yet. When your fleet manager publishes a month, the safest drivers appear here.',
                     'لم يتم نشر لوحة شرف بعد. عندما ينشر مدير الأسطول شهرًا، يظهر هنا أكثر السائقين أمانًا.',
-                    'ابھی کوئی اعزازی فہرست شائع نہیں ہوئی۔ جب فلیٹ مینیجر کوئی مہینہ شائع کرے گا تو سب سے محفوظ ڈرائیورز یہاں نظر آئیں گے۔'),
-                style: const TextStyle(color: Colors.white70)),
+                    'ابھی کوئی اعزازی فہرست شائع نہیں ہوئی۔ جب فلیٹ مینیجر کوئی مہینہ شائع کرے گا تو سب سے محفوظ ڈرائیورز یہاں نظر آئیں گے۔')),
           )
         else if (items.isEmpty)
-          panel(child: Text(t('Nobody is on the honour roll of this month.', 'لا أحد في لوحة الشرف لهذا الشهر.', 'اس مہینے کی اعزازی فہرست میں کوئی نہیں۔'), style: const TextStyle(color: Colors.white70)))
+          panel(child: emptyState(Icons.leaderboard_outlined, t('Nobody is on the honour roll of this month.', 'لا أحد في لوحة الشرف لهذا الشهر.', 'اس مہینے کی اعزازی فہرست میں کوئی نہیں۔')))
         else
           for (var i = 0; i < items.length; i++) rollRow(i, items[i], direction),
       ],
     );
   }
 
+  /// A quiet picture and one sentence, for a list that is still empty.
+  Widget emptyState(IconData icon, String text) => Row(children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.06), border: Border.all(color: Colors.white12)),
+          child: Icon(icon, color: Colors.white54, size: 21),
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: Text(text, style: const TextStyle(color: Colors.white70, fontSize: 13))),
+      ]);
+
   // A switch row paints its touch feedback on the nearest Material, so this card is a Material itself (a coloured box around it would
   // hide the feedback, and Flutter refuses that in debug builds).
   Widget privacyPanel() => Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.white12)),
+        margin: const EdgeInsets.only(top: 4, bottom: 10),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white.withOpacity(0.08))),
         child: Material(
           color: _blue,
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: BorderRadius.circular(18),
           clipBehavior: Clip.antiAlias,
           child: Padding(
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
             child: SwitchListTile.adaptive(
               key: const Key('awards-hide-name'),
               contentPadding: EdgeInsets.zero,
               activeColor: _lime,
+              secondary: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(11), color: _lime.withOpacity(0.12), border: Border.all(color: _lime.withOpacity(0.35))),
+                child: Icon(hideName ? Icons.visibility_off_rounded : Icons.visibility_rounded, color: _lime, size: 19),
+              ),
               title: Text(t('Hide my name from other drivers', 'إخفاء اسمي عن السائقين الآخرين', 'میرا نام دوسرے ڈرائیورز سے چھپائیں'),
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
               subtitle: Text(
                   t('On the honour roll other drivers will see "A driver" instead of your name. Your fleet manager still sees your name.',
                       'في لوحة الشرف سيرى السائقون الآخرون «سائق» بدل اسمك. يبقى اسمك ظاهرًا لمدير الأسطول.',
                       'اعزازی فہرست میں دوسرے ڈرائیورز کو آپ کے نام کی جگہ "ایک ڈرائیور" نظر آئے گا۔ فلیٹ مینیجر کو آپ کا نام پھر بھی نظر آئے گا۔'),
-                  style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                  style: const TextStyle(color: Colors.white60, fontSize: 12)),
               value: hideName,
               onChanged: savingName ? null : changeHideName,
             ),
@@ -544,21 +665,29 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
       body: Directionality(
         textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
           children: [
             if (loading && data == null) const Center(child: CircularProgressIndicator(color: _lime)),
             if (loading && data != null) const Padding(padding: EdgeInsets.only(bottom: 10), child: LinearProgressIndicator(color: _lime)),
             if (message.isNotEmpty)
-              panel(child: Text(message, style: const TextStyle(color: Colors.orangeAccent))),
+              panel(
+                border: Colors.orangeAccent,
+                child: Row(children: [
+                  const Icon(Icons.wifi_off_rounded, color: Colors.orangeAccent, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(message, style: const TextStyle(color: Colors.orangeAccent, fontSize: 13.5, fontWeight: FontWeight.w600))),
+                ]),
+              ),
             if (data != null) ...[
-              heading(t('My awards', 'جوائزي', 'میرے اعزازات')),
+              trophyHeader(data),
+              heading(t('My awards', 'جوائزي', 'میرے اعزازات'), icon: Icons.emoji_events_rounded),
               if (data.mine.isEmpty)
                 panel(
-                  child: Text(
+                  child: emptyState(
+                      Icons.emoji_events_outlined,
                       t('No awards yet. Each month your company recognises its safest drivers here. Keep driving safely.',
                           'لا توجد جوائز بعد. تكرّم شركتك كل شهر أكثر سائقيها أمانًا هنا. واصل القيادة بأمان.',
-                          'ابھی کوئی اعزاز نہیں۔ ہر ماہ آپ کی کمپنی اپنے سب سے محفوظ ڈرائیورز کو یہاں اعزاز دیتی ہے۔ محفوظ ڈرائیونگ جاری رکھیں۔'),
-                      style: const TextStyle(color: Colors.white70)),
+                          'ابھی کوئی اعزاز نہیں۔ ہر ماہ آپ کی کمپنی اپنے سب سے محفوظ ڈرائیورز کو یہاں اعزاز دیتی ہے۔ محفوظ ڈرائیونگ جاری رکھیں۔')),
                 )
               else
                 for (final award in data.mine) awardCard(award),
@@ -570,4 +699,150 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
       ),
     );
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The pictures (drawn, no image files)
+// ---------------------------------------------------------------------------------------------------------------------
+
+BoxDecoration _cardDecoration({Color? border, Color? tint, double radius = 18}) => BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: tint == null
+            ? const [Color(0xff1f3c53), Color(0xff162d40)]
+            : [Color.alphaBlend(tint.withOpacity(0.14), const Color(0xff1f3c53)), const Color(0xff162d40)],
+      ),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: border == null ? Colors.white.withOpacity(0.08) : border.withOpacity(0.55), width: border == null ? 1 : 1.3),
+      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 6))],
+    );
+
+/// A metal shine in [color]: light at the top left, deeper at the bottom right.
+Gradient _metal(Color color) => LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color.lerp(color, Colors.white, 0.55)!, color, Color.lerp(color, Colors.black, 0.30)!],
+      stops: const [0.0, 0.5, 1.0],
+    );
+
+/// A medal on two ribbon tails, in the colour of the award (gold, silver, bronze, teal for most improved).
+class AwardsMedal extends StatelessWidget {
+  const AwardsMedal({super.key, required this.tone, this.size = 46});
+
+  final String tone;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = awardColor(tone);
+    return SizedBox(
+      width: size,
+      height: size * 1.22,
+      child: Stack(alignment: Alignment.topCenter, children: [
+        Positioned.fill(child: CustomPaint(painter: _RibbonPainter(color))),
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: _metal(color),
+            border: Border.all(color: Color.lerp(color, Colors.white, 0.6)!, width: 2),
+            boxShadow: [BoxShadow(color: color.withOpacity(0.45), blurRadius: 12)],
+          ),
+          child: Icon(awardIcon(tone), color: _navy, size: size * 0.5),
+        ),
+      ]),
+    );
+  }
+}
+
+class _RibbonPainter extends CustomPainter {
+  const _RibbonPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final dark = Color.lerp(color, Colors.black, 0.35)!;
+    final light = Color.lerp(color, Colors.black, 0.15)!;
+    Path tail(bool left) {
+      double x(double v) => left ? v * w : (1 - v) * w;
+      return Path()
+        ..moveTo(x(0.30), h * 0.55)
+        ..lineTo(x(0.50), h * 0.62)
+        ..lineTo(x(0.40), h * 1.00)
+        ..lineTo(x(0.29), h * 0.90)
+        ..lineTo(x(0.17), h * 0.97)
+        ..close();
+    }
+
+    canvas.drawPath(tail(true), Paint()..color = dark);
+    canvas.drawPath(tail(false), Paint()..color = light);
+  }
+
+  @override
+  bool shouldRepaint(_RibbonPainter old) => old.color != color;
+}
+
+/// A gold trophy with a shine and four small sparkles, drawn on a 100 x 100 grid.
+class AwardsTrophyPainter extends CustomPainter {
+  const AwardsTrophyPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.shortestSide / 100;
+    canvas.translate((size.width - 100 * scale) / 2, (size.height - 100 * scale) / 2);
+    canvas.scale(scale);
+    const gold = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xfffff1a8), _gold, Color(0xffa8760f)]);
+    final fill = Paint()..shader = gold.createShader(const Rect.fromLTWH(10, 10, 80, 80));
+    final handles = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xffd3a52a);
+    canvas.drawPath(Path()..moveTo(30, 22)..cubicTo(12, 20, 13, 44, 33, 43), handles);
+    canvas.drawPath(Path()..moveTo(70, 22)..cubicTo(88, 20, 87, 44, 67, 43), handles);
+    canvas.drawPath(
+        Path()
+          ..moveTo(28, 14)
+          ..lineTo(72, 14)
+          ..quadraticBezierTo(72, 52, 50, 58)
+          ..quadraticBezierTo(28, 52, 28, 14)
+          ..close(),
+        fill);
+    canvas.drawRect(const Rect.fromLTWH(45, 56, 10, 14), fill);
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(33, 69, 34, 8), const Radius.circular(3)), fill);
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(27, 77, 46, 11), const Radius.circular(3)), Paint()..color = const Color(0xff4a3410));
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(38, 80, 24, 5), const Radius.circular(2)), Paint()..color = _gold.withOpacity(0.8));
+    canvas.drawPath(
+        Path()
+          ..moveTo(37, 20)
+          ..quadraticBezierTo(37, 40, 45, 50),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round
+          ..color = Colors.white.withOpacity(0.55));
+    void sparkle(double cx, double cy, double r, Color color) {
+      canvas.drawPath(
+          Path()
+            ..moveTo(cx, cy - r)
+            ..quadraticBezierTo(cx, cy, cx + r, cy)
+            ..quadraticBezierTo(cx, cy, cx, cy + r)
+            ..quadraticBezierTo(cx, cy, cx - r, cy)
+            ..quadraticBezierTo(cx, cy, cx, cy - r)
+            ..close(),
+          Paint()..color = color);
+    }
+
+    sparkle(12, 12, 6, Colors.white.withOpacity(0.9));
+    sparkle(88, 9, 4.5, _lime);
+    sparkle(91, 58, 5, Colors.white.withOpacity(0.7));
+    sparkle(9, 62, 3.5, _lime);
+  }
+
+  @override
+  bool shouldRepaint(AwardsTrophyPainter old) => false;
 }

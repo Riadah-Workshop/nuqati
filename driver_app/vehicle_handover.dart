@@ -614,31 +614,71 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
   // ---- layout -------------------------------------------------------------------------------------------------------------
 
   Widget label(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700)),
+    padding: const EdgeInsets.only(bottom: 7),
+    child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
   );
   Widget hint(String text) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: Text(text, style: const TextStyle(color: Colors.white60, fontSize: 13)),
+    padding: const EdgeInsets.only(top: 7),
+    child: Text(text, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
   );
   InputDecoration decoration(String hintText, {String? suffix}) => InputDecoration(
-    hintText: hintText, hintStyle: const TextStyle(color: Colors.white54), suffixText: suffix,
-    suffixStyle: const TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.w700),
-    counterText: '', filled: true, fillColor: navy, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    hintText: hintText, hintStyle: const TextStyle(color: Colors.white38), suffixText: suffix,
+    suffixStyle: const TextStyle(color: Colors.white70, fontSize: 14.5, fontWeight: FontWeight.w700),
+    counterText: '', filled: true, fillColor: const Color(0x55000000), isDense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.white.withOpacity(0.12))),
+    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: lime, width: 1.6)),
   );
-  Widget panel(Widget child, {Key? key}) => Container(
-    key: key, margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(15),
-    decoration: BoxDecoration(color: blue, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)),
-    child: child,
-  );
+  Widget panel(Widget child, {Key? key, Color? accent}) => NuqatiCard(key: key, accent: accent, child: child);
   Widget step(String id, int number, String title, {required bool done, String? trailing, required List<Widget> children}) => panel(
     Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       NuqatiStepHeader(number: number, title: title, done: done, trailing: trailing),
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
       ...children,
     ]),
     key: stepKeys[id],
+    accent: done ? lime.withOpacity(0.6) : null,
   );
+
+  /// The top of the form: what the driver is doing (receiving or returning), drawn as a key or a return arrow on a lime glow, and
+  /// one short bar per step that turns lime as the steps are done.
+  Widget progressHeader(HandoverTodo left, bool selectionLocked) {
+    final taken = requiredPhotos.where(photos.containsKey).length;
+    final steps = <bool>[
+      if (!selectionLocked) selectedVehicleId != null,
+      taken == requiredPhotos.length,
+      !left.odometer && left.enginePhotos == 0,
+      left.issuePhotos == 0,
+      acknowledged,
+    ];
+    return Container(
+      key: const Key('handover-progress'),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: nuqatiCardDecoration(),
+      child: Row(children: [
+        Container(
+          width: 44, height: 44,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xffdaf79a), lime]),
+            boxShadow: [BoxShadow(color: lime.withOpacity(0.35), blurRadius: 12)],
+          ),
+          child: Icon(receiving ? Icons.key_rounded : Icons.assignment_return_rounded, color: navy, size: 24),
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            receiving ? tr('Receiving the vehicle', 'خطوات استلام المركبة', 'گاڑی کی وصولی') : tr('Returning the vehicle', 'خطوات تسليم المركبة', 'گاڑی کی واپسی'),
+            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 7),
+          NuqatiStepStrip(done: steps),
+        ])),
+      ]),
+    );
+  }
 
   /// The vehicle the driver holds (or a short invitation to choose one).
   Widget vehicleHeader(Object? currentPlate) {
@@ -662,7 +702,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     else if (status == 'rejected') { badge = tr('Rejected', 'مرفوض', 'مسترد'); level = NuqatiLevel.overdue; }
     final model = '${assignment?['make_model'] ?? legacyVehicle?['make_model'] ?? ''}';
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: NuqatiVehicleCard(
         key: const Key('handover-vehicle'),
         caption: tr('Assigned vehicle', 'المركبة الحالية', 'موجودہ گاڑی'),
@@ -678,7 +718,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
                   : receiving
                       ? tr('Next: receive the vehicle (first inspection).', 'التالي: استلام المركبة (فحص أولي).', 'اگلا: گاڑی وصول کریں (پہلا معائنہ)۔')
                       : tr('Next: return the vehicle (return inspection).', 'التالي: تسليم المركبة (فحص التسليم).', 'اگلا: گاڑی واپس کریں (واپسی کا معائنہ)۔'),
-          style: const TextStyle(color: Colors.white70, fontSize: 14),
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
         ),
       ),
     );
@@ -728,9 +768,9 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     final taken = requiredPhotos.where(photos.containsKey).length;
     return step('photos', number, tr('Photograph the vehicle', 'صوّر المركبة', 'گاڑی کی تصاویر لیں'),
         done: taken == requiredPhotos.length, trailing: '$taken / ${requiredPhotos.length}', children: [
-      Text(tr('Take all 8 photos. Photos are never stored as offline drafts.', 'التقط الصور الثماني. لا تُحفظ الصور في مسودات دون اتصال.', 'آٹھوں تصاویر لیں۔ تصاویر آف لائن ڈرافٹ کے طور پر محفوظ نہیں ہوتیں۔'),
-          style: const TextStyle(color: Colors.white70, fontSize: 13.5)),
-      const SizedBox(height: 12),
+      Text(tr('Take all 8 photos. If the connection drops, they stay on this phone.', 'التقط الصور الثماني. إذا انقطع الاتصال تبقى محفوظة على هذا الجوال.', 'آٹھوں تصاویر لیں۔ کنکشن ٹوٹ جائے تو یہ اسی فون پر محفوظ رہتی ہیں۔'),
+          style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+      const SizedBox(height: 10),
       NuqatiPhotoGrid(children: [
         for (final key in requiredPhotos) NuqatiPhotoTile(key: Key('photo-$key'), label: photoLabel(key), bytes: photos[key], onTap: submitting ? null : () => takePhoto(key)),
       ]),
@@ -744,10 +784,10 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       key: const Key('odometer-field'), controller: odometer, textDirection: TextDirection.ltr,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       onChanged: (_) => setState(() {}),
-      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
-      decoration: decoration('0', suffix: tr('km', 'كم', 'کلومیٹر')),
+      style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 1),
+      decoration: decoration('0', suffix: tr('km', 'كم', 'کلومیٹر')).copyWith(prefixIcon: const Icon(Icons.speed_rounded, color: lime)),
     ),
-    const SizedBox(height: 18),
+    const SizedBox(height: 14),
     label(tr('Engine', 'حالة المحرك', 'انجن کی حالت')),
     NuqatiSegmented(
       key: const Key('engine-seg'),
@@ -761,14 +801,14 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         NuqatiPhotoTile(key: const Key('photo-engine'), label: photoLabel('engine'), bytes: photos['engine'], highlight: !photos.containsKey('engine'), onTap: submitting ? null : () => takePhoto('engine')),
       ]),
     ],
-    const SizedBox(height: 18),
+    const SizedBox(height: 14),
     label(tr('Inside the cabin', 'حالة المقصورة', 'کیبن کی حالت')),
     NuqatiSegmented(
       key: const Key('interior-seg'),
       labels: [for (final v in _interiorValues) word(v)], selected: _interiorValues.indexOf(interior),
       onSelected: (i) { setState(() => interior = _interiorValues[i]); scheduleDraftSave(); },
     ),
-    const SizedBox(height: 18),
+    const SizedBox(height: 14),
     label(tr('Warning lights on the dashboard', 'رسائل تحذير الطبلون', 'ڈیش بورڈ کی وارننگ لائٹس')),
     TextField(
       key: const Key('warnings-field'), controller: warnings, maxLength: 500,
@@ -783,12 +823,12 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     final description = item['description'] ?? '';
     return Container(
       margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: const Color(0x330b1c30), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(color: const Color(0x40000000), borderRadius: BorderRadius.circular(14), border: Border.all(color: (fresh ? nuqatiLevelColor(NuqatiLevel.soon) : Colors.white).withOpacity(0.14))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${item['area']} · ${word(item['kind'] ?? 'other')}', style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800)),
+            Text('${item['area']} · ${word(item['kind'] ?? 'other')}', style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             NuqatiChip(text: word(item['status'] ?? 'existing'), color: nuqatiLevelColor(fresh ? NuqatiLevel.soon : NuqatiLevel.info)),
             if (description.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(description, style: const TextStyle(color: Colors.white70, fontSize: 13.5))),
@@ -832,17 +872,20 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
           NuqatiPhotoTile(key: const Key('photo-equipment'), label: photoLabel('equipment'), bytes: photos['equipment'], highlight: needsEquipmentPhoto, onTap: submitting ? null : () => takePhoto('equipment')),
         ]),
       ],
-      const SizedBox(height: 18),
+      const SizedBox(height: 14),
       label(tr('Any scratch or damage?', 'هل يوجد خدش أو ضرر؟', 'کوئی خراش یا نقصان؟')),
       OutlinedButton.icon(
         key: const Key('add-damage'),
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38)),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(46), foregroundColor: lime, backgroundColor: lime.withOpacity(0.06),
+          side: BorderSide(color: lime.withOpacity(0.35)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
         onPressed: submitting || damage.length >= 10 ? null : addDamage,
         icon: const Icon(Icons.add_photo_alternate_outlined),
         label: Text(tr('Report scratch or damage', 'أضف خدشاً أو ضرراً', 'خراش یا نقصان درج کریں')),
       ),
       for (var i = 0; i < damage.length; i++) damageCard(i),
-      const SizedBox(height: 18),
+      const SizedBox(height: 14),
       label(tr('Other notes', 'ملاحظات أخرى', 'دیگر نوٹس')),
       TextField(key: const Key('notes-field'), controller: notes, maxLines: 3, maxLength: 2000, style: const TextStyle(color: Colors.white), decoration: decoration(tr('Optional', 'اختياري', 'اختیاری'))),
     ]);
@@ -872,7 +915,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(padding: const EdgeInsets.only(top: 1), child: Icon(nuqatiLevelIcon(messageLevel), size: 20, color: color)),
             const SizedBox(width: 8),
-            Expanded(child: Text(message, key: const Key('handover-message'), maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 14.5, fontWeight: FontWeight.w700))),
+            Expanded(child: Text(message, key: const Key('handover-message'), maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 13.5, fontWeight: FontWeight.w700))),
             InkWell(
               key: const Key('dismiss-message'), onTap: () => setState(() => message = ''),
               child: const SizedBox(width: 40, height: 28, child: Icon(Icons.close, size: 18, color: Colors.white54)),
@@ -886,7 +929,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
               child: Row(children: [
                 Icon(left.done ? Icons.check_circle_rounded : Icons.checklist_rounded, size: 20, color: color),
                 const SizedBox(width: 8),
-                Expanded(child: Text(handoverTodoText(widget.language, left), style: TextStyle(color: color, fontSize: 14.5, fontWeight: FontWeight.w800))),
+                Expanded(child: Text(handoverTodoText(widget.language, left), style: TextStyle(color: color, fontSize: 13.5, fontWeight: FontWeight.w800))),
               ]),
             ),
           );
@@ -898,14 +941,17 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
           const SizedBox(height: 8),
           ElevatedButton.icon(
             key: const Key('submit'),
-            style: ElevatedButton.styleFrom(backgroundColor: lime, foregroundColor: navy, minimumSize: const Size.fromHeight(54), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: lime, foregroundColor: navy, minimumSize: const Size.fromHeight(50), elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
             onPressed: submitting ? null : submit,
             icon: submitting ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: navy)) : const Icon(Icons.verified_user),
             label: Text(
               submitting
                   ? tr('Sending...', 'جارٍ الإرسال', 'بھیجا جا رہا ہے')
                   : receiving ? tr('Receive vehicle', 'استلام المركبة', 'گاڑی وصول کریں') : tr('Return vehicle', 'تسليم المركبة', 'گاڑی واپس کریں'),
-              textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+              textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
             ),
           ),
         ]),
@@ -952,7 +998,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (loading) const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator(color: lime))),
             if (!online && !loading) offlinePanel(),
@@ -982,6 +1028,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
                     label: Text(tr('Start over', 'البدء من جديد', 'نئے سرے سے شروع'), style: const TextStyle(color: Colors.white70)),
                   ),
                 ),
+                progressHeader(left, selectionLocked),
                 if (!selectionLocked) vehicleStep(++number),
                 previousReport(),
                 photosStep(++number),
