@@ -1,4 +1,4 @@
-/* The slim shell (December 2026): line icons, a side menu that folds to icons, and a top bar that holds only the page title, the
+/* The slim shell (December 2026): a side menu that folds to its emoji icons, and a top bar that holds only the page title, the
    company, Refresh and one account menu. Loaded last (main.tsx), so it wins over the older theme files without !important. */
 
 /* ---- account menu (also used on its own by the browser check, so nothing here depends on the shell) ---- */
@@ -33,10 +33,7 @@
 .nq-reference-layout.nq-shell .nuqati-nav-group>summary{min-height:30px;padding:6px 10px;font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#7f97a8;background:transparent}
 .nq-reference-layout.nq-shell .nuqati-nav-group>summary:hover{color:#dcebf1;background:transparent}
 .nq-reference-layout.nq-shell .nuqati-nav-group .nav-item{display:flex;align-items:center;gap:10px;min-height:36px;margin:1px 2px;width:calc(100% - 4px);padding:7px 10px;font-size:13px;font-weight:650}
-.nq-reference-layout.nq-shell .nav-item .nq-nav-icon{display:grid;place-items:center;flex:0 0 auto;width:20px;height:20px;color:#8ea6b6}
-.nq-reference-layout.nq-shell .nav-item:hover .nq-nav-icon{color:#dcebf1}
-.nq-reference-layout.nq-shell .nav-item.active .nq-nav-icon{color:#c6f275}
-.nq-reference-layout.nq-shell .nav-item .nq-nav-icon svg{opacity:1}
+.nq-reference-layout.nq-shell .nav-item .nq-nav-emoji{width:22px;min-width:22px;height:22px;font-size:16px}
 .nq-nav-fold{display:flex;align-items:center;gap:10px;width:calc(100% - 4px);min-height:36px;margin:8px 2px 0;margin-top:auto;padding:7px 10px;border:0;border-top:1px solid #23303e;border-radius:0;background:#0b121b;position:sticky;bottom:0;z-index:1;flex:0 0 auto;color:#7f97a8;font:inherit;font-size:12px;font-weight:650;text-align:start;cursor:pointer}
 .nq-nav-fold:hover{color:#dcebf1;background:#15222e}
 .nq-reference-layout.nq-shell .nuqati-nav{padding-bottom:8px}
@@ -70,7 +67,8 @@
 /* ---- top bar: one slim line ---- */
 .nq-reference-layout.nq-shell .topbar{min-height:54px;padding:8px 12px;margin-bottom:14px;border-radius:14px;gap:12px;flex-direction:row;align-items:center;flex-wrap:wrap}
 .nq-reference-layout.nq-shell .nuqati-page-heading{gap:10px;flex:1 1 200px}
-.nq-reference-layout.nq-shell .nuqati-page-icon{width:36px;height:36px;border-radius:10px;color:#c6f275}
+.nq-reference-layout.nq-shell .nuqati-page-icon{width:36px;height:36px;border-radius:10px}
+.nq-reference-layout.nq-shell .nq-page-emoji{font-size:19px}
 .nq-reference-layout.nq-shell .nuqati-page-heading h1{font-size:clamp(18px,1.6vw,22px)!important;font-weight:800;letter-spacing:0;margin:0}
 .nq-reference-layout.nq-shell .header-actions{width:auto;flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px}
 .nq-reference-layout.nq-shell .nq-global-company{padding:3px 4px 3px 10px;max-width:260px}
@@ -85,6 +83,3 @@
   .nq-reference-layout.nq-shell .header-actions .nq-icon-button{flex:0 0 auto}
   .nq-reference-layout.nq-shell .nq-global-company{flex:1 1 auto;max-width:none}
 }
-
-/* ---- no emoji in front of panel titles (the page icon in the top bar says where you are) ---- */
-.nq-reference-layout.nq-shell :is(.panel>.panel-heading h3,.panel>h3:first-child)::before{content:none}
