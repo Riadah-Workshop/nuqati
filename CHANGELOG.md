@@ -5,6 +5,21 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: Passenger / Driver button (driver app, iPhone and Android)
+
+Asked for: a button the driver presses when he rides in someone else's car, before the trip, during it, and up to 30 seconds after it ends; pressing again goes back to driver. Needs the server entry below deployed.
+
+- **The button** is on the Driving page and on Home. Orange **Passenger** while driving; once pressed it turns green and offers **Driver mode**, with one line saying what a tap does. English, Arabic and Urdu.
+- **When it applies:**
+  - during a trip: to that trip;
+  - up to 30 seconds after a trip ended: to the trip that just ended;
+  - with no trip: to the next trip, and to that one trip only. A press that is not followed by a trip within two hours is forgotten, so tomorrow's own driving is not lost.
+- **What happens to the trip:** it is recorded and uploaded as always, marked as a passenger trip (the server's rules: no odometer, no score, listed under Passenger Trips). The mark travels with the trip, so it works offline; when the server already knows the trip it is told at once.
+- **After a manager decided** a trip, the phone can no longer change it and says so.
+- Tests: the rule and the button in `driver_app/test/driving_board_test.dart` (run by CI), `backend/test_driver_passenger_button_contract.py`.
+
+To know: the counters on the Driving page still count while in passenger mode (they are the phone's own live view); the trip itself is not scored.
+
 ### Added: passenger trips, and trips the system ends (server and dashboard)
 
 Asked for: a driver who rides in someone else's car must not have that trip counted as his driving; the manager can change a trip either way; a trip left active for more than 24 hours is completed by the system. The driver app's Passenger button is its own entry.

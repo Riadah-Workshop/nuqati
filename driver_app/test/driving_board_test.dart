@@ -176,4 +176,92 @@ void main() {
     expect(gauge.center.dx, lessThan(counter.center.dx));
     expect(tester.takeException(), isNull);
   });
+
+  // ---- Passenger mode: the rule (nuqatiPassengerResolve) and the button ----
+  final t0 = DateTime.utc(2026, 12, 6, 8);
+  DateTime at(int minutes, [int seconds = 0]) => t0.add(Duration(minutes: minutes, seconds: seconds));
+
+  test('passenger: with no press a trip is a driving trip', () {
+    expect(nuqatiPassengerResolve(startedAt: at(10), endedAt: at(40)), isFalse);
+    expect(nuqatiPassengerResolve(startedAt: at(10)), isFalse);
+  });
+
+  test('passenger: what the driver chose for the trip itself always wins', () {
+    final presses = [NuqatiPassengerPress(at(5), true)];
+    expect(nuqatiPassengerResolve(startedAt: at(10), endedAt: at(40), explicit: false, presses: presses), isFalse);
+    expect(nuqatiPassengerResolve(startedAt: at(10), endedAt: at(40), explicit: true), isTrue);
+  });
+
+  test('passenger: a press before the trip holds for that trip, and only for one trip', () {
+    final presses = [NuqatiPassengerPress(at(5), true)];
+    expect(nuqatiPassengerResolve(startedAt: at(10), endedAt: at(40), presses: presses), isTrue);
+    // the next trip: another trip began and ended in between, so the press is used up
+    expect(nuqatiPassengerResolve(startedAt: at(60), endedAt: at(80), presses: presses, otherTripTimes: [at(10), at(40)]), isFalse);
+  });
+
+  test('passenger: a press during the trip, or up to 30 seconds after it ended, applies; later it does not', () {
+    expect(nuqatiPassengerResolve(startedAt: at(10), presses: [NuqatiPassengerPress(at(20), true)]), isTrue, reason: 'during a running trip');
+    expect(nuqatiPassengerResolve(startedAt: at(10), endedAt: at(40), presses: [NuqatiPassengerPress(at(40, 25), true)]), isTrue);
+    expect(nuqatiPassengerResolve(startedAt: at(10), endedAt: at(40), presses: [NuqatiPassengerPress(at(40, 31), true)]), isFalse);
+  });
+
+  test('passenger: pressing again goes back to driver, and the last press decides', () {
+    final presses = [NuqatiPassengerPress(at(5), true), NuqatiPassengerPress(at(20), false)];
+    expect(nuqatiPassengerResolve(startedAt: at(10), endedAt: at(40), presses: presses), isFalse);
+    final back = [NuqatiPassengerPress(at(5), true), NuqatiPassengerPress(at(20), false), NuqatiPassengerPress(at(30), true)];
+    expect(nuqatiPassengerResolve(startedAt: at(10), endedAt: at(40), presses: back), isTrue);
+  });
+
+  test('passenger: a press that was never followed by a trip is forgotten after two hours', () {
+    final presses = [NuqatiPassengerPress(at(0), true)];
+    expect(nuqatiPassengerResolve(startedAt: at(119), presses: presses), isTrue);
+    expect(nuqatiPassengerResolve(startedAt: at(121), presses: presses), isFalse);
+  });
+
+  for (final language in ['en', 'ar', 'ur']) {
+    for (final width in [240.0, 320.0, 393.0]) {
+      for (final scale in [1.0, 2.0]) {
+        for (final view in const [
+          NuqatiPassengerView(passenger: false, scope: 'trip'), NuqatiPassengerView(passenger: true, scope: 'trip'),
+          NuqatiPassengerView(passenger: false, scope: 'next'), NuqatiPassengerView(passenger: true, scope: 'next'),
+        ]) {
+          testWidgets('passenger button fits: $language ${width.toInt()} wide, font x$scale, ${view.passenger ? 'passenger' : 'driver'}/${view.scope}', (tester) async {
+            tester.view.physicalSize = Size(width, 640);
+            tester.view.devicePixelRatio = 1.0;
+            addTearDown(tester.view.reset);
+            var pressed = 0;
+            await tester.pumpWidget(MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(size: Size(width, 640), textScaler: TextScaler.linear(scale)),
+                child: Directionality(
+                  textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl,
+                  child: Scaffold(body: Padding(padding: const EdgeInsets.all(14), child: NuqatiPassengerButton(view: view, language: language, onPressed: () => pressed++))),
+                ),
+              ),
+            ));
+            expect(tester.takeException(), isNull);
+            // orange while driving ("Passenger"), green once a passenger ("Driver mode")
+            final material = tester.widget<Material>(find.descendant(of: find.byType(NuqatiPassengerButton), matching: find.byType(Material)).first);
+            expect(material.color, view.passenger ? NuqatiPassengerButton.green : NuqatiPassengerButton.orange);
+            await tester.tap(find.byType(NuqatiPassengerButton));
+            expect(pressed, 1);
+          });
+        }
+      }
+    }
+  }
+
+  testWidgets('passenger button: the words change with the mode, and a busy button does not take a second press', (tester) async {
+    var pressed = 0;
+    Future<void> show(NuqatiPassengerView view, {bool busy = false}) => tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: NuqatiPassengerButton(view: view, language: 'en', busy: busy, onPressed: () => pressed++))));
+    await show(const NuqatiPassengerView(passenger: false, scope: 'trip'));
+    expect(find.text('Passenger'), findsOneWidget);
+    expect(find.text('Driver mode'), findsNothing);
+    await show(const NuqatiPassengerView(passenger: true, scope: 'trip'));
+    expect(find.text('Driver mode'), findsOneWidget);
+    await show(const NuqatiPassengerView(passenger: true, scope: 'trip'), busy: true);
+    await tester.tap(find.byType(NuqatiPassengerButton));
+    expect(pressed, 0);
+  });
 }
