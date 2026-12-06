@@ -12,26 +12,33 @@ type Event = {id:number;driver_id:number;type:string;latitude:number;longitude:n
 
 // The route of the selected vehicle's trip: [latitude, longitude, km/h] points, oldest first, and the trip's events with their wording.
 export type LiveTrail = {tripId:number;points:[number,number,number|null][];events:{label:string;detail:string;latitude:number;longitude:number;recorded_at:string}[]};
-export type LiveMapPayload = {type:'nq-live';positions:Position[];zones:Zone[];events:Event[];selectedId:number|null;fitKey:string;trail:LiveTrail|null;follow:boolean};
+export type LiveMapPayload = {type:'nq-live';positions:Position[];zones:Zone[];events:Event[];selectedId:number|null;fitKey:string;trail:LiveTrail|null;follow:boolean;
+  base:'streets'|'satellite';labels:boolean;picking:boolean;pin:[number,number]|null;focus:{latitude:number;longitude:number;key:string}|null};
+// Where the replayed vehicle is right now. Sent on its own, many times a second, so the rest of the map is not redrawn for it.
+export type LiveReplayPoint = {latitude:number;longitude:number;heading:number|null}|null;
 
-type MapProps = {positions:Position[];lang:'en'|'ar';zones?:Zone[];events?:Event[];selectedVehicleId?:number|null;showActive?:boolean;showPassive?:boolean;showZones?:boolean;limitEventsToPositions?:boolean;fitKey?:string;trail?:LiveTrail|null;follow?:boolean;onSelect?:(vehicleId:number)=>void;onFollowOff?:()=>void};
+type MapProps = {positions:Position[];lang:'en'|'ar';zones?:Zone[];events?:Event[];selectedVehicleId?:number|null;showActive?:boolean;showPassive?:boolean;showZones?:boolean;limitEventsToPositions?:boolean;fitKey?:string;trail?:LiveTrail|null;follow?:boolean;base?:'streets'|'satellite';labels?:boolean;picking?:boolean;pin?:[number,number]|null;focus?:{latitude:number;longitude:number;key:string}|null;replay?:LiveReplayPoint;
+  onSelect?:(vehicleId:number)=>void;onFollowOff?:()=>void;onPoint?:(latitude:number,longitude:number)=>void};
+
+// Satellite needs the map provider's key; without one only the street map exists.
+export const liveMapHasSatellite = Boolean(import.meta.env.VITE_MAPTILER_API_KEY);
 
 const serialize = (value:unknown)=>JSON.stringify(value).replace(/</g,'\\u003c').replace(/\u2028|\u2029/g,' ');
 
 // What the frame is told. Kept apart from the component so that CI can build a frame with data already in it.
-export function liveMapPayload({positions,zones=[],events=[],selectedVehicleId=null,showActive=true,showPassive=false,showZones=true,limitEventsToPositions=false,fitKey='',trail=null,follow=false}:Omit<MapProps,'lang'|'onSelect'|'onFollowOff'>):LiveMapPayload{
+export function liveMapPayload({positions,zones=[],events=[],selectedVehicleId=null,showActive=true,showPassive=false,showZones=true,limitEventsToPositions=false,fitKey='',trail=null,follow=false,base='streets',labels=false,picking=false,pin=null,focus=null}:Omit<MapProps,'lang'|'onSelect'|'onFollowOff'|'onPoint'|'replay'>):LiveMapPayload{
   const drivers = new Set((selectedVehicleId?positions.filter(p=>p.vehicle_id===selectedVehicleId):positions).map(p=>p.driver_id).filter((id):id is number=>id!==null));
-  return {type:'nq-live',positions,selectedId:selectedVehicleId,fitKey,trail:selectedVehicleId?trail:null,follow:Boolean(follow&&selectedVehicleId),
+  return {type:'nq-live',positions,selectedId:selectedVehicleId,fitKey,trail:selectedVehicleId?trail:null,follow:Boolean(follow&&selectedVehicleId),base,labels,picking,pin,focus,
     zones:showZones?zones.filter(z=>!selectedVehicleId||z.vehicle_ids==null||z.vehicle_ids.includes(selectedVehicleId)):[],
     events:events.filter(e=>(e.layer==='active'?showActive:showPassive)&&((!selectedVehicleId&&!limitEventsToPositions)||drivers.has(e.driver_id)))};
 }
 
 // The whole frame as one HTML string. `initial` puts a first payload inside it (CI opens the frame on its own, with no parent page).
-export function buildLiveMapHtml({lang,initial=null}:{lang:'en'|'ar';initial?:LiveMapPayload|null}):string{
+export function buildLiveMapHtml({lang,initial=null,initialReplay=null}:{lang:'en'|'ar';initial?:LiveMapPayload|null;initialReplay?:LiveReplayPoint}):string{
   const en = lang==='en';
   const words = {status:en?'Status':'الحالة',speed:en?'Speed':'السرعة',last:en?'Last GPS':'آخر تحديث',accuracy:en?'GPS accuracy':'دقة GPS',geofence:en?'Geofence':'المنطقة',
     outside:en?'Outside assigned geofences':'خارج المناطق المحددة',boundary:en?'Boundary uncertain':'الحد غير مؤكد',moving:en?'Moving':'متحركة',stationary:en?'Stopped':'متوقفة',
-    offline:en?'Offline / uncertain':'غير متصلة / غير مؤكدة',fit:en?'Show all vehicles':'عرض كل المركبات',start:en?'Trip start':'بداية الرحلة',kmh:en?'km/h':'كم/س',vehicles:en?'vehicles':'مركبات',locale:en?'en-GB':'ar-SA'};
+    offline:en?'Offline / uncertain':'غير متصلة / غير مؤكدة',fit:en?'Show all vehicles':'عرض كل المركبات',start:en?'Trip start':'بداية الرحلة',replay:en?'Replay':'إعادة العرض',pin:en?'Nearest vehicles are measured from here':'تُقاس أقرب المركبات من هنا',kmh:en?'km/h':'كم/س',vehicles:en?'vehicles':'مركبات',locale:en?'en-GB':'ar-SA'};
   const key = serialize(import.meta.env.VITE_MAPTILER_API_KEY||'');
   return `<!doctype html><html dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${leafletStyleTag}<style>
 html,body,#map{height:100%;width:100%;margin:0}body{font:13px system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
@@ -45,6 +52,9 @@ body.labels .veh .plate,.veh.sel .plate{display:block}
 .zone-name{background:#10283d;color:#c8fc61;border:1px solid #a5d84c;border-radius:5px;padding:2px 5px;white-space:nowrap;font-size:11px}
 #fit{position:absolute;z-index:900;top:80px;left:10px;width:34px;height:34px;border-radius:4px;border:2px solid #0003;background:#fff;cursor:pointer;font-size:17px;line-height:1;padding:0;color:#10283d}
 #fit:hover{background:#f4f4f4}
+body.picking #map,body.picking .leaflet-interactive{cursor:crosshair}
+.ghost svg{display:block;filter:drop-shadow(0 1px 3px #0008)}.ghost .dot{display:block;width:16px;height:16px;margin:5px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 1px 4px #0008}
+.pin{width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#2563eb;border:3px solid #fff;box-shadow:0 1px 4px #0008}
 .legend{position:absolute;bottom:22px;inset-inline-end:10px;background:#fffffff2;color:#10283d;padding:6px 9px;border-radius:8px;z-index:900;box-shadow:0 1px 5px #0004;display:flex;gap:10px;font-size:11px}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:4px}
 .legend .bands{display:none;gap:8px;padding-inline-start:10px;border-inline-start:1px solid #0002}body.has-trail .legend .bands{display:flex}
@@ -54,11 +64,15 @@ body.labels .veh .plate,.veh.sel .plate{display:block}
 <div class="legend"><span><i style="background:#22a565"></i>${words.moving}</span><span><i style="background:#f0a63a"></i>${words.stationary}</span><span><i style="background:#94a3b8"></i>${words.offline}</span><span class="bands"><span><b style="background:#38bdf8"></b>0–40</span><span><b style="background:#22a565"></b>40–80</span><span><b style="background:#f59e0b"></b>80–120</span><span><b style="background:#e11d48"></b>120+ ${words.kmh}</span></span></div>
 ${leafletScriptTag}<script>
 (function(){
-var T=${serialize(words)},KEY=${key},INITIAL=${serialize(initial)};
+var T=${serialize(words)},KEY=${key},INITIAL=${serialize(initial)},REPLAY=${serialize(initialReplay?{at:[initialReplay.latitude,initialReplay.longitude],heading:initialReplay.heading}:null)};
 var map=L.map('map',{zoomSnap:.5}).setView([24.7,46.7],6);
-if(KEY){L.tileLayer('https://api.maptiler.com/maps/streets-v4/256/{z}/{x}/{y}.png?key='+encodeURIComponent(KEY),{maxZoom:19,attribution:'&copy; MapTiler &copy; OpenStreetMap'}).addTo(map)}else{L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map)}
+var streets=KEY?L.tileLayer('https://api.maptiler.com/maps/streets-v4/256/{z}/{x}/{y}.png?key='+encodeURIComponent(KEY),{maxZoom:19,attribution:'&copy; MapTiler &copy; OpenStreetMap'}):L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'});
+// Satellite with road names, from the same provider; only with its key.
+var satellite=KEY?L.tileLayer('https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key='+encodeURIComponent(KEY),{maxZoom:19,attribution:'&copy; MapTiler &copy; OpenStreetMap'}):null;
+var baseName='streets';streets.addTo(map);
+function setBase(name){if(name!=='satellite'||!satellite)name='streets';if(name===baseName)return;map.removeLayer(baseName==='satellite'?satellite:streets);baseName=name;(name==='satellite'?satellite:streets).addTo(map)}
 var zoneLayer=L.layerGroup().addTo(map),trailLayer=L.layerGroup().addTo(map),eventLayer=L.layerGroup().addTo(map),clusterLayer=L.layerGroup().addTo(map);
-var vehicles={},selectedId=null,fitKey=null,fitted=false,trailKey='',following=false;
+var vehicles={},selectedId=null,fitKey=null,fitted=false,trailKey='',following=false,alwaysLabels=false,picking=false,pinMarker=null,pinKey='',focusKey='',ghost=null,ghostSeen=false;
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function num(v){return typeof v==='number'&&isFinite(v)}
 function fmtDate(s){if(!s)return '—';try{return new Date(s).toLocaleString(T.locale,{timeZone:'Asia/Riyadh'})}catch(e){return String(s)}}
@@ -84,7 +98,7 @@ function glide(v,from,to,metres){
 function layout(){
   clusterLayer.clearLayers();
   var z=map.getZoom(),ids=Object.keys(vehicles),cells={},grouping=z<13;
-  document.body.classList.toggle('labels',z>=14);
+  document.body.classList.toggle('labels',alwaysLabels||z>=14);
   ids.forEach(function(id){var v=vehicles[id];v.cell=null;
     if(grouping&&v.data.vehicle_id!==selectedId){var pt=map.project(v.at,z);v.cell=Math.floor(pt.x/64)+':'+Math.floor(pt.y/64);(cells[v.cell]=cells[v.cell]||[]).push(v)}});
   ids.forEach(function(id){var v=vehicles[id],grouped=v.cell!==null&&cells[v.cell].length>1;
@@ -147,10 +161,18 @@ function apply(d){
   });
   Object.keys(vehicles).forEach(function(id){if(seen[id])return;var v=vehicles[id];if(v.frame)cancelAnimationFrame(v.frame);map.removeLayer(v.marker);delete vehicles[id]});
   drawZones(d.zones||[]);drawEvents(d.events||[]);drawTrail(d.trail||null);following=Boolean(d.follow);
+  setBase(d.base);alwaysLabels=Boolean(d.labels);picking=Boolean(d.picking);document.body.classList.toggle('picking',picking);
+  // The point "nearest vehicles" are measured from.
+  var pk=Array.isArray(d.pin)&&num(d.pin[0])&&num(d.pin[1])?d.pin[0]+','+d.pin[1]:'';
+  if(pk!==pinKey){pinKey=pk;if(pinMarker){map.removeLayer(pinMarker);pinMarker=null}
+    if(pk){pinMarker=L.marker(d.pin,{interactive:true,keyboard:false,zIndexOffset:900,icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[24,24],iconAnchor:[12,24]})}).bindTooltip(T.pin).addTo(map)}}
   var refit=!fitted||d.fitKey!==fitKey;fitKey=d.fitKey;
   if(refit&&Object.keys(vehicles).length){fitted=true;if(selectedId===null||!vehicles[selectedId])fitAll()}
   else if(!fitted&&(d.zones||[]).length&&num(d.zones[0].latitude)){map.setView([d.zones[0].latitude,d.zones[0].longitude],12)}
   layout();
+  // An event chosen in the page's list: the map goes there once.
+  if(d.focus&&d.focus.key!==focusKey&&num(d.focus.latitude)&&num(d.focus.longitude)){focusKey=d.focus.key;map.setView([d.focus.latitude,d.focus.longitude],Math.max(map.getZoom(),16));layout();return}
+  if(!d.focus)focusKey='';
   if(selectedId!==null&&vehicles[selectedId]){var chosen=vehicles[selectedId];
     if(selectedId!==before||refit){map.setView(chosen.at,Math.max(map.getZoom(),15));layout()}
     else if(following)map.panTo(chosen.at,{animate:true,duration:1.2});   // follow: the vehicle stays in the middle
@@ -160,36 +182,52 @@ map.on('zoomend',layout);
 // Moving the map by hand ends "follow": the page is told, so its button shows it.
 map.on('dragstart',function(){if(following){following=false;try{parent.postMessage({type:'nq-live-follow-off'},'*')}catch(e){}}});
 document.getElementById('fit').addEventListener('click',fitAll);
-window.addEventListener('message',function(e){if(e.source!==parent)return;var d=e.data;if(d&&d.type==='nq-live')apply(d)});
+// "Nearest": a click on the map tells the page the point.
+map.on('click',function(e){if(picking){try{parent.postMessage({type:'nq-live-point',latitude:e.latlng.lat,longitude:e.latlng.lng},'*')}catch(x){}}});
+// The replayed vehicle: a blue arrow of its own, moved by small messages while the rest of the map stays as it is.
+function replay(d){
+  if(!d||!d.at||!num(d.at[0])||!num(d.at[1])){if(ghost){map.removeLayer(ghost);ghost=null}ghostSeen=false;return}
+  var html=num(d.heading)?'<svg width="30" height="30" viewBox="0 0 30 30" style="transform:rotate('+Math.round(d.heading)+'deg)"><path d="M15 3 L24 25 L15 20 L6 25 Z" fill="#2563eb" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>':'<span class="dot"></span>';
+  var icon=L.divIcon({className:'ghost',html:html,iconSize:[30,30],iconAnchor:[15,15]});
+  if(!ghost){ghost=L.marker(d.at,{interactive:false,keyboard:false,zIndexOffset:2000,icon:icon}).bindTooltip(T.replay).addTo(map)}else{ghost.setLatLng(d.at);ghost.setIcon(icon)}
+  if(!ghostSeen){ghostSeen=true;map.setView(d.at,Math.max(map.getZoom(),15))}else if(!map.getBounds().pad(-.15).contains(d.at))map.panTo(d.at,{animate:true,duration:.5});
+}
+window.addEventListener('message',function(e){if(e.source!==parent)return;var d=e.data;if(d&&d.type==='nq-live')apply(d);else if(d&&d.type==='nq-live-replay')replay(d)});
 if(INITIAL)apply(INITIAL);
+if(REPLAY)replay(REPLAY);
 try{parent.postMessage({type:'nq-live-ready'},'*')}catch(e){}
 })();
 </script></body></html>`;
 }
 
-export default function LiveFleetMap({lang,onSelect,onFollowOff,...data}:MapProps){
+export default function LiveFleetMap({lang,onSelect,onFollowOff,onPoint,replay=null,...data}:MapProps){
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useRef(false);
   const select = useRef(onSelect); select.current = onSelect;
   const followOff = useRef(onFollowOff); followOff.current = onFollowOff;
+  const point = useRef(onPoint); point.current = onPoint;
+  const replayNow = useRef(replay); replayNow.current = replay;
   const html = useMemo(()=>buildLiveMapHtml({lang}),[lang]);
-  const {positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow} = data;
-  const payload = useMemo(()=>liveMapPayload({positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow}),
-    [positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow]);
+  const {positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow,base,labels,picking,pin,focus} = data;
+  const payload = useMemo(()=>liveMapPayload({positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow,base,labels,picking,pin,focus}),
+    [positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey,trail,follow,base,labels,picking,pin,focus]);
+  const replayMessage = (r:LiveReplayPoint)=>({type:'nq-live-replay',at:r?[r.latitude,r.longitude]:null,heading:r?r.heading:null});
   const latest = useRef(payload); latest.current = payload;
   // A new frame (the language changed) says "ready" again and then gets everything.
   useEffect(()=>{ready.current=false;},[html]);
   useEffect(()=>{
     const onMessage=(e:MessageEvent)=>{
       if(!frame.current||e.source!==frame.current.contentWindow)return;   // only this map's own frame is listened to
-      const d=e.data as {type?:string;id?:unknown}|null;
-      if(d?.type==='nq-live-ready'){ready.current=true;frame.current.contentWindow?.postMessage(latest.current,'*');}
+      const d=e.data as {type?:string;id?:unknown;latitude?:unknown;longitude?:unknown}|null;
+      if(d?.type==='nq-live-ready'){ready.current=true;frame.current.contentWindow?.postMessage(latest.current,'*');if(replayNow.current)frame.current.contentWindow?.postMessage(replayMessage(replayNow.current),'*');}
       else if(d?.type==='nq-live-select'&&typeof d.id==='number')select.current?.(d.id);
       else if(d?.type==='nq-live-follow-off')followOff.current?.();
+      else if(d?.type==='nq-live-point'&&typeof d.latitude==='number'&&typeof d.longitude==='number')point.current?.(d.latitude,d.longitude);
     };
     window.addEventListener('message',onMessage);
     return ()=>window.removeEventListener('message',onMessage);
   },[]);
   useEffect(()=>{if(ready.current)frame.current?.contentWindow?.postMessage(payload,'*');},[payload]);
+  useEffect(()=>{if(ready.current)frame.current?.contentWindow?.postMessage(replayMessage(replay),'*');},[replay]);
   return <iframe ref={frame} className="nq-lt-map-frame" title={lang==='en'?'Live fleet map':'خريطة الأسطول المباشرة'} srcDoc={html} sandbox="allow-scripts"/>;
 }

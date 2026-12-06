@@ -14,7 +14,7 @@ const chrome = process.env.CHROME_BIN || 'google-chrome';
 console.log('browser:', execFileSync(chrome, ['--version'], { encoding: 'utf8' }).trim());
 
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
-let fleetHtml, tripHtml, liveHtml, liveFarHtml, liveTrailHtml, leafletTag;
+let fleetHtml, tripHtml, liveHtml, liveFarHtml, liveTrailHtml, liveReplayHtml, leafletTag;
 try {
   const fleet = await server.ssrLoadModule('/src/FleetPositionMap.tsx');
   const trip = await server.ssrLoadModule('/src/TripLiveMap.tsx');
@@ -61,6 +61,10 @@ try {
     positions: [position(1, 26.31, 50.2, 'moving', 11)],
     trail: { tripId: 7, points: [[26.3, 50.19, 20], [26.302, 50.192, 30], [26.304, 50.194, 95], [26.306, 50.196, 100], [26.308, 50.198, 35], [26.31, 50.2, 30]],
       events: [{ label: 'Speeding', detail: '100 km/h', latitude: 26.306, longitude: 50.196, recorded_at: '2026-11-26T10:01:00Z' }] } }) });
+  // A past trip being replayed (the blue arrow) and the point "nearest vehicles" are measured from, with plates always shown.
+  liveReplayHtml = live.buildLiveMapHtml({ lang: 'en', initialReplay: { latitude: 26.305, longitude: 50.195, heading: 45 },
+    initial: live.liveMapPayload({ zones: [], events: [], labels: true, pin: [26.32, 50.21], picking: true,
+      positions: [position(1, 26.31, 50.2, 'moving', 11), position(2, 26.33, 50.22, 'stationary', 12)] }) });
   const points = [0, 1, 2, 3, 4, 5].map(i => ({ latitude: 26.3 + i * 0.002, longitude: 50.2 + i * 0.002, recorded_at: new Date(Date.UTC(2026, 10, 26, 10, i)).toISOString(), speed_kmh: 40 + i }));
   tripHtml = trip.buildTripMapHtml({
     isAr: false, maptilerKey: 'ci-placeholder', autoPlay: false, overlayRoutes: [],
@@ -127,6 +131,10 @@ const liveTrailDom = render('live-trail', liveTrailHtml);
 expect('live: the trail is a white line, 3 coloured stretches, the start and 1 event (6 shapes)', paths(liveTrailDom) === 6, `${paths(liveTrailDom)} shapes`);
 expect('live: with a trail the speed colours are explained and the vehicle is marked as selected', hasClass(liveTrailDom, 'has-trail') && /class="[^"]*\bveh\b[^"]*\bsel\b/.test(liveTrailDom));
 expect('live: without a trail the speed colours are not shown', !hasClass(liveDom, 'has-trail'));
+const liveReplayDom = render('live-replay', liveReplayHtml);
+expect('live: the replayed vehicle is one blue arrow, apart from the 2 vehicles', count(liveReplayDom, /class="[^"]*\bghost\b/g) === 1 && vehicleMarkers(liveReplayDom) === 2, `${count(liveReplayDom, /class="[^"]*\bghost\b/g)} replay markers, ${vehicleMarkers(liveReplayDom)} vehicle markers`);
+expect('live: the nearest-point pin is drawn and the map waits for a click', liveReplayDom.includes('<div class="pin"></div>') && /<body[^>]*class="[^"]*\bpicking\b/.test(liveReplayDom));
+expect('live: "plates always" shows plates at any zoom', /<body[^>]*class="[^"]*\blabels\b/.test(liveReplayDom));
 
 const tripDom = render('trip', tripHtml);
 expect('trip: the map container exists', hasClass(tripDom, 'leaflet-container'));
