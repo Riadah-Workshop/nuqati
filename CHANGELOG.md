@@ -5,6 +5,15 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: "Phone use" count on My points (driver app, iPhone and Android)
+
+Asked for: show how many times the phone was used for a call or video call, in the empty place next to the five event tiles.
+
+- A sixth tile, **Phone use**, completes the grid on My points during a trip. It counts each time the driver was warned for a call (iPhone) or a video call (Android) while driving in this trip.
+- It follows the warning's own rules: above the company's speed value, in use for at least 5 seconds, and at most one warning every 5 minutes, so one long call counts once every 5 minutes.
+- The count is saved with the other trip counts (it survives closing the app during the trip) and starts at 0 with each trip. It does not change the trip points.
+- Tests: `backend/test_driver_phone_use_count_contract.py`; the layout tests now run the grid with six tiles in English, Arabic and Urdu.
+
 ### Added: change log (what changed in the database, and who changed it)
 
 Asked for: an audit log of what changed and who changed it, for each table, documented. Reference: `docs/CHANGE_LOG.md`.
