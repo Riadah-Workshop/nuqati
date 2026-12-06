@@ -115,6 +115,7 @@ def run_upgrade(engine) -> int:
             command.stamp(alembic_config(), BASELINE_REVISION)
             print(f"Existing database adopted: recorded as revision {BASELINE_REVISION}; nothing was changed.")
         command.upgrade(alembic_config(), "head")
+        attach_change_log(engine)
         return 0
     finally:
         try:
@@ -148,6 +149,20 @@ def new_revision(message: str) -> int:
     number = next_revision_number([rev.revision for rev in script.walk_revisions()])
     command.revision(alembic_config(), message=message, rev_id=f"{number:04d}")
     return 0
+
+
+def attach_change_log(engine) -> list[str]:
+    """Puts the change-log trigger on every table that should have it and does not yet (docs/CHANGE_LOG.md). Run after every
+    upgrade, so a table added by a later migration is logged without anyone remembering to."""
+    from sqlalchemy import text
+
+    with engine.begin() as connection:
+        if not connection.execute(text("SELECT to_regproc('nuqati_change_log_attach') IS NOT NULL")).scalar():
+            return []
+        attached = list(connection.execute(text("SELECT unnest(nuqati_change_log_attach())")).scalars())
+    if attached:
+        print("Change log: now also recording " + ", ".join(attached))
+    return attached
 
 
 def main(argv: list[str] | None = None) -> int:

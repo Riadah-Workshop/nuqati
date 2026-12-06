@@ -134,6 +134,9 @@ What the server does with each sample (`submit_sample` in `features/trips.py`):
 - **Logout:** `POST /api/v1/auth/logout` raises the user's `auth_version`, so every token the
   user holds, in every browser, stops working. The web app's **Log out** button calls it
   (best effort) after clearing its own session.
+- **Change log:** database triggers write one row to `change_log` for every added, changed or removed row of the 33 tables that hold
+  data people enter or decide, with the signed-in account (stated per transaction by `change_log.py`) or the database role. Append-only,
+  readable in the dashboard (Administration > Change Log) and through `GET /api/v1/change-log`. Reference: `docs/CHANGE_LOG.md`.
 - **Audit trail:** `audit.py` writes one row per security-relevant event to `security_audit`:
   sign-in successes and failures, password and e-mail changes, user, driver, vehicle and company
   changes, device releases, invitations, settings, report exports and scheduled

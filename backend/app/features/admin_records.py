@@ -26,7 +26,7 @@ from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import engine, get_db
-from .. import root_account
+from .. import change_log, root_account
 from ..models import (
     AccountInvitation,
     AppSetting,
@@ -168,6 +168,7 @@ def permanently_delete_company(company_id:int,data:ConfirmCompanyDelete,db:Sessi
         if data.confirm_name != row.name:
             raise HTTPException(422,'Company name confirmation does not match')
         counts=company_delete_counts(db,company_id)
+        change_log.erase_company(db,company_id)  # the company's history goes with it, and its deletion is not copied into the change log
         purge_company_records(db,company_id)
         db.execute(delete(Company).where(Company.id==company_id))
         db.execute(company_delete_audit.insert().values(company_id=company_id,company_name=row.name,
