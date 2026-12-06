@@ -5,6 +5,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the passenger's home in the app (driver app, iPhone and Android)
+
+Asked for: when a passenger signs in he sees none of the driver's details; a big panic circle; what leading passenger apps offer.
+
+- **Who sees it:** an account the dashboard marks as Passenger. He gets one page and no tabs: no score, trips, vehicle, handover,
+  maintenance or awards. The phone starts no trip tracking for him and never asks for "Always" location.
+- **SOS circle:** hold for 3 seconds (a ring fills; letting go cancels). It is sent at once with the place the phone already knows;
+  a better place follows to the same alert. If it cannot be sent the page says so in red and offers "Call the office".
+- **Check in / Check out:** scan the QR code on the sticker inside the bus, or type its 6 characters. "I arrived safely" appears
+  after a check-out, for 3 hours.
+- **My bus:** plate, model, driver, "Show the bus on the map" (when the bus has a fresh position), Call driver, Call office.
+- **Messages** from the company, and **My attendance** for the month.
+- **Location:** read once for a check-in, a check-out and an SOS, and at no other time.
+- **Switching:** if the administrator changes the account (driver to passenger or back) the app follows within about 2 minutes,
+  never during a trip.
+- New package: `mobile_scanner` (the camera that reads the QR code). The iPhone camera text now mentions scanning a bus code.
+- Tests: `driver_app/test/driving_board_test.dart`, `backend/test_driver_passenger_account_contract.py`.
+
+Needs the server change "passenger accounts" to be deployed. Not tested on a phone.
+
 ### Changed: the passenger button has its own card above "Request workshop help" (driver app)
 
 Asked for: the button was badly placed inside the driver's card. On Home it is now in a separate card directly above "Request workshop help". Its place at the top of the Driving page is unchanged.

@@ -205,8 +205,8 @@ def test_driving_tab_is_the_one_page_board_and_not_a_scrolling_list():
     assert "NuqatiDrivingBoard(" in page and "Expanded(child:NuqatiDrivingBoard(" in page, "the board fills the height between the bars"
     assert "metricsTab" not in MAIN and "Widget stat(" not in MAIN, "the old scrolling Driving tab is gone"
     # the tab is shown by the board; the other tabs keep the list
-    assert "child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(" in MAIN
-    assert "if(tab==0)homeTab(),if(tab==2)settingsTab()" in MAIN and "if(tab==1)" not in MAIN.split("child:(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(")[1][:2000]
+    assert "child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(" in MAIN
+    assert "if(tab==0)homeTab(),if(tab==2)settingsTab()" in MAIN and "if(tab==1)" not in MAIN.split("child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(")[1][:2000]
     # all four counters, the speed and the limit from the company, the acceleration and the severe count are on it
     for needle in ("count:speedingCount", "count:brakingCount", "count:accelerationCount", "count:corneringCount", "speedKmh:speedKmh,limitKmh:speedLimit",
                    "severeCount:severeCount", "accelerationText:'${accelerationKmhS.toStringAsFixed(1)} km/h/s'", "status:status"):

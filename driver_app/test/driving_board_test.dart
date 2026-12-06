@@ -265,4 +265,190 @@ void main() {
     await tester.tap(find.byType(NuqatiPassengerButton));
     expect(pressed, 0);
   });
+
+  // ---- Passenger accounts: the passenger home's pieces (December 2026) ----
+
+  test('passenger account: the bus code is read from the sticker or from typing, and nothing else is a code', () {
+    expect(nuqatiBusCodeFrom('NUQATI-BUS:AB2C3D'), 'AB2C3D');
+    expect(nuqatiBusCodeFrom(' ab2 c3d '), 'AB2C3D');
+    expect(nuqatiBusCodeFrom('ab2-c3d'), 'AB2C3D');
+    for (final bad in ['', 'AB2C3', 'AB2C3D7', 'AB0C3D', 'ABIC3D', 'https://example.com', 'NUQATI-BUS:']) {
+      expect(nuqatiBusCodeFrom(bad), '', reason: bad);
+    }
+  });
+
+  test('passenger account: the home is read from the server answer without trusting any field to be there', () {
+    final empty = NuqatiRiderHome.fromJson(<String, dynamic>{});
+    expect(empty.onBoard, isFalse);
+    expect(empty.hasBus, isFalse);
+    expect(empty.busHasPlace, isFalse);
+    final home = NuqatiRiderHome.fromJson(<String, dynamic>{
+      'on_board': true, 'checked_in_at': '2026-12-06T04:10:00+00:00', 'checked_out_at': null, 'can_confirm_arrival': false, 'arrived_safe_at': null,
+      'bus': {'plate_number': 'BUS 101', 'make_model': 'Toyota Coaster', 'door_number': '12', 'driver_name': 'Ali Hassan', 'driver_phone': '+966500000001',
+        'position': {'latitude': 24.7, 'longitude': 46.7, 'recorded_at': '2026-12-06T04:20:00+00:00'}},
+      'office_phone': '+966110000000',
+    });
+    expect(home.onBoard, isTrue);
+    expect(home.plate, 'BUS 101');
+    expect(home.driverPhone, '+966500000001');
+    expect(home.busHasPlace, isTrue);
+    expect(home.officePhone, '+966110000000');
+    expect(home.checkedInAt, isNotNull);
+    final lines = NuqatiRiderLine.listFromJson([
+      {'checked_in_at': '2026-12-06T04:10:00+00:00', 'checked_out_at': '2026-12-06T04:50:00+00:00', 'plate_number': 'BUS 101', 'state': 'done'},
+      {'checked_in_at': '2026-12-05T04:10:00+00:00', 'checked_out_at': '2026-12-05T04:10:00+00:00', 'plate_number': 'BUS 101', 'state': 'no_check_out'},
+      {'plate_number': 'no time: skipped'},
+      'not a line',
+    ]);
+    expect(lines.length, 2);
+    expect(lines[0].checkOut, isNotEmpty);
+    expect(lines[1].checkOut, '', reason: 'a boarding the system closed has no check-out time');
+    expect(NuqatiRiderLine.listFromJson(null), isEmpty);
+  });
+
+  testWidgets('passenger account: the SOS circle fires only after a hold of three seconds, and letting go early cancels', (tester) async {
+    var fired = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: NuqatiSosButton(language: 'en', state: NuqatiSosState.idle, onFire: () => fired++)))));
+    expect(find.text('SOS'), findsOneWidget);
+    expect(find.text('Hold for 3 seconds'), findsOneWidget);
+    // a tap does nothing
+    await tester.tap(find.byType(NuqatiSosButton));
+    await tester.pump(const Duration(seconds: 4));
+    expect(fired, 0);
+    // held for two seconds and released: nothing
+    var gesture = await tester.startGesture(tester.getCenter(find.byType(NuqatiSosButton)));
+    await tester.pump(const Duration(seconds: 2));
+    await gesture.up();
+    await tester.pump(const Duration(seconds: 2));
+    expect(fired, 0);
+    // held for three seconds: once
+    gesture = await tester.startGesture(tester.getCenter(find.byType(NuqatiSosButton)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 3100));
+    expect(fired, 1);
+    await tester.pump(const Duration(seconds: 2));
+    expect(fired, 1, reason: 'still held: it does not fire again by itself');
+    await gesture.up();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('passenger account: while an SOS is being sent the circle takes no second hold, and afterwards it says it was sent', (tester) async {
+    var fired = 0;
+    Future<void> show(NuqatiSosState state) => tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: NuqatiSosButton(language: 'en', state: state, onFire: () => fired++)))));
+    await show(NuqatiSosState.sending);
+    expect(find.text('Sending…'), findsOneWidget);
+    final gesture = await tester.startGesture(tester.getCenter(find.byType(NuqatiSosButton)));
+    await tester.pump(const Duration(milliseconds: 3200));
+    await gesture.up();
+    expect(fired, 0);
+    await show(NuqatiSosState.sent);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('Sent.'), findsOneWidget);
+    await show(NuqatiSosState.failed);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Hold for 3 seconds'), findsOneWidget, reason: 'after a failure the circle is ready again');
+  });
+
+  testWidgets('passenger account: not on a bus offers scan and type; on a bus offers check out; after it, "I arrived safely"', (tester) async {
+    final pressed = <String>[];
+    Future<void> show(NuqatiRiderHome home, {bool busy = false}) => tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: NuqatiRiderBoardCard(home: home, language: 'en', busy: busy,
+            onScan: () => pressed.add('scan'), onType: () => pressed.add('type'), onCheckOut: () => pressed.add('out'), onArrived: () => pressed.add('arrived'))))));
+    await show(const NuqatiRiderHome());
+    expect(find.text('Not on a bus'), findsOneWidget);
+    expect(find.byKey(const Key('rider-check-out')), findsNothing);
+    await tester.tap(find.byKey(const Key('rider-scan')));
+    await tester.tap(find.byKey(const Key('rider-type')));
+    expect(pressed, ['scan', 'type']);
+    await show(NuqatiRiderHome(onBoard: true, plate: 'BUS 101', door: '12', checkedInAt: DateTime(2026, 12, 6, 7, 5)));
+    expect(find.text('On the bus'), findsOneWidget);
+    expect(find.textContaining('BUS 101 · 12 · since 07:05'), findsOneWidget);
+    expect(find.byKey(const Key('rider-scan')), findsNothing);
+    await tester.tap(find.byKey(const Key('rider-check-out')));
+    expect(pressed.last, 'out');
+    await show(const NuqatiRiderHome(plate: 'BUS 101', canConfirmArrival: true));
+    await tester.tap(find.byKey(const Key('rider-arrived')));
+    expect(pressed.last, 'arrived');
+    await show(const NuqatiRiderHome(plate: 'BUS 101', arrivedSafe: true));
+    expect(find.byKey(const Key('rider-arrived')), findsNothing);
+    expect(find.byKey(const Key('rider-arrived-done')), findsOneWidget);
+    // busy: no button takes a press
+    pressed.clear();
+    await show(const NuqatiRiderHome(), busy: true);
+    await tester.tap(find.byKey(const Key('rider-scan')), warnIfMissed: false);
+    expect(pressed, isEmpty);
+  });
+
+  testWidgets('passenger account: my bus shows the bus, the map button only with a place, and a call button only with a number', (tester) async {
+    final pressed = <String>[];
+    Future<void> show(NuqatiRiderHome home) => tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: NuqatiRiderBusCard(home: home, language: 'en',
+            onMap: () => pressed.add('map'), onCallDriver: () => pressed.add('driver'), onCallOffice: () => pressed.add('office'))))));
+    await show(const NuqatiRiderHome());
+    expect(find.byKey(const Key('rider-no-bus')), findsOneWidget);
+    expect(find.byKey(const Key('rider-map')), findsNothing);
+    await tester.tap(find.byKey(const Key('rider-call-driver')), warnIfMissed: false);
+    await tester.tap(find.byKey(const Key('rider-call-office')), warnIfMissed: false);
+    expect(pressed, isEmpty, reason: 'no numbers: the buttons are off');
+    await show(NuqatiRiderHome(onBoard: true, plate: 'BUS 101', model: 'Toyota Coaster', driverName: 'Ali Hassan', driverPhone: '+966500000001', officePhone: '+966110000000',
+        busLatitude: 24.7, busLongitude: 46.7, busSeenAt: DateTime(2026, 12, 6, 7, 20)));
+    expect(find.text('My bus'), findsOneWidget);
+    expect(find.text('Ali Hassan'), findsOneWidget);
+    expect(find.textContaining('seen at 07:20'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('rider-map')));
+    await tester.tap(find.byKey(const Key('rider-call-driver')));
+    await tester.tap(find.byKey(const Key('rider-call-office')));
+    expect(pressed, ['map', 'driver', 'office']);
+  });
+
+  for (final language in ['en', 'ar', 'ur']) {
+    for (final width in [320.0, 390.0]) {
+      testWidgets('passenger account: the whole home fits $language ${width.toInt()} wide at a large font', (tester) async {
+        tester.view.physicalSize = Size(width, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final home = NuqatiRiderHome(onBoard: false, plate: 'BUS 1010 KSA', door: 'D-12', model: 'Toyota Coaster 30 seats', driverName: 'Mohammed Abdulrahman Al-Qahtani',
+            driverPhone: '+966500000001', officePhone: '+966110000000', busLatitude: 24.7, busLongitude: 46.7, busSeenAt: DateTime(2026, 12, 6, 7, 20), canConfirmArrival: true);
+        final lines = NuqatiRiderLine.listFromJson([
+          for (var day = 1; day <= 6; day++) {'checked_in_at': '2026-12-0${day}T04:10:00+00:00', 'checked_out_at': '2026-12-0${day}T04:50:00+00:00', 'plate_number': 'BUS 1010 KSA', 'state': day == 6 ? 'no_check_out' : 'done'},
+        ]);
+        await tester.pumpWidget(MaterialApp(
+            home: MediaQuery(
+                data: MediaQueryData(size: Size(width, 760), textScaler: const TextScaler.linear(1.6)),
+                child: Directionality(
+                    textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl,
+                    child: Scaffold(
+                        body: ListView(padding: const EdgeInsets.all(14), children: [
+                      Center(child: NuqatiSosButton(language: language, state: NuqatiSosState.idle, onFire: () {}, diameter: 164)),
+                      NuqatiRiderBoardCard(home: home, language: language, busy: false),
+                      NuqatiRiderBusCard(home: home, language: language),
+                      NuqatiRiderAttendanceCard(language: language, month: '2026-12', days: 6, lines: lines),
+                    ]))))));
+        expect(tester.takeException(), isNull);
+        await tester.drag(find.byType(ListView), const Offset(0, -900));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('passenger account: my attendance says the days and rides, marks a ride without a check-out, and says when there are none', (tester) async {
+    Future<void> show(List<NuqatiRiderLine> lines, {int days = 0, String problem = ''}) => tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: NuqatiRiderAttendanceCard(language: 'en', month: '2026-12', days: days, lines: lines, problem: problem)))));
+    await show(const <NuqatiRiderLine>[]);
+    expect(find.byKey(const Key('rider-no-lines')), findsOneWidget);
+    await show(const [
+      NuqatiRiderLine(day: '2026-12-06', plate: 'BUS 101', checkIn: '07:05', checkOut: '07:45', state: 'done'),
+      NuqatiRiderLine(day: '2026-12-05', plate: 'BUS 101', checkIn: '07:02', checkOut: '', state: 'no_check_out'),
+      NuqatiRiderLine(day: '2026-12-06', plate: 'BUS 202', checkIn: '16:00', checkOut: '', state: 'on_board'),
+    ], days: 2);
+    expect(find.text('2 days · 3 rides'), findsOneWidget);
+    expect(find.text('07:05 → 07:45'), findsOneWidget);
+    expect(find.text('07:02 → ?'), findsOneWidget);
+    expect(find.text('16:00 → now'), findsOneWidget);
+    await show(const <NuqatiRiderLine>[], problem: 'No internet connection. Try again.');
+    expect(find.text('No internet connection. Try again.'), findsOneWidget);
+    expect(find.byKey(const Key('rider-no-lines')), findsNothing);
+  });
 }
