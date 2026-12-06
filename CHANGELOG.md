@@ -5,6 +5,10 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the passenger button has its own card above "Request workshop help" (driver app)
+
+Asked for: the button was badly placed inside the driver's card. On Home it is now in a separate card directly above "Request workshop help". Its place at the top of the Driving page is unchanged.
+
 ### Changed: My awards has no "Hide my name" switch; the handover card shows the make's emblem (driver app)
 
 Asked for: remove "Hide my name from other drivers", and show the vehicle's make on the handover card instead of the car shape.

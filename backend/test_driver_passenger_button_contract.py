@@ -53,6 +53,9 @@ def test_the_server_is_told_at_once_when_it_knows_the_trip_and_a_refusal_is_show
 
 def test_the_button_is_on_the_driving_page_and_on_home_and_is_refreshed():
     assert MAIN.count("passengerButton()") == 3, "defined once, shown on the Driving page and on Home"
+    # December 2026: on Home it has a card of its own, directly above the workshop button
+    own_card = "KeyedSubtree(key:const Key('passenger-card'),child:panel(child:passengerButton())),\n  action(tr('Request workshop help'"
+    assert own_card in MAIN and "const SizedBox(height:9),passengerButton()," not in MAIN
     assert "passengerTimer=Timer.periodic(const Duration(seconds:5),(_)=>unawaited(refreshPassenger()));" in MAIN and "passengerTimer?.cancel();" in MAIN
 
 
