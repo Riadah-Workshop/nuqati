@@ -100,6 +100,8 @@ def test_api_docs_are_off_unless_explicitly_enabled():
 # Interpolations into SQL text that were reviewed: each is built from fixed literals in the same function,
 # never from request data. Values always travel as bound parameters (:name).
 REVIEWED_SQL_INTERPOLATIONS = {
+    # change_log.read: the WHERE clause is joined from fixed predicates in the same function; every value is a bound parameter
+    "change_log.py": {"where"},
     "features/assistance.py": {"where"},
     "features/maintenance.py": {"where"},
     "features/mobile_audit.py": {"clause", "where"},

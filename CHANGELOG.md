@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: change log (what changed in the database, and who changed it)
+
+Asked for: an audit log of what changed and who changed it, for each table, documented. Reference: `docs/CHANGE_LOG.md`.
+
+- **What is recorded:** every added, changed or removed row of the 33 tables that hold data people enter or decide (companies, users, drivers, vehicles, maintenance, odometer, service records, handovers, settings, subscriptions, messages, recognition, workshop requests). A change lists only the columns that changed, with the value before and after.
+- **Who:** the signed-in account (name and role at that moment). A change made with nobody signed in (a background job, a migration, a person working directly in the database) is recorded with the database role.
+- **How:** database triggers (migration `0017`), so a change is recorded whichever way it is made; no endpoint can forget. The API states the account for each transaction (`backend/app/change_log.py`). A table added later is attached automatically after each migration run.
+- **Not recorded:** 30 tables of machine data from phones and trackers (GPS points, trips, driving events, heartbeats), the audit trails themselves, and sign-in secrets and tokens. Each is listed with its reason in the document.
+- **Hidden:** passwords, tokens, secrets and coordinates are stored as `[hidden]`; photos and other long values as their length.
+- **Append-only:** the database refuses to change or delete log rows. Two procedures may remove rows: retention (proposed 24 months, not automatic yet) and the permanent deletion of a company, which also removes that company's history.
+- **Reading:** a new dashboard page, Administration > **Change Log**, for Super Admins and company admins (filters, search, before and after of every field), and `GET /api/v1/change-log`. A company admin sees their own company; a Super Admin the company selected in the top bar plus platform changes.
+- It starts when the migration is applied; earlier changes are not in it.
+- Tests: `backend/test_change_log_postgres.py` (on PostgreSQL, through the API and with plain SQL), `backend/test_change_log_contract.py` (keeps the document's lists equal to the code), `web/tests/change_log.test.ts`. The SQL was also run on a local PostgreSQL 16.
+
 ### Fixed: a Super Admin saw other companies' vehicles and drivers while working in one company
 
 Reported: with one company selected in the top bar, vehicles of other companies still appeared, especially in Maintenance. Company accounts were not affected: the server has always limited them to their own company. A Super Admin belongs to no company, so the server returned every company's rows and each dashboard page had to filter them itself; several did not (the maintenance vehicle list, service reminders, odometer readings, driver identities, privacy audit, heartbeats, workshop requests and others).

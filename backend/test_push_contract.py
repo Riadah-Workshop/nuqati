@@ -31,9 +31,9 @@ def test_the_migration_creates_one_table_that_follows_the_driver_and_keeps_a_tok
 def test_ci_pins_the_newest_revision_and_builds_its_probe_revisions_on_top_of_it():
     newest = sorted(p.name[:4] for p in VERSIONS.glob("0*.py"))[-1]
     ci = read(ROOT / ".github" / "workflows" / "ci.yml")
-    assert newest == "0016", "a new revision was added: move the pins in ci.yml and the expectations of this test"
+    assert newest >= "0016"  # the exact newest revision is pinned by the newest revision's own test (test_change_log_contract.py)
     assert ci.count(f'= "{newest}"') >= 3
-    assert "|push_devices' added.txt" in ci, "the table must be on the list of objects an adopted database may gain"
+    assert "|push_devices" in ci.split("must_not grep -qvE", 1)[1].split("added.txt", 1)[0], "the table must be on the list of objects an adopted database may gain"
     assert "--ignore=backend/test_push_postgres.py" in ci and ci.count("backend/test_push_postgres.py") == 2, "the database tests must run in the PostgreSQL step"
     probe = f"{int(newest) + 1:04d}"
     assert f'down_revision = "{newest}"' in ci and f'revision = "{probe}"' in ci

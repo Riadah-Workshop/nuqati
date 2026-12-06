@@ -34,6 +34,7 @@ ALLOWED_ROLE_TESTS = {
     "features/trips.py": 1,             # one trip by id
     "features/fleet_overview.py": 1,    # company accounts cannot name another company
     "features/assistance.py": 1,        # the working company for a Super Admin
+    "features/change_log_view.py": 1,   # only a Super Admin also sees the rows that belong to no company; the company itself uses tenant()
     "make_root.py": 1, "root_account.py": None, "bootstrap_admin.py": None, "schemas.py": None, "models.py": None,
 }
 ROLE_TEST = re.compile(r"user\.role *[!=]= *'super_admin'")
@@ -104,7 +105,7 @@ def test_the_scope_is_set_before_anything_is_loaded_and_a_switch_starts_again():
 
 
 def test_company_pages_wait_for_a_company():
-    assert "const needsCompany=me.role==='super_admin'&&!activeCompany&&!['companies','users','billing','settings','my-account'].includes(tab);" in APP
+    assert "const needsCompany=me.role==='super_admin'&&!activeCompany&&!['companies','users','billing','settings','change-log','my-account'].includes(tab);" in APP
     assert "{needsCompany?<section className=\"panel nq-choose-company\" role=\"status\">" in APP
     gate = APP.index("{needsCompany?<section")
     for page in ("{tab==='vehicles'", "{tab==='drivers'", "{tab==='maintenance'", "{tab==='live-tracking'", "{tab==='historical-tracking'", "{tab==='overview'"):

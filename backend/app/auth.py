@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .db import get_db
 from .models import User, DriverDeviceSession
+from .change_log import remember_actor
 
 ROLES = {"super_admin", "workshop_staff", "company_admin", "fleet_manager", "representative", "driver"}
 security = HTTPBearer(auto_error=False)
@@ -61,6 +62,7 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security),
             locked=db.get(DriverDeviceSession,user.id)
             if not locked or not payload.get('sid') or not hmac.compare_digest(str(payload['sid']),locked.session_id): raise ValueError()
         user.acting_company=acting_company(request,user)
+        remember_actor(db,user,request)  # the change log records this account for what the request changes
         return user
     except (ValueError, KeyError, TypeError, json.JSONDecodeError): raise HTTPException(401,'Invalid or expired session')
 # "Keep me signed in" on the dashboard. A signed token in a cookie the page's scripts cannot read (HttpOnly), sent only to

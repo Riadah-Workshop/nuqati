@@ -171,7 +171,7 @@ def test_the_menu_entry_and_the_banner_are_for_the_right_roles():
     assert "const canSeeBilling=['super_admin','company_admin','fleet_manager','representative'].includes(me.role);" in APP_TSX
     assert "const isCompanyManager=['company_admin','fleet_manager','representative'].includes(me.role);" in APP_TSX
     assert "{isCompanyManager&&<BillingBanner " in APP_TSX, "the banner is for the managers of a company (the super administrator is never paused)"
-    assert "n.id!=='billing'||canSeeBilling" in APP_TSX and "'users','billing','settings','my-account'" in APP_TSX
+    assert "n.id!=='billing'||canSeeBilling" in APP_TSX and "'users','billing','settings','change-log','my-account'" in APP_TSX
     assert "tab==='billing'&&canSeeBilling&&<Billing " in APP_TSX
     # the roles the page offers each action to are the ones the server allows
     company = PAGES["BillingCompany.tsx"]
