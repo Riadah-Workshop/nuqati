@@ -23,7 +23,7 @@ import SmartOilEstimator from './SmartOilEstimator';
 import ServiceRecords from './ServiceRecords';
 import { sendPhoto } from './photoApi';
 import { photoWords } from './photoUi';
-import FleetPositionMap from './FleetPositionMap';
+import LiveFleetMap from './LiveFleetMap';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import TripDialog from './TripDialog';
 import TripsTable from './TripsTable';
@@ -48,7 +48,17 @@ const TOUR_NAV_GROUPS=['nav-home','nav-fleet','nav-safety','nav-maintenance','na
 // A role in words, for the account menu (the server's code is never shown raw).
 const ROLE_WORDS:Record<string,{en:string;ar:string}>={super_admin:{en:'Super admin',ar:'مشرف عام'},company_admin:{en:'Company admin',ar:'مدير الشركة'},fleet_manager:{en:'Fleet manager',ar:'مدير الأسطول'},representative:{en:'Representative',ar:'مندوب'},workshop_staff:{en:'Workshop staff',ar:'فريق الورشة'}};
 type Me = {id:number;email:string;full_name:string;role:string;company_id:number|null;is_root?:boolean};
-type LiveMotionFilter = 'all' | 'moving' | 'stationary';
+type LiveMotionFilter = 'all' | 'moving' | 'stationary' | 'offline';
+type LiveSort = 'moving' | 'recent' | 'plate';
+// "12 s", "4 min", "3 h", "2 d": how old a position is, short enough for a list row.
+function liveAgeText(seconds:number|null,lang:'en'|'ar'){
+  if(seconds==null||!Number.isFinite(seconds))return '—';
+  const en=lang==='en';
+  if(seconds<60)return `${Math.max(0,Math.round(seconds))} ${en?'s':'ث'}`;
+  if(seconds<3600)return `${Math.round(seconds/60)} ${en?'min':'د'}`;
+  if(seconds<86400)return `${Math.round(seconds/3600)} ${en?'h':'س'}`;
+  return `${Math.round(seconds/86400)} ${en?'d':'ي'}`;
+}
 type LivePosition = {vehicle_id:number;plate:string;vehicle_class?:"LV"|"HV";driver_name:string|null;driver_id:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:{id:string;name:string;status:string;speed_limit_kmh?:number|null}[];latitude:number|null;longitude:number|null;accuracy_m:number|null};
 
 type OverviewSeries={key:string;label:string;color:string};
@@ -672,6 +682,11 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [liveVehicleId,setLiveVehicleId]=useState<number|null>(null);
   const [liveMotionFilter,setLiveMotionFilter]=useState<LiveMotionFilter>('all');
   const [liveShowZones,setLiveShowZones]=useState(true);
+  const [liveView,setLiveView]=useState<'map'|'phones'>('map');
+  const [liveSort,setLiveSort]=useState<LiveSort>('moving');
+  const [liveListFolded,setLiveListFolded]=useState(false);
+  const [liveFetchedAt,setLiveFetchedAt]=useState<number|null>(null);
+  const [liveNow,setLiveNow]=useState(()=>Date.now());
   const [liveShowActive,setLiveShowActive]=useState(true);
   const [liveShowPassive,setLiveShowPassive]=useState(false);
   const [liveRequestMessage,setLiveRequestMessage]=useState('');
@@ -1097,19 +1112,26 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     if(!cid)return;
     try{await request(`/api/v1/fleet/live-active-events?company_id=${cid}`,{method:'PUT',body:JSON.stringify({event_types:liveActiveKinds})});setLiveRequestMessage(lang==='en'?'Active event configuration saved.':'تم حفظ إعداد الأحداث النشطة.');void fetchLiveSnapshot();}catch(e){setLiveRequestMessage(String(e));}
   }
+  const liveVehicleCount=Array.isArray(liveSnapshot?.positions)?liveSnapshot.positions.length:0;
   async function fetchLiveSnapshot(){
     const cid=me?.role==='super_admin'?reportCompany:String(me?.company_id||'');
     if(!cid)return;
     try{const data=await request(`/api/v1/fleet/live-snapshot?company_id=${encodeURIComponent(cid)}&minutes=30`);
-      setLiveSnapshot(data);setLiveError('');setLiveActiveKinds(data.active_event_kinds||[]);
+      setLiveSnapshot(data);setLiveFetchedAt(Date.now());setLiveError('');setLiveActiveKinds(data.active_event_kinds||[]);
     }catch(e){setLiveError(String(e));}
   }
   useEffect(()=>{
     if(tab!=='live-tracking'||!me||(me.role==='super_admin'&&!reportCompany)){setLiveSnapshot(null);return;}
     void fetchLiveSnapshot();
-    const tick=window.setInterval(()=>{void fetchLiveSnapshot();},30000);
-    return ()=>window.clearInterval(tick);
-  },[tab,me?.id,reportCompany]);
+    // Every 10 s for a fleet of up to 60 vehicles, every 20 s for a larger one (the snapshot costs the server a few reads per vehicle),
+    // and not at all while the browser tab is hidden. It was every 30 s.
+    const every=liveVehicleCount>60?20000:10000;
+    const tick=window.setInterval(()=>{if(!document.hidden)void fetchLiveSnapshot();},every);
+    const clock=window.setInterval(()=>setLiveNow(Date.now()),1000);
+    const shown=()=>{if(!document.hidden)void fetchLiveSnapshot();};
+    document.addEventListener('visibilitychange',shown);
+    return ()=>{window.clearInterval(tick);window.clearInterval(clock);document.removeEventListener('visibilitychange',shown);};
+  },[tab,me?.id,reportCompany,liveVehicleCount>60]);
   // One company-scoped snapshot drives the status counts, sorted list and map.
   // Use the backend's freshness-aware state; do not infer motion from an old speed.
   const livePositions = useMemo<LivePosition[]>(()=>{
@@ -1125,13 +1147,23 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const liveUnknownCount=livePositions.length-liveMovingCount-liveStationaryCount;
   const visibleLivePositions=useMemo(()=>{
     const search=fleetVehicleSearch.trim().toLocaleLowerCase();
-    return livePositions.filter(p=>(liveMotionFilter==='all'||p.state===liveMotionFilter)
+    const group=(p:LivePosition)=>p.state==='moving'?0:p.state==='stationary'?1:2;
+    const rows=livePositions.filter(p=>(liveMotionFilter==='all'||(liveMotionFilter==='offline'?group(p)===2:p.state===liveMotionFilter))
       &&(!search||`${p.plate} ${p.driver_name||''}`.toLocaleLowerCase().includes(search)));
-  },[livePositions,liveMotionFilter,fleetVehicleSearch]);
+    // livePositions arrives newest first. "Moving first" keeps that order inside each group; "plate" is alphabetical.
+    if(liveSort==='moving')return [...rows].sort((a,b)=>group(a)-group(b));
+    if(liveSort==='plate')return [...rows].sort((a,b)=>a.plate.localeCompare(b.plate));
+    return rows;
+  },[livePositions,liveMotionFilter,fleetVehicleSearch,liveSort]);
+  // Drivers with an active event in the snapshot's window: their row carries a mark.
+  const liveEventCounts=useMemo(()=>{
+    const counts=new Map<number,number>();
+    for(const e of (Array.isArray(liveSnapshot?.events)?liveSnapshot.events:[]) as {driver_id:number;layer:string}[])if(e.layer==='active')counts.set(e.driver_id,(counts.get(e.driver_id)||0)+1);
+    return counts;
+  },[liveSnapshot]);
+  const liveUpdatedSeconds=liveFetchedAt===null?null:Math.max(0,Math.round((liveNow-liveFetchedAt)/1000));
   const displayedLiveVehicleId=liveVehicleId!==null&&visibleLivePositions.some(p=>p.vehicle_id===liveVehicleId)?liveVehicleId:null;
-  const selectedLivePosition=displayedLiveVehicleId!==null?visibleLivePositions.find(p=>p.vehicle_id===displayedLiveVehicleId):null;
-  const liveSnapshotTime=liveSnapshot?.generated_at?new Date(liveSnapshot.generated_at).toLocaleTimeString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit',second:'2-digit'}):null;
-  const chooseLiveMotion=(motion:'moving'|'stationary')=>{
+  const chooseLiveMotion=(motion:LiveMotionFilter)=>{
     setLiveMotionFilter(previous=>previous===motion?'all':motion);
     setLiveVehicleId(null);
   };
@@ -1489,12 +1521,19 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
       </>}
       </section>}
       </ReportSuite>}
-      {tab==='live-tracking'&&<section className="panel nuqati-tracking-page">
-        <div className="nuqati-tracking-heading">
-          <div></div>
-          <div className="nuqati-live-refresh"><small>{liveSnapshotTime?(lang==='en'?`Last snapshot · ${liveSnapshotTime} (Saudi time)`:`آخر تحديث للبيانات · ${liveSnapshotTime} (بتوقيت السعودية)`):(lang==='en'?'Automatically refreshes every 30 seconds':'تحديث تلقائي كل ٣٠ ثانية')}</small><button type="button" className="primary" disabled={!reportCompany&&me.role==='super_admin'} onClick={()=>void fetchLiveSnapshot()}><RefreshCw size={15}/>{lang==='en'?'Refresh positions':'تحديث المواقع'}</button></div>
+      {tab==='live-tracking'&&<section className="panel nuqati-tracking-page nq-lt" dir={lang==='ar'?'rtl':'ltr'}>
+        <div className="nq-lt-top">
+          <div className="nq-lt-views" role="tablist" aria-label={lang==='en'?'Live Tracking views':'عروض التتبع المباشر'}>
+            <button type="button" role="tab" aria-selected={liveView==='map'} className={liveView==='map'?'is-active':''} onClick={()=>setLiveView('map')}>{lang==='en'?'Map':'الخريطة'}</button>
+            <button type="button" role="tab" aria-selected={liveView==='phones'} className={liveView==='phones'?'is-active':''} onClick={()=>setLiveView('phones')}>{lang==='en'?'Phones':'الهواتف'}</button>
+          </div>
+          <div className="nq-lt-fresh">
+            {liveUpdatedSeconds!==null&&<span className={'nq-lt-pulse '+(liveUpdatedSeconds>45?'is-late':'')} role="status"><i/>{lang==='en'?`Updated ${liveAgeText(liveUpdatedSeconds,lang)} ago`:`آخر تحديث قبل ${liveAgeText(liveUpdatedSeconds,lang)}`}</span>}
+            <button type="button" className="nq-icon-button nq-lt-refresh" disabled={!reportCompany&&me.role==='super_admin'} title={lang==='en'?'Refresh positions':'تحديث المواقع'} aria-label={lang==='en'?'Refresh positions':'تحديث المواقع'} onClick={()=>void fetchLiveSnapshot()}><RefreshCw size={16}/></button>
+          </div>
         </div>
         {liveError&&<div className="notice" role="alert">{liveError}</div>}
+        {liveView==='phones'&&<>
         {Boolean(activeCompanyId)&&<div className="nq-live-connection-panel">
           <div className="nq-live-connection-heading"><div><h3>{lang==='en'?'Driver connectivity & phone upload queues':'اتصال السائقين وقوائم الرفع في الهواتف'}<InfoTip lang={lang} text={lang==='en'?'Last seen is a server-confirmed heartbeat. Queued counts are the last values reported by the phone, not a live reading during an outage.':'آخر اتصال هو آخر إشارة مؤكدة من الخادم. أعداد الانتظار هي آخر قيم أرسلها الهاتف، وليست قراءة مباشرة أثناء الانقطاع.'}/></h3></div></div>
           <div className="table-wrap"><table><thead><tr>
@@ -1506,56 +1545,53 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
           })}</tbody></table></div>
           <InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'* Last reported before communication stopped. Actual phone queue may have grown. “Stale” does not mean the driver is parked or tracking has stopped.':'* آخر قيمة قبل انقطاع الاتصال، وقد تكون بيانات الهاتف المعلقة قد زادت. البيانات القديمة لا تعني توقف السيارة أو التتبع.'}/>
         </div>}
-        {liveSnapshot&&<>
-          <div className="nuqati-live-stats" aria-label={lang==='en'?'Vehicle motion summary':'ملخص حركة المركبات'}>
-            <article><span>{lang==='en'?'Fleet vehicles':'مركبات الأسطول'}</span><strong>{livePositions.length}</strong></article>
-            <article className="is-moving"><span><i className="nuqati-live-dot moving"/>{lang==='en'?'Moving now':'متحركة الآن'}</span><strong>{liveMovingCount}</strong></article>
-            <article className="is-stationary"><span><i className="nuqati-live-dot stationary"/>{lang==='en'?'Stationary now':'متوقفة الآن'}</span><strong>{liveStationaryCount}</strong></article>
-            <article><span><i className="nuqati-live-dot unknown"/>{lang==='en'?'Offline / uncertain':'غير متصلة / غير مؤكدة'}</span><strong>{liveUnknownCount}</strong></article>
-          </div>
-          <div className="nuqati-live-filterbar">
-            <div className="nuqati-live-filter-intro"><strong>{lang==='en'?'Filter by motion':'التصفية حسب الحركة'}</strong></div>
-            <div className="nuqati-live-motion-buttons" role="group" aria-label={lang==='en'?'Filter vehicle movement':'تصفية حركة المركبات'}>
-              <button type="button" className={'nuqati-live-motion-btn moving '+(liveMotionFilter==='moving'?'is-active':'')} aria-pressed={liveMotionFilter==='moving'} onClick={()=>chooseLiveMotion('moving')}><span className="nuqati-live-dot moving"/>{lang==='en'?'Moving':'متحركة'}<b>{liveMovingCount}</b></button>
-              <button type="button" className={'nuqati-live-motion-btn stationary '+(liveMotionFilter==='stationary'?'is-active':'')} aria-pressed={liveMotionFilter==='stationary'} onClick={()=>chooseLiveMotion('stationary')}><span className="nuqati-live-dot stationary"/>{lang==='en'?'Stationary':'متوقفة'}<b>{liveStationaryCount}</b></button>
-            </div>
-            <button type="button" className={'nuqati-live-clear '+(liveMotionFilter==='all'?'is-current':'')} onClick={()=>{setLiveMotionFilter('all');setLiveVehicleId(null);}} aria-pressed={liveMotionFilter==='all'}>{lang==='en'?'All statuses':'جميع الحالات'}</button>
-          </div>
-        </>}
-        <div className="nuqati-live-controls">
-          <label>{lang==='en'?'Jump to vehicle':'الانتقال إلى مركبة'}<select value={displayedLiveVehicleId??''} onChange={e=>setLiveVehicleId(e.target.value?Number(e.target.value):null)}><option value="">{lang==='en'?'View filtered fleet':'عرض الأسطول المحدد'}</option>{visibleLivePositions.map(p=><option key={p.vehicle_id} value={p.vehicle_id}>{p.plate} · {p.driver_name||'—'}</option>)}</select></label>
-          <div className="nuqati-live-layer-controls">
-            <label><input type="checkbox" checked={liveShowZones} onChange={e=>setLiveShowZones(e.target.checked)}/>{lang==='en'?'Geofences':'المناطق الجغرافية'}</label>
-            <label><input type="checkbox" checked={liveShowActive} onChange={e=>setLiveShowActive(e.target.checked)}/>{lang==='en'?'Active events':'الأحداث النشطة'}</label>
-            {['super_admin','company_admin','fleet_manager'].includes(me.role)&&<label><input type="checkbox" checked={liveShowPassive} onChange={e=>setLiveShowPassive(e.target.checked)}/>{lang==='en'?'Reference events':'أحداث مرجعية'}</label>}
-          </div>
-        </div>
-        {liveSnapshot?<div className="nuqati-tracking-workspace" dir={lang==='ar'?'rtl':'ltr'}>
-          <aside className="nuqati-map-side nuqati-live-sidebar">
-            <div className="nuqati-live-sidebar-head"><div><h3>{lang==='en'?'Vehicles':'المركبات'}</h3></div><span className="nuqati-live-visible-count">{visibleLivePositions.length} / {livePositions.length}</span></div>
-            <div className="nuqati-live-search"><Search size={17}/><input aria-label={lang==='en'?'Search vehicles by plate or driver':'البحث عن مركبة باللوحة أو السائق'} placeholder={lang==='en'?'Search plate or driver':'ابحث باللوحة أو السائق'} value={fleetVehicleSearch} onChange={e=>setFleetVehicleSearch(e.target.value)}/>{fleetVehicleSearch&&<button type="button" aria-label={lang==='en'?'Clear search':'مسح البحث'} onClick={()=>setFleetVehicleSearch('')}><X size={15}/></button>}</div>
-            <div className="nuqati-live-sidebar-caption"><span>{lang==='en'?`${visibleLivePositions.length} matching vehicles`:`${visibleLivePositions.length} مركبة مطابقة`}</span><button type="button" onClick={clearLiveFilters}>{lang==='en'?'Reset filters':'إعادة التصفية'}</button></div>
-            <div className="nuqati-side-scroll" aria-label={lang==='en'?'Vehicle list sorted by latest update':'قائمة المركبات مرتبة حسب آخر تحديث'}>
-              {visibleLivePositions.map(p=><div key={p.vehicle_id} className={'nuqati-side-item nuqati-live-vehicle-card '+(displayedLiveVehicleId===p.vehicle_id?'selected':'')}><button type="button" className="nq-live-card-select" aria-pressed={displayedLiveVehicleId===p.vehicle_id} onClick={()=>setLiveVehicleId(p.vehicle_id)}>
-                <div className="nuqati-live-card-top"><strong dir="auto">{p.plate}{p.vehicle_class&&<span className={'nq-vclass nq-vclass-'+String(p.vehicle_class).toLowerCase()} style={{marginInlineStart:6}}>{p.vehicle_class}</span>}</strong><span className={'nuqati-live-state '+(p.state==='moving'?'moving':p.state==='stationary'?'stationary':'unknown')}><i className={'nuqati-live-dot '+(p.state==='moving'?'moving':p.state==='stationary'?'stationary':'unknown')}/>{p.state==='moving'?(lang==='en'?'Moving':'متحركة'):p.state==='stationary'?(lang==='en'?'Stationary':'متوقفة'):(lang==='en'?'Offline / uncertain':'غير متصلة / غير مؤكدة')}</span></div>
-                <span className="nuqati-live-driver" dir="auto">{p.driver_name||(lang==='en'?'Unassigned driver':'لا يوجد سائق معين')}</span>
-                <div className="nuqati-live-card-metrics"><span><Gauge size={14}/><b>{p.speed_kmh==null?'—':Number(p.speed_kmh).toFixed(1)}</b> {lang==='en'?'km/h':'كم/س'}</span><span className="nq-last-position"><Clock3 size={14}/><span><b>{lang==='en'?'Last GPS':'آخر موقع'}</b> {p.recorded_at?new Date(p.recorded_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh',year:'numeric',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):(lang==='en'?'Not reported':'غير متوفر')}</span></span></div>
-                {(p.geofences||[]).some(z=>z.status==='inside')&&<span className="nuqati-live-card-geofence"><MapPin size={12}/>{p.geofences.filter(z=>z.status==='inside').map(z=>z.name).join(', ')}</span>}
-              </button>
-               {['super_admin','company_admin','fleet_manager'].includes(me.role)&&<div className="nq-live-card-actions"><div className="nq-live-card-action-row"><button type="button" onClick={()=>void requestNewLivePosition(p.vehicle_id)}><RefreshCw size={13}/>{lang==='en'?'Request position':'طلب الموقع'}</button></div></div>}
-              </div>)}
-              {visibleLivePositions.length===0&&<div className="nuqati-live-no-results"><Search size={24}/><strong>{lang==='en'?'No matching vehicles':'لا توجد مركبات مطابقة'}</strong><p>{lang==='en'?'Try another motion status or clear your search.':'اختر حالة حركة أخرى أو امسح البحث.'}</p><button type="button" className="refresh" onClick={clearLiveFilters}>{lang==='en'?'Show all vehicles':'عرض جميع المركبات'}</button></div>}
-            </div>
-          </aside>
-          <div className="nuqati-fleet-map-center">
-            <div className="nuqati-live-map-heading"><div><strong><MapPin size={16}/>{lang==='en'?'Fleet location map':'خريطة مواقع الأسطول'}</strong><small>{selectedLivePosition?(lang==='en'?`Focused on ${selectedLivePosition.plate}`:`التركيز على ${selectedLivePosition.plate}`):(lang==='en'?`Displaying ${visibleLivePositions.length} vehicles`:`عرض ${visibleLivePositions.length} مركبة`)}</small></div>{displayedLiveVehicleId!==null&&<button type="button" className="refresh" onClick={()=>setLiveVehicleId(null)}>{lang==='en'?'Back to fleet':'العودة للأسطول'}</button>}</div>
-            {visibleLivePositions.length>0?<FleetPositionMap lang={lang} positions={visibleLivePositions} zones={liveSnapshot.zones||[]} events={liveSnapshot.events||[]} selectedVehicleId={displayedLiveVehicleId} showZones={liveShowZones} showActive={liveShowActive} showPassive={liveShowPassive} limitEventsToPositions={liveMotionFilter!=='all'||Boolean(fleetVehicleSearch.trim())}/>:<div className="nuqati-live-map-empty"><MapPin size={34}/><strong>{lang==='en'?'No vehicles to display':'لا توجد مركبات للعرض'}</strong><p>{lang==='en'?'Change your filters to see vehicle locations.':'غيّر معايير التصفية لعرض مواقع المركبات.'}</p></div>}
-            <InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'Locations reflect the last reported GPS fix, not guaranteed current positions. Grey status means stale, private or uncertain GPS.':'المواقع هي آخر قراءات GPS وليست بالضرورة المواقع الحالية. الحالة الرمادية تعني معلومات قديمة أو خاصة أو غير مؤكدة.'}/>
-          </div>
-        </div>:<div className="empty">{lang==='en'?'Choose a company to load vehicle positions.':'اختر شركة لعرض مواقع المركبات.'}</div>}
-         {liveRequestMessage&&<div className="nq-live-action-feedback" role="status"><p>{liveRequestMessage}</p></div>}
+        {!activeCompanyId&&<div className="empty">{lang==='en'?'Choose a company to see its phones.':'اختر شركة لعرض هواتفها.'}</div>}
         {['super_admin','company_admin'].includes(me.role)&&<details className="nuqati-live-active-settings"><summary>{lang==='en'?'Configure active event types':'إعداد الأحداث النشطة'}</summary><div>{eventKinds.map(kind=><label key={kind}><input type="checkbox" checked={liveActiveKinds.includes(kind)} onChange={e=>setLiveActiveKinds(prev=>e.target.checked?[...prev,kind]:prev.filter(k=>k!==kind))}/>{kind.replaceAll('_',' ')}</label>)}</div><button type="button" className="primary" onClick={()=>void saveLiveEventKinds()}>{lang==='en'?'Save active events':'حفظ الأحداث النشطة'}</button></details>}
-        <InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'Vehicle status uses valid GPS from the last 5 minutes: moving ≥5 km/h, stationary ≤2 km/h. Other readings are uncertain or offline. Active event layers can be configured independently of historical records.':'تعتمد حالة المركبة على GPS صالح خلال آخر ٥ دقائق: متحركة بسرعة ٥ كم/س فأكثر ومتوقفة بسرعة ٢ كم/س فأقل. القراءات الأخرى غير مؤكدة أو غير متصلة. يمكن ضبط طبقات الأحداث بمعزل عن السجل التاريخي.'}/>
+        </>}
+        {liveView==='map'&&(liveSnapshot?<div className={'nq-lt-stage '+(liveListFolded?'is-folded':'')}>
+          <aside className="nq-lt-list" aria-label={lang==='en'?'Vehicles':'المركبات'}>
+            <div className="nq-lt-chips" role="group" aria-label={lang==='en'?'Filter by status':'التصفية حسب الحالة'}>
+              {([['all',lang==='en'?'All':'الكل',livePositions.length,''],['moving',lang==='en'?'Moving':'متحركة',liveMovingCount,'moving'],['stationary',lang==='en'?'Stopped':'متوقفة',liveStationaryCount,'stationary'],['offline',lang==='en'?'Offline':'غير متصلة',liveUnknownCount,'unknown']] as [LiveMotionFilter,string,number,string][]).map(([id,text,count,dot])=>
+                <button key={id} type="button" className={'nq-lt-chip '+(liveMotionFilter===id?'is-active':'')} aria-pressed={liveMotionFilter===id} onClick={()=>{if(id==='all'){setLiveMotionFilter('all');setLiveVehicleId(null);}else chooseLiveMotion(id);}}>{dot&&<i className={'nuqati-live-dot '+dot}/>}<span>{text}</span><b>{count}</b></button>)}
+            </div>
+            <div className="nq-lt-find">
+              <div className="nq-lt-search"><Search size={15}/><input aria-label={lang==='en'?'Search vehicles by plate or driver':'البحث عن مركبة باللوحة أو السائق'} placeholder={lang==='en'?'Plate or driver':'اللوحة أو السائق'} value={fleetVehicleSearch} onChange={e=>setFleetVehicleSearch(e.target.value)}/>{fleetVehicleSearch&&<button type="button" aria-label={lang==='en'?'Clear search':'مسح البحث'} onClick={()=>setFleetVehicleSearch('')}><X size={14}/></button>}</div>
+              <select className="nq-lt-sort" aria-label={lang==='en'?'Sort vehicles':'ترتيب المركبات'} value={liveSort} onChange={e=>setLiveSort(e.target.value as LiveSort)}>
+                <option value="moving">{lang==='en'?'Moving first':'المتحركة أولاً'}</option><option value="recent">{lang==='en'?'Last update':'آخر تحديث'}</option><option value="plate">{lang==='en'?'Plate':'اللوحة'}</option>
+              </select>
+            </div>
+            <div className="nq-lt-rows">
+              {visibleLivePositions.map(p=>{
+                const kind=p.state==='moving'?'moving':p.state==='stationary'?'stationary':'unknown';
+                const inside=(p.geofences||[]).filter(z=>z.status==='inside').map(z=>z.name).join(', ');
+                const alerts=p.driver_id!==null?(liveEventCounts.get(p.driver_id)||0):0;
+                return <div key={p.vehicle_id} className={'nq-lt-row is-'+kind+(displayedLiveVehicleId===p.vehicle_id?' is-selected':'')}>
+                  <button type="button" className="nq-lt-row-main" aria-pressed={displayedLiveVehicleId===p.vehicle_id} onClick={()=>setLiveVehicleId(displayedLiveVehicleId===p.vehicle_id?null:p.vehicle_id)}>
+                    <i className={'nuqati-live-dot '+kind} title={kind==='moving'?(lang==='en'?'Moving':'متحركة'):kind==='stationary'?(lang==='en'?'Stopped':'متوقفة'):(lang==='en'?'Offline / uncertain':'غير متصلة / غير مؤكدة')}/>
+                    <span className="nq-lt-row-text">
+                      <span className="nq-lt-row-line"><strong dir="auto">{p.plate}</strong>{p.vehicle_class&&<span className={'nq-vclass nq-vclass-'+String(p.vehicle_class).toLowerCase()}>{p.vehicle_class}</span>}{alerts>0&&<span className="nq-lt-alert" title={lang==='en'?`${alerts} active event(s) in the last 30 minutes`:`${alerts} حدث نشط خلال آخر ٣٠ دقيقة`}>{alerts}</span>}<span className="nq-lt-speed">{kind==='unknown'||p.speed_kmh==null?'—':<><b>{Math.round(Number(p.speed_kmh))}</b> {lang==='en'?'km/h':'كم/س'}</>}</span></span>
+                      <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{p.driver_name||(lang==='en'?'No driver':'لا يوجد سائق')}{inside&&<> · <MapPin size={11}/>{inside}</>}</span><span className="nq-lt-age" title={p.recorded_at?new Date(p.recorded_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh'}):''}>{p.state==='privacy'?(lang==='en'?'Private':'خاص'):liveAgeText(p.age_seconds,lang)}</span></span>
+                    </span>
+                  </button>
+                  {['super_admin','company_admin','fleet_manager'].includes(me.role)&&<button type="button" className="nq-lt-ask" title={lang==='en'?'Request position':'طلب الموقع'} aria-label={lang==='en'?`Request position of ${p.plate}`:`طلب موقع ${p.plate}`} onClick={()=>void requestNewLivePosition(p.vehicle_id)}><RefreshCw size={13}/></button>}
+                </div>;})}
+              {visibleLivePositions.length===0&&<div className="nq-lt-none"><Search size={22}/><strong>{lang==='en'?'No matching vehicles':'لا توجد مركبات مطابقة'}</strong><button type="button" className="refresh" onClick={clearLiveFilters}>{lang==='en'?'Reset filters':'إعادة التصفية'}</button></div>}
+            </div>
+            {liveRequestMessage&&<div className="nq-lt-feedback" role="status">{liveRequestMessage}</div>}
+          </aside>
+          <div className="nq-lt-map">
+            <button type="button" className="nq-lt-fold" aria-expanded={!liveListFolded} title={liveListFolded?(lang==='en'?'Show the vehicle list':'إظهار قائمة المركبات'):(lang==='en'?'Hide the vehicle list':'إخفاء قائمة المركبات')} aria-label={liveListFolded?(lang==='en'?'Show the vehicle list':'إظهار قائمة المركبات'):(lang==='en'?'Hide the vehicle list':'إخفاء قائمة المركبات')} onClick={()=>setLiveListFolded(v=>!v)}>{liveListFolded?'›':'‹'}</button>
+            <details className="nq-lt-layers"><summary>{lang==='en'?'Layers':'الطبقات'}</summary><div>
+              <label><input type="checkbox" checked={liveShowZones} onChange={e=>setLiveShowZones(e.target.checked)}/>{lang==='en'?'Geofences':'المناطق الجغرافية'}</label>
+              <label><input type="checkbox" checked={liveShowActive} onChange={e=>setLiveShowActive(e.target.checked)}/>{lang==='en'?'Active events':'الأحداث النشطة'}</label>
+              {['super_admin','company_admin','fleet_manager'].includes(me.role)&&<label><input type="checkbox" checked={liveShowPassive} onChange={e=>setLiveShowPassive(e.target.checked)}/>{lang==='en'?'Reference events':'أحداث مرجعية'}</label>}
+            </div></details>
+            <LiveFleetMap lang={lang} positions={visibleLivePositions} zones={liveSnapshot.zones||[]} events={liveSnapshot.events||[]} selectedVehicleId={displayedLiveVehicleId} showZones={liveShowZones} showActive={liveShowActive} showPassive={liveShowPassive} limitEventsToPositions={liveMotionFilter!=='all'||Boolean(fleetVehicleSearch.trim())} fitKey={`${reportCompany}|${liveMotionFilter}`} onSelect={id=>setLiveVehicleId(id)}/>
+            <div className="nq-lt-about">
+              <InfoTip lang={lang} text={lang==='en'?'Locations reflect the last reported GPS fix, not guaranteed current positions. Grey status means stale, private or uncertain GPS. Vehicle status uses valid GPS from the last 5 minutes: moving ≥5 km/h, stationary ≤2 km/h. Other readings are uncertain or offline. Active event layers can be configured independently of historical records.':'المواقع هي آخر قراءات GPS وليست بالضرورة المواقع الحالية. الحالة الرمادية تعني معلومات قديمة أو خاصة أو غير مؤكدة. تعتمد حالة المركبة على GPS صالح خلال آخر ٥ دقائق: متحركة بسرعة ٥ كم/س فأكثر ومتوقفة بسرعة ٢ كم/س فأقل. القراءات الأخرى غير مؤكدة أو غير متصلة. يمكن ضبط طبقات الأحداث بمعزل عن السجل التاريخي.'}/>
+            </div>
+          </div>
+        </div>:<div className="empty">{lang==='en'?'Choose a company to load vehicle positions.':'اختر شركة لعرض مواقع المركبات.'}</div>)}
       </section>}
       {tab==='historical-tracking'&&<section className="panel nuqati-trips-page nuqati-history-page">
         <header className="nuqati-history-hero">

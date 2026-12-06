@@ -1,0 +1,72 @@
+/* Live Tracking, map first (December 2026): a full-height map with a slim vehicle list that folds away. Loaded last; every rule sits
+   under .nq-lt so nothing else on the dashboard changes. Colours are the ones nuqati-system.css names. */
+.nq-reference-layout.nq-shell .nq-lt{display:flex;flex-direction:column;gap:10px;padding:12px}
+.nq-lt .nq-lt-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.nq-lt .nq-lt-views{display:inline-flex;padding:3px;border-radius:999px;background:var(--nq-s-deep,#101c27);border:1px solid var(--nq-s-line,#2e4150)}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-views button{min-height:32px;height:32px;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--nq-s-muted,#9fb4c2);font-weight:700;font-size:13px;cursor:pointer;box-shadow:none}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-views button.is-active{background:var(--nq-s-lime,#a5d84c);color:#10283d}
+.nq-lt .nq-lt-fresh{display:flex;align-items:center;gap:10px}
+.nq-lt .nq-lt-pulse{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--nq-s-muted,#9fb4c2);font-variant-numeric:tabular-nums}
+.nq-lt .nq-lt-pulse i{width:8px;height:8px;border-radius:50%;background:#22a565;box-shadow:0 0 0 0 #22a56580;animation:nq-lt-beat 2s infinite}
+.nq-lt .nq-lt-pulse.is-late i{background:#f0a63a;animation:none}
+@keyframes nq-lt-beat{0%{box-shadow:0 0 0 0 #22a56580}70%{box-shadow:0 0 0 7px #22a56500}100%{box-shadow:0 0 0 0 #22a56500}}
+@media (prefers-reduced-motion:reduce){.nq-lt .nq-lt-pulse i{animation:none}}
+
+.nq-lt .nq-lt-stage{display:flex;gap:10px;height:calc(100vh - 178px);min-height:480px}
+.nq-lt .nq-lt-list{flex:0 0 318px;width:318px;display:flex;flex-direction:column;gap:8px;min-height:0;padding:10px;border-radius:14px;background:var(--nq-s-raised,#20313d);border:1px solid var(--nq-s-line-soft,#263745)}
+.nq-lt .nq-lt-stage.is-folded .nq-lt-list{display:none}
+.nq-lt .nq-lt-map{position:relative;flex:1 1 auto;min-width:0;border-radius:14px;overflow:hidden;border:1px solid var(--nq-s-line,#2e4150);background:#e5e7eb}
+.nq-lt .nq-lt-map-frame{display:block;width:100%;height:100%;border:0}
+
+.nq-lt .nq-lt-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:0;height:auto;padding:7px 2px 6px;border-radius:10px;border:1px solid var(--nq-s-line,#2e4150);background:var(--nq-s-card,#19242f);color:var(--nq-s-muted,#9fb4c2);font-size:11px;font-weight:650;cursor:pointer;position:relative;box-shadow:none}
+.nq-lt .nq-lt-chip b{order:-1;font-size:17px;line-height:1.1;color:var(--nq-s-text,#eef6fa);font-variant-numeric:tabular-nums}
+.nq-lt .nq-lt-chip .nuqati-live-dot{position:absolute;top:7px;inset-inline-start:7px;width:7px;height:7px;box-shadow:none}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-chip.is-active{border-color:var(--nq-s-lime,#a5d84c);background:#a5d84c1c;color:var(--nq-s-text,#eef6fa)}
+
+.nq-lt .nq-lt-find{display:flex;gap:6px}
+.nq-lt .nq-lt-search{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;height:36px;padding:0 9px;border-radius:10px;border:1px solid var(--nq-s-line,#2e4150);background:var(--nq-s-deep,#101c27);color:var(--nq-s-muted,#9fb4c2)}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-search input{flex:1 1 auto;min-width:0;width:auto;height:auto;min-height:0;padding:0!important;border:0!important;border-radius:0;background:transparent!important;color:var(--nq-s-text,#eef6fa);font-size:13px;outline:none;box-shadow:none!important}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-search button{min-height:0;height:auto;padding:2px;border:0;background:transparent;color:inherit;cursor:pointer;display:flex}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-sort{flex:0 0 auto;width:auto;max-width:124px;height:36px;min-height:36px;padding:0 8px;border-radius:10px;font-size:12px}
+
+.nq-lt .nq-lt-rows{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-inline-end:-4px;padding-inline-end:4px}
+.nq-lt .nq-lt-row{display:flex;align-items:stretch;border-radius:10px;border:1px solid transparent;background:var(--nq-s-card,#19242f)}
+.nq-lt .nq-lt-row:hover{border-color:var(--nq-s-line,#2e4150)}
+.nq-lt .nq-lt-row.is-selected{border-color:var(--nq-s-lime,#a5d84c);background:#a5d84c14}
+.nq-lt .nq-lt-row.is-unknown .nq-lt-row-text{opacity:.72}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-row-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:9px;min-height:0;height:auto;padding:8px 9px;border:0;background:transparent;color:inherit;text-align:start;cursor:pointer;font:inherit;box-shadow:none}
+.nq-lt .nq-lt-row-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nq-lt .nq-lt-row-line{display:flex;align-items:center;gap:6px;min-width:0}
+.nq-lt .nq-lt-row-line strong{font-size:13.5px;color:var(--nq-s-text,#eef6fa);white-space:nowrap}
+.nq-lt .nq-lt-speed{margin-inline-start:auto;font-size:12px;color:var(--nq-s-muted,#9fb4c2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.nq-lt .nq-lt-speed b{font-size:14px;color:var(--nq-s-text,#eef6fa)}
+.nq-lt .nq-lt-row.is-moving .nq-lt-speed b{color:var(--nq-s-lime-bright,#c6f275)}
+.nq-lt .nq-lt-row-sub{font-size:11.5px;color:var(--nq-s-muted,#9fb4c2)}
+.nq-lt .nq-lt-row-sub>span:first-child{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nq-lt .nq-lt-row-sub svg{vertical-align:-1px;margin-inline-end:2px}
+.nq-lt .nq-lt-age{flex:0 0 auto;font-variant-numeric:tabular-nums}
+.nq-lt .nq-lt-alert{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#e65d50;color:#fff;font-size:10.5px;font-weight:700}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-ask{flex:0 0 auto;width:30px;min-height:0;height:auto;padding:0;border:0;border-inline-start:1px solid var(--nq-s-line-soft,#263745);border-radius:0;background:transparent;color:var(--nq-s-muted,#9fb4c2);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:none}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-ask:hover{color:var(--nq-s-lime,#a5d84c)}
+.nq-lt .nq-lt-none{display:flex;flex-direction:column;align-items:center;gap:8px;padding:26px 10px;color:var(--nq-s-muted,#9fb4c2);text-align:center}
+.nq-lt .nq-lt-feedback{font-size:12px;padding:7px 9px;border-radius:9px;background:var(--nq-s-deep,#101c27);color:var(--nq-s-text,#eef6fa)}
+
+/* on the map: fold button, layers, notes */
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-fold{position:absolute;z-index:5;top:50%;inset-inline-start:0;transform:translateY(-50%);width:20px;min-height:0;height:54px;padding:0;border:1px solid #0002;border-inline-start:0;border-radius:0 9px 9px 0;background:#fff;color:#10283d;font-size:17px;line-height:1;cursor:pointer;box-shadow:1px 1px 5px #0003}
+[dir="rtl"] .nq-reference-layout.nq-shell .nq-lt .nq-lt-fold,.nq-reference-layout.nq-shell .nq-lt[dir="rtl"] .nq-lt-fold{border-radius:9px 0 0 9px;transform:translateY(-50%) scaleX(-1)}
+.nq-lt .nq-lt-layers{position:absolute;z-index:5;top:10px;inset-inline-end:10px;border-radius:9px;background:#fff;color:#10283d;box-shadow:0 1px 5px #0004;font-size:12.5px}
+.nq-lt .nq-lt-layers summary{list-style:none;cursor:pointer;padding:7px 12px;font-weight:700}
+.nq-lt .nq-lt-layers summary::-webkit-details-marker{display:none}
+.nq-lt .nq-lt-layers>div{display:flex;flex-direction:column;gap:6px;padding:2px 12px 10px}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-layers label{display:flex;flex-direction:row;align-items:center;gap:7px;color:#10283d;font-size:12.5px;font-weight:500;white-space:nowrap}
+.nq-reference-layout.nq-shell .nq-lt .nq-lt-layers input{width:auto;height:auto;min-height:0;margin:0}
+.nq-lt .nq-lt-about{position:absolute;z-index:5;bottom:22px;inset-inline-start:10px;display:flex;padding:2px;border-radius:50%;background:#10283d;box-shadow:0 1px 5px #0004}
+
+@media (max-width:860px){
+  .nq-lt .nq-lt-stage{flex-direction:column-reverse;height:auto}
+  .nq-lt .nq-lt-map{height:58vh;min-height:340px;flex:0 0 auto}
+  .nq-lt .nq-lt-list{flex:0 0 auto;width:auto;max-height:60vh}
+  .nq-reference-layout.nq-shell .nq-lt .nq-lt-fold{display:none}
+  .nq-lt .nq-lt-stage.is-folded .nq-lt-list{display:flex}
+}
