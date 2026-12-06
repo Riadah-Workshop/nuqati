@@ -48,6 +48,7 @@ app.include_router(handover_router)
 # The alert is based on missed authenticated heartbeats, not inferred VPN status.
 from .connectivity_alerts import install_connection_monitor
 install_connection_monitor(app)
+from .features import impersonation  # noqa: F401  (a Super Admin signs in as a company's user, recorded)
 from .features import passenger_accounts  # noqa: F401  (passenger accounts: boarding, attendance sheet, SOS)
 from .features import connection_alerts  # noqa: F401  (unreachable-driver alerts)
 from .features import security_audit_log  # noqa: F401  (read access to the security audit trail)
