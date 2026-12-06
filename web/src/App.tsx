@@ -87,11 +87,10 @@ function OrganizedPageHeader({lang,titleEn,titleAr,sections,active,onChange}:{
  sections:OrganizedPageSection[];active:string;onChange:(section:string)=>void;
 }){
  return <header className="nq-privacy-header nq-organized-header" dir={lang==='ar'?'rtl':'ltr'}>
-   <h2>{lang==='en'?titleEn:titleAr}</h2>
    <nav className="nq-privacy-nav" aria-label={lang==='en'?`${titleEn} sections`:`أقسام ${titleAr}`}>
     {sections.map((section,index)=><button key={section.id} type="button" className={active===section.id?'is-active':''}
        aria-pressed={active===section.id} onClick={()=>onChange(section.id)}>
-      <span>{String(index+1).padStart(2,'0')}</span><strong>{lang==='en'?section.en:section.ar}</strong>
+      <strong>{lang==='en'?section.en:section.ar}</strong>
     </button>)}
    </nav>
  </header>;
@@ -1283,7 +1282,7 @@ export default function App() {
       </section>)}
       {tab==='safety'&&<GeofenceVisits companyId={phase4Cid} lang={lang} request={request}/>}
       {tab==='safety'&&<section className="panel nuqati-geo-page">
-        <div className="panel-heading"><div><h2>{lang==='en'?'Geofence Location':'مواقع المناطق الجغرافية'}</h2></div><button className="refresh" type="button" onClick={loadPhase4}>{lang==='en'?'Refresh':'تحديث'}</button></div>
+        <div className="panel-heading"><div></div><button className="refresh" type="button" onClick={loadPhase4}>{lang==='en'?'Refresh':'تحديث'}</button></div>
         {me.role==='super_admin'&&<div className="nuqati-geo-company"></div>}
         {phase4Cid?<>
           <div className="nuqati-geo-workspace" dir={lang==='ar'?'rtl':'ltr'}>
@@ -1321,7 +1320,7 @@ export default function App() {
         </section>}
       </>}
       {tab==='privacy-audit'&&<div className="nq-privacy-header" dir={lang==='ar'?'rtl':'ltr'}>
-        <h2>{lang==='en'?'Privacy & Device Audit':'تدقيق الخصوصية والأجهزة'}</h2>
+        
         
         <nav className="nq-privacy-nav" aria-label={lang==='en'?'Privacy audit sections':'أقسام تدقيق الخصوصية'}>
           {([['requests','01',lang==='en'?'Privacy approvals':'موافقات الخصوصية'],['lifecycle','02',lang==='en'?'Device & access events':'أحداث الجهاز والدخول'],['tracking','03',lang==='en'?'Tracking heartbeat':'حالة التتبع'],['mode','04',lang==='en'?'Privacy changes':'تغييرات الخصوصية'],['notifications','05',lang==='en'?'Notifications':'الإشعارات'],['camera','06',lang==='en'?'Camera observations':'ملاحظات الكاميرا']] as const).map(([id,num,name])=><button key={id} type="button" aria-pressed={privacySection===id} className={privacySection===id?'is-active':''} onClick={()=>setPrivacySection(id)}><span>{num}</span><strong>{name}</strong></button>)}
@@ -1361,7 +1360,7 @@ export default function App() {
         <div className="tip">{lang==='en'?'Audit entries record privacy selection only. No private-trip GPS positions are stored in this audit.':'يسجل هذا السجل اختيار وضع الخصوصية فقط ولا يخزن مواقع GPS للرحلات الخاصة.'}</div>
       </section>}
       {tab==='configuration'&&<section className="panel nq-config" dir={lang==='ar'?'rtl':'ltr'}>
-        <div className="nq-config-header"><div><h2>{lang==='en'?'Safety & Event Configuration':'إعدادات السلامة والأحداث'}</h2></div><div className="nq-config-actions"><button type="button" className="refresh" disabled={!configCid} onClick={()=>void loadConfiguration()}><RefreshCw size={16}/>{lang==='en'?'Reload settings':'إعادة تحميل الإعدادات'}</button></div></div>
+        <div className="nq-config-header"><div></div><div className="nq-config-actions"><button type="button" className="refresh" disabled={!configCid} onClick={()=>void loadConfiguration()}><RefreshCw size={16}/>{lang==='en'?'Reload settings':'إعادة تحميل الإعدادات'}</button></div></div>
         <div className="nq-config-company"><strong>{lang==='en'?'Your company settings':'إعدادات شركتك'}<InfoTip lang={lang} text={lang==='en'?'Changes apply only to the selected company. Driver apps receive policies during synchronization.':'تُطبق التغييرات على الشركة المختارة فقط، وتصل لتطبيقات السائقين عند المزامنة.'}/></strong></div>
         {configCid?<><nav className="nq-config-nav" aria-label={lang==='en'?'Configuration sections':'أقسام الإعدادات'}>{([['cfg-thresholds','01',lang==='en'?'Event thresholds':'حدود الأحداث'],['cfg-scoring','02',lang==='en'?'Driver scoring':'تقييم السائقين'],['cfg-detection','03',lang==='en'?'Detection & GPS':'الاكتشاف وGPS'],['cfg-risk','04',lang==='en'?'Risk levels':'مستويات المخاطر'],['cfg-delivery','05',lang==='en'?'Delivery status':'حالة الاستلام']] as const).map(([id,n,title])=><button type="button" key={id} className={configSection===id?'nq-config-active':''} onClick={()=>setConfigSection(configSection===id?'':id)} aria-pressed={configSection===id}><span>{n}</span>{title}</button>)}</nav>
         {!configSection&&<div className="nq-selection-empty">{lang==='en'?'Choose a configuration category above. Only that section will open.':'اختر قسم الإعدادات من الأعلى، وسيُعرض القسم المختار فقط.'}</div>}
@@ -1470,7 +1469,7 @@ export default function App() {
       </ReportSuite>}
       {tab==='live-tracking'&&<section className="panel nuqati-tracking-page">
         <div className="nuqati-tracking-heading">
-          <div><h2>{lang==='en'?'Live Tracking':'التتبع المباشر'}</h2></div>
+          <div></div>
           <div className="nuqati-live-refresh"><small>{liveSnapshotTime?(lang==='en'?`Last snapshot · ${liveSnapshotTime} (Saudi time)`:`آخر تحديث للبيانات · ${liveSnapshotTime} (بتوقيت السعودية)`):(lang==='en'?'Automatically refreshes every 30 seconds':'تحديث تلقائي كل ٣٠ ثانية')}</small><button type="button" className="primary" disabled={!reportCompany&&me.role==='super_admin'} onClick={()=>void fetchLiveSnapshot()}><RefreshCw size={15}/>{lang==='en'?'Refresh positions':'تحديث المواقع'}</button></div>
         </div>
         {liveError&&<div className="notice" role="alert">{liveError}</div>}
@@ -1539,7 +1538,7 @@ export default function App() {
       {tab==='historical-tracking'&&<section className="panel nuqati-trips-page nuqati-history-page">
         <header className="nuqati-history-hero">
           <div className="nuqati-history-hero-title">
-            <h2>{lang==='en'?'Historical Tracking':'التتبع التاريخي'}</h2>
+            
             
           </div>
           <div className="nuqati-history-hero-actions">
