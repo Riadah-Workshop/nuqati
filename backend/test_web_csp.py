@@ -39,7 +39,7 @@ def test_nothing_in_the_web_app_loads_from_unpkg():
 
 
 def test_both_map_frames_use_the_inline_library_and_ci_renders_them():
-    for name in ("FleetPositionMap.tsx", "TripLiveMap.tsx"):
+    for name in ("FleetPositionMap.tsx", "TripLiveMap.tsx", "LiveFleetMap.tsx"):
         text = (WEB / "src" / name).read_text(encoding="utf-8")
         assert "${leafletStyleTag}" in text and "${leafletScriptTag}" in text, name
         assert "<script src=" not in text and "<link rel=\"stylesheet\"" not in text, f"{name} loads a resource from outside the frame"

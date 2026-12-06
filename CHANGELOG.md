@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: Live Tracking is map first (dashboard)
+
+Asked for: redesign Live Tracking after the leading tracking platforms (proposal items 1 to 4, `claude/nuqati-live-tracking-redesign-proposal.md`).
+
+- **Map first.** The map fills the height of the page. Beside it a slim vehicle list that folds away with one click. The table "Driver connectivity & phone upload queues" and "Configure active event types" moved to a **Phones** view of the same page.
+- **Counts are the filters.** All / Moving / Stopped / Offline replace the four tiles, the motion bar and the "Jump to vehicle" list. One search box, one sort (moving first, last update, plate).
+- **Vehicle rows** show status, plate, class, speed, driver, geofence and how old the position is ("12 s", "4 min"). A red number marks a driver with active events in the last 30 minutes. A click selects the vehicle on the map; a click on a map marker selects the row.
+- **Markers:** a moving vehicle is an arrow pointing where it is going, a stopped one an amber dot, offline grey. Plates appear when zoomed in. Zoomed out, vehicles on top of each other become one bubble with their number (and how many are moving); a click opens it.
+- **The map stays alive.** It is created once and only told what changed: zoom and position are kept, popups stay open, vehicles glide to the new position. Before, the whole map was rebuilt at every refresh.
+- **Refresh every 10 s** (20 s for more than 60 vehicles; it was 30 s), paused while the browser tab is hidden. A small "Updated 4 s ago" light replaces the large button; the round button refreshes now.
+- New: `web/src/LiveFleetMap.tsx`, `web/src/live-tracking.css`. Tests: `backend/test_web_live_tracking_contract.py`; CI opens the new map frame in Chrome (2 vehicles, geofences, events, a bubble of two).
+
+To know: the direction arrow is worked out from two positions in a row, so a moving vehicle is a green dot until its second update. "Time in this status" is not shown: the server does not record it yet; the row shows the age of the position instead.
+
 ### Added: the phone's motion sensors as a second witness for harsh events (off by default)
 
 Asked for: reduce false triggers (review item 7).

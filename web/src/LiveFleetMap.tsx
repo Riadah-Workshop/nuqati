@@ -1,0 +1,171 @@
+// The Live Tracking map (December 2026). Unlike FleetPositionMap, whose frame is rebuilt from scratch for every refresh, this frame is
+// created once and then only told what changed (postMessage): the zoom and the place the user is looking at are kept, vehicles glide
+// to their new position, a moving vehicle is an arrow that points where it is going, and vehicles close together become one counted
+// bubble when zoomed out. The frame is the same kind of sandboxed `srcDoc` iframe with Leaflet inline (see leafletInline.ts).
+import { useEffect, useMemo, useRef } from 'react';
+import { leafletScriptTag, leafletStyleTag } from './leafletInline';
+
+type Zone = {id:string;name:string;latitude:number;longitude:number;radius_m:number;mode:string;vehicle_ids?:number[]|null;speed_limit_kmh?:number|null;shape?:string;polygon_points?:number[][]|null};
+type Area = {id:string;name:string;status:string;speed_limit_kmh?:number|null};
+type Position = {vehicle_id:number;plate:string;driver_name:string|null;driver_id:number|null;latitude:number|null;longitude:number|null;recorded_at:string|null;speed_kmh:number|null;accuracy_m?:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:Area[]};
+type Event = {id:number;driver_id:number;type:string;latitude:number;longitude:number;recorded_at:string;value:number;layer:'active'|'passive'};
+
+export type LiveMapPayload = {type:'nq-live';positions:Position[];zones:Zone[];events:Event[];selectedId:number|null;fitKey:string};
+
+type MapProps = {positions:Position[];lang:'en'|'ar';zones?:Zone[];events?:Event[];selectedVehicleId?:number|null;showActive?:boolean;showPassive?:boolean;showZones?:boolean;limitEventsToPositions?:boolean;fitKey?:string;onSelect?:(vehicleId:number)=>void};
+
+const serialize = (value:unknown)=>JSON.stringify(value).replace(/</g,'\\u003c').replace(/\u2028|\u2029/g,' ');
+
+// What the frame is told. Kept apart from the component so that CI can build a frame with data already in it.
+export function liveMapPayload({positions,zones=[],events=[],selectedVehicleId=null,showActive=true,showPassive=false,showZones=true,limitEventsToPositions=false,fitKey=''}:Omit<MapProps,'lang'|'onSelect'>):LiveMapPayload{
+  const drivers = new Set((selectedVehicleId?positions.filter(p=>p.vehicle_id===selectedVehicleId):positions).map(p=>p.driver_id).filter((id):id is number=>id!==null));
+  return {type:'nq-live',positions,selectedId:selectedVehicleId,fitKey,
+    zones:showZones?zones.filter(z=>!selectedVehicleId||z.vehicle_ids==null||z.vehicle_ids.includes(selectedVehicleId)):[],
+    events:events.filter(e=>(e.layer==='active'?showActive:showPassive)&&((!selectedVehicleId&&!limitEventsToPositions)||drivers.has(e.driver_id)))};
+}
+
+// The whole frame as one HTML string. `initial` puts a first payload inside it (CI opens the frame on its own, with no parent page).
+export function buildLiveMapHtml({lang,initial=null}:{lang:'en'|'ar';initial?:LiveMapPayload|null}):string{
+  const en = lang==='en';
+  const words = {status:en?'Status':'الحالة',speed:en?'Speed':'السرعة',last:en?'Last GPS':'آخر تحديث',accuracy:en?'GPS accuracy':'دقة GPS',geofence:en?'Geofence':'المنطقة',
+    outside:en?'Outside assigned geofences':'خارج المناطق المحددة',boundary:en?'Boundary uncertain':'الحد غير مؤكد',moving:en?'Moving':'متحركة',stationary:en?'Stopped':'متوقفة',
+    offline:en?'Offline / uncertain':'غير متصلة / غير مؤكدة',fit:en?'Show all vehicles':'عرض كل المركبات',vehicles:en?'vehicles':'مركبات',locale:en?'en-GB':'ar-SA'};
+  const key = serialize(import.meta.env.VITE_MAPTILER_API_KEY||'');
+  return `<!doctype html><html dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${leafletStyleTag}<style>
+html,body,#map{height:100%;width:100%;margin:0}body{font:13px system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.veh{position:relative}.veh svg{display:block;filter:drop-shadow(0 1px 2px #0005)}
+.veh .dot{display:block;width:16px;height:16px;margin:5px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #10283d,0 1px 3px #0006}
+.veh .plate{display:none;position:absolute;top:29px;left:50%;transform:translateX(-50%);background:#10283d;color:#fff;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;box-shadow:0 1px 3px #0005}
+body.labels .veh .plate,.veh.sel .plate{display:block}
+.veh.sel::before{content:"";position:absolute;inset:-7px;border-radius:50%;border:3px solid #2563eb;background:#2563eb22}
+.cluster{display:flex;align-items:center;justify-content:center;border-radius:50%;background:#10283d;color:#fff;border:3px solid #fff;box-shadow:0 2px 6px #0006;font-weight:700;font-size:13px;cursor:pointer;position:relative}
+.cluster i{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:#22a565;border:2px solid #fff;font-style:normal;font-size:10px;line-height:12px;text-align:center}
+.zone-name{background:#10283d;color:#c8fc61;border:1px solid #a5d84c;border-radius:5px;padding:2px 5px;white-space:nowrap;font-size:11px}
+#fit{position:absolute;z-index:900;top:80px;left:10px;width:34px;height:34px;border-radius:4px;border:2px solid #0003;background:#fff;cursor:pointer;font-size:17px;line-height:1;padding:0;color:#10283d}
+#fit:hover{background:#f4f4f4}
+.legend{position:absolute;bottom:22px;inset-inline-end:10px;background:#fffffff2;color:#10283d;padding:6px 9px;border-radius:8px;z-index:900;box-shadow:0 1px 5px #0004;display:flex;gap:10px;font-size:11px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:4px}
+.leaflet-popup-content{margin:10px 12px;line-height:1.5}.leaflet-popup-content b{font-size:14px}
+</style></head><body><div id="map"></div><button id="fit" type="button" title="${words.fit}" aria-label="${words.fit}">⤢</button>
+<div class="legend"><span><i style="background:#22a565"></i>${words.moving}</span><span><i style="background:#f0a63a"></i>${words.stationary}</span><span><i style="background:#94a3b8"></i>${words.offline}</span></div>
+${leafletScriptTag}<script>
+(function(){
+var T=${serialize(words)},KEY=${key},INITIAL=${serialize(initial)};
+var map=L.map('map',{zoomSnap:.5}).setView([24.7,46.7],6);
+if(KEY){L.tileLayer('https://api.maptiler.com/maps/streets-v4/256/{z}/{x}/{y}.png?key='+encodeURIComponent(KEY),{maxZoom:19,attribution:'&copy; MapTiler &copy; OpenStreetMap'}).addTo(map)}else{L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map)}
+var zoneLayer=L.layerGroup().addTo(map),eventLayer=L.layerGroup().addTo(map),clusterLayer=L.layerGroup().addTo(map);
+var vehicles={},selectedId=null,fitKey=null,fitted=false;
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function num(v){return typeof v==='number'&&isFinite(v)}
+function fmtDate(s){if(!s)return '—';try{return new Date(s).toLocaleString(T.locale,{timeZone:'Asia/Riyadh'})}catch(e){return String(s)}}
+function colorOf(s){return s==='moving'?'#22a565':s==='stationary'?'#f0a63a':'#94a3b8'}
+function stateWord(s){return s==='moving'?T.moving:s==='stationary'?T.stationary:T.offline}
+function bearing(a,b){var r=Math.PI/180,y=Math.sin((b[1]-a[1])*r)*Math.cos(b[0]*r),x=Math.cos(a[0]*r)*Math.sin(b[0]*r)-Math.sin(a[0]*r)*Math.cos(b[0]*r)*Math.cos((b[1]-a[1])*r);return (Math.atan2(y,x)/r+360)%360}
+function iconFor(v){
+  var c=colorOf(v.data.state),moving=v.data.state==='moving'&&v.heading!==null;
+  var shape=moving?'<svg width="30" height="30" viewBox="0 0 30 30" style="transform:rotate('+Math.round(v.heading)+'deg)"><path d="M15 3 L24 25 L15 20 L6 25 Z" fill="'+c+'" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>':'<span class="dot" style="background:'+c+'"></span>';
+  return L.divIcon({className:'veh'+(v.data.vehicle_id===selectedId?' sel':'')+(moving?' arrow':''),html:shape+'<span class="plate">'+esc(v.data.plate)+'</span>',iconSize:[30,30],iconAnchor:[15,15],popupAnchor:[0,-14]});
+}
+function popupFor(p){
+  var inside=(p.geofences||[]).filter(function(z){return z.status==='inside'}),unsure=(p.geofences||[]).filter(function(z){return z.status==='boundary_uncertain'});
+  var area=inside.length?inside.map(function(z){return esc(z.name)}).join(', '):unsure.length?T.boundary+': '+unsure.map(function(z){return esc(z.name)}).join(', '):T.outside;
+  return '<b>'+esc(p.plate)+'</b><br>'+esc(p.driver_name||'—')+'<br>'+T.status+': '+stateWord(p.state)+'<br>'+T.speed+': '+(num(p.speed_kmh)?Math.round(p.speed_kmh):'—')+' km/h<br>'+T.last+': '+esc(fmtDate(p.recorded_at))+'<br>'+T.accuracy+': '+(num(p.accuracy_m)?Math.round(p.accuracy_m):'—')+' m<br>'+T.geofence+': '+area;
+}
+// A vehicle moves to its new place over a second and a half instead of jumping there. A long jump (a new trip elsewhere) is not animated.
+function glide(v,from,to,metres){
+  if(v.frame){cancelAnimationFrame(v.frame);v.frame=null}
+  if(metres<1||metres>2000||!window.requestAnimationFrame){v.marker.setLatLng(to);return}
+  var start=null;
+  function step(now){if(start===null)start=now;var k=Math.min(1,(now-start)/1500);v.marker.setLatLng([from[0]+(to[0]-from[0])*k,from[1]+(to[1]-from[1])*k]);v.frame=k<1?requestAnimationFrame(step):null}
+  v.frame=requestAnimationFrame(step);
+}
+// Zoomed out, vehicles that would sit on top of each other (the same 64-pixel square) are shown as one bubble with their number;
+// the small green number is how many of them are moving. The selected vehicle is never hidden in a bubble.
+function layout(){
+  clusterLayer.clearLayers();
+  var z=map.getZoom(),ids=Object.keys(vehicles),cells={},grouping=z<13;
+  document.body.classList.toggle('labels',z>=14);
+  ids.forEach(function(id){var v=vehicles[id];v.cell=null;
+    if(grouping&&v.data.vehicle_id!==selectedId){var pt=map.project(v.at,z);v.cell=Math.floor(pt.x/64)+':'+Math.floor(pt.y/64);(cells[v.cell]=cells[v.cell]||[]).push(v)}});
+  ids.forEach(function(id){var v=vehicles[id],grouped=v.cell!==null&&cells[v.cell].length>1;
+    if(grouped){if(map.hasLayer(v.marker))map.removeLayer(v.marker)}else if(!map.hasLayer(v.marker))v.marker.addTo(map)});
+  Object.keys(cells).forEach(function(k){var group=cells[k];if(group.length<2)return;
+    var lat=0,lng=0,moving=0;group.forEach(function(v){lat+=v.at[0];lng+=v.at[1];if(v.data.state==='moving')moving++});
+    var size=group.length>=10?48:40;
+    var bubble=L.marker([lat/group.length,lng/group.length],{keyboard:false,icon:L.divIcon({className:'cluster',html:'<b>'+group.length+'</b>'+(moving?'<i>'+moving+'</i>':''),iconSize:[size,size],iconAnchor:[size/2,size/2]})});
+    bubble.bindTooltip(group.length+' '+T.vehicles);
+    bubble.on('click',function(){map.fitBounds(L.latLngBounds(group.map(function(v){return v.at})).pad(.4),{maxZoom:16})});
+    clusterLayer.addLayer(bubble)});
+}
+function fitAll(){var pts=Object.keys(vehicles).map(function(id){return vehicles[id].at});if(pts.length)map.fitBounds(L.latLngBounds(pts).pad(.2),{maxZoom:15})}
+function drawZones(zones){
+  zoneLayer.clearLayers();
+  zones.forEach(function(z){if(!num(z.latitude)||!num(z.longitude))return;
+    var color=z.mode==='restricted'?'#e65d50':'#20a78f',center=[z.latitude,z.longitude];
+    var shape=(z.shape&&z.shape!=='circle'&&Array.isArray(z.polygon_points)&&z.polygon_points.length>=3)?L.polygon(z.polygon_points,{color:color,weight:2,fillOpacity:.08}):L.circle(center,{radius:z.radius_m,color:color,weight:2,fillOpacity:.08});
+    zoneLayer.addLayer(shape.bindPopup('<b>'+esc(z.name)+'</b>'+(num(z.speed_limit_kmh)?'<br>'+Math.round(z.speed_limit_kmh)+' km/h':'')));
+    zoneLayer.addLayer(L.marker(center,{interactive:false,keyboard:false,icon:L.divIcon({className:'',html:'<span class="zone-name">'+esc(z.name)+'</span>'})}))});
+}
+function drawEvents(events){
+  eventLayer.clearLayers();
+  events.forEach(function(e){if(!num(e.latitude)||!num(e.longitude))return;var color=e.layer==='active'?'#e65d50':'#64748b';
+    eventLayer.addLayer(L.circleMarker([e.latitude,e.longitude],{radius:5,color:color,weight:2,fillColor:color,fillOpacity:.85}).bindPopup('<b>'+esc(String(e.type).replace(/_/g,' '))+'</b><br>'+esc(fmtDate(e.recorded_at))+'<br>'+esc(e.value)))});
+}
+function apply(d){
+  var before=selectedId,seen={};selectedId=num(d.selectedId)?d.selectedId:null;
+  (d.positions||[]).forEach(function(p){
+    if(!num(p.latitude)||!num(p.longitude))return;
+    var id=p.vehicle_id,to=[p.latitude,p.longitude],v=vehicles[id];seen[id]=true;
+    if(!v){
+      v=vehicles[id]={data:p,heading:null,at:to,frame:null,cell:null,marker:null};
+      v.marker=L.marker(to,{keyboard:false,riseOnHover:true}).bindPopup('');
+      v.marker.on('click',function(){try{parent.postMessage({type:'nq-live-select',id:id},'*')}catch(e){}});
+    }else{
+      var from=v.at,metres=map.distance(from,to);
+      if(metres>6)v.heading=bearing(from,to);   // direction of travel, from where it was at the previous update
+      v.data=p;v.at=to;glide(v,from,to,metres);
+    }
+    v.marker.setIcon(iconFor(v));v.marker.setZIndexOffset(id===selectedId?1000:p.state==='moving'?500:0);v.marker.setPopupContent(popupFor(p));
+  });
+  Object.keys(vehicles).forEach(function(id){if(seen[id])return;var v=vehicles[id];if(v.frame)cancelAnimationFrame(v.frame);map.removeLayer(v.marker);delete vehicles[id]});
+  drawZones(d.zones||[]);drawEvents(d.events||[]);
+  var refit=!fitted||d.fitKey!==fitKey;fitKey=d.fitKey;
+  if(refit&&Object.keys(vehicles).length){fitted=true;if(selectedId===null||!vehicles[selectedId])fitAll()}
+  else if(!fitted&&(d.zones||[]).length&&num(d.zones[0].latitude)){map.setView([d.zones[0].latitude,d.zones[0].longitude],12)}
+  layout();
+  if(selectedId!==null&&vehicles[selectedId]&&(selectedId!==before||refit)){var chosen=vehicles[selectedId];map.setView(chosen.at,Math.max(map.getZoom(),15));layout();chosen.marker.openPopup()}
+  if(selectedId===null&&before!==null)map.closePopup();
+}
+map.on('zoomend',layout);
+document.getElementById('fit').addEventListener('click',fitAll);
+window.addEventListener('message',function(e){if(e.source!==parent)return;var d=e.data;if(d&&d.type==='nq-live')apply(d)});
+if(INITIAL)apply(INITIAL);
+try{parent.postMessage({type:'nq-live-ready'},'*')}catch(e){}
+})();
+</script></body></html>`;
+}
+
+export default function LiveFleetMap({lang,onSelect,...data}:MapProps){
+  const frame = useRef<HTMLIFrameElement>(null);
+  const ready = useRef(false);
+  const select = useRef(onSelect); select.current = onSelect;
+  const html = useMemo(()=>buildLiveMapHtml({lang}),[lang]);
+  const {positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey} = data;
+  const payload = useMemo(()=>liveMapPayload({positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey}),
+    [positions,zones,events,selectedVehicleId,showActive,showPassive,showZones,limitEventsToPositions,fitKey]);
+  const latest = useRef(payload); latest.current = payload;
+  // A new frame (the language changed) says "ready" again and then gets everything.
+  useEffect(()=>{ready.current=false;},[html]);
+  useEffect(()=>{
+    const onMessage=(e:MessageEvent)=>{
+      if(!frame.current||e.source!==frame.current.contentWindow)return;   // only this map's own frame is listened to
+      const d=e.data as {type?:string;id?:unknown}|null;
+      if(d?.type==='nq-live-ready'){ready.current=true;frame.current.contentWindow?.postMessage(latest.current,'*');}
+      else if(d?.type==='nq-live-select'&&typeof d.id==='number')select.current?.(d.id);
+    };
+    window.addEventListener('message',onMessage);
+    return ()=>window.removeEventListener('message',onMessage);
+  },[]);
+  useEffect(()=>{if(ready.current)frame.current?.contentWindow?.postMessage(payload,'*');},[payload]);
+  return <iframe ref={frame} className="nq-lt-map-frame" title={lang==='en'?'Live fleet map':'خريطة الأسطول المباشرة'} srcDoc={html} sandbox="allow-scripts"/>;
+}

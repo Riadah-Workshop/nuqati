@@ -14,10 +14,11 @@ const chrome = process.env.CHROME_BIN || 'google-chrome';
 console.log('browser:', execFileSync(chrome, ['--version'], { encoding: 'utf8' }).trim());
 
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
-let fleetHtml, tripHtml, leafletTag;
+let fleetHtml, tripHtml, liveHtml, liveFarHtml, leafletTag;
 try {
   const fleet = await server.ssrLoadModule('/src/FleetPositionMap.tsx');
   const trip = await server.ssrLoadModule('/src/TripLiveMap.tsx');
+  const live = await server.ssrLoadModule('/src/LiveFleetMap.tsx');
   const inline = await server.ssrLoadModule('/src/leafletInline.ts');
   leafletTag = inline.leafletScriptTag;
 
@@ -38,6 +39,23 @@ try {
       { id: 2, driver_id: 12, type: 'harsh_braking', latitude: 26.306, longitude: 50.206, recorded_at: '2026-11-26T10:02:00Z', value: 9, layer: 'passive' },
     ],
   });
+  // The Live Tracking frame normally gets its data by message from the page; here the same payload is put inside the frame.
+  const liveData = {
+    showPassive: true,
+    zones: [
+      { id: 'z1', name: 'Yard', latitude: 26.3, longitude: 50.2, radius_m: 300, mode: 'allowed', shape: 'circle' },
+      { id: 'z2', name: 'Restricted', latitude: 26.4, longitude: 50.3, radius_m: 200, mode: 'restricted', shape: 'polygon', polygon_points: [[26.4, 50.3], [26.41, 50.31], [26.39, 50.32]] },
+    ],
+    events: [
+      { id: 1, driver_id: 11, type: 'speeding', latitude: 26.305, longitude: 50.205, recorded_at: '2026-11-26T10:01:00Z', value: 130, layer: 'active' },
+      { id: 2, driver_id: 12, type: 'harsh_braking', latitude: 26.306, longitude: 50.206, recorded_at: '2026-11-26T10:02:00Z', value: 9, layer: 'passive' },
+    ],
+  };
+  liveHtml = live.buildLiveMapHtml({ lang: 'en', initial: live.liveMapPayload({ ...liveData,
+    positions: [position(1, 26.31, 50.2, 'moving', 11), position(2, 26.32, 50.21, 'stationary', 12), position(3, null, null, 'stale', 13)] }) });
+  // Two vehicles 100 m apart and a third 300 km away: zoomed out to show all three, the two become one counted bubble.
+  liveFarHtml = live.buildLiveMapHtml({ lang: 'en', initial: live.liveMapPayload({ zones: [], events: [],
+    positions: [position(1, 26.31, 50.2, 'moving', 11), position(2, 26.3105, 50.2008, 'stationary', 12), position(4, 24.7, 46.7, 'moving', 14)] }) });
   const points = [0, 1, 2, 3, 4, 5].map(i => ({ latitude: 26.3 + i * 0.002, longitude: 50.2 + i * 0.002, recorded_at: new Date(Date.UTC(2026, 10, 26, 10, i)).toISOString(), speed_kmh: 40 + i }));
   tripHtml = trip.buildTripMapHtml({
     isAr: false, maptilerKey: 'ci-placeholder', autoPlay: false, overlayRoutes: [],
@@ -78,7 +96,7 @@ function expect(label, ok, detail = '') {
   if (!ok) failures += 1;
 }
 
-for (const [name, html] of [['fleet', fleetHtml], ['trip', tripHtml]]) {
+for (const [name, html] of [['fleet', fleetHtml], ['trip', tripHtml], ['live', liveHtml]]) {
   expect(`${name}: the frame has no reference to a CDN`, !/unpkg\.com|cdn\./i.test(html));
   expect(`${name}: Leaflet is inline in the frame`, html.includes(leafletTag));
 }
@@ -89,6 +107,18 @@ expect('fleet: 2 vehicles + 2 events + 2 geofences are drawn (6 shapes)', paths(
 expect('fleet: both geofence labels are markers', markers(fleetDom) === 2, `${markers(fleetDom)} markers`);
 expect('fleet: the legend is there', fleetDom.includes('class="legend"'));
 
+const liveDom = render('live', liveHtml);
+const vehicleMarkers = dom => count(dom, /class="[^"]*\bveh\b/g);
+const bubbles = dom => count(dom, /class="[^"]*\bcluster\b/g);
+expect('live: the map container exists', hasClass(liveDom, 'leaflet-container'));
+expect('live: 2 vehicles are markers, the one without a position is not', vehicleMarkers(liveDom) === 2, `${vehicleMarkers(liveDom)} vehicle markers`);
+expect('live: 2 geofences + 2 events are drawn (4 shapes)', paths(liveDom) === 4, `${paths(liveDom)} shapes`);
+expect('live: 2 vehicles + 2 geofence labels are the only markers, no bubble', markers(liveDom) === 4 && bubbles(liveDom) === 0, `${markers(liveDom)} markers, ${bubbles(liveDom)} bubbles`);
+expect('live: plates are written on the markers', liveDom.includes('<span class="plate">ABC 100</span>'));
+expect('live: the legend and the fit button are there', liveDom.includes('class="legend"') && liveDom.includes('id="fit"'));
+const liveFarDom = render('live-far', liveFarHtml);
+expect('live: zoomed out, two close vehicles are one bubble with "2" and the far one stays a marker', bubbles(liveFarDom) === 1 && vehicleMarkers(liveFarDom) === 1 && /class="[^"]*\bcluster\b[^>]*><b>2<\/b>/.test(liveFarDom), `${bubbles(liveFarDom)} bubbles, ${vehicleMarkers(liveFarDom)} vehicle markers`);
+
 const tripDom = render('trip', tripHtml);
 expect('trip: the map container exists', hasClass(tripDom, 'leaflet-container'));
 expect('trip: route, travelled line, start, end, vehicle and event are drawn (6 shapes)', paths(tripDom) === 6, `${paths(tripDom)} shapes`);
@@ -98,6 +128,8 @@ expect('trip: the playback bar has timed data', tripDom.includes('id="playback"'
 // Control: without the Leaflet script the same checks must fail, otherwise a pass above would prove nothing.
 const brokenFleet = render('fleet-without-leaflet', fleetHtml.split(leafletTag).join(''));
 const brokenTrip = render('trip-without-leaflet', tripHtml.split(leafletTag).join(''));
+const brokenLive = render('live-without-leaflet', liveHtml.split(leafletTag).join(''));
+expect('control: live frame without Leaflet draws nothing', !hasClass(brokenLive, 'leaflet-container') && vehicleMarkers(brokenLive) === 0);
 expect('control: fleet frame without Leaflet draws nothing', !hasClass(brokenFleet, 'leaflet-container') && paths(brokenFleet) === 0);
 expect('control: trip frame without Leaflet shows the error', /id="map"[^>]*>\s*Map library unavailable/.test(brokenTrip) && paths(brokenTrip) === 0);
 
@@ -105,6 +137,8 @@ if (failures) {
   const svg = dom => (dom.match(/<svg\b[^>]*>[\s\S]*?<\/svg>/) || ['(no svg)'])[0].slice(0, 1500);
   console.error('--- fleet overlay svg:', svg(fleetDom));
   console.error('--- trip overlay svg:', svg(tripDom));
+  console.error('--- live markers:', (liveDom.match(/<div class="leaflet-pane leaflet-marker-pane"[\s\S]{0,1500}/) || ['(none)'])[0]);
+  console.error('--- live (far) markers:', (liveFarDom.match(/<div class="leaflet-pane leaflet-marker-pane"[\s\S]{0,1500}/) || ['(none)'])[0]);
   console.error(`${failures} map frame check(s) failed`);
   process.exit(1);
 }
