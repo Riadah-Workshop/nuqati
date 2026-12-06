@@ -4,18 +4,19 @@ import math
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
+from ..audit import audit
 from ..auth import allow, current_user, scope, trip_upload_user, limited, tenant, chosen_company
 from ..db import engine, get_db
 from ..models import Driver, DriverLocation, DrivingEvent, OdometerReading, Trip, User, Vehicle
 from ..rate_limits import limit
-from .. import geofence_visits, harsh_events, trip_distance
+from .. import geofence_visits, harsh_events, passenger_trips, trip_distance
 from .driving_policy import event_condition_view, gps_compare
 from .fleet_settings import event_policy, event_values_for_vehicle, speed_limits_for_trips
 from .geofence_zones import _zone_contains as zone_contains, phase4_candidates, phase4_settings, phase4_zones
@@ -72,6 +73,8 @@ class OfflineTripStart(BaseModel):
     recorded_driver_id: int | None = None
     recorded_company_id: int | None = None
     recorded_vehicle_id: int | None = None
+    # the driver pressed "Passenger" in the app: riding in someone else's car (app/passenger_trips.py). Older apps do not send it.
+    passenger: bool | None = None
 
 # ---- trips that keep uploading after the car is handed back or the driver signs out ------------------------------------------
 
@@ -101,6 +104,8 @@ def check_pass_covers(user, started_at):
 
 class OfflineTripFinish(BaseModel):
     ended_at: datetime | None = None
+    # how the trip ended up in the app: passenger or driving (the driver may change it during the trip). Older apps do not send it.
+    passenger: bool | None = None
 
 def _safe_device_time(value:datetime | None):
     if value is None: return datetime.now(timezone.utc)
@@ -137,8 +142,10 @@ def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(ge
             if existing.driver_id!=d.id or existing.company_id!=d.company_id or existing.vehicle_id!=payload.recorded_vehicle_id:
                 raise HTTPException(403,'Recorded trip identity does not match original trip')
             trip_number=trip_number_for(db,existing)
+            if payload.passenger is not None and passenger_trips.driver_may_change(existing):
+                passenger_trips.set_passenger(db,existing,payload.passenger,'driver')
             db.commit()
-            return {'trip_id':existing.id,'trip_number':trip_number,'started_at':existing.started_at.isoformat(),'resumed':True}
+            return {'trip_id':existing.id,'trip_number':trip_number,'started_at':existing.started_at.isoformat(),'resumed':True,'passenger':existing.is_passenger}
     v=db.scalar(select(Vehicle).where(Vehicle.assigned_driver_id==d.id,Vehicle.company_id==d.company_id))
     vehicle_id=v.id if v else None
     if client_id and vehicle_id!=payload.recorded_vehicle_id:
@@ -159,14 +166,16 @@ def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(ge
     # A different client ID is a different locally recorded journey. An older active
     # record must not block offline replay or absorb this journey's GPS/events.
     # Leave it intact: only its own finish request may finalize it and its mileage.
-    trip=Trip(company_id=d.company_id,driver_id=d.id,vehicle_id=vehicle_id,status='active',started_at=started)
+    as_passenger=bool(payload and payload.passenger)
+    trip=Trip(company_id=d.company_id,driver_id=d.id,vehicle_id=vehicle_id,status='active',started_at=started,last_upload_at=datetime.now(timezone.utc),
+              is_passenger=as_passenger,passenger_set_by='driver' if as_passenger else None,passenger_set_at=datetime.now(timezone.utc) if as_passenger else None)
     db.add(trip);db.flush()
     trip_number=trip_number_for(db,trip)
     if client_id:
         db.execute(text('INSERT INTO mobile_trip_client_ids (driver_id,client_trip_id,trip_id) VALUES (:d,:c,:t)'),
                    {'d':d.id,'c':client_id,'t':trip.id})
     db.commit();db.refresh(trip)
-    return {'trip_id':trip.id,'trip_number':trip_number,'started_at':trip.started_at.isoformat()}
+    return {'trip_id':trip.id,'trip_number':trip_number,'started_at':trip.started_at.isoformat(),'passenger':trip.is_passenger}
 
 # Phase 1B: persist client sample IDs so reconnect retries cannot duplicate GPS points.
 # This additive table does not modify existing trip/location schemas.
@@ -200,6 +209,7 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
     if trip.status not in ('active','completed'): raise HTTPException(409,'Trip is not eligible for GPS samples')
     if data.accuracy_m>50: return {'accepted':False,'reason':'GPS accuracy worse than 50m'}
     now=datetime.now(timezone.utc)
+    trip.last_upload_at=now   # something is still arriving for this trip: the system does not end it (passenger_trips.close_stale_trips)
     captured=data.captured_at or now
     if captured.tzinfo is None: captured=captured.replace(tzinfo=timezone.utc)
     captured=captured.astimezone(timezone.utc)
@@ -459,7 +469,8 @@ def fleet_speeding_sessions(company_id:int|None=None,driver_id:int|None=None,lim
     if cid is None:raise HTTPException(422,'Choose a company')
     scope(user,cid)
     query=select(DrivingEvent).where(DrivingEvent.company_id==cid,
-        DrivingEvent.event_type.in_(('speeding_session','excessive_speeding_session')))
+        DrivingEvent.event_type.in_(('speeding_session','excessive_speeding_session')),
+        DrivingEvent.trip_id.not_in(select(Trip.id).where(Trip.is_passenger)))
     if driver_id is not None:query=query.where(DrivingEvent.driver_id==driver_id)
     events=db.scalars(query.order_by(DrivingEvent.recorded_at.desc()).limit(max(1,min(limit,1000)))).all()
     return {'company_id':cid,'sessions':[{'trip_id':e.trip_id,'driver_id':e.driver_id,
@@ -486,7 +497,7 @@ def force_end_fleet_trip(trip_id:int,payload:AdminTripEnd,db:Session=Depends(get
     trip.ended_at=max(now,trip.started_at.replace(tzinfo=timezone.utc))
     trip.status='completed'
     added=max(0.0,trip.distance_km or 0.0)
-    if vehicle.odometer_km is not None and added>0:
+    if vehicle.odometer_km is not None and added>0 and not trip.is_passenger:
         vehicle.odometer_km+=added
         db.add(OdometerReading(company_id=vehicle.company_id,vehicle_id=vehicle.id,reading_km=vehicle.odometer_km,source='GPS_TRIP',note=f'Admin-ended trip #{trip.id}: +{added:.3f} km'))
     db.execute(text('INSERT INTO admin_trip_end_audit(trip_id,company_id,performed_by,reason) VALUES (:t,:c,:u,:r)'),
@@ -572,8 +583,13 @@ def finish_mobile_trip(trip_id:int,payload:OfflineTripFinish | None=None,db:Sess
     d=own_driver(db,user);trip=db.get(Trip,trip_id)
     if not trip or trip.driver_id!=d.id: raise HTTPException(404,'Trip not found')
     check_pass_covers(user,trip.started_at)
-    if trip.status=='completed': return {'trip_id':trip.id,'status':'completed','distance_km':trip.distance_km}
+    wanted=payload.passenger if payload else None
+    if trip.status=='completed':
+        # already finished (a retry, or the system ended it): the app's passenger mark is still taken for a short while
+        if wanted is not None and passenger_trips.driver_may_change(trip) and passenger_trips.set_passenger(db,trip,wanted,'driver'): db.commit()
+        return {'trip_id':trip.id,'status':'completed','distance_km':trip.distance_km,'passenger':trip.is_passenger}
     if trip.status!='active': raise HTTPException(409,'Trip cannot be completed')
+    if wanted is not None: passenger_trips.set_passenger(db,trip,wanted,'driver')   # still active: nothing was added to the odometer yet
     # Lock the vehicle to serialize mileage updates from overlapping trip completions.
     vehicle=db.scalar(select(Vehicle).where(Vehicle.id==trip.vehicle_id).with_for_update())
     if not vehicle: raise HTTPException(404,'Vehicle not found')
@@ -581,11 +597,43 @@ def finish_mobile_trip(trip_id:int,payload:OfflineTripFinish | None=None,db:Sess
     if trip.ended_at<trip.started_at: raise HTTPException(422,'Trip finish precedes trip start')
     trip.status='completed'
     added=max(0.0,trip.distance_km or 0.0)
-    if vehicle.odometer_km is not None and added>0:
+    if vehicle.odometer_km is not None and added>0 and not trip.is_passenger:
         vehicle.odometer_km+=added
         db.add(OdometerReading(company_id=vehicle.company_id,vehicle_id=vehicle.id,reading_km=vehicle.odometer_km,source='GPS_TRIP',note=f'Completed trip #{trip.id}: +{added:.3f} km'))
     db.commit()
-    return {'trip_id':trip.id,'status':'completed','distance_km':added,'vehicle_odometer_km':vehicle.odometer_km}
+    return {'trip_id':trip.id,'status':'completed','distance_km':added,'vehicle_odometer_km':vehicle.odometer_km,'passenger':trip.is_passenger}
+
+
+# ---- passenger trips (app/passenger_trips.py) ----------------------------------------------------------------------------------
+class PassengerMark(BaseModel):
+    passenger: bool
+    reason: str | None = Field(default=None,max_length=500)
+
+# The driver's app: "I am a passenger" / "I am driving", during the trip and for a short while after it ended.
+@app.post('/api/v1/mobile/trips/{trip_id}/passenger',dependencies=[Depends(limit('safety_event',uploads=True))])
+def mark_mobile_trip_passenger(trip_id:int,payload:PassengerMark,db:Session=Depends(get_db),user:User=Depends(trip_upload_user)):
+    d=own_driver(db,user);trip=db.scalar(select(Trip).where(Trip.id==trip_id).with_for_update())
+    if not trip or trip.driver_id!=d.id or trip.company_id!=d.company_id: raise HTTPException(404,'Trip not found')
+    check_pass_covers(user,trip.started_at)
+    if not passenger_trips.driver_may_change(trip): raise HTTPException(409,'This trip can now only be changed by a manager')
+    if trip.passenger_set_by=='manager': raise HTTPException(409,'A manager has decided this trip')
+    passenger_trips.set_passenger(db,trip,payload.passenger,'driver')
+    db.commit()
+    return {'trip_id':trip.id,'passenger':trip.is_passenger,'status':trip.status}
+
+# A manager: turn a driving trip into a passenger trip (the driver forgot the button) or a passenger trip into a driving trip.
+@app.post('/api/v1/fleet/trips/{trip_id}/passenger')
+def mark_fleet_trip_passenger(trip_id:int,payload:PassengerMark,request:Request,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    allow(user,'super_admin','company_admin','fleet_manager')
+    trip=db.scalar(select(Trip).where(Trip.id==trip_id).with_for_update())
+    if trip is None: raise HTTPException(404,'Trip not found')
+    scope(user,trip.company_id)
+    changed=passenger_trips.set_passenger(db,trip,payload.passenger,'manager')
+    if changed:
+        audit(db,'trip.passenger_mark',actor=user,target_type='trip',target_id=trip.id,company_id=trip.company_id,request=request,
+              detail=('passenger' if payload.passenger else 'driving')+((': '+payload.reason.strip()) if payload.reason and payload.reason.strip() else ''))
+    db.commit()
+    return {'trip_id':trip.id,'passenger':trip.is_passenger,'status':trip.status,'changed':changed}
 
 def period_start(period):
     now=datetime.now(timezone.utc)
@@ -610,7 +658,7 @@ def fleet_trip_route(trip_id:int, db:Session=Depends(get_db), user:User=Depends(
     def point(p):
         return {'latitude':p.latitude,'longitude':p.longitude,'recorded_at':p.recorded_at.isoformat(),'speed_kmh':p.speed_kmh,'accuracy_m':p.accuracy_m}
     valid=[p for p in points if p.speed_kmh is not None and 0<=p.speed_kmh<=350 and p.accuracy_m is not None and p.accuracy_m<=100]
-    return {'trip_id':trip.id,'status':trip.status,'started_at':trip.started_at.isoformat(),
+    return {'trip_id':trip.id,'status':trip.status,'is_passenger':trip.is_passenger,'started_at':trip.started_at.isoformat(),
             'ended_at':trip.ended_at.isoformat() if trip.ended_at else None,
             'distance_km':trip.distance_km,'max_speed_kmh':max((p.speed_kmh for p in valid),default=None),
             'points':[point(p) for p in points],'start':point(points[0]) if points else None,
@@ -620,7 +668,7 @@ def fleet_trip_route(trip_id:int, db:Session=Depends(get_db), user:User=Depends(
 
 # Precise historical search uses server-side company authorization and UTC timestamps.
 @app.get('/api/v1/fleet/trips/search')
-def search_fleet_trips(start_at:datetime,end_at:datetime,company_id:int|None=None,driver_id:int|None=None,vehicle_id:int|None=None,limit:int=500,db:Session=Depends(get_db),user:User=Depends(current_user)):
+def search_fleet_trips(start_at:datetime,end_at:datetime,company_id:int|None=None,driver_id:int|None=None,vehicle_id:int|None=None,limit:int=500,passenger:bool=False,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff','driver')
     cid=chosen_company(user,company_id)
     if cid is None: raise HTTPException(422,'Select a company')
@@ -639,7 +687,8 @@ def search_fleet_trips(start_at:datetime,end_at:datetime,company_id:int|None=Non
         if driver_id is not None and driver_id!=own.id:raise HTTPException(403,'Own trips only')
         driver_id=own.id
     limit=max(1,min(limit,2000))
-    query=select(Trip).where(Trip.company_id==cid,Trip.started_at>=start_at,Trip.started_at<=end_at)
+    # the driving trips, or (passenger=true) the trips made as a passenger: the two are never mixed in one list
+    query=select(Trip).where(Trip.company_id==cid,Trip.started_at>=start_at,Trip.started_at<=end_at,Trip.is_passenger.is_(passenger))
     if driver_id is not None:query=query.where(Trip.driver_id==driver_id)
     if vehicle_id is not None:query=query.where(Trip.vehicle_id==vehicle_id)
     rows=list(db.scalars(query.order_by(Trip.started_at.asc(),Trip.id.asc()).limit(limit+1)).all())
@@ -653,7 +702,8 @@ def search_fleet_trips(start_at:datetime,end_at:datetime,company_id:int|None=Non
     if trip_ids:
         for tid,count in db.execute(select(DrivingEvent.trip_id,func.count(DrivingEvent.id)).where(DrivingEvent.trip_id.in_(trip_ids)).group_by(DrivingEvent.trip_id)):
             event_counts[tid]=count
-    return {'company_id':cid,'start_at':start_at.isoformat(),'end_at':end_at.isoformat(),'truncated':truncated,'trips':[{'id':t.id,'driver_id':t.driver_id,'driver_name':names.get(t.driver_id,'Unknown'),'vehicle_id':t.vehicle_id,'started_at':t.started_at.isoformat(),'ended_at':t.ended_at.isoformat() if t.ended_at else None,'status':t.status,'distance_km':t.distance_km,'event_count':event_counts.get(t.id,0)} for t in rows]}
+    return {'company_id':cid,'start_at':start_at.isoformat(),'end_at':end_at.isoformat(),'truncated':truncated,'trips':[{'id':t.id,'driver_id':t.driver_id,'driver_name':names.get(t.driver_id,'Unknown'),'vehicle_id':t.vehicle_id,'started_at':t.started_at.isoformat(),'ended_at':t.ended_at.isoformat() if t.ended_at else None,'status':t.status,'distance_km':t.distance_km,'event_count':event_counts.get(t.id,0),'is_passenger':t.is_passenger,'passenger_set_by':t.passenger_set_by,
+        'passenger_set_at':t.passenger_set_at.isoformat() if t.passenger_set_at else None,'system_ended':t.system_ended} for t in rows]}
 
 @app.get('/api/v1/fleet/report',dependencies=[Depends(limit('report'))])
 def fleet_report(period:Literal['daily','weekly','monthly','yearly']='daily',company_id:int|None=None,driver_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
@@ -672,10 +722,11 @@ def fleet_report(period:Literal['daily','weekly','monthly','yearly']='daily',com
     drivers=list(db.scalars(select(Driver).where(Driver.company_id==cid,*([Driver.id==driver_id] if driver_id else []))).all())
     output=[]
     for d in drivers:
-        trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.driver_id==d.id,Trip.started_at>=since).order_by(Trip.started_at.desc())).all())
+        trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.driver_id==d.id,Trip.started_at>=since,passenger_trips.REAL_TRIP).order_by(Trip.started_at.desc())).all())
         # Live counters include active-trip events. The official score continues
         # to use completed trips only, keeping provisional data out of the RAG.
-        events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.driver_id==d.id,DrivingEvent.recorded_at>=since)).all())
+        events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.driver_id==d.id,DrivingEvent.recorded_at>=since,
+            DrivingEvent.trip_id.not_in(select(Trip.id).where(Trip.is_passenger)))).all())
         completed_trip_ids={t.id for t in trips if t.status=='completed'}
         official_events=[e for e in events if e.trip_id in completed_trip_ids]
         counts={k:sum(e.event_type==k or (k=='speeding' and e.event_type=='excessive_speeding') for e in events) for k in ('speeding','harsh_braking','harsh_acceleration','harsh_cornering')}

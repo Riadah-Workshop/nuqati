@@ -11,6 +11,7 @@ from ..api_app import app
 from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import AppSetting, DriverLocation, DrivingEvent, Trip, User, Vehicle
+from ..passenger_trips import REAL_TRIP
 
 # Overview uses one consistent company scope for the period charts and live motion.
 def _overview_company_scope(user, company_id):
@@ -153,12 +154,13 @@ def fleet_overview_daily(days: int = 7, company_id: int | None = None,
         # to_at is exclusive. Midnight of the following day is not a chart day.
         days = ((end - timedelta(microseconds=1)).date() - start.date()).days + 1
     company_filter = [Trip.company_id == company_id] if company_id is not None else []
-    trips = list(db.scalars(select(Trip).where(Trip.started_at >= start, Trip.started_at < end,
+    trips = list(db.scalars(select(Trip).where(Trip.started_at >= start, Trip.started_at < end, REAL_TRIP,
                                                *company_filter)).all())
     event_filter = [DrivingEvent.company_id == company_id] if company_id is not None else []
     events = list(db.scalars(select(DrivingEvent).where(DrivingEvent.recorded_at >= start,
                                                         DrivingEvent.recorded_at < end,
                                                         DrivingEvent.event_type.in_(_OVERVIEW_DRIVING_TYPES),
+                                                        DrivingEvent.trip_id.not_in(select(Trip.id).where(Trip.is_passenger)),
                                                         *event_filter)).all())
     vehicle_filter = [Vehicle.company_id == company_id] if company_id is not None else []
     vehicle_count = db.scalar(select(func.count(Vehicle.id)).where(*vehicle_filter)) or 0

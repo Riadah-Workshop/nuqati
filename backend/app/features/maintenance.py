@@ -12,6 +12,7 @@ from ..api_app import app
 from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import engine, get_db
 from ..models import DriverLocation, MaintenanceSchedule, OdometerReading, Trip, User, Vehicle
+from ..passenger_trips import REAL_TRIP
 from ..schemas import MaintenanceScheduleOut, MaintenanceScheduleUpsert
 from .shared import own_driver
 
@@ -313,7 +314,7 @@ def _smart_oil_calculation(vehicle_id:int, db:Session, user:User):
     # Capped investigation scope; does not mutate data or alter trip processing.
     # Select newest trips first until we can approximate the distance since service.
     recent=db.scalars(select(Trip).where(Trip.vehicle_id==vehicle.id,
-        Trip.company_id==vehicle.company_id,Trip.status=='completed',Trip.ended_at.is_not(None))
+        Trip.company_id==vehicle.company_id,Trip.status=='completed',REAL_TRIP,Trip.ended_at.is_not(None))
         .order_by(Trip.ended_at.desc(),Trip.id.desc()).limit(500)).all()
     selected=[]
     reconstructed_km=0.

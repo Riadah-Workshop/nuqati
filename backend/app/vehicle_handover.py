@@ -170,7 +170,7 @@ def log_action(db: Session, company_id: int, vehicle_id: int, assignment_id: int
 def pending_trip(db: Session, driver_id: int) -> bool:
     # A trip the phone has reported as ended (its points may still be uploading) does not hold the car: the driver can hand it back
     # and the next driver can start; the upload finishes it later, also after the driver signed out (upload pass).
-    return db.scalar(select(Trip.id).where(Trip.driver_id == driver_id, Trip.status == 'active',
+    return db.scalar(select(Trip.id).where(Trip.driver_id == driver_id, Trip.status == 'active', Trip.is_passenger.is_(False),
                                            Trip.device_ended_at.is_(None)).limit(1)) is not None
 
 

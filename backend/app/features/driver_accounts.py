@@ -71,7 +71,7 @@ def link_existing_driver(driver_id:int, data:DriverLinkIn, db:Session=Depends(ge
         if not v or v.company_id!=d.company_id: raise HTTPException(422,'Vehicle must belong to the same company')
         if v.assigned_driver_id not in (None,d.id): raise HTTPException(409,'Vehicle is assigned to another driver')
         previous=db.scalars(select(Vehicle).where(Vehicle.assigned_driver_id==d.id,Vehicle.id!=v.id)).all()
-        if any(db.scalar(select(Trip.id).where(Trip.vehicle_id==old.id,Trip.status=='active')) for old in previous): raise HTTPException(409,'Finish the active trip before changing the vehicle')
+        if any(db.scalar(select(Trip.id).where(Trip.vehicle_id==old.id,Trip.status=='active',Trip.is_passenger.is_(False))) for old in previous): raise HTTPException(409,'Finish the active trip before changing the vehicle')
         for old in previous: old.assigned_driver_id=None
         v.assigned_driver_id=d.id
     if not existing: db.add(DriverAccount(driver_id=d.id,user_id=u.id))

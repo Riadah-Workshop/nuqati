@@ -15,6 +15,7 @@ from ..api_app import app
 from ..auth import allow, chosen_company, current_user, scope
 from ..db import get_db
 from ..models import Driver, DriverLocation, DrivingEvent, Trip, User, Vehicle
+from ..passenger_trips import REAL_TRIP
 from ..rate_limits import limit as rate_limit
 
 ROLES = ('super_admin', 'company_admin', 'fleet_manager', 'representative')
@@ -48,7 +49,7 @@ def fleet_events_map(start_at: datetime, end_at: datetime, company_id: int | Non
     cid = _company(user, company_id)
     start_at, end_at = _range(start_at, end_at, EVENTS_MAX_DAYS)
     query = (select(DrivingEvent, Trip.vehicle_id).join(Trip, Trip.id == DrivingEvent.trip_id)
-             .where(DrivingEvent.company_id == cid, Trip.company_id == cid, DrivingEvent.recorded_at >= start_at, DrivingEvent.recorded_at <= end_at,
+             .where(DrivingEvent.company_id == cid, Trip.company_id == cid, REAL_TRIP, DrivingEvent.recorded_at >= start_at, DrivingEvent.recorded_at <= end_at,
                     DrivingEvent.latitude.is_not(None), DrivingEvent.longitude.is_not(None), DrivingEvent.event_type.not_like('%\\_session', escape='\\')))
     if driver_id is not None:
         query = query.where(DrivingEvent.driver_id == driver_id)
@@ -71,7 +72,7 @@ def fleet_passed_through(latitude: float, longitude: float, start_at: datetime, 
         raise HTTPException(422, 'A place on the map and a distance of 50 to 5000 m are required')
     south, north, west, east = area_search.bounding_box(latitude, longitude, radius_m)
     # the company's trips that overlap the range, then their points inside the square around the circle
-    trips = select(Trip.id).where(Trip.company_id == cid, Trip.started_at <= end_at, (Trip.ended_at.is_(None)) | (Trip.ended_at >= start_at))
+    trips = select(Trip.id).where(Trip.company_id == cid, REAL_TRIP, Trip.started_at <= end_at, (Trip.ended_at.is_(None)) | (Trip.ended_at >= start_at))
     points = db.execute(select(DriverLocation.trip_id, DriverLocation.latitude, DriverLocation.longitude, DriverLocation.recorded_at, DriverLocation.speed_kmh)
                         .where(DriverLocation.trip_id.in_(trips), DriverLocation.recorded_at >= start_at, DriverLocation.recorded_at <= end_at,
                                DriverLocation.latitude >= south, DriverLocation.latitude <= north, DriverLocation.longitude >= west, DriverLocation.longitude <= east)

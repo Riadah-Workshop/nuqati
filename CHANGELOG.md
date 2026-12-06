@@ -5,6 +5,24 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: passenger trips, and trips the system ends (server and dashboard)
+
+Asked for: a driver who rides in someone else's car must not have that trip counted as his driving; the manager can change a trip either way; a trip left active for more than 24 hours is completed by the system. The driver app's Passenger button is its own entry.
+
+- **Passenger trip.** A trip can be marked as made as a passenger: by the driver in the app, or by a manager. It is uploaded and kept like any trip, with its route, but it is not the vehicle's and not the driver's driving:
+  - nothing is added to the vehicle's odometer;
+  - scores, awards, reports, the overview, the violation maps and "who was here" leave it out;
+  - the live map does not move the driver's vehicle for it;
+  - it does not hold the vehicle (handover is not blocked by it).
+- **New page: Passenger Trips** (Fleet menu). The passenger trips of a period, each on the map. A manager can **make it a driving trip** (it then counts again and moves to Historical Tracking) or **delete** it (same rule and audit as any trip).
+- **Historical Tracking:** the row menu of a trip has **Mark as a passenger trip** for when the driver forgot the button. The trip leaves the table and is listed under Passenger Trips.
+- **Odometer on a change:** marking a finished trip takes its distance back out of the odometer, unmarking puts it in. When someone typed an odometer reading after the trip, that reading is the truth and nothing is changed.
+- **Who can change it:** the driver's app during the trip and for 10 minutes after it ended; a manager (Super Admin, company admin, fleet manager) at any time, recorded in the security audit as `trip.passenger_mark`. After a manager's decision the driver's app can no longer change that trip.
+- **Trips the system ends.** A trip still active 24 hours after it began, for which the server has received nothing for an hour (so a phone still uploading an old trip is not cut off), is completed by the server about every ten minutes. It ends at the phone's own end time if there is one, otherwise at its last GPS point, and never later than the start of the driver's next trip. It can then be reviewed or deleted like any completed trip. Audit action `trip.system_end`.
+- Database: revision `0018` adds `trips.is_passenger`, `passenger_set_by`, `passenger_set_at`, `last_upload_at`, `system_ended`. Existing trips are driving trips.
+- API: `passenger` on trip start and finish (optional; older apps send nothing), `POST /api/v1/mobile/trips/{id}/passenger`, `POST /api/v1/fleet/trips/{id}/passenger`, `passenger=true` on `GET /api/v1/fleet/trips/search`.
+- Tests: `backend/test_passenger_trips.py` (the rules without a database, and the wiring).
+
 ### Added: Historical Tracking on a map: a vehicle's day, violation hotspots, "who was here?" (dashboard and server)
 
 Asked for: make Historical Tracking more powerful, in the layout of Live Tracking.
