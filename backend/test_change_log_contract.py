@@ -84,6 +84,8 @@ def test_the_api_states_the_account_for_each_transaction_and_never_for_longer():
     assert "set_config('nuqati.actor_id', :actor_id, true), set_config('nuqati.actor_label', :actor_label, true)" in MODULE, "transaction-local (true)"
     assert "@event.listens_for(Session, 'after_begin')" in MODULE and "connection.dialect.name == 'postgresql'" in MODULE
     assert "remember_actor(db,user,request)" in AUTH
+    # the request's first transaction is already open when the account becomes known: it is stated at once, not only on the next begin
+    assert "if open_on_postgres:\n        db.execute(_STATE_ACTOR, {'actor_id': actor[0], 'actor_label': actor[1]})" in MODULE
     assert re.search(r"_UPLOADS = re\.compile\(r'\^/api/v1/mobile/\(trips/\\d\+/\(sample\|samples\|safety-event\)\|tracking-heartbeat", MODULE)
     # a new table added by a later migration is attached without anyone remembering to
     assert MIGRATE.index('command.upgrade(alembic_config(), "head")') < MIGRATE.index("attach_change_log(engine)\n        return 0")

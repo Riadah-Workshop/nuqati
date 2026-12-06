@@ -32,7 +32,16 @@ def remember_actor(db, user, request=None) -> None:
         return
     if request is not None and _UPLOADS.match(getattr(getattr(request, 'url', None), 'path', '') or ''):
         return
-    db.info[ACTOR_KEY] = (str(int(user.id)), actor_label(user))
+    actor = (str(int(user.id)), actor_label(user))
+    db.info[ACTOR_KEY] = actor
+    # Finding out who is signed in has already opened this request's first transaction, so `after_begin` below will not run for it:
+    # state the account for that transaction now. Later transactions of the request are covered by `after_begin`.
+    try:
+        open_on_postgres = db.in_transaction() and db.get_bind().dialect.name == 'postgresql'
+    except Exception:  # a stand-in session in a unit test
+        open_on_postgres = False
+    if open_on_postgres:
+        db.execute(_STATE_ACTOR, {'actor_id': actor[0], 'actor_label': actor[1]})
 
 
 @event.listens_for(Session, 'after_begin')
