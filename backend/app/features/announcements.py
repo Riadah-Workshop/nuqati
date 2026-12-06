@@ -16,7 +16,7 @@ from ..announcement_logic import (CATEGORIES, MessageError, audience_json, clean
                                   pick_recipients)
 from ..api_app import app
 from ..audit import audit
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import User
 from ..rate_limits import limit
@@ -28,7 +28,7 @@ MANAGER_ROLES = ('super_admin', 'company_admin', 'fleet_manager')
 
 def _company(user: User, company_id: int | None) -> int:
     allow(user, *MANAGER_ROLES)
-    cid = company_id if user.role == 'super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None:
         raise HTTPException(422, 'company_id is required')
     scope(user, cid)

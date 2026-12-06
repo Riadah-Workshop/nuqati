@@ -5,6 +5,15 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: a Super Admin saw other companies' vehicles and drivers while working in one company
+
+Reported: with one company selected in the top bar, vehicles of other companies still appeared, especially in Maintenance. Company accounts were not affected: the server has always limited them to their own company. A Super Admin belongs to no company, so the server returned every company's rows and each dashboard page had to filter them itself; several did not (the maintenance vehicle list, service reminders, odometer readings, driver identities, privacy audit, heartbeats, workshop requests and others).
+
+- **Server:** the dashboard now names the company it is working in on every request (`X-Nuqati-Company`: a company id, or `none`). For a Super Admin every list is limited to it; `none` returns nothing. The header is ignored for every other role, so it cannot widen a company account. 40 list endpoints follow the rule through four helpers in `backend/app/auth.py`.
+- **Dashboard:** the header is added in one place to every API call (`web/src/companyScope.ts`), so no page or export can forget it. Changing the company starts the dashboard again from empty (the open page is kept), so nothing of the previous company stays on screen. With no company chosen, every company page shows "Select a company"; only Companies, Users, Subscription, Branding and My Account open.
+- **Not limited by the selection:** the list of companies, the platform's own accounts in Users, Subscription, and the platform security audit log.
+- Tests: `backend/test_company_isolation_postgres.py` (two companies on PostgreSQL: one company's rows, nothing for "none", no effect for a company admin, bad values refused), `backend/test_company_isolation_contract.py` (also fails when a new endpoint tests for the Super Admin role by hand). The dashboard was run in Chrome against a fake server that follows the rule: 16 checks.
+
 ### Changed: one look for every dashboard page (item 4 of the dashboard redesign)
 
 The model is Historical Tracking. New `web/src/nuqati-system.css` (loaded last, scoped to the signed-in dashboard) makes the shared building blocks the same on every page:

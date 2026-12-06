@@ -96,6 +96,15 @@ What the server does with each sample (`submit_sample` in `features/trips.py`):
 
 - **Roles:** `super_admin`, `workshop_staff`, `company_admin`, `fleet_manager`, `representative`,
   `driver` (`backend/app/auth.py`). Company scoping is enforced on the server (`scope()`), not in the UI.
+- **Company isolation:** every role except `super_admin` belongs to one company, and the server limits every list to it. A Super
+  Admin belongs to none, so the dashboard states the company it is working in on every request with the `X-Nuqati-Company` header
+  (a company id, or `none` while no company is chosen). The server applies it to every list (`auth.py`: `acting_company`, `limited`,
+  `tenant`, `chosen_company`): one company's rows for an id, nothing for `none`, every company only when the header is absent
+  (scripts and older clients; the dashboard always sends it). The header is ignored for every other role. In the dashboard it is added
+  in one place (`web/src/companyScope.ts`, a wrapper around `fetch`), the dashboard starts again from empty when the company changes,
+  and company pages are replaced by "Select a company" until one is chosen. Not limited by the header: the list of companies, platform
+  accounts in Users, Subscription, and the platform security audit log. A new list endpoint must use these helpers
+  (`test_company_isolation_contract.py` counts hand-written Super Admin tests; `test_company_isolation_postgres.py` proves the rule).
 - **Dashboard login:** email and password. Passwords use PBKDF2-SHA256 with 600,000 rounds; a
   dummy hash is verified for unknown accounts so timing does not reveal them. The access token
   is an HMAC-SHA256 signed `body.signature` token valid for 8 hours, kept in `sessionStorage`.

@@ -1,5 +1,5 @@
 import base64, hashlib, hmac, json, os, secrets, time
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -47,7 +47,7 @@ def encode_token(user: User, *, refresh: bool=False, session_id: str | None=None
     body = base64.urlsafe_b64encode(data).rstrip(b'=').decode()
     sig = hmac.new(secret(),body.encode(),hashlib.sha256).hexdigest()
     return body+'.'+sig
-def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security), db:Session=Depends(get_db)) -> User:
+def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security), db:Session=Depends(get_db), request: Request = None) -> User:
     if creds is None: raise HTTPException(401, 'Login required', headers={'WWW-Authenticate':'Bearer'})
     try:
         body,sig=creds.credentials.split('.')
@@ -60,6 +60,7 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security),
         if user.role=='driver':
             locked=db.get(DriverDeviceSession,user.id)
             if not locked or not payload.get('sid') or not hmac.compare_digest(str(payload['sid']),locked.session_id): raise ValueError()
+        user.acting_company=acting_company(request,user)
         return user
     except (ValueError, KeyError, TypeError, json.JSONDecodeError): raise HTTPException(401,'Invalid or expired session')
 # "Keep me signed in" on the dashboard. A signed token in a cookie the page's scripts cannot read (HttpOnly), sent only to
@@ -126,6 +127,35 @@ def trip_upload_user(creds: HTTPAuthorizationCredentials | None = Depends(securi
     except (ValueError, KeyError, TypeError): raise HTTPException(401,'Upload pass expired or revoked')
 def allow(user:User, *roles):
     if user.role not in roles: raise HTTPException(403,'Insufficient permissions')
+# ---- Company isolation for a Super Admin (December 2026) --------------------------------------------------------------------------------
+# Every other role belongs to one company and is always limited to it. A Super Admin belongs to none, so lists used to return every
+# company's rows and each dashboard page had to remember to filter. The dashboard now states the company it is working in with the
+# X-Nuqati-Company header on every request, and the server applies it to every list:
+#   header = a company id  -> lists are limited to that company;
+#   header = "none"        -> no company is chosen: lists are empty (company 0 does not exist);
+#   no header              -> every company, as before (scripts and older clients; never the dashboard).
+# The header is ignored for every other role: it cannot widen what a company account sees.
+ACTING_COMPANY_HEADER='x-nuqati-company'
+def acting_company(request, user) -> int | None:
+    if request is None or getattr(user,'role',None)!='super_admin': return None
+    raw=(request.headers.get(ACTING_COMPANY_HEADER) or '').strip().lower()
+    if not raw: return None
+    if raw=='none': return 0
+    try: value=int(raw)
+    except ValueError: raise HTTPException(422,'Invalid company selection')
+    if value<1: raise HTTPException(422,'Invalid company selection')
+    return value
+def limited(user) -> bool:
+    """Whether a list must be limited to one company: always, except for a Super Admin who stated no company."""
+    return user.role!='super_admin' or getattr(user,'acting_company',None) is not None
+def tenant(user) -> int | None:
+    """The company a limited list shows: the user's own, or the one a Super Admin is working in (0 = none chosen)."""
+    return user.company_id if user.role!='super_admin' else getattr(user,'acting_company',None)
+def chosen_company(user, company_id: int | None) -> int | None:
+    """For an endpoint with a company_id parameter: a company account always gets its own company; a Super Admin gets the company asked
+    for, or, when none is asked for, the one they are working in."""
+    if user.role!='super_admin': return user.company_id
+    return company_id if company_id is not None else tenant(user)
 def scope(user:User, company_id:int):
     if user.role != 'super_admin' and user.company_id != company_id: raise HTTPException(403,'Company access denied')
 

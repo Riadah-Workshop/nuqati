@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, tenant
 from ..db import engine, get_db
 from ..models import AppSetting, User, Vehicle
 from .shared import own_driver
@@ -91,6 +91,8 @@ def workshop_assistance_requests(company_id:int|None=None,from_date:date|None=No
     allow(user,'super_admin','workshop_staff','company_admin','fleet_manager','representative')
     # Preserve the existing company security scope. Dates are inclusive Saudi-local days.
     cid=company_id if user.role in ('super_admin','workshop_staff') else user.company_id
+    # A Super Admin working in one company (X-Nuqati-Company) sees that company's requests; workshop staff keep the shared inbox.
+    if user.role=='super_admin' and cid is None: cid=tenant(user)
     if user.role not in ('super_admin','workshop_staff') and company_id is not None and company_id!=user.company_id:
         raise HTTPException(403,'Company access denied')
     if from_date and to_date and from_date>to_date:

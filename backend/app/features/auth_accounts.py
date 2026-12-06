@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from .. import mfa, mfa_db
 from ..api_app import app
 from ..audit import audit, audit_commit
+from ..auth import limited, tenant
 from ..auth import (
     KEEP_COOKIE,
     UPLOAD_PASS_SECONDS,
@@ -520,7 +521,7 @@ def driver_login_ack(db:Session=Depends(get_db),user:User=Depends(current_user))
 @app.get('/api/v1/drivers/login-acknowledgments')
 def driver_login_acknowledgments(db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager')
-    drivers=list(db.scalars(select(Driver).where(True if user.role=='super_admin' else Driver.company_id==user.company_id)).all())
+    drivers=list(db.scalars(select(Driver).where(True if not limited(user) else Driver.company_id==tenant(user))).all())
     ids={d.id for d in drivers}
     rows=db.scalars(select(AppSetting).where(AppSetting.key.like('driver_login_ack:%'))).all()
     result={}

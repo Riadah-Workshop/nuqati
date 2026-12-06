@@ -20,7 +20,7 @@ from .. import recognition_logic as logic
 from ..announcement_logic import Audience, MessageError, clean_text
 from ..api_app import app
 from ..audit import audit
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..auth_limits import enforce_auth_limit
 from ..db import get_db
 from ..models import User
@@ -33,7 +33,7 @@ from .shared import own_driver
 
 def _company(user: User, company_id: int | None) -> int:
     allow(user, *MANAGER_ROLES)
-    cid = company_id if user.role == 'super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None:
         raise HTTPException(422, 'company_id is required')
     scope(user, cid)

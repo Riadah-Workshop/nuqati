@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..api_app import app
 from ..audit import audit
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import AppSetting, Company, DriverLocation, User, Vehicle
 
@@ -88,7 +88,7 @@ def phase4_zones(db,cid):
 
 def _company_for_policy(db,user,company_id):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None or not db.get(Company,cid): raise HTTPException(422,'Choose a valid company')
     scope(user,cid)
     return cid

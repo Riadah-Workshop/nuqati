@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..auth import allow, current_user, scope, trip_upload_user
+from ..auth import allow, current_user, scope, trip_upload_user, limited, tenant, chosen_company
 from ..db import engine, get_db
 from ..models import Driver, DriverLocation, DrivingEvent, OdometerReading, Trip, User, Vehicle
 from ..rate_limits import limit
@@ -441,7 +441,7 @@ def sync_mobile_safety_event(trip_id:int,data:LocalSafetyEvent,db:Session=Depend
 def fleet_speeding_sessions(company_id:int|None=None,driver_id:int|None=None,limit:int=200,
                            db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None:raise HTTPException(422,'Choose a company')
     scope(user,cid)
     query=select(DrivingEvent).where(DrivingEvent.company_id==cid,
@@ -608,7 +608,7 @@ def fleet_trip_route(trip_id:int, db:Session=Depends(get_db), user:User=Depends(
 @app.get('/api/v1/fleet/trips/search')
 def search_fleet_trips(start_at:datetime,end_at:datetime,company_id:int|None=None,driver_id:int|None=None,vehicle_id:int|None=None,limit:int=500,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff','driver')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None: raise HTTPException(422,'Select a company')
     scope(user,cid)
     if start_at.tzinfo is None or end_at.tzinfo is None:raise HTTPException(422,'Timezone offsets required')
@@ -644,7 +644,7 @@ def search_fleet_trips(start_at:datetime,end_at:datetime,company_id:int|None=Non
 @app.get('/api/v1/fleet/report',dependencies=[Depends(limit('report'))])
 def fleet_report(period:Literal['daily','weekly','monthly','yearly']='daily',company_id:int|None=None,driver_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff','driver')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None: raise HTTPException(422,'Select company')
     scope(user,cid)
     if user.role=='driver':

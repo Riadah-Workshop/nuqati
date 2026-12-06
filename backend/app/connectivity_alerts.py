@@ -19,7 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .db import engine
-from .auth import allow, current_user
+from .auth import allow, current_user, limited, tenant, chosen_company
 from .models import User
 from .db import get_db
 
@@ -146,7 +146,7 @@ def _send_manager_email(recipients: list[str], subject: str, body: str) -> None:
 def list_connection_alerts(db: Session, user: User, company_id: int | None = None):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
     # The server, never caller-supplied query parameters, scopes company users.
-    cid = company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if user.role=='super_admin' and cid is None:
         return []  # Require explicit company context to avoid cross-company disclosure.
     query = text('''SELECT a.id,a.driver_id,a.company_id,d.full_name AS driver_name,

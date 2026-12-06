@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..api_app import app
 from ..audit import audit
-from ..auth import allow, current_user, hash_password, scope
+from ..auth import allow, current_user, hash_password, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import AppSetting, Company, Driver, DriverAccount, Trip, User, Vehicle
 from .admin_records import _validate_company_driver_logo
@@ -46,7 +46,7 @@ class DriverLinkIn(BaseModel):
 def list_driver_links(db:Session=Depends(get_db), user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager')
     q=select(DriverAccount,Driver,User).join(Driver,Driver.id==DriverAccount.driver_id).join(User,User.id==DriverAccount.user_id)
-    if user.role!='super_admin': q=q.where(Driver.company_id==user.company_id)
+    if limited(user): q=q.where(Driver.company_id==tenant(user))
     return [{'driver_id':d.id,'user_id':u.id,'email':u.email,'vehicle_id':db.scalar(select(Vehicle.id).where(Vehicle.assigned_driver_id==d.id,Vehicle.company_id==d.company_id))} for a,d,u in db.execute(q).all()]
 
 @app.put('/api/v1/drivers/{driver_id}/account-link')

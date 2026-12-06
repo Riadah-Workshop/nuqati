@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .auth import allow, current_user, scope
+from .auth import allow, current_user, scope, limited, tenant, chosen_company
 from .db import get_db
 from .models import Company, Driver, DriverLocation, DriverMetadata, DrivingEvent, Trip, User, Vehicle
 from .rate_limits import limit
@@ -412,7 +412,7 @@ def register_concept_reports(app, **deps):
         allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
         if kind not in KINDS:raise HTTPException(404,'Unknown report type')
         if end_date<start_date or (end_date-start_date).days>30:raise HTTPException(422,'Select a date range of 1 to 31 days')
-        cid=company_id if user.role=='super_admin' else user.company_id
+        cid=chosen_company(user,company_id)
         if cid is None:raise HTTPException(422,'Select a company')
         scope(user,cid)
         if db.get(Company,cid) is None:raise HTTPException(404,'Company not found')

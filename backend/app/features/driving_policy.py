@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import (
     AppSetting,
@@ -129,7 +129,7 @@ def acknowledge_mobile_driving_policy(data:MobilePolicyAckIn,db:Session=Depends(
 @app.get('/api/v1/fleet/driving-policy/ack')
 def driving_policy_ack_status(company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None or not db.get(Company,cid):raise HTTPException(422,'Choose a valid company')
     scope(user,cid)
     rows=[]
@@ -183,7 +183,7 @@ def event_condition_view(db, cid, kind):
 @app.get('/api/v1/fleet/event-conditions')
 def get_event_conditions(company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None or not db.get(Company,cid): raise HTTPException(422,'Choose a valid company')
     scope(user,cid)
     return {'company_id':cid,'events':[event_condition_view(db,cid,k) for k in EVENT_KINDS]}
@@ -192,7 +192,7 @@ def get_event_conditions(company_id:int|None=None,db:Session=Depends(get_db),use
 def put_event_condition(event_type:str,data:EventConditionIn,company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin')
     if event_type not in EVENT_KINDS: raise HTTPException(404,'Unknown event type')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None or not db.get(Company,cid): raise HTTPException(422,'Choose a valid company')
     scope(user,cid)
     c=db.get(CompanyEventCondition,(cid,event_type))

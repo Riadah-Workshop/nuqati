@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import engine, get_db
 from ..models import DriverLocation, MaintenanceSchedule, OdometerReading, Trip, User, Vehicle
 from ..schemas import MaintenanceScheduleOut, MaintenanceScheduleUpsert
@@ -196,8 +196,8 @@ def submit_driver_initial_history(payload: DriverHistorySubmission, db: Session 
 @app.get('/api/v1/maintenance/driver-history')
 def dashboard_driver_history(vehicle_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
-    where='WHERE h.company_id=:company' if user.role!='super_admin' else 'WHERE 1=1'
-    params={'company':user.company_id} if user.role!='super_admin' else {}
+    where='WHERE h.company_id=:company' if limited(user) else 'WHERE 1=1'
+    params={'company':tenant(user)} if limited(user) else {}
     if vehicle_id is not None:
         where+=' AND h.vehicle_id=:vehicle';params['vehicle']=vehicle_id
     rows=db.execute(text(f"""SELECT h.*,v.plate_number,d.full_name AS driver_name
@@ -393,7 +393,7 @@ def _smart_oil_calculation(vehicle_id:int, db:Session, user:User):
 def list_maintenance(db: Session = Depends(get_db), user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
     q=select(MaintenanceSchedule).order_by(MaintenanceSchedule.vehicle_id, MaintenanceSchedule.service_type)
-    if user.role!='super_admin': q=q.where(MaintenanceSchedule.company_id==user.company_id)
+    if limited(user): q=q.where(MaintenanceSchedule.company_id==tenant(user))
     rows = db.scalars(q).all()
     vehicle_ids={row.vehicle_id for row in rows}
     vehicles={v.id:v for v in db.scalars(select(Vehicle).where(Vehicle.id.in_(vehicle_ids))).all()} if vehicle_ids else {}

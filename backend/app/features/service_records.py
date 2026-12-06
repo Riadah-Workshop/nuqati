@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from ..api_app import app
 from ..audit import audit
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import MaintenanceSchedule, OdometerReading, User, Vehicle
 from ..rate_limits import limit
@@ -41,7 +41,7 @@ def _refuse(exc: RecordError):
 
 def _company(user: User, company_id: int | None) -> int:
     allow(user, *MANAGER_ROLES)
-    cid = company_id if user.role == 'super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None:
         raise HTTPException(422, 'company_id is required')
     scope(user, cid)

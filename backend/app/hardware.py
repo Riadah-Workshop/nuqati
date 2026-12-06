@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from .db import get_db, engine
-from .auth import current_user, scope
+from .auth import current_user, scope, limited, tenant
 from .models import User, Vehicle
 
 router = APIRouter(prefix='/api/v1/hardware', tags=['GPS Hardware'])
@@ -43,7 +43,7 @@ def list_devices(vehicle_id:int|None=None,user:User=Depends(current_user),db:Ses
     if user.role=='driver':raise HTTPException(403,'Dashboard account required')
     q='SELECT id,company_id,vehicle_id,vendor,model,imei,enabled,last_seen_at FROM telematics_devices WHERE 1=1'
     args={}
-    if user.role!='super_admin':q+=' AND company_id=:c';args['c']=user.company_id
+    if limited(user):q+=' AND company_id=:c';args['c']=tenant(user)
     if vehicle_id is not None:q+=' AND vehicle_id=:v';args['v']=vehicle_id
     q+=' ORDER BY id DESC'
     return [dict(r) for r in db.execute(text(q),args).mappings()]

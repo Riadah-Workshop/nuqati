@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..api_app import app
 from ..audit import audit_commit
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import Company, Driver, DrivingEvent, Trip, User, Vehicle
 from ..rate_limits import limit
@@ -58,7 +58,7 @@ def _monthly_fleet_data(db, cid, year, month, driver_id=None):
 def monthly_fleet_reports(year:int,month:int,company_id:int|None=None,driver_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager','representative','workshop_staff')
     if year<2020 or year>2100 or month<1 or month>12:raise HTTPException(422,'Invalid year or month')
-    cid=company_id if user.role=='super_admin' else user.company_id
+    cid=chosen_company(user,company_id)
     if cid is None:raise HTTPException(422,'Select company')
     scope(user,cid)
     return _monthly_fleet_data(db,cid,year,month,driver_id)

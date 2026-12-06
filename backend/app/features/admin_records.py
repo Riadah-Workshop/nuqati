@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from ..api_app import app
 from ..audit import audit, audit_commit
-from ..auth import allow, current_user, scope
+from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import engine, get_db
 from .. import root_account
 from ..models import (
@@ -249,7 +249,7 @@ class DriverEdit(BaseModel):
 def driver_details(db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin','fleet_manager')
     q=select(Driver)
-    if user.role!='super_admin':q=q.where(Driver.company_id==user.company_id)
+    if limited(user):q=q.where(Driver.company_id==tenant(user))
     result={}
     for d in db.scalars(q):
         meta=db.get(DriverMetadata,d.id)
