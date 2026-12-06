@@ -1,4 +1,4 @@
-"""Dashboard slim shell (December 2026, item 1 of the dashboard redesign): line icons instead of emoji, a side menu that folds to icons,
+"""Dashboard slim shell (December 2026, item 1 of the dashboard redesign): a side menu that folds to its emoji icons,
 and a top bar with only the page title, the company, Refresh and one account menu (my account, tour, language, log out).
 Source checks; the TypeScript is compiled by CI and the account menu is driven in Chrome by web/scripts/check-ui-components.mjs."""
 import re
@@ -20,15 +20,13 @@ PAGES = ["overview", "companies", "users", "vehicles", "drivers", "handover", "m
          "assistance", "maintenance", "mobile-diagnostics", "safety", "configuration", "privacy-audit", "reports", "settings", "billing", "my-account"]
 
 
-def test_every_page_is_still_in_the_menu_with_a_line_icon_and_no_emoji():
+def test_every_page_is_still_in_the_menu_with_its_emoji():
+    # the owner asked to keep the emoji icons (6 December 2026)
     assert re.findall(r"\{id:'([a-z-]+)'", NAV) == PAGES, "a page was lost from, added to or moved in the menu"
-    icons = re.findall(r",icon:([A-Za-z0-9]+)\}", NAV)
-    assert len(icons) == len(PAGES)
-    imported = APP[APP.index("import { Activity,"):APP.index("} from 'lucide-react';")]
-    for icon in icons:
-        assert re.search(rf"\b{icon}\b", imported), f"{icon} is not imported from lucide-react"
-    assert "emoji" not in APP, "emoji are no longer used in the menu or the page title"
-    assert '<span className="nq-nav-icon" aria-hidden="true"><Icon size={17}/></span>' in APP
+    assert len(re.findall(r"\{id:'[a-z-]+',emoji:'[^']+',label:", NAV)) == len(PAGES)
+    assert '<span className="nq-nav-emoji" aria-hidden="true">{n.emoji}</span>' in APP
+    assert '<span className="nq-page-emoji">{nav.find(n=>n.id===tab)?.emoji}</span>' in APP
+    assert "content:none" not in CSS, "the emoji in front of panel titles stays"
 
 
 def test_the_top_bar_holds_only_title_company_refresh_and_the_account_menu():
