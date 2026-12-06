@@ -143,7 +143,7 @@ def test_ci_runs_the_awards_tests_and_every_build_copies_and_analyzes_the_file()
 def test_the_tests_cover_what_could_go_wrong_for_a_driver():
     for scenario in (
         "a hidden name stays hidden",
-        "a refused save puts the switch back and says why",
+        "a choice made before the switch was removed is still shown on my own line, with no switch",
         "no internet: a clear message, not an empty page",
         "a month that cannot be loaded shows the reason and keeps the honour roll that was there",
         "the certificate number is shown for the awards that have a certificate, and for no other",

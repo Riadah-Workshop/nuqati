@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: My awards has no "Hide my name" switch; the handover card shows the make's emblem (driver app)
+
+Asked for: remove "Hide my name from other drivers", and show the vehicle's make on the handover card instead of the car shape.
+
+- **My awards:** the "Hide my name from other drivers" switch is gone. Nothing changed on the server: a driver who had turned it on before is still shown as "A driver" to other drivers, and his own line still says so. See "To decide" below.
+- **Vehicle card (handover and wherever the card is used):** the drawn car is replaced by an emblem of the make: the first letter of the make as typed for the vehicle ("Toyota Camry" gives T, "Audi A8" gives A) inside two rings. With no make typed it shows a small car.
+- **Not done, on purpose:** the makers' own badges (Toyota, Nissan, Audi and so on). They are those companies' trademarks, so they are not drawn or shipped in the app.
+- Tests: `driver_app/test/driver_awards_test.dart`, `driver_app/test/vehicle_handover_test.dart`, `backend/test_driver_cards_redesign_contract.py`.
+
+To decide: drivers who hid their name earlier stay hidden and now have no way to change it in the app. Showing everyone's name again means overriding a choice those drivers made; it is a one-line change on the server once you say so.
+
 ### Added: Passenger / Driver button (driver app, iPhone and Android)
 
 Asked for: a button the driver presses when he rides in someone else's car, before the trip, during it, and up to 30 seconds after it ends; pressing again goes back to driver. Needs the server entry below deployed.

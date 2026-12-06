@@ -168,7 +168,6 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 
 Finder inside(String key, String text) => find.descendant(of: find.byKey(Key(key)), matching: find.text(text));
 
-bool switchIsOn(WidgetTester tester) => tester.widget<SwitchListTile>(find.byKey(const Key('awards-hide-name'))).value;
 
 void main() {
   group('words, months and scores', () {
@@ -275,7 +274,7 @@ void main() {
       for (var i = 0; i < 4; i++) {
         expect(find.byKey(Key('roll-$i')), findsOneWidget, reason: 'line $i of the honour roll');
       }
-      expect(find.byKey(const Key('awards-hide-name')), findsOneWidget);
+      expect(find.byKey(const Key('awards-hide-name')), findsNothing, reason: 'the hide-my-name switch was removed');
       expect(find.textContaining('No awards yet'), findsNothing);
       expect(api.summaryCalls, 1);
     });
@@ -320,10 +319,10 @@ void main() {
       expect(find.byKey(const Key('roll-0')), findsOneWidget, reason: 'the honour roll is still shown');
     });
 
-    testWidgets('no honour roll published yet says so, and the switch is still there', (tester) async {
+    testWidgets('no honour roll published yet says so', (tester) async {
       await pumpAwards(tester, FakeAwardsApi(mine: <Map<String, dynamic>>[], months: <String>[], rolls: <String, Map<String, dynamic>>{}));
       expect(find.textContaining('No honour roll has been published yet'), findsOneWidget);
-      expect(find.byKey(const Key('awards-hide-name')), findsOneWidget);
+      expect(find.byKey(const Key('awards-hide-name')), findsNothing);
       expect(find.byKey(const Key('month-2026-10')), findsNothing);
     });
 
@@ -352,35 +351,18 @@ void main() {
       expect(find.text('Ahmed Ali'), findsOneWidget);
     });
 
-    testWidgets('the switch saves the choice and my line says that my name is hidden', (tester) async {
-      final api = FakeAwardsApi();
-      await pumpAwards(tester, api);
-      expect(switchIsOn(tester), isFalse);
-      await tapKey(tester, 'awards-hide-name');
-      expect(api.saved, [true]);
-      expect(switchIsOn(tester), isTrue);
-      expect(find.text('Your name is hidden from other drivers'), findsOneWidget);
-      expect(find.text('Khalid Omar'), findsOneWidget, reason: 'I still see my own name');
-      await tapKey(tester, 'awards-hide-name');
-      expect(api.saved, [true, false]);
-      expect(switchIsOn(tester), isFalse);
-      expect(find.text('Your name is hidden from other drivers'), findsNothing);
-    });
-
-    testWidgets('a choice made earlier is shown as it was saved', (tester) async {
+    testWidgets('a choice made before the switch was removed is still shown on my own line, with no switch', (tester) async {
       await pumpAwards(tester, FakeAwardsApi(hideName: true));
-      expect(switchIsOn(tester), isTrue);
       expect(find.text('Your name is hidden from other drivers'), findsOneWidget);
+      expect(find.byKey(const Key('awards-hide-name')), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
     });
 
-    testWidgets('a refused save puts the switch back and says why', (tester) async {
-      final api = FakeAwardsApi()..saveError = const AwardsApiError('Only drivers can change this', status: 403);
-      await pumpAwards(tester, api);
-      await tapKey(tester, 'awards-hide-name');
-      expect(find.text('Only drivers can change this'), findsOneWidget);
-      expect(switchIsOn(tester), isFalse);
+    testWidgets('a driver who never hid the name sees no word about hiding at all', (tester) async {
+      await pumpAwards(tester, FakeAwardsApi());
       expect(find.text('Your name is hidden from other drivers'), findsNothing);
-      expect(api.saved, isEmpty);
+      expect(find.textContaining('Hide my name'), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
     });
 
     testWidgets('no internet: a clear message, not an empty page, and refresh works once the server answers', (tester) async {
@@ -388,7 +370,6 @@ void main() {
       await pumpAwards(tester, api);
       expect(find.textContaining('No internet connection'), findsOneWidget);
       expect(find.textContaining('No awards yet'), findsNothing, reason: 'an error is not an empty list of awards');
-      expect(find.byKey(const Key('awards-hide-name')), findsNothing, reason: 'the switch would show a choice the phone does not know');
       api.summaryError = null;
       await tapKey(tester, 'awards-refresh');
       expect(find.textContaining('No internet connection'), findsNothing);
@@ -457,9 +438,6 @@ void main() {
               expect(rect.left, greaterThanOrEqualTo(0), reason: '$key $where');
               expect(rect.right, lessThanOrEqualTo(size.width), reason: '$key $where');
             }
-            await tapKey(tester, 'awards-hide-name');
-            expect(tester.takeException(), isNull, reason: 'switch turned on: $where');
-            expect(switchIsOn(tester), isTrue, reason: where);
           }
         }
       }
