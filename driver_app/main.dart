@@ -3626,7 +3626,6 @@ Future<void> checkTrackingRequirements() async {
     NuqatiFact(icon:Icons.straighten,label:tr('Odometer','عداد المركبة'),text:"${tripId!=null?'≈ ':''}${displayedOdometer==null?'—':((pendingOdometerFloor!=null && pendingOdometerFloor!>displayedOdometer! ? pendingOdometerFloor! : displayedOdometer!)+(tripId!=null&&liveTripKmId==tripId?liveTripKm:0)).toStringAsFixed(1)} km"),
    ]),
    const SizedBox(height:10),Row(children:[Icon(tripId!=null?Icons.directions_car:Icons.flag_outlined,color:lime,size:19),const SizedBox(width:7),Expanded(child:Text(tripId!=null&&displayedNumberForTrip==tripId&&displayedTripNumber!=null?'${tr('Trip','الرحلة')} #$displayedTripNumber · $tripStateLabel':tripStateLabel,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),if(tripId!=null&&tripEndRemaining!=null)Text('${tr('Ends in','تنتهي خلال')} $tripEndRemaining s',style:const TextStyle(color:Colors.orangeAccent,fontSize:12,fontWeight:FontWeight.bold))]),
-   const SizedBox(height:9),passengerButton(),
    const SizedBox(height:9),NuqatiScoreRing(value:officialScoreReady&&officialScoreBreakdown?['score']==null?'—':score.toStringAsFixed(officialScoreReady?1:0),label:rating,progress:score/100,color:scoreColor),
    if(tripId!=null)Text(tr('2 pts per event · 3 severe','نقطتان للحدث · ٣ للشديد'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70,fontSize:10)),
    if(tripId!=null)Padding(padding:const EdgeInsets.only(top:10),child:NuqatiEqualGrid(spacing:7,minTileWidth:72,children:[
@@ -3648,6 +3647,8 @@ Future<void> checkTrackingRequirements() async {
   if(monthlyOdometerDue)action(tr('Enter first odometer reading','أدخل قراءة العداد لأول مرة'),()=>showOdometerDialog()),
   if(shouldShowSmartOil)smartOilWarning(),
   if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · independent of backend RAG','أحداث القيادة المحلية · منفصلة عن تقييم الخادم'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
+  // The passenger button has a card of its own, directly above the workshop button (it used to sit inside the driver's card).
+  KeyedSubtree(key:const Key('passenger-card'),child:panel(child:passengerButton())),
   action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
   coachingCard(),
  ]);

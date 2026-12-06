@@ -2031,7 +2031,7 @@ class NuqatiPassengerView {
   final String scope;
 }
 
-/// The Passenger / Driver button. Orange "Passenger" while driving; once pressed it turns green and offers "Driver mode".
+/// The Passenger button. Light orange "Passenger Mode OFF" while driving; pressed, it turns strong orange and says "Passenger Mode ON".
 class NuqatiPassengerButton extends StatelessWidget {
   const NuqatiPassengerButton({super.key, required this.view, required this.language, required this.onPressed, this.busy = false});
   final NuqatiPassengerView view;
@@ -2040,14 +2040,15 @@ class NuqatiPassengerButton extends StatelessWidget {
   final bool busy;
 
   static const Color orange = Color(0xffea580c);
-  static const Color green = Color(0xff16a34a);
+  static const Color lightOrange = Color(0xfffed7aa);
+  static const Color darkInk = Color(0xff7c2d12);
 
   String _t(String en, String ar, String ur) => language == 'ar' ? ar : (language == 'ur' ? ur : en);
 
   @override
   Widget build(BuildContext context) {
     final bool on = view.passenger;
-    final String title = on ? _t('Driver mode', 'وضع السائق', 'ڈرائیور موڈ') : _t('Passenger', 'راكب', 'مسافر');
+    final String title = on ? _t('Passenger Mode ON', 'وضع الراكب: مفعّل', 'مسافر موڈ آن') : _t('Passenger Mode OFF', 'وضع الراكب: متوقف', 'مسافر موڈ آف');
     final String note = on
         ? (view.scope == 'next'
             ? _t('Passenger for the next trip. Tap to drive.', 'راكب في الرحلة القادمة. اضغط للقيادة.', 'اگلے سفر میں مسافر۔ ڈرائیونگ کے لیے دبائیں۔')
@@ -2055,7 +2056,9 @@ class NuqatiPassengerButton extends StatelessWidget {
         : (view.scope == 'next'
             ? _t('Not driving the next trip? Tap here.', 'لن تقود الرحلة القادمة؟ اضغط هنا.', 'اگلا سفر آپ نہیں چلا رہے؟ یہاں دبائیں۔')
             : _t('Not driving this trip? Tap here.', 'لست سائق هذه الرحلة؟ اضغط هنا.', 'یہ سفر آپ نہیں چلا رہے؟ یہاں دبائیں۔'));
-    final Color color = on ? green : orange;
+    // One button, one word: strong orange with white words while passenger is on, light orange with dark words while it is off.
+    final Color color = on ? orange : lightOrange;
+    final Color ink = on ? Colors.white : darkInk;
     return Semantics(
       button: true,
       label: '$title. $note',
@@ -2068,19 +2071,19 @@ class NuqatiPassengerButton extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(children: [
-              Icon(on ? Icons.directions_car : Icons.airline_seat_recline_normal, color: Colors.white, size: 22),
+              Icon(Icons.airline_seat_recline_normal, color: ink, size: 22),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerStart,
-                    child: Text(title, maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+                    child: Text(title, maxLines: 1, style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w800)),
                   ),
-                  Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.2)),
+                  Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 11, height: 1.2)),
                 ]),
               ),
-              if (busy) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+              if (busy) SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: ink)),
             ]),
           ),
         ),

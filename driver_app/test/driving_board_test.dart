@@ -240,9 +240,9 @@ void main() {
               ),
             ));
             expect(tester.takeException(), isNull);
-            // orange while driving ("Passenger"), green once a passenger ("Driver mode")
+            // light orange while passenger is off, strong orange while it is on
             final material = tester.widget<Material>(find.descendant(of: find.byType(NuqatiPassengerButton), matching: find.byType(Material)).first);
-            expect(material.color, view.passenger ? NuqatiPassengerButton.green : NuqatiPassengerButton.orange);
+            expect(material.color, view.passenger ? NuqatiPassengerButton.orange : NuqatiPassengerButton.lightOrange);
             await tester.tap(find.byType(NuqatiPassengerButton));
             expect(pressed, 1);
           });
@@ -256,10 +256,11 @@ void main() {
     Future<void> show(NuqatiPassengerView view, {bool busy = false}) => tester.pumpWidget(MaterialApp(
         home: Scaffold(body: NuqatiPassengerButton(view: view, language: 'en', busy: busy, onPressed: () => pressed++))));
     await show(const NuqatiPassengerView(passenger: false, scope: 'trip'));
-    expect(find.text('Passenger'), findsOneWidget);
-    expect(find.text('Driver mode'), findsNothing);
+    expect(find.text('Passenger Mode OFF'), findsOneWidget);
+    expect(find.text('Passenger Mode ON'), findsNothing);
     await show(const NuqatiPassengerView(passenger: true, scope: 'trip'));
-    expect(find.text('Driver mode'), findsOneWidget);
+    expect(find.text('Passenger Mode ON'), findsOneWidget);
+    expect(find.text('Driver mode'), findsNothing, reason: 'the button no longer changes its name');
     await show(const NuqatiPassengerView(passenger: true, scope: 'trip'), busy: true);
     await tester.tap(find.byType(NuqatiPassengerButton));
     expect(pressed, 0);
