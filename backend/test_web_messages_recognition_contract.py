@@ -50,9 +50,8 @@ def test_every_request_the_screens_make_is_a_real_route():
 
 def test_tabs_are_in_the_navigation_for_managers_only():
     assert "'handover'|'messages'|'recognition'" in APP.replace(" ", ""), "both tabs belong to the tab union"
-    # line icons since the slim shell (December 2026); emoji are no longer part of the menu
-    for tab, icon in (("messages", "Megaphone"), ("recognition", "Trophy")):
-        assert re.search(rf"\{{id:'{tab}',label:label\('{tab}',[^}}]*,icon:{icon}\}}", APP), tab
+    for tab, emoji in (("messages", "📣"), ("recognition", "🏆")):
+        assert re.search(rf"\{{id:'{tab}',emoji:'{emoji}',label:label\('{tab}',", APP), tab
         assert f"tab==='{tab}'&&{MANAGER_ROLES}.includes(me.role)" in APP, f"{tab} must also be refused when rendering, not only hidden"
     assert f"(n.id!=='messages'&&n.id!=='recognition')||{MANAGER_ROLES}.includes(me.role)" in APP
 
