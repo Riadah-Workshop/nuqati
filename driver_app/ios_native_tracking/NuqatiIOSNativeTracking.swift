@@ -10,6 +10,7 @@ import Flutter
 import CoreLocation
 import UserNotifications
 import SQLite3
+import CallKit
 
 // iOS does not show a notification that arrives while its app is open, unless the app's notification-center delegate agrees (willPresent).
 // That is why a warning or a geofence alert posted while Nuqati was in front only appeared inside the app, never as a notification. The
@@ -195,6 +196,9 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
 
     func install(messenger: FlutterBinaryMessenger) {
         NuqatiNotificationPresenter.shared.install()
+        // iOS gives apps no way to see that another app uses the camera; it does report calls (phone, FaceTime, WhatsApp and other
+        // call apps). The app warns and records an active call above the company's speed on the same channel Android uses for the camera.
+        FlutterEventChannel(name: "nuqati/camera_activity", binaryMessenger: messenger).setStreamHandler(NuqatiCallObserver.shared)
         channel = FlutterMethodChannel(name: "nuqati/native_tracking", binaryMessenger: messenger)
         channel?.setMethodCallHandler { [weak self] call, reply in
             guard let self = self else { reply(FlutterError(code: "NATIVE_UNAVAILABLE", message: nil, details: nil)); return }
@@ -1090,5 +1094,33 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             rows.append(row)
         }
         return rows
+    }
+}
+
+/// Any call in progress (phone, FaceTime, WhatsApp, Teams...: every app that uses CallKit). No permission is needed and nothing
+/// about the call is read: only "a call is connected" or not. It cannot tell a voice call from a video call.
+final class NuqatiCallObserver: NSObject, CXCallObserverDelegate, FlutterStreamHandler {
+    static let shared = NuqatiCallObserver()
+    private let observer = CXCallObserver()
+    private var sink: FlutterEventSink?
+
+    override init() {
+        super.init()
+        observer.setDelegate(self, queue: nil)   // main queue
+    }
+
+    private var callActive: Bool { observer.calls.contains { $0.hasConnected && !$0.hasEnded } }
+
+    func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) { sink?(callActive) }
+
+    func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+        sink = events
+        events(callActive)
+        return nil
+    }
+
+    func onCancel(withArguments arguments: Any?) -> FlutterError? {
+        sink = nil
+        return nil
     }
 }

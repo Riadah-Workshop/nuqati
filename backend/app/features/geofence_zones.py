@@ -67,6 +67,8 @@ class ZoneVehiclesIn(BaseModel):
 class Phase4SettingsIn(BaseModel):
     cornering_ms2: float = Field(default=3.5,ge=1.5,le=10)
     min_cornering_speed_kmh: float = Field(default=20,ge=5,le=100)
+    # Another app uses the phone's camera (a video call) above this speed during a trip: recorded and the driver is warned.
+    camera_use_speed_kmh: float = Field(default=30,ge=5,le=120)
     risk_medium_below: int = Field(default=85,ge=1,le=100)
     risk_high_below: int = Field(default=70,ge=1,le=99)
     risk_critical_below: int = Field(default=50,ge=0,le=98)
