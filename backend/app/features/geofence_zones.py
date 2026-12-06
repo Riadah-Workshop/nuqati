@@ -15,6 +15,7 @@ from ..api_app import app
 from ..audit import audit
 from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
+from .. import harsh_events
 from ..models import AppSetting, Company, DriverLocation, User, Vehicle
 
 # Phase 4: circular, rectangular and polygon geofences and risk policies. Stored per company in existing AppSetting.
@@ -65,8 +66,9 @@ class ZoneVehiclesIn(BaseModel):
     vehicle_ids: list[int] | None = None
 
 class Phase4SettingsIn(BaseModel):
-    cornering_ms2: float = Field(default=3.5,ge=1.5,le=10)
-    min_cornering_speed_kmh: float = Field(default=20,ge=5,le=100)
+    # Defaults since December 2026 (were 3.5 and 20): an ordinary junction turn at 25 km/h is about 3.6 m/s2. Saved values are untouched.
+    cornering_ms2: float = Field(default=4.0,ge=1.5,le=10)
+    min_cornering_speed_kmh: float = Field(default=25,ge=5,le=100)
     # Another app uses the phone's camera (a video call) above this speed during a trip: recorded and the driver is warned.
     camera_use_speed_kmh: float = Field(default=30,ge=5,le=120)
     risk_medium_below: int = Field(default=85,ge=1,le=100)
@@ -199,22 +201,21 @@ def _heading_degrees(lat1,lon1,lat2,lon2):
     x=math.cos(lat1)*math.sin(lat2)-math.sin(lat1)*math.cos(lat2)*math.cos(delta)
     return (math.degrees(math.atan2(y,x))+360)%360
 
-def phase4_candidates(db,trip,previous,data,captured):
+def phase4_candidates(db,trip,previous,data,captured,newest=None):
     events=[];cfg=phase4_settings(db,trip.company_id)
     if data.accuracy_m>25:return events
-    points=db.scalars(select(DriverLocation).where(DriverLocation.trip_id==trip.id).order_by(DriverLocation.id.desc()).limit(3)).all()
+    # The trip's three newest points, newest first; submit_sample has already read them.
+    points=newest if newest is not None else db.scalars(select(DriverLocation).where(DriverLocation.trip_id==trip.id).order_by(DriverLocation.id.desc()).limit(3)).all()
     # The current sample has been added to this Session; use only previous persisted points.
     if previous and len(points)>=3 and data.speed_kmh>=cfg['min_cornering_speed_kmh']:
         before=points[2];middle=previous
-        dt=(captured-middle.recorded_at.replace(tzinfo=timezone.utc)).total_seconds()
-        dt0=(middle.recorded_at-before.recorded_at).total_seconds()
-        if 1<=dt<=15 and 1<=dt0<=15 and before.accuracy_m<=25 and middle.accuracy_m<=25:
-            if _distance_m(before.latitude,before.longitude,middle.latitude,middle.longitude)>=8 and _distance_m(middle.latitude,middle.longitude,data.latitude,data.longitude)>=8:
-                h1=_heading_degrees(before.latitude,before.longitude,middle.latitude,middle.longitude)
-                h2=_heading_degrees(middle.latitude,middle.longitude,data.latitude,data.longitude)
-                change=abs((h2-h1+180)%360-180)
-                lateral=(data.speed_kmh/3.6)*math.radians(change)/dt
-                if lateral>=cfg['cornering_ms2']:events.append(('harsh_cornering',round(lateral,2)))
+        # Two legs long enough to carry a heading, and a turn of 18 degrees a second or more (app/harsh_events.py).
+        def point(p):
+            at=p.recorded_at.replace(tzinfo=timezone.utc) if p.recorded_at.tzinfo is None else p.recorded_at
+            return harsh_events.Point(at.timestamp(),p.speed_kmh or 0.0,p.accuracy_m,p.latitude,p.longitude)
+        lateral=harsh_events.corner_ms2(point(before),point(middle),
+            harsh_events.Point(captured.timestamp(),data.speed_kmh,data.accuracy_m,data.latitude,data.longitude),cfg['min_cornering_speed_kmh'])
+        if lateral is not None and lateral>=cfg['cornering_ms2']:events.append(('harsh_cornering',round(lateral,2)))
     if previous and previous.accuracy_m<=25:
         for zone in phase4_zones(db,trip.company_id):
             if zone.get('vehicle_ids') is not None and trip.vehicle_id not in zone['vehicle_ids']:

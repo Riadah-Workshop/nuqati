@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the server confirms harsh events from the trip's own GPS points
+
+Asked for: reduce false triggers (review items 4, 5 and 6; the phones' part is the entry below).
+
+- **The server's own harsh braking and acceleration** use the phones' rule (`backend/app/harsh_events.py`): the speed change over about two seconds of the trip's points, one jump refused, the faster end at 15 km/h or more, both ends within 20 m. Before, it compared the same two readings the phone had used and called that a confirmation.
+- **A phone's braking or acceleration event is now checked.** It is recorded only when a window of the trip's points that ends within 2 s of the event shows at least four fifths of the limit. Otherwise the server answers `recorded: false, reason: NOT_CONFIRMED_BY_GPS` and the phone stops sending it. Before, any GPS point within 5 s was enough. Phones that are not updated yet are checked the same way.
+- **Cornering on the server:** each of the two legs that give the heading must be 15 m and twice the worst accuracy (was 8 m), and the turn must be 18 degrees a second or more (there was no minimum).
+- **One wait of 15 s per harsh incident**, harsh and severe together (was 30 s per exact kind).
+- **New defaults for cornering: 4.0 m/s2 from 25 km/h** (were 3.5 from 20). Only companies that never saved these values change; saved values are untouched.
+- No extra database read per GPS point: the window and cornering share one read of the trip's newest points.
+- Tests: `backend/test_harsh_events.py` (the rule, no database), `backend/test_harsh_events_server_contract.py`.
+
+To know: events already recorded are not re-judged. Counts of harsh events will drop from the day this is deployed, so a month that spans the change is not comparable half to half.
+
 ### Changed: fewer false harsh braking, acceleration and cornering events (driver app, iPhone and Android)
 
 Asked for: reduce false triggers (review `claude/nuqati-harsh-events-review.md`, items 1, 2, 3, 5 and 6; the server's part and the motion sensors follow in their own pull requests).

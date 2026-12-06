@@ -84,9 +84,11 @@ What the server does with each sample (`submit_sample` in `features/trips.py`):
   between 5 m and `min(80 m/s x elapsed, 1000 m)` and speed-plausible. This filters stationary
   jitter and GPS jumps.
 - Detects speeding (company threshold, plus an "excessive" margin), harsh acceleration and
-  braking (the reported acceleration must agree within 2 m/s2 with the speed change between
-  consecutive GPS points, otherwise it is discarded), harsh cornering (heading change over three
-  points) and geofence events.
+  braking (the speed change over about two seconds of the trip's points; one jump, a crawl below
+  15 km/h or a poor fix is not judged: `app/harsh_events.py`, the rule the phones use), harsh
+  cornering (heading change over three points with legs of 15 m or more, 18 degrees a second or
+  more) and geofence events. A braking or acceleration event sent by a phone is recorded only when
+  the trip's points show it.
 - Applies per-company GPS-quality conditions (accuracy, fix age, HDOP, satellites). When
   enforcement is on and metadata is missing, the event is **not** recorded (fails closed) but the
   location is still stored.
