@@ -11,6 +11,7 @@ import CoreLocation
 import UserNotifications
 import SQLite3
 import CallKit
+import CoreMotion
 
 // iOS does not show a notification that arrives while its app is open, unless the app's notification-center delegate agrees (willPresent).
 // That is why a warning or a geofence alert posted while Nuqati was in front only appeared inside the app, never as a notification. The
@@ -76,6 +77,67 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var motionHistory: [MotionPoint] = []
     private var drivingSince: Date?
     private var slowSince: Date?
+    // The motion sensors as a second witness (company setting phase4.motion_sensor_check, off by default). They can only drop an
+    // event the GPS raised, never add one, and when they give nothing the GPS decides alone.
+    private let motionManager = CMMotionManager()
+    private let motionQueue: OperationQueue = { let queue = OperationQueue(); queue.maxConcurrentOperationCount = 1; return queue }()
+    private let motionLock = NSLock()
+    private var motionSamples: [(t: Double, x: Double, y: Double, z: Double)] = []
+    private var motionVetoes = 0
+    private var lastMotionFelt = -1.0
+
+    private func setMotionWitness(_ wanted: Bool) {
+        if wanted == motionManager.isDeviceMotionActive { return }
+        if !wanted {
+            motionManager.stopDeviceMotionUpdates()
+            motionLock.lock(); motionSamples.removeAll(); motionLock.unlock()
+            return
+        }
+        guard motionManager.isDeviceMotionAvailable else { return }
+        motionManager.deviceMotionUpdateInterval = 0.1
+        motionManager.startDeviceMotionUpdates(to: motionQueue) { [weak self] motion, _ in
+            guard let self = self, let motion = motion else { return }
+            // What the phone feels without gravity, and of that only the part across gravity: a vehicle brakes, speeds up and turns
+            // in the horizontal plane however the phone is mounted. In m/s2.
+            let a = motion.userAcceleration, g = motion.gravity
+            let along = a.x * g.x + a.y * g.y + a.z * g.z
+            let sample = (t: Date().timeIntervalSince1970, x: (a.x - along * g.x) * 9.81, y: (a.y - along * g.y) * 9.81, z: (a.z - along * g.z) * 9.81)
+            self.motionLock.lock()
+            self.motionSamples.append(sample)
+            if self.motionSamples.count > 80 { self.motionSamples.removeFirst(self.motionSamples.count - 80) }
+            self.motionLock.unlock()
+        }
+    }
+
+    /// What the sensors felt (m/s2) in the four seconds before `at`: the largest of the one-second averages of the horizontal
+    /// acceleration. Averaging over a second removes road vibration. nil when fewer than two of the seconds have five samples.
+    static func motionWitness(_ samples: [(t: Double, x: Double, y: Double, z: Double)], at: Double) -> Double? {
+        var best = 0.0, seconds = 0
+        for bucket in 0..<4 {
+            let from = at - Double(bucket + 1), to = at - Double(bucket)
+            let inside = samples.filter { $0.t > from && $0.t <= to }
+            if inside.count < 5 { continue }
+            let n = Double(inside.count)
+            let x: Double = inside.reduce(0.0) { $0 + $1.x } / n
+            let y: Double = inside.reduce(0.0) { $0 + $1.y } / n
+            let z: Double = inside.reduce(0.0) { $0 + $1.z } / n
+            best = max(best, (x * x + y * y + z * z).squareRoot())
+            seconds += 1
+        }
+        return seconds >= 2 ? best : nil
+    }
+
+    /// false only when the check is on, the sensors answered, and they felt less than half of `limit`.
+    private func sensorsAgree(_ limit: Double, from p: [String: Any]) -> Bool {
+        guard (p["phase4"] as? [String: Any])?["motion_sensor_check"] as? Bool == true else { return true }
+        motionLock.lock(); let samples = motionSamples; motionLock.unlock()
+        guard let felt = NuqatiIOSNativeTracking.motionWitness(samples, at: Date().timeIntervalSince1970) else { lastMotionFelt = -1; return true }
+        lastMotionFelt = felt
+        if felt >= 0.5 * limit { return true }
+        motionVetoes += 1
+        return false
+    }
+
     private func resetEventWindow() { motionHistory.removeAll(); drivingSince = nil; slowSince = nil; lastEventTimes.removeAll() }
 
     /// The change of a value over the last two seconds or so of `points` (oldest first): speed in m/s, or the course in degrees with
@@ -679,7 +741,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 [Int(time.timeIntervalSince1970 * 1000),distance,id])
         prefs.removeObject(forKey: "nuqati_active_trip_id")
         stationarySince = nil; lastMovingAt = nil; lastValid = nil; resetMovementCandidate()
-        speedingStarted = false; aggressiveStarted = false; resetEventWindow()
+        speedingStarted = false; aggressiveStarted = false; resetEventWindow(); setMotionWitness(false)
         clearStoppedNotice()
         notifyTripCompleted(endedAt: time)
     }
@@ -785,6 +847,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         } else if speed < limit - 3 { speedingStarted = false; aggressiveStarted = false }
         // The quality the Android recorder asks for: position within 15 m and speed within 2.5 m/s (an unknown speed accuracy passes,
         // as on Android). The trip itself is still recorded from fixes up to 30 m.
+        setMotionWitness((p["phase4"] as? [String: Any])?["motion_sensor_check"] as? Bool == true)
         let good = fix.horizontalAccuracy <= 15 && fix.speedAccuracy <= 2.5
         if good {
             var courseGood = fix.course >= 0
@@ -807,10 +870,10 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             let acceleration = window.change / window.seconds
             let brake = threshold("harsh_brake_ms2",3,from:p)
             let accelerate = threshold("harsh_accel_ms2",3,from:p)
-            if acceleration <= -brake && enabled("harsh_braking",from:p) {
+            if acceleration <= -brake && enabled("harsh_braking",from:p) && sensorsAgree(brake,from:p) {
                 let aggressive = abs(acceleration) >= threshold("aggressive_brake_ms2",brake*1.5,from:p) && enabled("excessive_harsh_braking",from:p)
                 emit(aggressive ? "excessive_harsh_braking" : "harsh_braking",value:abs(acceleration),trip:trip,at:fix.timestamp)
-            } else if acceleration >= accelerate && enabled("harsh_acceleration",from:p) {
+            } else if acceleration >= accelerate && enabled("harsh_acceleration",from:p) && sensorsAgree(accelerate,from:p) {
                 let aggressive = acceleration >= threshold("aggressive_accel_ms2",accelerate*1.5,from:p) && enabled("excessive_harsh_acceleration",from:p)
                 emit(aggressive ? "excessive_harsh_acceleration" : "harsh_acceleration",value:acceleration,trip:trip,at:fix.timestamp)
             }
@@ -825,7 +888,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
            let window = NuqatiIOSNativeTracking.windowChange(turning.map { (t: $0.at.timeIntervalSince1970, v: $0.course) }, angular: true) {
             let degreesPerSecond = abs(window.change) / window.seconds
             let lateral = fix.speed * degreesPerSecond * Double.pi / 180
-            if degreesPerSecond >= 18 && lateral >= corner {
+            if degreesPerSecond >= 18 && lateral >= corner && sensorsAgree(corner,from:p) {
                 emit("harsh_cornering",value:lateral,trip:trip,at:fix.timestamp)
             }
         }
@@ -1055,7 +1118,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             "last_speed_kmh": lastSpeedKmh, "last_acceleration_ms2": lastAcceleration,
             "last_acceleration_valid": accelerationValid, "last_acceleration_at_ms":fmt(lastAccelerationAt),
             "stationary_since_ms":fmt(idleSince()), "trip_end_delay_s":Int(endDelay),
-            "gps_state":lastGpsState,"distance_m":distance,"last_step_s":lastStepSeconds,
+            "gps_state":lastGpsState,"distance_m":distance,"last_step_s":lastStepSeconds,"motion_vetoes":motionVetoes,"motion_felt_ms2":lastMotionFelt,
             "notification_auth":notificationAuth, "last_alert_error":lastAlertError ?? "",
             "last_event_id":lastEventId, "last_event_kind":lastEventKind,
             "last_event_age_s":lastEventEmittedAt.map { Int(Date().timeIntervalSince($0)) } ?? -1

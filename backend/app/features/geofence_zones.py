@@ -69,6 +69,9 @@ class Phase4SettingsIn(BaseModel):
     # Defaults since December 2026 (were 3.5 and 20): an ordinary junction turn at 25 km/h is about 3.6 m/s2. Saved values are untouched.
     cornering_ms2: float = Field(default=4.0,ge=1.5,le=10)
     min_cornering_speed_kmh: float = Field(default=25,ge=5,le=100)
+    # The phone's motion sensors as a second witness: a harsh event the GPS shows is dropped by the phone when its accelerometer felt
+    # less than half of the limit. Off until a company has tried it on the road.
+    motion_sensor_check: bool = False
     # Another app uses the phone's camera (a video call) above this speed during a trip: recorded and the driver is warned.
     camera_use_speed_kmh: float = Field(default=30,ge=5,le=120)
     risk_medium_below: int = Field(default=85,ge=1,le=100)
