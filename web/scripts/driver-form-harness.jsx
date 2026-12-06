@@ -140,7 +140,7 @@ async function adding() {
   await waitFor(() => calls.created.length >= 1);
   await sleep(300);
   check('add: one press sends one request, with every field, trimmed, the password as typed', calls.created.length === 1 && JSON.stringify(calls.created[0]) === JSON.stringify({
-    company_id: 1, full_name: 'Omar Saleh', phone: '0501112233', id_number: '2345678901', site_name: 'Jeddah', vehicle_id: 5, initial_password: 'a-long-private-one',
+    company_id: 1, full_name: 'Omar Saleh', phone: '0501112233', id_number: '2345678901', site_name: 'Jeddah', vehicle_id: 5, initial_password: 'a-long-private-one', kind: 'driver',
   }), JSON.stringify(calls.created[0]));
   check('add: the error that was shown is gone once it is sent', alertText() === '');
   layout('add');
@@ -157,6 +157,25 @@ async function addingWithoutVehicle() {
   submit();
   await waitFor(() => calls.created.length === before + 1);
   check('add without a vehicle: no vehicle is sent as null', calls.created.length === before + 1 && calls.created[before].vehicle_id === null, JSON.stringify(calls.created[before]));
+}
+
+// a passenger (rides the buses): the vehicle box gives way to a note, and no vehicle is sent even if one was chosen first
+async function addingAPassenger() {
+  await show({ k: 'add-passenger', driver: null, details: null });
+  setValue(box('Full name'), 'Sara Ali');
+  setValue(box('Mobile number'), '+966 55 111 2233');
+  setValue(box('ID / Iqama number'), '5566778899');
+  setValue(box('Site / Branch'), 'Riyadh');
+  setValue(box('Private temporary password'), 'twelve chars!');
+  setValue(box('Assign available vehicle'), '5');
+  check('add a passenger: the account type starts as driver', box('Account type').value === 'driver');
+  setValue(box('Account type'), 'passenger');
+  await waitFor(() => !label('Assign available vehicle'), 1500);
+  check('add a passenger: the vehicle box is gone', !label('Assign available vehicle'));
+  const before = calls.created.length;
+  submit();
+  await waitFor(() => calls.created.length === before + 1);
+  check('add a passenger: the type is sent and no vehicle', calls.created.length === before + 1 && calls.created[before].kind === 'passenger' && calls.created[before].vehicle_id === null, JSON.stringify(calls.created[before]));
 }
 
 // an individual's account has no site / department at all
@@ -354,7 +373,7 @@ async function arabic() {
   await sleep(100);
   if (BREAK === 'wide') { const style = document.createElement('style'); style.textContent = '.nq-ve-fields input{min-width:1400px !important}'; document.head.appendChild(style); }
   for (const [name, run] of [
-    ['adding', adding], ['adding with a photo', addingWithAPhoto], ['adding without a vehicle', addingWithoutVehicle], ['adding for an individual', addingForAnIndividual],
+    ['adding', adding], ['adding with a photo', addingWithAPhoto], ['adding without a vehicle', addingWithoutVehicle], ['adding a passenger', addingAPassenger], ['adding for an individual', addingForAnIndividual],
     ['adding, refused', addingRefused], ['adding, nothing to save', addingNothingToSave], ['adding, cancel', addingCancel],
     ['editing with the sign-in controls', () => editing(true, 'administrator')], ['editing without them', () => editing(false, 'manager')],
     ['editing, refused', editingRefused], ['editing for an individual', editingForAnIndividual], ['Arabic', arabic],
