@@ -238,6 +238,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         previousEvent = null
         previousPreviousEvent = null
         lastAlert.clear()
+        resetEventWindow()
         movementWindow.clear()
         consecutivePretripStillFixes = 0
         resetStationaryState()
@@ -257,6 +258,33 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
     private var lastCornerDiagnosticAtMs = 0L
     private var lastSavedMs = 0L
     private val lastAlert = mutableMapOf<String, Long>()
+    // Harsh events are judged over about two seconds of good fixes and only while really driving (December 2026); see speedWindow.
+    private class MotionPoint(val atMs: Long, val speed: Float)
+    private val motionHistory = ArrayList<MotionPoint>()
+    private var drivingSinceMs = 0L
+    private var slowSinceMs = 0L
+    private fun resetEventWindow() { motionHistory.clear(); drivingSinceMs = 0L; slowSinceMs = 0L }
+
+    /** Speed change (m/s) and seconds over the last two seconds or so of good fixes; the same rule as the iPhone recorder's windowChange
+     *  and the server's. The window starts at the newest fix at least 1.8 s old and is refused beyond 4.5 s. With two or more steps
+     *  inside it, no step may go against the change (beyond 0.5 m/s) or carry more than four fifths of it: that is one jump, not braking.
+     */
+    private fun speedWindow(): Pair<Double, Double>? {
+        val end = motionHistory.lastOrNull() ?: return null
+        val base = motionHistory.indexOfLast { end.atMs - it.atMs >= 1800L }
+        if (base < 0) return null
+        val seconds = (end.atMs - motionHistory[base].atMs) / 1000.0
+        if (seconds > 4.5) return null
+        val total = (end.speed - motionHistory[base].speed).toDouble()
+        if (motionHistory.size - 1 - base > 1) {
+            for (i in base + 1 until motionHistory.size) {
+                val step = (motionHistory[i].speed - motionHistory[i - 1].speed).toDouble()
+                if (step * total < 0 && abs(step) > 0.5) return null
+                if (abs(step) > 0.8 * abs(total)) return null
+            }
+        }
+        return Pair(total, seconds)
+    }
     private var speedingStartedMs: Long? = null
     private var aggressiveStartedMs: Long? = null
     private var speedingPeakKmh = 0.0
@@ -628,6 +656,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
                     previousEvent = null
                     previousPreviousEvent = null
                     lastAlert.clear()
+                    resetEventWindow()
                     diagnostic("native_trip_started")
                     trace("trip_start_confirmed_route")
                     switchSamplingIfNeeded()
@@ -763,6 +792,18 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         val before = previousPreviousEvent
         previousPreviousEvent = prev?.let { Location(it) }
         previousEvent = Location(fix)
+        val atMs = fix.elapsedRealtimeNanos / 1_000_000L
+        motionHistory.add(MotionPoint(atMs, fix.speed))
+        motionHistory.removeAll { atMs - it.atMs > 6000L || atMs < it.atMs }
+        // Really driving: 10 s at 7 km/h or more. A stop of up to 20 s (a junction, the end of a hard stop) does not end it.
+        if (fix.speed * 3.6 >= 7.0) {
+            if (drivingSinceMs == 0L) drivingSinceMs = atMs
+            slowSinceMs = 0L
+        } else {
+            if (slowSinceMs == 0L) slowSinceMs = atMs
+            if (atMs - slowSinceMs > 20000L) drivingSinceMs = 0L
+        }
+        val driving = drivingSinceMs != 0L && atMs - drivingSinceMs >= 10000L
         if (prev == null || elapsedBetweenMs(prev, fix) !in 700L..12000L || !prev.hasSpeed()) return
         val dt = elapsedBetweenMs(prev, fix) / 1000.0
         val speed = fix.speed * 3.6
@@ -773,8 +814,8 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         val severeAccel = threshold("aggressive_accel_ms2", accelLimit * 1.5)
         val speedMargin = threshold("excessive_speed_margin_kmh", 20.0)
         val phase4 = lastPolicy.optJSONObject("phase4")
-        val cornerLimit = (phase4?.optDouble("cornering_ms2", 3.5) ?: 3.5).takeIf { it.isFinite() && it > 0 } ?: 3.5
-        val minimumCorneringKmh = (phase4?.optDouble("min_cornering_speed_kmh", 20.0) ?: 20.0).takeIf { it.isFinite() && it > 0 } ?: 20.0
+        val cornerLimit = (phase4?.optDouble("cornering_ms2", 4.0) ?: 4.0).takeIf { it.isFinite() && it > 0 } ?: 4.0
+        val minimumCorneringKmh = (phase4?.optDouble("min_cornering_speed_kmh", 25.0) ?: 25.0).takeIf { it.isFinite() && it > 0 } ?: 25.0
         val policyVersion = lastPolicy.optString("policy_version", "offline")
         // Speeding is a continuous session, not an alert every GPS fix. Do not
         // create both normal and excessive penalties on the very first fix.
@@ -809,16 +850,19 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         } else if (speedingStartedMs != null && speed < speedLimit - 3.0) {
             closeSpeedingSessions(now, fix.time)
         }
-        if (enabled("harsh_braking") && accelerationMs2 != null && accelerationMs2 <= -brakeLimit) {
-            event(id, if (enabled("excessive_harsh_braking") && accelerationMs2 <= -severeBrake) "excessive_harsh_braking" else "harsh_braking", -accelerationMs2, now, fix.time)
+        // accelerationMs2 (two fixes) is still what is stored with the point and uploaded; an event is judged over the window.
+        val window = if (driving && accelerationMs2 != null) speedWindow() else null
+        val windowMs2 = if (window != null && max(fix.speed.toDouble(), fix.speed - window.first) * 3.6 >= 15.0) window.first / window.second else null
+        if (enabled("harsh_braking") && windowMs2 != null && windowMs2 <= -brakeLimit) {
+            event(id, if (enabled("excessive_harsh_braking") && windowMs2 <= -severeBrake) "excessive_harsh_braking" else "harsh_braking", -windowMs2, now, fix.time)
         }
-        if (enabled("harsh_acceleration") && accelerationMs2 != null && accelerationMs2 >= accelLimit) {
-            event(id, if (enabled("excessive_harsh_acceleration") && accelerationMs2 >= severeAccel) "excessive_harsh_acceleration" else "harsh_acceleration", accelerationMs2, now, fix.time)
+        if (enabled("harsh_acceleration") && windowMs2 != null && windowMs2 >= accelLimit) {
+            event(id, if (enabled("excessive_harsh_acceleration") && windowMs2 >= severeAccel) "excessive_harsh_acceleration" else "harsh_acceleration", windowMs2, now, fix.time)
         }
         val verifiedCornerMotion = prev.speed * 3.6 >= minimumCorneringKmh * 0.7 &&
             prev.distanceTo(fix) >= 5f &&
             prev.distanceTo(fix) <= max(20f, max(prev.speed, fix.speed) * dt.toFloat() * 1.8f + 10f)
-        if (enabled("harsh_cornering") && speed >= minimumCorneringKmh && verifiedCornerMotion) {
+        if (driving && enabled("harsh_cornering") && speed >= minimumCorneringKmh && verifiedCornerMotion) {
             val bearingAngle = if (fix.hasBearing() && prev.hasBearing() &&
                 (Build.VERSION.SDK_INT < 26 ||
                     ((!fix.hasBearingAccuracy() || fix.bearingAccuracyDegrees <= 20f) &&
@@ -842,7 +886,8 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
     private fun event(id: Long, kind: String, value: Double, now: Long, capturedAt: Long) {
         val group = kind.removePrefix("excessive_")
         // Severity variants of one braking/acceleration episode share a cooldown.
-        if (now - (lastAlert[group] ?: 0L) < 12000) return
+        // One wait for the phones and the server: 15 s per group.
+        if (now - (lastAlert[group] ?: 0L) < 15000) return
         lastAlert[group] = now
         val policyVersion = lastPolicy.optString("policy_version", "offline")
         db.saveEvent(id, kind, value, capturedAt, policyVersion)

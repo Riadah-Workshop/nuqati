@@ -70,6 +70,39 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var lastAccepted: Date?
     private var lastSpeedKmh = 0.0
     private var lastEventTimes: [String: Date] = [:]
+    // Harsh events are judged over about two seconds of good fixes, not one pair (December 2026). One GPS speed reading that jumps
+    // (a bridge, a tunnel exit, tall buildings) used to be enough for "harsh braking"; see windowChange.
+    private struct MotionPoint { let at: Date; let speed: Double; let course: Double; let courseGood: Bool }
+    private var motionHistory: [MotionPoint] = []
+    private var drivingSince: Date?
+    private var slowSince: Date?
+    private func resetEventWindow() { motionHistory.removeAll(); drivingSince = nil; slowSince = nil; lastEventTimes.removeAll() }
+
+    /// The change of a value over the last two seconds or so of `points` (oldest first): speed in m/s, or the course in degrees with
+    /// `angular`. The window starts at the newest point that is at least `minSeconds` old and is refused when that is more than
+    /// `maxSeconds` back. It is also refused when the change is really one jump: with two or more steps inside the window, no step may
+    /// go against the change (beyond `slack`) or carry more than four fifths of it. The Android recorder and the server use this rule.
+    static func windowChange(_ points: [(t: Double, v: Double)], angular: Bool = false,
+                             minSeconds: Double = 1.8, maxSeconds: Double = 4.5) -> (change: Double, seconds: Double)? {
+        guard let end = points.last, let base = points.lastIndex(where: { end.t - $0.t >= minSeconds }) else { return nil }
+        let seconds = end.t - points[base].t
+        guard seconds <= maxSeconds else { return nil }
+        var steps: [Double] = []
+        for i in (base + 1)..<points.count {
+            var step = points[i].v - points[i - 1].v
+            if angular { step = (step + 540).truncatingRemainder(dividingBy: 360) - 180 }
+            steps.append(step)
+        }
+        let total = steps.reduce(0, +)
+        let slack = angular ? 3.0 : 0.5
+        if steps.count > 1 {
+            for step in steps {
+                if step * total < 0 && abs(step) > slack { return nil }
+                if abs(step) > 0.8 * abs(total) { return nil }
+            }
+        }
+        return (change: total, seconds: seconds)
+    }
     private var speedingStarted = false
     private var aggressiveStarted = false
     private var lastGpsState = "waiting"
@@ -603,7 +636,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         guard id > 0 else { return }
         prefs.set(id, forKey: "nuqati_active_trip_id")
         distance = 0; stationarySince = nil; lastMovingAt = time; resetMovementCandidate()
-        speedingStarted = false; aggressiveStarted = false
+        speedingStarted = false; aggressiveStarted = false; resetEventWindow()
         peakBrake = 0; peakAccel = 0; peakSpeedKmh = 0
         // A trip that begins while the app is closed (iOS started it for the location event): the driver is told, because nothing on
         // the screen can say so.
@@ -646,7 +679,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 [Int(time.timeIntervalSince1970 * 1000),distance,id])
         prefs.removeObject(forKey: "nuqati_active_trip_id")
         stationarySince = nil; lastMovingAt = nil; lastValid = nil; resetMovementCandidate()
-        speedingStarted = false; aggressiveStarted = false
+        speedingStarted = false; aggressiveStarted = false; resetEventWindow()
         clearStoppedNotice()
         notifyTripCompleted(endedAt: time)
     }
@@ -750,7 +783,28 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 emit("excessive_speeding",value:speed,trip:trip,at:fix.timestamp)
             }
         } else if speed < limit - 3 { speedingStarted = false; aggressiveStarted = false }
-        if let acceleration = acceleration {
+        // The quality the Android recorder asks for: position within 15 m and speed within 2.5 m/s (an unknown speed accuracy passes,
+        // as on Android). The trip itself is still recorded from fixes up to 30 m.
+        let good = fix.horizontalAccuracy <= 15 && fix.speedAccuracy <= 2.5
+        if good {
+            var courseGood = fix.course >= 0
+            if #available(iOS 13.4, *) { courseGood = courseGood && fix.courseAccuracy <= 20 }
+            motionHistory.append(MotionPoint(at: fix.timestamp, speed: fix.speed, course: fix.course, courseGood: courseGood))
+        }
+        motionHistory.removeAll { fix.timestamp.timeIntervalSince($0.at) > 6 || fix.timestamp.timeIntervalSince($0.at) < 0 }
+        // Really driving: 10 s at 7 km/h or more. A stop of up to 20 s (a junction, the end of a hard stop) does not end it.
+        if speed >= 7 {
+            if drivingSince == nil { drivingSince = fix.timestamp }
+            slowSince = nil
+        } else {
+            if slowSince == nil { slowSince = fix.timestamp }
+            if let slow = slowSince, fix.timestamp.timeIntervalSince(slow) > 20 { drivingSince = nil }
+        }
+        let driving = drivingSince.map { fix.timestamp.timeIntervalSince($0) >= 10 } ?? false
+        _ = acceleration   // the change between two fixes: stored with the point and uploaded, no longer what an event is judged by
+        if good && driving, let window = NuqatiIOSNativeTracking.windowChange(motionHistory.map { (t: $0.at.timeIntervalSince1970, v: $0.speed) }),
+           max(fix.speed, fix.speed - window.change) * 3.6 >= 15 {
+            let acceleration = window.change / window.seconds
             let brake = threshold("harsh_brake_ms2",3,from:p)
             let accelerate = threshold("harsh_accel_ms2",3,from:p)
             if acceleration <= -brake && enabled("harsh_braking",from:p) {
@@ -762,16 +816,20 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             }
         }
         let phase4 = p["phase4"] as? [String: Any] ?? [:]
-        let minSpeed = threshold("min_cornering_speed_kmh",20,from:phase4)
-        let corner = threshold("cornering_ms2",3.5,from:phase4)
-        if speed >= minSpeed && dt >= 0.7 && dt <= 8 && fix.course >= 0 && previous.course >= 0 && enabled("harsh_cornering",from:p) {
-            let headingDifference = abs((fix.course - previous.course + 540).truncatingRemainder(dividingBy:360)-180)
-            let degreesPerSecond = headingDifference / dt
+        let minSpeed = threshold("min_cornering_speed_kmh",25,from:phase4)
+        let corner = threshold("cornering_ms2",4,from:phase4)
+        // The turn is judged over the same two-second window, from fixes whose course is known within 20 degrees and that are not
+        // crawling: GPS course from one pair of fixes is too noisy at town speeds.
+        let turning = motionHistory.filter { $0.courseGood && $0.speed * 3.6 >= minSpeed * 0.7 }
+        if good && driving && speed >= minSpeed && turning.last?.at == fix.timestamp && enabled("harsh_cornering",from:p),
+           let window = NuqatiIOSNativeTracking.windowChange(turning.map { (t: $0.at.timeIntervalSince1970, v: $0.course) }, angular: true) {
+            let degreesPerSecond = abs(window.change) / window.seconds
             let lateral = fix.speed * degreesPerSecond * Double.pi / 180
             if degreesPerSecond >= 18 && lateral >= corner {
                 emit("harsh_cornering",value:lateral,trip:trip,at:fix.timestamp)
             }
         }
+        _ = previous; _ = dt
     }
 
     // Geofences from the company policy (geofence_speed_zones), judged as the Android recorder does: the real shape (circle or polygon),
@@ -925,8 +983,12 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     }
 
     private func emit(_ kind: String, value: Double, trip: Int, at: Date) {
-        if let last = lastEventTimes[kind], at.timeIntervalSince(last) < 8 { return }
-        lastEventTimes[kind] = at
+        // Harsh and severe braking (or acceleration) are one incident: they share one wait of 15 s, the same on Android and on the server.
+        // Speeding keeps its own: it is a session, opened and closed in evaluateEvents.
+        let harsh = kind.contains("harsh")
+        let group = harsh ? kind.replacingOccurrences(of: "excessive_", with: "") : kind
+        if let last = lastEventTimes[group], at.timeIntervalSince(last) < (harsh ? 15 : 8) { return }
+        lastEventTimes[group] = at
         execute("INSERT INTO events(trip_id,kind,value,at_ms) VALUES(?,?,?,?)",
                 [trip,kind,value,Int(at.timeIntervalSince1970*1000)])
         // The app asks for these (status) to show the warning inside its own screen as well; the notification below is shown by iOS even with
