@@ -16,7 +16,7 @@ GONE = [
     "Configure detection thresholds, driver scores, GPS quality and policy delivery from one place.", "Monitor vehicle locations and activity in one workspace",
     "Explore journeys, replay GPS routes and investigate safety events in one workspace.", "Choose a status, driver or vehicle. The list and results update together.",
     "Click a vehicle to open its complete editor.", "Click any driver to open the unified editor.", "Current valid GPS", "Recorded trip distance",
-    "Within displayed trips", "Recorded event count", "Among matching trips", "Dark blue · Lime green", "FLEET JOURNEYS", "FLEET OPERATIONS", "NUQATI /", "★",
+    "Within displayed trips", "Recorded event count", "Among matching trips", "Latest GPS update first", "Dark blue · Lime green", "FLEET JOURNEYS", "FLEET OPERATIONS", "NUQATI /", "★",
 ]
 # Notes that must stay reachable: each is the text of an ⓘ.
 KEPT = [
@@ -27,6 +27,7 @@ KEPT = [
     "Custom date searches may be limited to the first 1,000 results", "All daily figures use UTC trip-start dates.",
     "GPS distance is an estimate and does not replace the vehicle odometer.", "It is not a verified service completion.",
     "Excessive speeding is included within speeding totals.", "“Stale” does not mean the driver is parked or tracking has stopped.",
+    "Vehicle status uses valid GPS from the last 5 minutes", "These are in-dashboard alerts, not automatic phone notifications.",
 ]
 
 
@@ -39,7 +40,7 @@ def test_the_filler_is_gone():
 
 def test_the_notes_that_matter_are_behind_an_info_tip():
     tips = re.findall(r"<InfoTip lang=\{lang\}(?: caption=\{[^}]*\})? text=\{(lang==='en'\?(?:'[^']*'|`[^`]*`):(?:'[^']*'|`[^`]*`))\}/>", APP)
-    assert len(tips) == APP.count("<InfoTip") >= 25, "every ⓘ has an English and an Arabic text"
+    assert len(tips) == APP.count("<InfoTip") >= 29, "every ⓘ has an English and an Arabic text"
     joined = "\n".join(tips)
     for text in KEPT:
         assert text in joined, text
