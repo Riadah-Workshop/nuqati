@@ -452,3 +452,43 @@
 @media (max-width:800px){.nq-wt-timeline li{grid-template-columns:1fr}}
 .nq-wt .nq-sr-tiles{grid-template-columns:repeat(auto-fit,minmax(min(118px,100%),1fr))}
 .nq-wt-heading{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:15px}
+/* The Overview's "needs attention" strip and safety picture (December 2026) */
+.nq-oi{display:flex;flex-direction:column;gap:16px;margin-bottom:16px}
+.nq-oi-help{font-size:12px;color:#9fb4c2;line-height:1.5;margin:0}
+.nq-oi-strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.nq-oi-strip>strong{font-size:14px;margin-inline-end:6px}
+.nq-oi-strip button,.nq-oi-chip{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #6b5a2a;background:#2a2412;color:#ffe3a3;font-weight:700;font-size:13px}
+.nq-oi-strip button{cursor:pointer}
+.nq-oi-strip .is-serious{border-color:#a8362e;background:#3a1512;color:#ffc4bb}
+.nq-oi-chip.is-clear{border-color:#4f7a35;background:#16261a;color:#e9ffc6}
+.nq-oi-safety{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(196px,100%),1fr));gap:14px}
+.nq-oi-safety>div{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:14px;border:1px solid #2e4150;background:#101c27;min-width:0}
+.nq-oi-safety h4{margin:0 0 4px;font-size:13px;color:#cfe0e6}
+.nq-oi-score>small{font-size:12px;color:#9fb4c2}
+.nq-oi-score>strong{font-size:54px;line-height:1;font-weight:800}
+.nq-oi .is-good{color:#a5d84c}
+.nq-oi .is-fair{color:#f6ad55}
+.nq-oi .is-low{color:#ff8a80}
+.nq-oi .is-none{color:#9fb4c2}
+.nq-oi-change{font-size:13px;font-weight:700}
+.nq-oi-change.is-up{color:#a5d84c}
+.nq-oi-change.is-down{color:#ff8a80}
+.nq-oi-change.is-flat{color:#9fb4c2}
+.nq-oi-target{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:6px;font-size:13px}
+.nq-oi-target .is-met{color:#a5d84c;font-weight:700}
+.nq-oi-target label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fb4c2}
+.nq-oi-target input{width:110px}
+.nq-oi-problem{font-size:12.5px;color:#f6d98a}
+.nq-oi-trend svg{width:100%;height:auto;overflow:visible}
+.nq-oi-trend polyline{fill:none;stroke:#a5d84c;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.nq-oi-trend circle{fill:#a5d84c}
+.nq-oi-trend text{fill:#e9ffc6;font-size:11px;font-weight:700}
+.nq-oi-target-line{stroke:#f6ad55;stroke-width:1.2;stroke-dasharray:5 4}
+.nq-oi-behaviours ul,.nq-oi-drivers ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.nq-oi-behaviours li{display:grid;grid-template-columns:1fr;gap:3px;font-size:13px}
+.nq-oi-behaviours i{display:block;height:6px;border-radius:99px;background:#22313d;overflow:hidden}
+.nq-oi-behaviours b{display:block;height:100%;border-radius:99px;background:#f6ad55}
+.nq-oi-behaviours small,.nq-oi-drivers small{font-size:11px;color:#9fb4c2}
+.nq-oi-drivers li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;font-size:13px}
+.nq-oi-drivers li small{grid-column:1}
+.nq-oi-drivers li strong{grid-column:2;grid-row:1 / span 2;font-size:20px}

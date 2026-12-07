@@ -5,6 +5,24 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the Overview opens with what needs attention and the fleet's safety picture (server and dashboard)
+
+Asked for: the Overview page like the leading products. Step 1 of 3 (then Geofence Location, then Driver Recognition).
+
+- **Needs attention today**, first on the page: open SOS alerts, overdue workshop tickets, overdue services, expired documents,
+  then services due soon, documents expiring within 30 days and other open tickets. Each line opens its page. With nothing to
+  show it says so.
+- **Fleet safety score** for the last 28 days, with the change against the 28 days before. It is the company's own score, worked
+  out for the whole fleet as it is for one driver.
+- **Target:** a manager sets the score the company aims at (50 to 100); the page says how far the fleet is from it.
+- **Eight weeks** of the score as a line, with the target on it.
+- **What lowers the score:** the behaviours behind it, the costliest first, with events and points.
+- **Best drivers** and **Need coaching:** five each over the same 28 days; a driver is never in both.
+- Always "now": the page's date range still drives the charts under it, which are unchanged.
+- No database change (the target is a company setting).
+- **Not done:** vehicles that stopped reporting are not in the strip; the score cannot be compared across sites or groups yet.
+- Tests: `backend/test_overview_insights_logic.py`, `backend/test_overview_insights_postgres.py` (real database, in CI),
+  `web/tests/overviewInsights.test.ts`.
 ### Fixed: the app tour's buttons stay in view (driver app)
 
 - With long text (a small phone, a large font) the whole tour card scrolled, and Next, Back and Skip could go below the edge.

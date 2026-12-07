@@ -36,6 +36,7 @@ import RolesAccess from './RolesAccess';
 import EventRules from './EventRules';
 import ServiceReminders from './ServiceReminders';
 import WorkshopTickets from './WorkshopTickets';
+import OverviewInsights from './OverviewInsights';
 import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs } from './eventRulesUi';
 import { ROLE_PAGES, can, viewOnly, type Permissions } from './accessUi';
 import VehicleCleaning from './VehicleCleaning';
@@ -1917,6 +1918,10 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         canConvert={['super_admin','company_admin','fleet_manager'].includes(me.role)} canDelete={canDeleteTrip}
         plateOf={id=>vehicles.find(v=>v.id===id)?.plate_number||''} onChanged={()=>{if(report)void fetchReport(reportPeriod,'',reportCompany);}}/>}
       {tab==='overview' && <>
+        {/* December 2026: what needs attention today, and the fleet's safety score with its trend, target, behaviours and drivers.
+            Always "now": the date range under it is for the charts that follow. */}
+        <OverviewInsights key={activeCompanyId} lang={lang} companyId={me.role==='super_admin'?activeCompanyId:''} load={request}
+          openPage={page=>setTab(page as typeof tab)} canOpen={page=>Boolean(document.querySelector(`[data-nav="${page}"]`))}/>
         <section className="nuqati-intelligence-hero">
           <div className="nuqati-intelligence-copy"><span className="hero-pill">NUQATI · DRIVER PERFORMANCE PLATFORM</span>
             <h2>{lang==='en'?'Smarter Driving. Safer Behavior. Better Fleet Performance.':'قيادة أذكى. سلوك أكثر أماناً. أداء أفضل للأسطول.'}</h2>
