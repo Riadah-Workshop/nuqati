@@ -52,10 +52,16 @@ def test_the_server_is_told_at_once_when_it_knows_the_trip_and_a_refusal_is_show
 
 
 def test_the_button_is_on_the_driving_page_and_on_home_and_is_refreshed():
-    assert MAIN.count("passengerButton()") == 3, "defined once, shown on the Driving page and on Home"
-    # December 2026: on Home it has a card of its own, directly above the workshop button
-    own_card = "KeyedSubtree(key:const Key('passenger-card'),child:panel(child:passengerButton())),\n  action(tr('Request workshop help'"
-    assert own_card in MAIN and "const SizedBox(height:9),passengerButton()," not in MAIN
+    # December 2026: on Home only (it was also on the Driving page), as a plain button directly above the workshop button, no card
+    assert MAIN.count("passengerButton()") == 2, "defined once, shown on Home"
+    plain = "Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),\n  action(tr('Request workshop help'"
+    assert plain in MAIN and "panel(child:passengerButton())" not in MAIN
+    driving = MAIN[MAIN.index(" Widget drivingPage(BoxConstraints box){"):MAIN.index("NuqatiDrivingBoard(")]
+    assert "passengerButton()" not in driving
+    button = ADAPTIVE[ADAPTIVE.index("class NuqatiPassengerButton"):ADAPTIVE.index("// Passenger accounts (December 2026)")]
+    assert "constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 50)," in button and "BorderRadius.circular(12)" in button, \
+        "the size and corners of the app's other full-width buttons"
+    assert "Icons.airline_seat_recline_normal" not in button and "InkWell(" not in button
     assert "passengerTimer=Timer.periodic(const Duration(seconds:5),(_)=>unawaited(refreshPassenger()));" in MAIN and "passengerTimer?.cancel();" in MAIN
 
 

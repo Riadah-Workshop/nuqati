@@ -3694,8 +3694,9 @@ Future<void> checkTrackingRequirements() async {
   if(monthlyOdometerDue)action(tr('Enter first odometer reading','أدخل قراءة العداد لأول مرة'),()=>showOdometerDialog()),
   if(shouldShowSmartOil)smartOilWarning(),
   if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · independent of backend RAG','أحداث القيادة المحلية · منفصلة عن تقييم الخادم'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
-  // The passenger button has a card of its own, directly above the workshop button (it used to sit inside the driver's card).
-  KeyedSubtree(key:const Key('passenger-card'),child:panel(child:passengerButton())),
+  // The passenger button: a plain button of the same shape and size as "Request workshop help", directly above it, with no card.
+  // It is on Home only (it was also at the top of the Driving page until December 2026).
+  Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
   action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
   coachingCard(),
  ]);
@@ -3715,7 +3716,8 @@ Future<void> checkTrackingRequirements() async {
   lastKnown:()async{try{final p=await Geolocator.getLastKnownPosition();return p==null?null:NuqatiPlace(p.latitude,p.longitude,p.accuracy,p.timestamp);}catch(_){return null;}},
   now:DateTime.now);
  Future<void> submitAssistance(StateSetter updateDialog) async {
-  if(assistanceDescription.text.trim().length<3)return;
+  // The description is optional: a category and the phone's position are enough for the workshop to act.
+  if(assistanceBusy)return;
   updateDialog(()=>assistanceBusy=true);
   try {
    // The phone's position goes with every request, found automatically (no question): one position only, tracking and Privacy Mode are not touched.
@@ -3745,15 +3747,61 @@ Future<void> checkTrackingRequirements() async {
  Future<void> showAssistance() async {
   await getAssistanceContacts();
   if(!mounted)return;
-  await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(
-   title:Text(tr('Workshop assistance','مساعدة الورشة')),
-   content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-    for(final item in [('manager','Workshop manager / complaint','مدير الورشة / شكوى'),('mechanic','Mechanic','ميكانيكي'),('electrician','Electrician','كهربائي'),('towing','Towing','سطحة')])
-     Padding(padding:const EdgeInsets.only(bottom:8),child:Row(children:[Expanded(child:RadioListTile<String>(dense:true,contentPadding:EdgeInsets.zero,title:Text(tr(item.$2,item.$3),style:const TextStyle(fontSize:13)),value:item.$1,groupValue:assistanceCategory,onChanged:(v)=>refresh(()=>assistanceCategory=v!))),IconButton(onPressed:()=>callWorkshop(item.$1),icon:const Icon(Icons.call,color:Colors.green))])),
-    TextField(controller:assistanceDescription,minLines:2,maxLines:4,maxLength:2000,decoration:InputDecoration(labelText:tr('Describe the issue','اشرح المشكلة'))),
-    Padding(padding:const EdgeInsets.only(top:6,bottom:6),child:Text(localizedAlert(language,'Your location is sent with the request so the workshop can find you.','يُرسل موقعك مع الطلب ليتمكن فريق الورشة من الوصول إليك.','آپ کا مقام درخواست کے ساتھ بھیجا جاتا ہے تاکہ ورکشاپ آپ تک پہنچ سکے۔'),style:const TextStyle(fontSize:12))),
-    Text(tr('For urgent danger, stop safely and call emergency services. Offline requests cannot be delivered; call directly.','عند الخطر توقف في مكان آمن واتصل بالطوارئ. الطلب دون إنترنت لا يصل؛ اتصل مباشرة.'),style:const TextStyle(fontSize:11))
-   ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr('Close','إغلاق'))),ElevatedButton(onPressed:assistanceBusy?null:()=>submitAssistance(refresh),child:Text(tr('Send request','إرسال الطلب')))])));
+  const kinds=<(String,String,String,String,IconData)>[
+   ('manager','Manager / complaint','المدير / شكوى','مینیجر / شکایت',Icons.support_agent),
+   ('mechanic','Mechanic','ميكانيكي','مکینک',Icons.build_outlined),
+   ('electrician','Electrician','كهربائي','الیکٹریشن',Icons.bolt_outlined),
+   ('towing','Towing','سطحة','ٹوئنگ',Icons.local_shipping_outlined),
+  ];
+  await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>Dialog(
+   backgroundColor:navy,insetPadding:const EdgeInsets.symmetric(horizontal:18,vertical:24),
+   shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24),side:BorderSide(color:lime.withOpacity(.35))),
+   child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(18,18,18,16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Row(children:[
+     Container(width:44,height:44,decoration:BoxDecoration(color:lime.withOpacity(.16),shape:BoxShape.circle,border:Border.all(color:lime.withOpacity(.55))),child:const Icon(Icons.handyman_outlined,color:lime,size:24)),
+     const SizedBox(width:12),
+     Expanded(child:Text(say('Workshop help','مساعدة الورشة','ورکشاپ مدد'),style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800))),
+     IconButton(key:const Key('assistance-close'),onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:Colors.white70),tooltip:tr('Close','إغلاق')),
+    ]),
+    const SizedBox(height:14),
+    Text(say('What do you need?','ماذا تحتاج؟','آپ کو کیا چاہیے؟'),style:const TextStyle(color:Colors.white70,fontSize:13,fontWeight:FontWeight.w700)),
+    const SizedBox(height:8),
+    // four tiles, two in a row: the chosen one is lime
+    for(var row=0;row<2;row++)Padding(padding:const EdgeInsets.only(bottom:8),child:IntrinsicHeight(child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     for(var col=0;col<2;col++)...[
+      if(col==1)const SizedBox(width:8),
+      Expanded(child:Builder(builder:(_){
+       final item=kinds[row*2+col];final chosen=assistanceCategory==item.$1;
+       return Material(color:chosen?lime:Colors.white.withOpacity(.06),borderRadius:BorderRadius.circular(16),child:InkWell(key:Key('assistance-${item.$1}'),borderRadius:BorderRadius.circular(16),
+        onTap:()=>refresh(()=>assistanceCategory=item.$1),
+        child:Container(padding:const EdgeInsets.symmetric(horizontal:8,vertical:12),decoration:BoxDecoration(borderRadius:BorderRadius.circular(16),border:Border.all(color:chosen?lime:Colors.white24)),
+         child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+          Icon(item.$5,color:chosen?navy:lime,size:26),const SizedBox(height:6),
+          Text(say(item.$2,item.$3,item.$4),textAlign:TextAlign.center,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:chosen?navy:Colors.white,fontSize:13,fontWeight:FontWeight.w800,height:1.2)),
+         ]))));
+      })),
+     ],
+    ]))),
+    const SizedBox(height:6),
+    TextField(key:const Key('assistance-description'),controller:assistanceDescription,minLines:2,maxLines:4,maxLength:2000,style:const TextStyle(color:Colors.white),cursorColor:lime,
+     decoration:InputDecoration(
+      hintText:say('Describe the issue (optional)','اشرح المشكلة (اختياري)','مسئلہ بیان کریں (اختیاری)'),hintStyle:const TextStyle(color:Colors.white38),counterText:'',
+      filled:true,fillColor:Colors.white.withOpacity(.06),contentPadding:const EdgeInsets.all(12),
+      enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:Colors.white24)),
+      focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:lime)))),
+    const SizedBox(height:12),
+    ConstrainedBox(constraints:const BoxConstraints(minHeight:50),child:ElevatedButton.icon(key:const Key('assistance-send'),
+     onPressed:assistanceBusy?null:()=>submitAssistance(refresh),
+     icon:assistanceBusy?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:navy)):const Icon(Icons.my_location,size:20),
+     label:FittedBox(fit:BoxFit.scaleDown,child:Text(say('Send with my location','إرسال مع موقعي','میرے مقام کے ساتھ بھیجیں'),maxLines:1,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:15))),
+     style:ElevatedButton.styleFrom(backgroundColor:lime,foregroundColor:navy,disabledBackgroundColor:lime.withOpacity(.5),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))))),
+    const SizedBox(height:8),
+    ConstrainedBox(constraints:const BoxConstraints(minHeight:46),child:OutlinedButton.icon(key:const Key('assistance-call'),
+     onPressed:()=>callWorkshop(assistanceCategory),
+     icon:const Icon(Icons.call,size:19),
+     label:FittedBox(fit:BoxFit.scaleDown,child:Text(say('Call instead','اتصال بدلاً من ذلك','اس کے بجائے کال کریں'),maxLines:1,style:const TextStyle(fontWeight:FontWeight.w700))),
+     style:OutlinedButton.styleFrom(foregroundColor:Colors.white,side:const BorderSide(color:Colors.white30),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))))),
+   ]))))));
  }
  Widget coachingCard()=>panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
   InkWell(onTap:()=>setState(()=>coachExpanded=!coachExpanded),child:Row(children:[const Icon(Icons.eco_outlined,color:lime),const SizedBox(width:10),Expanded(child:Text(tr('YOUR DRIVING COACH','مدرب قيادتك'),style:const TextStyle(color:lime,fontSize:15,fontWeight:FontWeight.w800))),Icon(coachExpanded?Icons.expand_less:Icons.expand_more,color:lime)])),
@@ -4003,7 +4051,6 @@ Future<void> checkTrackingRequirements() async {
   final side=nuqatiPageSidePadding(box.maxWidth,minPadding:screen.tight?14:18);
   return Padding(padding:EdgeInsets.fromLTRB(side,screen.fit(10),side,screen.fit(10)),child:Column(children:[
    if(powerSaveOn)Padding(padding:EdgeInsets.only(bottom:screen.fit(8)),child:powerSaveBanner()),
-   Padding(padding:EdgeInsets.only(bottom:screen.fit(8)),child:passengerButton()),
    Expanded(child:NuqatiDrivingBoard(
     speedKmh:speedKmh,limitKmh:speedLimit,
     speedLabel:tr('CURRENT SPEED','السرعة الحالية'),limitLabel:tr('Speed limit','حد السرعة'),
