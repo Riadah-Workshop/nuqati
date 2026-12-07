@@ -160,7 +160,8 @@ class _NuqatiTourState extends State<NuqatiTour> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: lime, width: 1.2)),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 460, maxHeight: MediaQuery.of(context).size.height * .46),
-        child: SingleChildScrollView(
+        // Only the text scrolls when it is long (a small phone, a large font): where you are, Skip, Back and Next stay in view.
+        child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
@@ -176,7 +177,10 @@ class _NuqatiTourState extends State<NuqatiTour> {
                 child: Text(_pick(const ['Skip', 'تخطي', 'چھوڑیں'], lang), style: const TextStyle(color: Colors.white70)),
               ),
             ]),
-            AnimatedSwitcher(
+            Flexible(
+              child: SingleChildScrollView(
+                key: const Key('tour-text'),
+                child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 220),
               child: Row(key: ValueKey(index), crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
@@ -193,6 +197,8 @@ class _NuqatiTourState extends State<NuqatiTour> {
                   ]),
                 ),
               ]),
+            ),
+              ),
             ),
             const SizedBox(height: 12),
             Row(children: [
