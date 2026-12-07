@@ -46,7 +46,8 @@ def test_ci_starts_the_driver_app_on_a_simulator_for_changes_that_can_affect_ios
     for needed in ("driver_app/**", "manager_app/**", "ops/ios/**", ".github/actions/ios-project/**", ".github/workflows/ci-ios.yml"):
         assert needed in paths, needed
     job = ci["jobs"]["ios"]
-    assert job["runs-on"].startswith("macos")
+    # December 2026: GitHub's Xcode 27 image (macOS with the iOS 27 SDK), which Apple requires for uploads from April 2027
+    assert job["runs-on"] == "xcode-27"
     # the manager app is paused at the owner's request (2026-12-03, scarce macOS runners); the driver app, which holds the Swift recorder, must stay
     assert "driver" in job["strategy"]["matrix"]["app"]
     assert job["strategy"]["fail-fast"] is False
@@ -168,3 +169,14 @@ def test_the_ios_code_paths_that_must_not_run_on_ios_are_guarded():
     for match in re.finditer(r"ph\.Permission\.ignoreBatteryOptimizations\.request\(\)", main):
         line_start = main.rfind("\n", 0, match.start()) + 1
         assert "Platform.isAndroid" in main[line_start:match.end()], "battery optimisation request must be Android-only"
+
+
+def test_every_iphone_workflow_builds_with_xcode_27_and_checks_it_first():
+    """Apple's notice ITMS-90725: from April 2027 an upload must be built with the iOS 27 SDK."""
+    import pathlib
+    folder = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
+    for name in ("ci-ios.yml", "build-ios.yml", "release-ios.yml"):
+        text = (folder / name).read_text(encoding="utf-8")
+        assert "runs-on: xcode-27" in text and "macos-latest" not in text, name
+        assert text.index("- name: Check the build uses Xcode 27 or later") < text.index("flutter"), name
+        assert 'if [ "$major" -lt 27 ]; then' in text and "exit 1" in text, name
