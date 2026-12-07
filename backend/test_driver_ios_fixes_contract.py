@@ -160,8 +160,10 @@ def test_the_workshop_request_no_longer_asks_to_share_the_location():
 
 
 def test_the_driver_is_told_that_the_location_is_sent_and_afterwards_whether_it_was():
-    show = MAIN[MAIN.index(" Future<void> showAssistance()"):][:3200]
-    assert "Your location is sent with the request so the workshop can find you." in show
+    show = MAIN[MAIN.index(" Future<void> showAssistance()"):MAIN.index(" Widget coachingCard()=>")]
+    # December 2026: the two paragraphs under the form were removed on request; the send button itself says what goes with it
+    assert "say('Send with my location','إرسال مع موقعي','میرے مقام کے ساتھ بھیجیں')" in show
+    assert "Your location is sent with the request so the workshop can find you." not in show and "For urgent danger" not in show
     submit = MAIN[MAIN.index(" Future<void> submitAssistance("):MAIN.index(" Future<void> showAssistance()")]
     assert "your location was sent" in submit and "no location (turn on Location for Nuqati)" in submit
 

@@ -19,7 +19,8 @@ from .shared import own_driver
 ASSISTANCE_TYPES={'manager','mechanic','electrician','towing'}
 class AssistanceCreate(BaseModel):
     category: str
-    description: str = Field(min_length=3,max_length=2000)
+    # optional since December 2026: a category and the phone's position are enough to ask for help
+    description: str = Field(default='',max_length=2000)
     latitude: float | None = Field(default=None,ge=-90,le=90)
     longitude: float | None = Field(default=None,ge=-180,le=180)
     location_accuracy_m: float | None = Field(default=None,ge=0,le=100000)

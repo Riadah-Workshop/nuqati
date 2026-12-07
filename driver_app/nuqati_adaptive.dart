@@ -2059,33 +2059,24 @@ class NuqatiPassengerButton extends StatelessWidget {
     // One button, one word: strong orange with white words while passenger is on, light orange with dark words while it is off.
     final Color color = on ? orange : lightOrange;
     final Color ink = on ? Colors.white : darkInk;
+    // The same shape and size as the app's other full-width buttons ("Request workshop help"): 50 high, corners of 12, one bold
+    // line in the middle. The note is kept for screen readers.
     return Semantics(
       button: true,
       label: '$title. $note',
-      child: Material(
-        color: color,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: busy ? null : onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(children: [
-              Icon(Icons.airline_seat_recline_normal, color: ink, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(title, maxLines: 1, style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w800)),
-                  ),
-                  Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 11, height: 1.2)),
-                ]),
-              ),
-              if (busy) SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: ink)),
-            ]),
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 50),
+        child: ElevatedButton(
+          onPressed: busy ? null : onPressed,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: color,
+            foregroundColor: ink,
+            disabledBackgroundColor: color,
+            disabledForegroundColor: ink,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1, style: TextStyle(color: ink, fontWeight: FontWeight.bold))),
         ),
       ),
     );

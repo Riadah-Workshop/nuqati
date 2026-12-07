@@ -5,6 +5,19 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: passenger button and workshop help (driver app)
+
+Asked for, three notes:
+
+1. **The passenger button is no longer on the Driving tab.** It is on Home only.
+2. **It is a plain button, no card**, the same shape and size as "Request workshop help", directly above it. It keeps its words and
+   colours: orange "Passenger Mode ON", light orange "Passenger Mode OFF". The small line of explanation under the title is gone.
+3. **Workshop help:**
+   - the description is optional: a request can be sent with only a category and the phone's position (server and app);
+   - a new dialog in the app's own dark style: four tiles to choose from (manager, mechanic, electrician, towing), an optional
+     description box, "Send with my location", and "Call instead" for the chosen category;
+   - the two paragraphs under the form are removed. The send button itself says that the location goes with the request.
+
 ### Fixed: iPhone would not sign out after a trip had ended ("Trip in progress" while the home page said "Waiting for trip")
 
 Reported with a screenshot. Sign-out also looks at the phone's own trip table. On iPhone a finished trip could stay open there (its
