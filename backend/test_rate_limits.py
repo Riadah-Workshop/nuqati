@@ -274,6 +274,7 @@ EXPECTED = {
     ('GET', '/api/v1/mobile/service-records/{record_id}/attachments'): 'report',
     ('GET', '/api/v1/mobile/service-records/{record_id}/attachments/{attachment_id}'): 'report',
     ('GET', '/api/v1/service-records'): 'report',
+    ('POST', '/api/v1/fleet/phase4/zones/import'): 'service_upload',  # a sheet of zones, at most 1 MB
     ('POST', '/api/v1/service-records'): 'service_upload',
     ('POST', '/api/v1/service-records/{record_id}/attachments'): 'service_upload',
     ('GET', '/api/v1/service-records/{record_id}/attachments'): 'report',

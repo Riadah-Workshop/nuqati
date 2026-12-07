@@ -5,6 +5,29 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: geofence types, the longest visit, a report for each zone, and import from Excel (server and dashboard)
+
+Asked for: the Geofence Location page like the leading products. Step 2 of 3 (next: Driver Recognition).
+
+- **Types:** a zone is a Customer, Depot, Workshop, Fuel, Restricted, Other, or a type the company names. Each type has its
+  colour on the map and in the list, and the list and map can be filtered by type. A zone made before types existed shows as
+  Restricted or Other from its mode. What a zone does is unchanged: its mode and speed limit.
+- **Longest visit:** a zone may say how long a visit should last (5 minutes to 30 days). A longer stay is marked in "Time
+  inside geofences", a red line on that page says how many vehicles are over the limit right now, and the Overview's "needs
+  attention" strip shows the same.
+- **A report for each zone:** visits, average and longest time inside, vehicles inside now and stays that were too long; choose
+  a zone to see only its visits.
+- **Import from Excel:** many circle zones from one .xlsx or CSV sheet (a sheet to fill in can be downloaded). The sheet is
+  checked first and every wrong row is named; nothing is added until all rows are good. Titles may be English or Arabic.
+- A company may now have 300 zones (was 100). To keep GPS upload fast with more zones, each GPS point reads the vehicle's open
+  visits once instead of once for each zone.
+- Drawing, editing, vehicles of a zone and speed limits are unchanged. No database change (types and limits are saved with the
+  zone).
+- **Not done:** no notification is sent when a visit runs too long (it is shown on the two pages); polygons cannot be imported;
+  no address search on the map.
+- Tests: `backend/test_geofence_zone_logic.py`, `backend/test_geofence_zone_postgres.py` (real database, in CI),
+  `web/tests/geofenceZones.test.ts`.
+
 ### Added: the Overview opens with what needs attention and the fleet's safety picture (server and dashboard)
 
 Asked for: the Overview page like the leading products. Step 1 of 3 (then Geofence Location, then Driver Recognition).

@@ -21,6 +21,7 @@ from ..db import get_db
 from ..models import AppSetting, Company, Driver, DrivingEvent, MaintenanceSchedule, Trip, User, Vehicle
 from ..passenger_trips import REAL_TRIP
 from .fleet_settings import speed_limits_for_trips
+from .geofence_zones import visits_too_long_now
 from .scoring import calculate_safety_score, flexible_rag_policy, score_policy
 
 READERS = ('super_admin', 'company_admin', 'fleet_manager', 'representative', 'workshop_staff')
@@ -60,6 +61,7 @@ def _attention(db: Session, cid: int, today) -> dict:
         'documents_expiring': one('SELECT count(*) FROM fleet_documents WHERE company_id = :c AND expires_on >= :t AND expires_on <= :u',
                                   t=today, u=today + timedelta(days=30)),
         'services_overdue': 0, 'services_due_soon': 0,
+        'visits_too_long': visits_too_long_now(db, cid),
     }
     odometers = {vehicle_id: km for vehicle_id, km in db.execute(select(Vehicle.id, Vehicle.odometer_km).where(Vehicle.company_id == cid)).all()}
     for row in db.scalars(select(MaintenanceSchedule).where(MaintenanceSchedule.company_id == cid)).all():

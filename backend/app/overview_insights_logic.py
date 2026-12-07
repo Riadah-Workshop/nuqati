@@ -22,6 +22,7 @@ ATTENTION = (
     ('tickets_overdue', 'assistance', True),
     ('services_overdue', 'maintenance', True),
     ('documents_expired', 'vehicles', True),
+    ('visits_too_long', 'safety', True),
     ('services_due_soon', 'maintenance', False),
     ('documents_expiring', 'vehicles', False),
     ('tickets_open', 'assistance', False),

@@ -492,3 +492,31 @@
 .nq-oi-drivers li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;font-size:13px}
 .nq-oi-drivers li small{grid-column:1}
 .nq-oi-drivers li strong{grid-column:2;grid-row:1 / span 2;font-size:20px}
+/* Geofence types, the longest visit and the import sheet (December 2026) */
+.nq-gz-help{font-size:12.5px;color:#9fb4c2;line-height:1.55;margin:0}
+.nq-gz-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:7px;flex:none}
+.nq-gz-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.nq-gz-filter button{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:999px;border:1px solid #2e4150;background:#101c27;color:#cfe0e6;font-size:12px;font-weight:700;cursor:pointer}
+.nq-gz-filter button i{width:9px;height:9px;border-radius:50%}
+.nq-gz-filter button.is-on{border-color:#a5d84c;color:#e9ffc6;background:#16261a}
+.nq-gz-form-note{display:block;color:#9fb4c2;line-height:1.5;margin-top:6px}
+.nq-gz-import-open{margin-bottom:12px}
+.nq-gz-import{display:flex;flex-direction:column;gap:10px;padding:14px;margin-bottom:14px;border-radius:14px;border:1px solid #2e4150;background:#101c27}
+.nq-gz-import-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.nq-gz-import-head h4{margin:0;font-size:14px}
+.nq-gz-import-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.nq-gz-file{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9fb4c2}
+.nq-gz-problem{margin:0;font-size:13px;color:#f6d98a}
+.nq-gz-result{display:flex;flex-direction:column;gap:8px;align-items:flex-start;font-size:13px}
+.nq-gz-result .is-good{color:#a5d84c}
+.nq-gz-result .is-bad{color:#ff8a80}
+.nq-gz-result ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;max-height:220px;overflow:auto;width:100%}
+.nq-gz-result li b{color:#f6ad55;margin-inline-end:6px}
+.nq-gz-ready li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #1d2b37;padding-bottom:4px}
+.nq-gz-ready small{color:#9fb4c2}
+.nq-gz-alert{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid #a8362e;background:#3a1512;color:#ffc4bb;font-weight:700;font-size:13px}
+.nq-gz-zones{margin-bottom:14px}
+.nq-gz-zones tr.is-chosen td{background:#16261a}
+.nq-gz-zone-pick{display:inline-flex;align-items:center;background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.nq-gz-long{color:#ff8a80}
+.nq-gz-shown{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 10px;font-size:13px;color:#cfe0e6}

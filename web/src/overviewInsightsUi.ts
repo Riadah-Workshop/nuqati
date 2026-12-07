@@ -14,6 +14,7 @@ const ATTENTION_WORDS:Record<string,[string,string,string,string]> = {
   tickets_overdue:['overdue workshop ticket','overdue workshop tickets','تذكرة ورشة متأخرة','🛠️'],
   services_overdue:['overdue service','overdue services','خدمة صيانة متأخرة','🔧'],
   documents_expired:['expired document','expired documents','مستند منتهٍ','📄'],
+  visits_too_long:['vehicle inside a zone too long','vehicles inside a zone too long','مركبة تجاوزت مدة الزيارة في منطقة','⏱️'],
   services_due_soon:['service due soon','services due soon','خدمة صيانة قريبة','🔧'],
   documents_expiring:['document expiring within 30 days','documents expiring within 30 days','مستند ينتهي خلال 30 يوماً','📄'],
   tickets_open:['other open workshop ticket','other open workshop tickets','تذكرة ورشة مفتوحة أخرى','🛠️'],
