@@ -19,7 +19,7 @@ LEVELS = ('none', 'view', 'manage')
 RANK = {'none': 0, 'view': 1, 'manage': 2}
 
 # The pages a role speaks about, by the dashboard's own page ids, in menu order.
-PAGES = ('overview', 'vehicles', 'drivers', 'passengers', 'documents', 'handover', 'vehicle-cleaning', 'messages', 'recognition',
+PAGES = ('overview', 'vehicles', 'drivers', 'passengers', 'handover', 'messages', 'recognition',
          'live-tracking', 'historical-tracking', 'passenger-trips', 'attendance', 'sos-alerts', 'assistance', 'maintenance',
          'mobile-diagnostics', 'safety', 'configuration', 'privacy-audit', 'reports', 'users', 'change-log')
 
@@ -41,9 +41,10 @@ RULES = (
     ('/api/v1/hardware', ('vehicles',), ('live-tracking', 'historical-tracking'), False),
     ('/api/v1/drivers', ('drivers', 'passengers'), (), True),
     ('/api/v1/driver-accounts', ('drivers', 'passengers'), (), False),
-    ('/api/v1/fleet/documents', ('documents',), (), False),
+    # documents are kept inside the vehicle's and the driver's own form; cleaning photos are part of Vehicle Handover (December 2026)
+    ('/api/v1/fleet/documents', ('vehicles', 'drivers', 'passengers'), (), False),
     ('/api/v1/handover', ('handover',), (), False),
-    ('/api/v1/fleet/cleaning', ('vehicle-cleaning',), (), False),
+    ('/api/v1/fleet/cleaning', ('handover',), (), False),
     ('/api/v1/announcements', ('messages',), (), False),
     ('/api/v1/recognition', ('recognition',), ('messages',), False),
     ('/api/v1/fleet/live-snapshot', ('live-tracking',), (), False),

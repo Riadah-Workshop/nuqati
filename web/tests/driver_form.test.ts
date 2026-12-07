@@ -11,7 +11,7 @@ const driver: DriverRecord = { full_name: 'Ali Hassan', phone: '+966501234567', 
 const details: DriverDetailsRecord = { id_number: '1234567890', site_name: 'Riyadh depot', vehicle_id: 7 };
 const blank = (): DriverForm => formFromDriver(null, null);
 const filled = (change: Partial<DriverForm> = {}): DriverForm => ({
-  ...blank(), name: 'Omar Saleh', phone: '+966501112233', idNumber: '2345678901', site: 'Jeddah', password: 'a-long-private-one', ...change,
+  ...blank(), name: 'Omar Saleh', phone: '+966501112233', idNumber: '2345678901', site: 'Jeddah', password: 'a-long-private-1', ...change,
 });
 const existing = (change: Partial<DriverForm> = {}): DriverForm => ({ ...formFromDriver(driver, details), ...change });
 
@@ -67,14 +67,19 @@ test('adding is refused in words, the first problem only, in English and Arabic'
   assert.equal(problem({ idNumber: '123' }), 'Enter the ID / Iqama number (4–40 characters).');
   assert.equal(problem({ idNumber: 'x'.repeat(41) }), 'Enter the ID / Iqama number (4–40 characters).');
   assert.equal(problem({ site: 'x' }), 'Enter the site / branch of the driver.');
-  assert.equal(problem({ password: 'short' }), 'The password must be 12 to 128 characters.');
-  assert.equal(problem({ password: 'x'.repeat(129) }), 'The password must be 12 to 128 characters.');
-  assert.equal(problem({ password: 'x'.repeat(12) }), '');
-  assert.equal(problem({ password: 'x'.repeat(128) }), '');
+  const weak = 'The password needs 8 or more characters, with letters and numbers.';
+  assert.equal(problem({ password: 'short1' }), weak);
+  assert.equal(problem({ password: 'x'.repeat(128) + '1' }), weak);
+  assert.equal(problem({ password: 'onlyletters' }), weak, 'letters alone are not enough');
+  assert.equal(problem({ password: '12345678' }), weak, 'numbers alone are not enough');
+  assert.equal(problem({ password: 'riyadh26' }), '', '8 with letters and numbers is enough');
+  assert.equal(problem({ password: 'سائق2026xx' }), '', 'Arabic letters count as letters');
+  assert.equal(problem({ password: 'x'.repeat(7) + '1' }), '');
+  assert.equal(problem({ password: 'x'.repeat(127) + '1' }), '');
   assert.equal(problem({ name: 'A', phone: '1' }), 'Enter a valid name (2–160 characters).');
   assert.equal(problem({ site: '' }, false), '');
   assert.equal(problem({ name: 'A' }, true, 'ar'), 'أدخل اسماً صحيحاً (2–160 حرفاً).');
-  assert.equal(problem({ password: 'short' }, true, 'ar'), 'يجب أن تكون كلمة المرور من 12 إلى 128 حرفاً.');
+  assert.equal(problem({ password: 'short' }, true, 'ar'), 'كلمة المرور 8 أحرف أو أكثر وتجمع بين الحروف والأرقام.');
   assert.equal(problem({ site: '' }, true, 'ar'), 'أدخل موقع / فرع السائق.');
 });
 
@@ -108,10 +113,10 @@ test('editing sends only what changed, and never a site for an individual', () =
 
 test('adding sends every field the server takes, trimmed, with no site for an individual and null for no vehicle', () => {
   assert.deepEqual(createBody(1, filled({ name: ' Omar Saleh ', phone: ' +966501112233 ', idNumber: ' 2345678901 ', site: ' Jeddah ', vehicle: '4' }), true), {
-    company_id: 1, full_name: 'Omar Saleh', phone: '+966501112233', id_number: '2345678901', site_name: 'Jeddah', vehicle_id: 4, initial_password: 'a-long-private-one', kind: 'driver',
+    company_id: 1, full_name: 'Omar Saleh', phone: '+966501112233', id_number: '2345678901', site_name: 'Jeddah', vehicle_id: 4, initial_password: 'a-long-private-1', kind: 'driver',
   });
   assert.deepEqual(createBody(2, filled(), false), {
-    company_id: 2, full_name: 'Omar Saleh', phone: '+966501112233', id_number: '2345678901', site_name: '', vehicle_id: null, initial_password: 'a-long-private-one', kind: 'driver',
+    company_id: 2, full_name: 'Omar Saleh', phone: '+966501112233', id_number: '2345678901', site_name: '', vehicle_id: null, initial_password: 'a-long-private-1', kind: 'driver',
   });
   // the password is sent as typed: spaces are part of it
   assert.equal(createBody(1, filled({ password: '  twelve chars  ' }), true).initial_password, '  twelve chars  ');

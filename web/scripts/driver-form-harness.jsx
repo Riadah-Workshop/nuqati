@@ -103,9 +103,9 @@ async function adding() {
   check('add: the footer says nothing is entered yet', footerText() === 'Nothing entered yet', footerText());
   const vehicles = optionTexts(box('Assign available vehicle'));
   check('add: only free vehicles of this company can be chosen', vehicles.length === 3 && vehicles[0].startsWith('No vehicle') && vehicles[1].startsWith('DEF 5678') && vehicles[2].startsWith('MNO 7777'), vehicles.join(' | '));
-  check('add: the browser boxes carry the same limits as the server (name 160, mobile 40, ID 40, site 160, password 12 to 128)',
+  check('add: the browser boxes carry the same limits as the server (name 160, mobile 40, ID 40, site 160, password 8 to 128)',
     box('Full name').maxLength === 160 && box('Mobile number').maxLength === 40 && box('ID / Iqama number').maxLength === 40 && box('Site / Branch').maxLength === 160 &&
-    box('Private temporary password').minLength === 12 && box('Private temporary password').maxLength === 128 && box('ID / Iqama number').minLength === 4);
+    box('Private temporary password').minLength === 8 && box('Private temporary password').maxLength === 128 && box('ID / Iqama number').minLength === 4);
 
   setValue(box('Full name'), '  Omar Saleh ');
   await waitFor(() => !saveButtons()[0].disabled);
@@ -127,10 +127,10 @@ async function adding() {
   await refusal('Enter the site / branch of the driver.', 'an empty site is refused in words');
   setValue(box('Site / Branch'), ' Jeddah ');
   setValue(box('Private temporary password'), 'short');
-  await refusal('The password must be 12 to 128 characters.', 'a short password is refused in words');
+  await refusal('The password needs 8 or more characters, with letters and numbers.', 'a short password is refused in words');
 
   // a good driver, one press
-  setValue(box('Private temporary password'), 'a-long-private-one');
+  setValue(box('Private temporary password'), 'a-long-private-1');
   setValue(box('Assign available vehicle'), '5');
   check('add: the choices are shown in the boxes', box('Assign available vehicle').value === '5');
   submit();
@@ -140,7 +140,7 @@ async function adding() {
   await waitFor(() => calls.created.length >= 1);
   await sleep(300);
   check('add: one press sends one request, with every field, trimmed, the password as typed', calls.created.length === 1 && JSON.stringify(calls.created[0]) === JSON.stringify({
-    company_id: 1, full_name: 'Omar Saleh', phone: '0501112233', id_number: '2345678901', site_name: 'Jeddah', vehicle_id: 5, initial_password: 'a-long-private-one', kind: 'driver',
+    company_id: 1, full_name: 'Omar Saleh', phone: '0501112233', id_number: '2345678901', site_name: 'Jeddah', vehicle_id: 5, initial_password: 'a-long-private-1', kind: 'driver',
   }), JSON.stringify(calls.created[0]));
   check('add: the error that was shown is gone once it is sent', alertText() === '');
   layout('add');
@@ -152,7 +152,7 @@ async function addingWithoutVehicle() {
   setValue(box('Mobile number'), '+966 55 000 1122');
   setValue(box('ID / Iqama number'), '9988776655');
   setValue(box('Site / Branch'), 'Dammam');
-  setValue(box('Private temporary password'), 'twelve chars!');
+  setValue(box('Private temporary password'), 'twelve chars 12');
   const before = calls.created.length;
   submit();
   await waitFor(() => calls.created.length === before + 1);
@@ -166,7 +166,7 @@ async function addingAPassenger() {
   setValue(box('Mobile number'), '+966 55 111 2233');
   setValue(box('ID / Iqama number'), '5566778899');
   setValue(box('Site / Branch'), 'Riyadh');
-  setValue(box('Private temporary password'), 'twelve chars!');
+  setValue(box('Private temporary password'), 'twelve chars 12');
   setValue(box('Assign available vehicle'), '5');
   check('add a passenger: the account type starts as driver', box('Account type').value === 'driver');
   setValue(box('Account type'), 'passenger');
@@ -185,7 +185,7 @@ async function addingForAnIndividual() {
   setValue(box('Full name'), 'Khaled Person');
   setValue(box('Mobile number'), '+966500000001');
   setValue(box('ID / Iqama number'), '1000000001');
-  setValue(box('Private temporary password'), 'twelve chars!');
+  setValue(box('Private temporary password'), 'twelve chars 12');
   const before = calls.created.length;
   submit();
   await waitFor(() => calls.created.length === before + 1);
@@ -198,13 +198,13 @@ async function addingRefused() {
   setValue(box('Mobile number'), '+966501112233');
   setValue(box('ID / Iqama number'), '2345678901');
   setValue(box('Site / Branch'), 'Jeddah');
-  setValue(box('Private temporary password'), 'a-long-private-one');
+  setValue(box('Private temporary password'), 'a-long-private-1');
   const before = calls.created.length;
   submit();
   await waitFor(() => alertText());
   await sleep(60);
   check('add refused: the server\'s reason is shown on the page', alertText() === 'Phone number already registered in this company', alertText());
-  check('add refused: what was typed is still there and the page can be tried again', box('Mobile number').value === '+966501112233' && box('Private temporary password').value === 'a-long-private-one' && !saveButtons()[0].disabled && calls.created.length === before);
+  check('add refused: what was typed is still there and the page can be tried again', box('Mobile number').value === '+966501112233' && box('Private temporary password').value === 'a-long-private-1' && !saveButtons()[0].disabled && calls.created.length === before);
 }
 
 async function addingNothingToSave() {
@@ -241,7 +241,7 @@ async function addingWithAPhoto() {
   check('photo (add): the block is there and says the photo is saved when the driver is added', Boolean(block) && /Driver photo/.test(text(block)) && /saved when you add the driver/.test(text(block)), text(block));
   check('photo (add): the block is a section of the page, between the vehicle and the sign-in sections', Boolean(block) && block.classList.contains('nq-ve-section') && block.previousElementSibling && block.previousElementSibling.id === 'nq-driver-assignment' && block.nextElementSibling && block.nextElementSibling.id === 'nq-driver-signin');
   setValue(box('Full name'), 'Omar Saleh'); setValue(box('Mobile number'), '0501112233'); setValue(box('ID / Iqama number'), '2345678901');
-  setValue(box('Site / Branch'), 'Jeddah'); setValue(box('Private temporary password'), 'a-long-private-one');
+  setValue(box('Site / Branch'), 'Jeddah'); setValue(box('Private temporary password'), 'a-long-private-1');
   // a real picture is chosen in the photo block
   const canvas = document.createElement('canvas'); canvas.width = 900; canvas.height = 600;
   const g = canvas.getContext('2d'); g.fillStyle = '#3366aa'; g.fillRect(0, 0, 900, 600); g.fillStyle = '#ffcc00'; g.fillRect(200, 100, 300, 300);
@@ -257,7 +257,7 @@ async function addingWithAPhoto() {
   // a second driver without a picture: nothing is handed up
   await show({ k: 'add-photo-none', driver: null, details: null, photo: { api: 'https://nuqati.test', token: 't' } });
   setValue(box('Full name'), 'Sami Nasser'); setValue(box('Mobile number'), '0507778899'); setValue(box('ID / Iqama number'), '2345678902');
-  setValue(box('Site / Branch'), 'Jeddah'); setValue(box('Private temporary password'), 'a-long-private-two');
+  setValue(box('Site / Branch'), 'Jeddah'); setValue(box('Private temporary password'), 'a-long-private-2');
   submit();
   await waitFor(() => calls.created.length === before + 2);
   check('photo (add): without a picture none is handed up', calls.photos[before + 1] === null, String(calls.photos[before + 1]));

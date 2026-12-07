@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import allow, current_user, hash_password, scope, limited, tenant, chosen_company
+from .. import driver_password
 from ..db import get_db
 from .. import root_account
 from ..models import (
@@ -128,7 +129,7 @@ class DriverOnboarding(BaseModel):
     # Required for a company (2 or more characters, checked in onboard_driver); an individual has no site / department.
     site_name: str = Field(default='',max_length=160)
     vehicle_id: int | None = None
-    initial_password: str = Field(min_length=12,max_length=128)
+    initial_password: str = Field(min_length=8,max_length=128)  # 8 or more with letters and numbers (app/driver_password.py)
     # 'driver' or 'passenger' (app/rider_rules.py). A passenger rides the buses: no vehicle is linked, ever.
     kind: str = 'driver'
 
@@ -142,6 +143,7 @@ def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=
     kind=clean_kind(data.kind)
     if not kind: raise HTTPException(422,'Choose driver or passenger')
     if kind=='passenger' and data.vehicle_id is not None: raise HTTPException(422,'A passenger has no vehicle')
+    if driver_password.problem(data.initial_password): raise HTTPException(422,driver_password.MESSAGE)
     if account.account_type!='individual' and len(site_name)<2: raise HTTPException(422,'Enter the site / department of the driver')
     phone=normalize_phone(data.phone)
     if not phone.startswith('+') or not phone[1:].isdigit() or not 9<=len(phone[1:])<=15: raise HTTPException(422,'Enter an international mobile number, e.g. +9665XXXXXXXX')

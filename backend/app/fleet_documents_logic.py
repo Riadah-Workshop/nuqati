@@ -67,6 +67,52 @@ def days_left(expires_on, today: date):
     return None if expires_on is None else (expires_on - today).days
 
 
+# A driver is reminded on these days before a document's last day, on the day itself, and then once a week while it stays expired.
+REMINDER_DAYS = (30, 14, 7, 3, 1, 0)
+REMINDER_FROM_HOUR, REMINDER_UNTIL_HOUR = 9, 21   # Riyadh time: nobody's phone rings at night for a document
+KIND_WORDS = {'mvpi': ('Periodic inspection (MVPI)', 'الفحص الدوري'), 'insurance': ('Vehicle insurance', 'تأمين المركبة'),
+              'registration': ('Vehicle registration', 'استمارة المركبة'), 'licence': ('Driving licence', 'رخصة القيادة'),
+              'iqama': ('Iqama / ID', 'الإقامة / الهوية')}
+
+
+def reminder_due(left) -> bool:
+    """Is today a day to remind about a document with this many days left? None (no expiry day) is never reminded."""
+    if left is None:
+        return False
+    return left in REMINDER_DAYS or (left < 0 and (-left) % 7 == 0)
+
+
+def reminder_hours(moment: datetime) -> bool:
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return REMINDER_FROM_HOUR <= moment.astimezone(RIYADH).hour < REMINDER_UNTIL_HOUR
+
+
+def reminder_line(kind: str, left: int, expires_on, plate: str = '') -> tuple:
+    """(English, Arabic): one line of a reminder for one document."""
+    en, ar = KIND_WORDS[kind]
+    if plate:
+        en, ar = f'{en} of {plate}', f'{ar} ({plate})'
+    day = expires_on.isoformat()
+    if left < 0:
+        return f'{en}: expired on {day}.', f'{ar}: انتهى في {day}.'
+    if left == 0:
+        return f'{en}: expires today.', f'{ar}: ينتهي اليوم.'
+    if left == 1:
+        return f'{en}: expires tomorrow ({day}).', f'{ar}: ينتهي غداً ({day}).'
+    return f'{en}: expires in {left} days ({day}).', f'{ar}: ينتهي خلال {left} يوماً ({day}).'
+
+
+REMINDER_TITLE = 'Document reminder · تذكير بالمستندات'
+
+
+def reminder_body(lines) -> str:
+    """The message a driver reads: the English lines, then the Arabic ones, then what to do."""
+    english = [en for en, _ in lines] + ['Open Settings > My documents to add the renewed document.']
+    arabic = [ar for _, ar in lines] + ['افتح الإعدادات > مستنداتي لإضافة المستند بعد تجديده.']
+    return '\n'.join(english) + '\n\n' + '\n'.join(arabic)
+
+
 def needs_attention(state: str) -> bool:
     return state in ('missing', 'no_date', 'expired', 'expiring')
 
