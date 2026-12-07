@@ -7,7 +7,7 @@ The driver's app (Settings > My documents):
 * `GET  /api/v1/mobile/documents/{kind}/photo`    the photo
 
 A vehicle's documents belong to the vehicle: the next driver linked to it sees what the last one photographed. The dashboard
-(Documents page; Super Admin, company admin, fleet manager):
+(a section of the vehicle's form and of the driver's form; Super Admin, company admin, fleet manager):
 
 * `GET    /api/v1/fleet/documents`                                      every vehicle and driver of the company with its documents
 * `PUT    /api/v1/fleet/documents/{subject}/{subject_id}/{kind}`        add or change one
@@ -220,3 +220,61 @@ def fleet_delete_document(subject: str, subject_id: int, kind: str, db: Session 
 def fleet_document_photo(subject: str, subject_id: int, kind: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
     cid, vehicle_id, driver_id = _subject(db, user, subject, subject_id, kind)
     return _photo(db, company_id=cid, kind=kind, vehicle_id=vehicle_id, driver_id=driver_id)
+
+
+# ---- reminders to the driver ---------------------------------------------------------------------------------------------------------
+
+REMINDER_LINK = 'document_reminder'
+DUE_SQL = '''SELECT f.company_id, f.kind, f.expires_on, f.driver_id AS own_driver, v.assigned_driver_id AS holder, v.plate_number
+    FROM fleet_documents f LEFT JOIN vehicles v ON v.id = f.vehicle_id
+    WHERE f.expires_on IS NOT NULL AND f.expires_on <= :until'''
+
+
+def send_document_reminders(db: Session, now: datetime | None = None) -> int:
+    """Tells drivers about their own documents, and those of the vehicle they hold, that are about to expire or have expired: one
+    message a day at most, in the app's Messages with a notification, on the days of rules.REMINDER_DAYS. A vehicle's document goes
+    to whoever holds the vehicle that day. Called every few minutes by the monitor (app/connectivity_alerts.py); sends only during
+    the day in Riyadh. Returns how many drivers were told. Safe with several server processes: one at a time, and each driver's
+    message of the day is looked for before it is written."""
+    import json
+    from .announcements import reachable_drivers
+    from .push import notify_drivers
+    now = now or datetime.now(timezone.utc)
+    if not rules.reminder_hours(now):
+        return 0
+    today = rules.riyadh_day(now)
+    day_start = datetime(today.year, today.month, today.day, tzinfo=rules.RIYADH)
+    due: dict = {}
+    for row in db.execute(text(DUE_SQL), {'until': today + rules.timedelta(days=max(rules.REMINDER_DAYS))}).mappings().all():
+        left = rules.days_left(row['expires_on'], today)
+        driver_id = row['own_driver'] if row['own_driver'] is not None else row['holder']
+        if driver_id is None or not rules.reminder_due(left):
+            continue
+        plate = '' if row['own_driver'] is not None else (row['plate_number'] or '')
+        due.setdefault((row['company_id'], driver_id), []).append((left, rules.reminder_line(row['kind'], left, row['expires_on'], plate)))
+    db.rollback()
+    told = []
+    reachable: dict = {}
+    for (company_id, driver_id), found in sorted(due.items()):
+        if company_id not in reachable:
+            reachable[company_id] = {r[0] for r in reachable_drivers(db, company_id)}
+        if driver_id not in reachable[company_id]:
+            continue
+        # one process at a time, so two of them cannot both find "not sent yet" (the lock ends with this transaction)
+        db.execute(text('SELECT pg_advisory_xact_lock(815001)'))
+        if db.execute(text('SELECT 1 FROM announcements WHERE link_kind = :k AND link_id = :d AND created_at >= :s LIMIT 1'),
+                      {'k': REMINDER_LINK, 'd': driver_id, 's': day_start}).first():
+            db.rollback()
+            continue
+        body = rules.reminder_body([line for _left, line in sorted(found, key=lambda item: item[0])])
+        announcement_id = db.execute(text("""INSERT INTO announcements (company_id, created_by, category, title, body, audience_kind, audience, link_kind, link_id)
+                                             VALUES (:c, NULL, 'other', :t, :b, 'drivers', :a, :k, :d) RETURNING id"""),
+                                     {'c': company_id, 't': rules.REMINDER_TITLE, 'b': body, 'a': json.dumps({'driver_ids': [driver_id]}),
+                                      'k': REMINDER_LINK, 'd': driver_id}).scalar_one()
+        db.execute(text('INSERT INTO announcement_recipients (announcement_id, driver_id) VALUES (:a, :d)'), {'a': announcement_id, 'd': driver_id})
+        db.commit()
+        told.append(driver_id)
+    db.rollback()
+    if told:
+        notify_drivers(told)
+    return len(told)

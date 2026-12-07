@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from .. import mfa, mfa_db
+from .. import driver_password, mfa, mfa_db
 from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import limited, tenant
@@ -459,7 +459,7 @@ def _temporary_password()->str:
     return '-'.join(''.join(secrets.choice(_TEMPORARY_PASSWORD_ALPHABET) for _ in range(4)) for _ in range(3))
 
 class DriverPasswordResetIn(BaseModel):
-    new_password:str|None=Field(default=None,min_length=12,max_length=128)
+    new_password:str|None=Field(default=None,min_length=8,max_length=128)
     release_device:bool=False
 
 @app.post('/api/v1/drivers/{driver_id}/reset-password')
@@ -475,6 +475,7 @@ def admin_reset_driver_password(driver_id:int,payload:DriverPasswordResetIn,requ
     account=db.get(User,link.user_id)
     if not account or account.role!='driver': raise HTTPException(404,'Driver login not linked')
     generated=payload.new_password is None
+    if not generated and driver_password.problem(payload.new_password): raise HTTPException(422,driver_password.MESSAGE)
     new_password=payload.new_password or _temporary_password()
     account.password_hash=hash_password(new_password)
     db.execute(text('UPDATE users SET auth_version=auth_version+1 WHERE id=:id'),{'id':account.id})
@@ -492,7 +493,7 @@ def admin_reset_driver_password(driver_id:int,payload:DriverPasswordResetIn,requ
 
 class DriverChangePasswordIn(BaseModel):
     current_password:str=Field(min_length=1,max_length=128)
-    new_password:str=Field(min_length=12,max_length=128)
+    new_password:str=Field(min_length=8,max_length=128)
 
 @app.post('/api/v1/mobile/change-password')
 def driver_change_password(payload:DriverChangePasswordIn,request:Request,db:Session=Depends(get_db),user:User=Depends(current_user)):
@@ -504,6 +505,7 @@ def driver_change_password(payload:DriverChangePasswordIn,request:Request,db:Ses
     enforce_auth_limit(db,request,'driver-password',str(user.id))
     if not verify_password(payload.current_password,user.password_hash): raise HTTPException(400,'Current password is incorrect')
     if verify_password(payload.new_password,user.password_hash): raise HTTPException(400,'Choose a different password')
+    if driver_password.problem(payload.new_password): raise HTTPException(422,driver_password.MESSAGE)
     user.password_hash=hash_password(payload.new_password)
     audit(db,'account.password_changed',actor=user,request=request,detail={'by':'driver'})
     db.commit()

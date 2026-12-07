@@ -62,8 +62,15 @@ export const MIN_ID_NUMBER = 4; // when adding; the PATCH accepts 1
 export const MAX_ID_NUMBER = 40;
 export const MIN_SITE = 2; // a company's driver; an individual's driver has no site
 export const MAX_SITE = 160;
-export const MIN_PASSWORD = 12;
+// a driver's password: 8 or more with letters and numbers (backend/app/driver_password.py)
+export const MIN_PASSWORD = 8;
 export const MAX_PASSWORD = 128;
+/** Why this password cannot be a driver's, or '' when it can. The same rule as the server's and the app's. */
+export function passwordProblem(password: string, lang: 'en' | 'ar'): string {
+  const fits = password.length >= MIN_PASSWORD && password.length <= MAX_PASSWORD && /\p{L}/u.test(password) && /\p{Nd}/u.test(password);
+  if (fits) return '';
+  return lang === 'ar' ? 'كلمة المرور 8 أحرف أو أكثر وتجمع بين الحروف والأرقام.' : 'The password needs 8 or more characters, with letters and numbers.';
+}
 export const STATUSES = ['active', 'inactive', 'archived'] as const;
 
 /** The server's normal form of a phone number (backend/app/features/auth_accounts.py normalize_phone). */
@@ -129,9 +136,8 @@ export function formProblem(driver: DriverRecord | null, details: DriverDetailsR
       return ar ? 'أدخل رقم الهوية / الإقامة (4–40 حرفاً).' : 'Enter the ID / Iqama number (4–40 characters).';
     }
     if (needsSite && form.site.trim().length < MIN_SITE) return ar ? 'أدخل موقع / فرع السائق.' : 'Enter the site / branch of the driver.';
-    if (form.password.length < MIN_PASSWORD || form.password.length > MAX_PASSWORD) {
-      return ar ? 'يجب أن تكون كلمة المرور من 12 إلى 128 حرفاً.' : 'The password must be 12 to 128 characters.';
-    }
+    const weak = passwordProblem(form.password, ar ? 'ar' : 'en');
+    if (weak) return weak;
     return '';
   }
   const phone = form.phone.trim();
