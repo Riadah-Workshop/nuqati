@@ -50,7 +50,11 @@ def test_the_page_title_is_not_repeated_inside_the_page():
 def test_nothing_was_taken_away():
     # every section tab of the tabbed pages is still there
     for section in ("'Privacy approvals'", "'Device & access events'", "'Tracking heartbeat'", "'Privacy changes'", "'Notifications'", "'Camera observations'",
-                    "'Event thresholds'", "'Driver scoring'", "'Detection & GPS'", "'Risk levels'", "'Delivery status'"):
+                    "'Event rules'", "'Driver scoring'", "'Risk levels'", "'Delivery status'"):
         assert section in APP, section
+    # December 2026: "Event thresholds" and "Detection & GPS" became one tab, "Event rules". What they held is still there.
+    for kept in ("'Save event thresholds'", "'Save event switches'", "'Events on or off (company default)'", "'Advanced: GPS conditions for recording an event'",
+                 "'Save event conditions'", "'Require additional GPS event conditions'"):
+        assert kept in APP, kept
     for control in ("'Refresh trips'", "'Refresh positions'", "'Reload settings'", "'Reset filters'"):
         assert control in APP, control

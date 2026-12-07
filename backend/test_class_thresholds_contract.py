@@ -48,8 +48,9 @@ def test_the_settings_api_applies_values_to_all_or_one_class():
 
 def test_the_phone_policy_uses_the_class_of_the_vehicle_the_driver_holds():
     body = POLICY.split("def driver_mobile_policy_payload")[1].split("@app.get('/api/v1/mobile/driving-policy')")[0]
-    assert "Vehicle.vehicle_class" in body and "Vehicle.assigned_driver_id==driver.id" in body
-    assert "event_values(db,driver.company_id,held)" in body
+    # since December 2026 the held vehicle decides: its own exception, its group, its class, the company (test_event_rules_logic.py)
+    assert "Vehicle.id" in body and "Vehicle.assigned_driver_id==driver.id" in body
+    assert "event_values_for_vehicle(db,driver.company_id,held)" in body
     for key in ("speeding_kmh", "harsh_accel_ms2", "harsh_brake_ms2", "aggressive_brake_ms2", "aggressive_accel_ms2"):
         assert f"'{key}'" in body, f"the phone still gets {key}"
     assert "'vehicle_class':classes.get(driver.id)" in POLICY, "the fleet receipt list shows each driver's class"

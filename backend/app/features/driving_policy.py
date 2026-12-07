@@ -22,7 +22,7 @@ from ..models import (
     User,
     Vehicle,
 )
-from .fleet_settings import EVENT_KINDS, event_policy, event_values
+from .fleet_settings import EVENT_KINDS, event_policy, event_policy_for_vehicle, event_values, event_values_for_vehicle
 from .geofence_zones import _company_for_policy, _zone_contains, phase4_settings, phase4_zones
 from .scoring import score_policy
 from .shared import own_driver
@@ -97,11 +97,12 @@ def driver_mobile_policy_payload(db: Session, driver: Driver):
     # The event values are those of the class (LV light / HV heavy) of the vehicle the driver holds now; a driver without a vehicle,
     # or a class without values of its own, gets the company-wide values. A hand-over to a vehicle of the other class changes the
     # values and so the policy version, and the phone picks it up at its next policy check.
-    held=db.scalar(select(Vehicle.vehicle_class).where(Vehicle.company_id==driver.company_id,Vehicle.assigned_driver_id==driver.id))
-    t=event_values(db,driver.company_id,held)
+    # (December 2026) the rule is the held vehicle's: its own exception, else its group's, else its class, else the company's
+    held=db.scalar(select(Vehicle.id).where(Vehicle.company_id==driver.company_id,Vehicle.assigned_driver_id==driver.id))
+    t=event_values_for_vehicle(db,driver.company_id,held)
     payload={'company_id':driver.company_id,'speeding_kmh':t.speeding_kmh,'harsh_accel_ms2':t.harsh_accel_ms2,
             'harsh_brake_ms2':t.harsh_brake_ms2,'excessive_speed_margin_kmh':score_policy(db,driver.company_id)['excessive_speed_margin_kmh'],
-            'aggressive_brake_ms2':t.aggressive_brake_ms2,'aggressive_accel_ms2':t.aggressive_accel_ms2,**event_policy(db,driver.company_id), 'phase4': phase4_settings(db,driver.company_id), 'geofence_speed_zones': _driver_geofence_rules(db,driver)}
+            'aggressive_brake_ms2':t.aggressive_brake_ms2,'aggressive_accel_ms2':t.aggressive_accel_ms2,**event_policy_for_vehicle(db,driver.company_id,held), 'phase4': phase4_settings(db,driver.company_id), 'geofence_speed_zones': _driver_geofence_rules(db,driver)}
     payload['policy_version']=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str,separators=(',',':')).encode()).hexdigest()[:20]
     return payload
 

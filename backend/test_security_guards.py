@@ -174,6 +174,9 @@ AUDITED_HANDLERS = {
     "admin_reset_driver_password": "driver.password_reset",
     "driver_change_password": "account.password_changed",
     "add_user": "user.create",
+    "create_vehicle_group": "event_rules.group_create",  # features/event_rules.py: groups of vehicles and their event rules
+    "update_vehicle_group": "event_rules.group_update",
+    "delete_vehicle_group": "event_rules.group_delete",
     "create_role": "role.create",  # features/access_roles.py: custom roles of a company
     "update_role": "role.update",
     "delete_role": "role.delete",
@@ -251,6 +254,8 @@ AUDIT_HELPERS = {
     "_create": "service_record.create",  # features/service_records.py: the driver's and the manager's "add a record" routes
     "_attach": "service_record.attach",  # features/service_records.py: adding the invoice or warranty card later (driver and manager)
     "make_root": "user.root_assigned",  # app/make_root.py: the server command that sets the root account
+    "_save_rule": "event_rules.rule_save",  # features/event_rules.py: the rule of a group and the exception of one vehicle
+    "_clear_rule": "event_rules.rule_clear",
     "_save_document": "document.save",  # features/fleet_documents.py: the driver's and the manager's "save a document" routes
     "close_stale_trips": "trip.system_end",  # app/passenger_trips.py: the server ends a trip left active for more than a day
 }

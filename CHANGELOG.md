@@ -5,6 +5,30 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: event rules follow the vehicle at three levels; one "Event rules" tab (server and dashboard)
+
+Asked for: review the Configuration page against the leading fleet products, make the events apply to the vehicle rather than the
+driver (one driver can drive light and heavy), allow groups with their own settings, and merge "Event thresholds" and
+"Detection & GPS". The three-level model (company, group, vehicle) was chosen by the owner.
+
+- **Three levels, the most specific wins:** a vehicle's own exception, else the rule of its group, else its class (LV / HV),
+  else the company default. A driver is judged by the rule of the vehicle he is driving on that trip.
+- **Vehicle groups** (Buses, Pickups, Tankers): a name and its vehicles; a vehicle is in one group. A group can have its own
+  speed limit, harsh and aggressive values, and its own on/off switches for the seven driving events.
+- **Single-vehicle exception** with the same settings.
+- **One tab, "Event rules"**, replaces "Event thresholds" and "Detection & GPS": 1 company default and classes with the event
+  switches, 2 groups, 3 a table of every vehicle showing which level judges it and its values. GPS conditions moved into a
+  folded "Advanced" part. Nothing was removed.
+- **Ready-made sensitivity** (Low, Normal, High, for light or heavy vehicles) fills acceleration and braking; own numbers still work.
+  A preset never changes the speed limit.
+- The same order is used where the server judges a trip, in what the phone is told, and in scores and reports (speed limit per trip).
+  The apps need no update: the server sends each phone the values and switches of the vehicle its driver holds.
+- Database revision 0022 (`vehicle_groups`, `vehicles.group_id`, `event_rule_overrides`). Nothing changes for any vehicle until a
+  group or an exception is made.
+- **Not done:** a per-vehicle score or report (events are still scored for the driver); geofence switches stay company-wide; the
+  cornering value (Risk levels tab) stays company-wide.
+- Tests: `backend/test_event_rules_logic.py`, `backend/test_event_rules_postgres.py` (real database, in CI), `web/tests/eventRules.test.ts`.
+
 ### Added: My documents and daily cleaning photos (driver app)
 
 - **Settings > My documents.** The driver adds his driving licence and Iqama, and the periodic inspection (MVPI), insurance and

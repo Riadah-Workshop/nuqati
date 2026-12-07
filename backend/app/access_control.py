@@ -69,6 +69,7 @@ RULES = (
     ('/api/v1/fleet/lifecycle-audit', ('mobile-diagnostics',), ('privacy-audit',), False),
     ('/api/v1/fleet/connection-alerts', ('mobile-diagnostics',), ('overview',), False),
     ('/api/v1/fleet/phase4', ('safety', 'configuration'), ('live-tracking', 'historical-tracking', 'reports', 'overview'), False),
+    ('/api/v1/fleet/event-rules', ('configuration',), ('vehicles', 'safety', 'reports'), False),
     ('/api/v1/fleet/event-policy', ('configuration',), ('safety', 'reports'), False),
     ('/api/v1/fleet/event-conditions', ('configuration',), ('safety', 'reports'), False),
     ('/api/v1/fleet/driving-policy', ('configuration',), ('drivers', 'reports'), False),
