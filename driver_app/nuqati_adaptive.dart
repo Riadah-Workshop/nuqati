@@ -2991,6 +2991,69 @@ class NuqatiCleaningButton extends StatelessWidget {
   }
 }
 
+/// A driver's password (December 2026): 8 or more characters with letters and numbers. The same rule as the server's
+/// (backend/app/driver_password.py); symbols are allowed and not required.
+bool nuqatiDriverPasswordOk(String password) =>
+    password.length >= 8 && password.length <= 128 && RegExp(r'\p{L}', unicode: true).hasMatch(password) && RegExp(r'\p{Nd}', unicode: true).hasMatch(password);
+
+String nuqatiDriverPasswordRule(String language) =>
+    _pick(language, 'The password needs 8 or more characters, with letters and numbers.', 'كلمة المرور 8 أحرف أو أكثر وتجمع بين الحروف والأرقام.', 'پاس ورڈ میں 8 یا زیادہ حروف ہوں، حروف اور اعداد دونوں۔');
+
+/// Is this answer of the server "this account was made inactive"? Then the driver may sign out at once, even during a trip.
+bool nuqatiAccountInactiveAnswer(int statusCode, String detail) =>
+    statusCode == 403 && (detail.contains('Driver disabled') || detail.contains('Driver inactive') || detail.contains('Account disabled'));
+
+/// The documents to act on now, the driver's own and his vehicle's: expired first, then the ones that expire soonest.
+List<NuqatiDocItem> nuqatiDocsDue(List<NuqatiDocItem> own, List<NuqatiDocItem>? vehicle) {
+  final due = [...own, ...?vehicle].where((item) => item.status == 'expired' || item.status == 'expiring').toList();
+  due.sort((a, b) => (a.daysLeft ?? 0).compareTo(b.daysLeft ?? 0));
+  return due;
+}
+
+/// The reminder on Home while a document is expired or within 30 days of expiring. A tap opens "My documents".
+class NuqatiDocumentReminder extends StatelessWidget {
+  const NuqatiDocumentReminder({super.key, required this.language, required this.items, required this.onTap});
+  final String language;
+  final List<NuqatiDocItem> items;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final first = items.first;
+    final color = nuqatiDocStatusColor(first.status);
+    final more = items.length - 1;
+    return Material(
+      color: color.withOpacity(.12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: color.withOpacity(.7))),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            Icon(Icons.assignment_late_outlined, color: color, size: 26),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text('${nuqatiDocKindName(first.kind, language)}: ${nuqatiDocStatusText(first, language)}',
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+                const SizedBox(height: 2),
+                Text(
+                    more > 0
+                        ? _pick(language, 'and $more more. Tap to open My documents.', 'و$more غيره. اضغط لفتح مستنداتي.', 'اور $more مزید۔ میری دستاویزات کھولنے کے لیے دبائیں۔')
+                        : _pick(language, 'Tap to open My documents.', 'اضغط لفتح مستنداتي.', 'میری دستاویزات کھولنے کے لیے دبائیں۔'),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.white54),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class NuqatiMarkPainter extends CustomPainter {
   const NuqatiMarkPainter(this.color);
 

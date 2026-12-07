@@ -2361,7 +2361,7 @@ Future<void> checkTrackingRequirements() async {
  'Name':'نام','Iqama / Saudi ID':'اقامہ / شناختی نمبر','Iqama / Saudi ID number':'اقامہ / شناختی نمبر',
  'Phone':'فون','Not provided':'دستیاب نہیں','Company':'کمپنی','Language':'زبان',
  'Check tracking permissions':'ٹریکنگ اجازتیں چیک کریں','Change password':'پاس ورڈ تبدیل کریں',
- 'Current password':'موجودہ پاس ورڈ','New password (12+ characters)':'نیا پاس ورڈ (کم از کم ۱۲ حروف)',
+ 'Current password':'موجودہ پاس ورڈ','New password (8+, letters and numbers)':'نیا پاس ورڈ (کم از کم 8، حروف اور اعداد)',
  'Update password':'پاس ورڈ اپ ڈیٹ کریں','LOG OUT':'لاگ آؤٹ','Log out':'لاگ آؤٹ',
  'Password':'پاس ورڈ','Remember me / automatic sign in':'مجھے یاد رکھیں / خودکار لاگ ان',
  'Signing in...':'لاگ ان ہو رہا ہے...','Sign in':'لاگ ان',
@@ -3331,7 +3331,7 @@ Future<void> checkTrackingRequirements() async {
   ...careReminders.map((item){final m=Map<String,dynamic>.from(item as Map);final overdue=m['status']=='OVERDUE';return Padding(padding:const EdgeInsets.only(top:10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text('${m['service_type']} · ${overdue?tr('OVERDUE','متأخرة'):tr('DUE SOON','قريبة الاستحقاق')} · ${m['remaining_km']} km',style:const TextStyle(color:Colors.redAccent,fontSize:12,fontWeight:FontWeight.bold)),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>confirmServiceCompletion(m),child:Text(tr('Done — confirm service','تم — تأكيد الصيانة'),style:const TextStyle(color:lime))))]));}),
  ]));
  Future<void> refresh()async{if(token.isEmpty)return;try{final r=await call('/api/v1/fleet/report?period=daily');if(mounted)setState(()=>report=r);}catch(_){}}
- Future<void> changePassword()async{try{await call('/api/v1/mobile/change-password',method:'POST',body:{'current_password':oldPassword.text,'new_password':newPassword.text});final changedTo=newPassword.text;oldPassword.clear();newPassword.clear();await NuqatiBiometric.updatePassword(nuqatiSecureStorage,changedTo);if(mounted)setState(()=>status='Password changed');}catch(e){if(mounted)setState(()=>status=friendlyError(e));}}
+ Future<void> changePassword()async{if(!nuqatiDriverPasswordOk(newPassword.text)){if(mounted)setState(()=>status=nuqatiDriverPasswordRule(language));return;}try{await call('/api/v1/mobile/change-password',method:'POST',body:{'current_password':oldPassword.text,'new_password':newPassword.text});final changedTo=newPassword.text;oldPassword.clear();newPassword.clear();await NuqatiBiometric.updatePassword(nuqatiSecureStorage,changedTo);if(mounted)setState(()=>status='Password changed');}catch(e){if(mounted)setState(()=>status=friendlyError(e));}}
  Future<void> uploadFix(Position pos) async {
    final id=tripId;
    if(id==null||uploadingFix||pos.accuracy>50)return;
@@ -3406,6 +3406,13 @@ Future<void> checkTrackingRequirements() async {
   }catch(e,s){await nuqatiLog('STOP_LOCAL_FAILED',e,s);if(mounted)setState(()=>status=friendlyError(e));}
   finally{if(mounted)setState(()=>busy=false);}
  }
+ /// Asks the server whether this account was made inactive. Only an answer that says so counts; no answer means "not known".
+ Future<bool> accountInactiveOnServer() async {
+  if(token.isEmpty)return false;
+  try{await call('/api/v1/mobile/me');return false;}
+  on NuqatiApiException catch(e){return nuqatiAccountInactiveAnswer(e.statusCode,e.detail);}
+  catch(_){return false;}
+ }
  Future<void> logout()async{
   Map<dynamic,dynamic>? native;
   try{native=await nuqatiNative.invokeMapMethod<dynamic,dynamic>('status');}catch(_){ }
@@ -3416,7 +3423,13 @@ Future<void> checkTrackingRequirements() async {
    await nuqatiCloseLeftoverIOSTrips();
   }
   final localOpen=await locallyActiveTrip();
-  if(tripId!=null || localOpen!=null || native?['active_trip_id']!=null){
+  // An account the manager made inactive signs out at once, trip or no trip: the trip is closed on the phone first (December 2026).
+  if((tripId!=null || localOpen!=null || native?['active_trip_id']!=null) && await accountInactiveOnServer()){
+   await nuqatiLog('LOGOUT_INACTIVE_ACCOUNT_ENDS_TRIP');
+   await finish();
+   // a trip only the phone's recorder knows about is stopped too
+   if(native?['active_trip_id']!=null){try{await stopBackgroundTrip();}catch(e){await nuqatiLog('LOGOUT_INACTIVE_RECORDER_STOP_FAILED',e);}}
+  }else if(tripId!=null || localOpen!=null || native?['active_trip_id']!=null){
    await nuqatiLog('LOGOUT_BLOCKED_ACTIVE_TRIP');
    await nuqatiLog('LOGOUT_BLOCKED_BY ui_trip=${tripId!=null} phone_table=${localOpen!=null} recorder=${native?['active_trip_id']!=null}');
    await showNotice(icon:Icons.directions_car_filled_outlined,
@@ -3697,6 +3710,8 @@ Future<void> checkTrackingRequirements() async {
   if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · independent of backend RAG','أحداث القيادة المحلية · منفصلة عن تقييم الخادم'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
   // The passenger button: a plain button of the same shape and size as "Request workshop help", directly above it, with no card.
   // It is on Home only (it was also at the top of the Driving page until December 2026).
+  // A document expired or about to expire (his own, or his vehicle's): one line on Home that opens My documents.
+  if(nuqatiDocsDue(docsOwn,docsVehicle).isNotEmpty)Padding(key:const Key('document-reminder'),padding:const EdgeInsets.only(bottom:10),child:NuqatiDocumentReminder(language:language,items:nuqatiDocsDue(docsOwn,docsVehicle),onTap:()=>unawaited(openDocuments()))),
   Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
   action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
   // Daily cleaning photos: under the workshop button, the same shape, in blue (nuqati_adaptive.dart, NuqatiCleaningButton).
@@ -4049,7 +4064,7 @@ Future<void> checkTrackingRequirements() async {
   kindTimer??=Timer.periodic(const Duration(minutes:2),(_){unawaited(refreshAccountKindFromServer());});
   riderTimer?.cancel();riderTimer=null;
   cleaningTimer?.cancel();cleaningTimer=null;
-  if(next=='driver'){cleaningTimer=Timer.periodic(const Duration(minutes:10),(_){unawaited(refreshCleaning());});unawaited(refreshCleaning());}
+  if(next=='driver'){cleaningTimer=Timer.periodic(const Duration(minutes:10),(t){unawaited(refreshCleaning());if(t.tick%6==0)unawaited(refreshDocuments());});unawaited(refreshCleaning());unawaited(refreshDocuments());}
   if(next=='passenger'){
    riderTimer=Timer.periodic(const Duration(seconds:30),(_){unawaited(refreshRiderHome());});
    unawaited(refreshRiderHome());unawaited(refreshRiderAttendance());
@@ -4428,7 +4443,7 @@ Future<void> checkTrackingRequirements() async {
      hairline,
     ],
     NuqatiActionTile(icon:Icons.lock_outline,title:tr('Change password','تغيير كلمة المرور'),onTap:()=>setState(()=>changePasswordExpanded=!changePasswordExpanded),trailing:Icon(changePasswordExpanded?Icons.expand_less:Icons.expand_more,color:Colors.white54)),
-    if(changePasswordExpanded)...[const SizedBox(height:6),field(oldPassword,tr('Current password','كلمة المرور الحالية'),secret:true),const SizedBox(height:10),field(newPassword,tr('New password (12+ characters)','كلمة المرور الجديدة (12 حرفاً على الأقل)'),secret:true),const SizedBox(height:12),action(tr('Update password','تحديث كلمة المرور'),changePassword),SizedBox(height:screen.fit(10))],
+    if(changePasswordExpanded)...[const SizedBox(height:6),field(oldPassword,tr('Current password','كلمة المرور الحالية'),secret:true),const SizedBox(height:10),field(newPassword,tr('New password (8+, letters and numbers)','كلمة المرور الجديدة (8 أحرف على الأقل، حروف وأرقام)'),secret:true),const SizedBox(height:12),action(tr('Update password','تحديث كلمة المرور'),changePassword),SizedBox(height:screen.fit(10))],
    ]),
    SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:logout,icon:const Icon(Icons.logout,size:20),label:Text(tr('LOG OUT','تسجيل الخروج'),style:const TextStyle(fontWeight:FontWeight.w800)),
     style:OutlinedButton.styleFrom(foregroundColor:Colors.redAccent,side:const BorderSide(color:Colors.redAccent,width:1.2),minimumSize:const Size(0,52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))))),

@@ -5,6 +5,15 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: an inactive account signs out at once; driver password of 8; document reminder on Home (driver app)
+
+- **Inactive account:** when a manager makes a driver inactive, sign-out no longer waits for the trip to end. The app asks the
+  server; if the account is inactive, the trip is closed on the phone and the driver is signed out. Without internet nothing
+  changes (the trip keeps recording).
+- **Password:** changing the password in Settings needs 8 or more characters with letters and numbers (was 12).
+- **Documents:** while a document of the driver, or of the vehicle he is linked to, is expired or within 30 days of expiring, Home
+  shows one line naming the most urgent one; a tap opens My documents. Read when the app starts and about once an hour.
+- Tests: `driver_app/test/driving_board_test.dart`, `backend/test_app_inactive_signout_reminder_contract.py`.
 ### Changed: documents inside the vehicle and driver forms, cleaning under Vehicle Handover, driver password of 8, document reminders (server and dashboard)
 
 Asked for: no separate Documents page (documents are fields of the vehicle and of the driver: add, save, delete); reminders in

@@ -618,4 +618,59 @@ void main() {
     expect(find.text('No internet connection. Try again.'), findsOneWidget);
     expect(find.byKey(const Key('rider-no-lines')), findsNothing);
   });
+
+  // ---- December 2026: a driver's password, an inactive account, and the document reminder on Home ----
+
+  test('a driver password is 8 or more with letters and numbers', () {
+    for (final good in ['riyadh26', 'A1b2c3d4', 'سائق2026xx', 'pass#2026', '${'x' * 127}1']) {
+      expect(nuqatiDriverPasswordOk(good), isTrue, reason: good);
+    }
+    for (final bad in ['', 'short1', 'abcdefgh', '12345678', '${'x' * 128}1']) {
+      expect(nuqatiDriverPasswordOk(bad), isFalse, reason: bad);
+    }
+    expect(nuqatiDriverPasswordRule('en'), contains('8'));
+    expect(nuqatiDriverPasswordRule('ar'), isNot(nuqatiDriverPasswordRule('en')));
+  });
+
+  test('only an answer that says the account is inactive lets a trip be closed for sign-out', () {
+    expect(nuqatiAccountInactiveAnswer(403, 'Driver disabled or invalid'), isTrue);
+    expect(nuqatiAccountInactiveAnswer(403, 'Driver inactive'), isTrue);
+    expect(nuqatiAccountInactiveAnswer(403, 'Company access denied'), isFalse);
+    expect(nuqatiAccountInactiveAnswer(401, 'Driver disabled or invalid'), isFalse);
+    expect(nuqatiAccountInactiveAnswer(500, ''), isFalse);
+  });
+
+  test('the documents to act on: expired first, then the soonest; valid, missing and undated ones are left out', () {
+    const own = [NuqatiDocItem(kind: 'licence', status: 'expiring', daysLeft: 12), NuqatiDocItem(kind: 'iqama', status: 'valid', daysLeft: 300)];
+    const vehicle = [NuqatiDocItem(kind: 'mvpi', status: 'expired', daysLeft: -4), NuqatiDocItem(kind: 'insurance', status: 'missing'), NuqatiDocItem(kind: 'registration', status: 'no_date')];
+    expect(nuqatiDocsDue(own, vehicle).map((d) => d.kind).toList(), ['mvpi', 'licence']);
+    expect(nuqatiDocsDue(own, null).map((d) => d.kind).toList(), ['licence']);
+    expect(nuqatiDocsDue(const <NuqatiDocItem>[], null), isEmpty);
+  });
+
+  testWidgets('the document reminder names the most urgent document, counts the rest, and opens My documents', (tester) async {
+    var opened = 0;
+    Future<void> show(List<NuqatiDocItem> items, {String language = 'en', double width = 360}) async {
+      tester.view.physicalSize = Size(width, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: NuqatiDocumentReminder(language: language, items: items, onTap: () => opened++)))));
+    }
+
+    const items = [NuqatiDocItem(kind: 'mvpi', status: 'expired', daysLeft: -4), NuqatiDocItem(kind: 'licence', status: 'expiring', daysLeft: 12)];
+    await show(items);
+    expect(find.text('Periodic inspection (MVPI): Expired 4 days ago'), findsOneWidget);
+    expect(find.text('and 1 more. Tap to open My documents.'), findsOneWidget);
+    await tester.tap(find.byType(NuqatiDocumentReminder));
+    expect(opened, 1);
+    await show(const [NuqatiDocItem(kind: 'licence', status: 'expiring', daysLeft: 0)]);
+    expect(find.text('Driving licence: Expires today'), findsOneWidget);
+    expect(find.text('Tap to open My documents.'), findsOneWidget);
+    await show(const <NuqatiDocItem>[]);
+    expect(find.byIcon(Icons.assignment_late_outlined), findsNothing);
+    for (final language in ['en', 'ar', 'ur']) {
+      await show(items, language: language, width: 320);
+      expect(tester.takeException(), isNull, reason: '$language at 320 wide');
+    }
+  });
 }
