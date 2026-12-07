@@ -5,6 +5,16 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: iPhone builds use Xcode 27 (iOS 27 SDK)
+
+Apple's notice ITMS-90725 on build 16: from April 2027 an upload must be built with the iOS 27 SDK. Build 16 was built with the
+iOS 26.5 SDK and was accepted; this is for the builds after it.
+
+- The three iPhone workflows (`ci-ios.yml`, `build-ios.yml`, `release-ios.yml`) run on GitHub's `xcode-27` image instead of
+  `macos-latest` (which is macOS 26 with Xcode 26).
+- Each one checks first that Xcode is 27 or later and stops with a clear message if not.
+- No app code changed.
+
 ### Added: speed colours on the trip map of Historical Tracking (dashboard)
 
 Asked for: the same speed colours as Live Tracking and Passenger Trips.

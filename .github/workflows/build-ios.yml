@@ -17,7 +17,8 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    # Xcode 27 (iOS 27 SDK): Apple requires it for uploads from April 2027 (ITMS-90725). GitHub's label for that image is xcode-27.
+    runs-on: xcode-27
     timeout-minutes: 60
     permissions:
       contents: write
@@ -31,6 +32,16 @@ jobs:
         working-directory: ${{ inputs.app }}_app
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check the build uses Xcode 27 or later
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+          major=$(xcodebuild -version | head -1 | sed -E 's/Xcode ([0-9]+).*/\1/')
+          if [ "$major" -lt 27 ]; then
+            echo "::error::This machine has Xcode $major. Apple requires the iOS 27 SDK (Xcode 27 or later) for uploads from April 2027."
+            exit 1
+          fi
 
       - uses: subosito/flutter-action@v2
         with:
