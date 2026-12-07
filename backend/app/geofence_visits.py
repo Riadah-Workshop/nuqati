@@ -24,6 +24,11 @@ GOOD_ACCURACY_M = 25
 def record(db, trip, data, captured, *, first_point: bool, zones, contains) -> None:
     if data.accuracy_m > GOOD_ACCURACY_M:
         return
+    if not zones:
+        return
+    # One read for the vehicle's open visits, whatever the number of zones (it was one read for each zone).
+    open_visits = {row.zone_id: row for row in db.execute(text("SELECT id, zone_id FROM geofence_visits WHERE vehicle_id=:v AND exited_at IS NULL"),
+                                                           {'v': trip.vehicle_id})}
     for zone in zones:
         if zone.get('vehicle_ids') is not None and trip.vehicle_id not in zone['vehicle_ids']:
             continue
@@ -31,8 +36,7 @@ def record(db, trip, data, captured, *, first_point: bool, zones, contains) -> N
         if not zone_id:
             continue
         inside = contains(zone, data.latitude, data.longitude)
-        open_visit = db.execute(text("SELECT id FROM geofence_visits WHERE vehicle_id=:v AND zone_id=:z AND exited_at IS NULL"),
-                                {'v': trip.vehicle_id, 'z': zone_id}).first()
+        open_visit = open_visits.get(zone_id)
         if inside and open_visit is None:
             recent = db.execute(text("""SELECT id FROM geofence_visits WHERE vehicle_id=:v AND zone_id=:z AND exited_at IS NOT NULL
                                         AND exited_at >= :since AND exited_at <= :at ORDER BY exited_at DESC LIMIT 1"""),

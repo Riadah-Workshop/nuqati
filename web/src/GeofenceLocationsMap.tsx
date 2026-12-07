@@ -1,9 +1,10 @@
 import {useEffect,useRef} from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import {zoneColour} from './geofenceZonesUi';
 
 type Point=[number,number];
-type Zone={id:string;name:string;latitude:number;longitude:number;radius_m:number;mode:string;shape?:'circle'|'rectangle'|'polygon';polygon_points?:number[][]|null};
+type Zone={id:string;name:string;latitude:number;longitude:number;radius_m:number;mode:string;kind?:string|null;shape?:'circle'|'rectangle'|'polygon';polygon_points?:number[][]|null};
 type Shape='circle'|'rectangle'|'polygon';
 type Props={zones:Zone[];focusedId:string|null;latitude:number|null;longitude:number|null;radius:number;language:'en'|'ar';onSelect:(lat:number,lng:number)=>void;onZoneClick:(id:string)=>void;draftShape?:Shape;draftPoints?:Point[];onDraftPoint?:(lat:number,lng:number)=>void};
 function rectangleCorners(points:Point[]):Point[]{
@@ -25,9 +26,9 @@ export default function GeofenceLocationsMap({zones,focusedId,latitude,longitude
  const timeout=window.setTimeout(()=>instance.invalidateSize(),180);
  return()=>{window.clearTimeout(timeout);instance.remove();map.current=null;layer.current=null};},[]);
  useEffect(()=>{const m=map.current,l=layer.current;if(!m||!l)return;l.clearLayers();const bounds:L.LatLngExpression[]=[];
- for(const z of zones){const color=z.mode==='restricted'?'#ea654f':'#3ac6a4';const center:L.LatLngExpression=[z.latitude,z.longitude];
+ for(const z of zones){const color=zoneColour(z);/* the colour is the zone's type; a restricted zone has a broken outline */const dashArray=z.mode==='restricted'?'8 5':undefined;const center:L.LatLngExpression=[z.latitude,z.longitude];
   const polygon=(z.shape&&z.shape!=='circle'&&z.polygon_points&&z.polygon_points.length>=3)?z.polygon_points as Point[]:null;
-  const shape=polygon?L.polygon(polygon,{color,weight:z.id===focusedId?4:2,fillOpacity:.13}):L.circle(center,{radius:z.radius_m,color,weight:z.id===focusedId?4:2,fillOpacity:.13});
+  const shape=polygon?L.polygon(polygon,{color,dashArray,weight:z.id===focusedId?4:2,fillOpacity:.13}):L.circle(center,{radius:z.radius_m,color,dashArray,weight:z.id===focusedId?4:2,fillOpacity:.13});
   shape.addTo(l).on('click',(e:L.LeafletMouseEvent)=>{L.DomEvent.stopPropagation(e);zoneRef.current(z.id)});
   const label=L.marker(center,{icon:L.divIcon({className:'nuqati-zone-label',html:'<span></span>',iconSize:[0,0]})}).addTo(l);
   const el=document.createElement('span');el.className='nuqati-zone-label-text';el.textContent=z.name;

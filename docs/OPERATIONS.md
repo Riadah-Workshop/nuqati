@@ -109,7 +109,7 @@ looser. A restart resets all counters.
 | Exports (xlsx, csv, pdf, handover PDF) | 10, then 0.2 (12 per minute) | `NUQATI_RATE_LIMIT_REPORTS` | `enforce` |
 | Report screens (fleet, monthly, concept reports) | 60, then 1 | same | `enforce` |
 | Sending a message to drivers (`POST /announcements`) | 10, then 0.05 (3 per minute) | same | `enforce` |
-| Saving a service record or adding invoice files (`POST /service-records`, `/mobile/service-records`) | 10, then 0.05 (3 per minute) | same | `enforce` |
+| Saving a service record or adding invoice files (`POST /service-records`, `/mobile/service-records`), and importing a sheet of geofences (`POST /fleet/phase4/zones/import`) | 10, then 0.05 (3 per minute) | same | `enforce` |
 | Adding, replacing or removing the photo of a driver or a vehicle (`PUT` and `DELETE` on `/drivers/{id}/photo`, `/vehicles/{id}/photo`) | 20, then 0.1 (6 per minute) | same | `enforce` |
 | The test notification button in the iPhone app (`POST /mobile/push/test`) | 5, then 0.02 (1 per minute) | same | `enforce` |
 

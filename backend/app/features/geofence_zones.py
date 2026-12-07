@@ -1,5 +1,9 @@
 """Geofence zones (phase 4 settings) and the geometry helpers that evaluate them."""
 
+import base64
+import binascii
+import csv
+import io
 import json
 import math
 import secrets
@@ -15,6 +19,8 @@ from ..api_app import app
 from ..audit import audit
 from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
+from ..rate_limits import limit
+from .. import geofence_zone_logic as zone_rules
 from .. import harsh_events
 from ..models import AppSetting, Company, DriverLocation, User, Vehicle
 
@@ -30,9 +36,18 @@ class GeoZoneIn(BaseModel):
     vehicle_ids: list[int] | None = None  # None = all vehicles in this company
     shape: Literal['circle','rectangle','polygon'] = 'circle'
     polygon_points: list[list[float]] | None = None  # [[latitude, longitude], ...]
+    # December 2026 (app/geofence_zone_logic.py): what the place is, and the longest a visit should last.
+    kind: Literal['customer','depot','workshop','fuel','restricted','other','custom'] | None = None
+    kind_label: str | None = Field(default=None,max_length=40)
+    max_visit_minutes: int | None = Field(default=None,ge=5,le=43200)
 
     @model_validator(mode='after')
     def validate_geometry(self):
+        if self.kind is None: self.kind='restricted' if self.mode=='restricted' else 'other'
+        if self.kind=='restricted': self.mode='restricted'
+        self.kind_label=(self.kind_label or '').strip() or None
+        if self.kind=='custom' and not self.kind_label: raise ValueError('Name the type')
+        if self.kind!='custom': self.kind_label=None
         if self.shape == 'circle':
             if self.polygon_points:
                 raise ValueError('Circle cannot have polygon points')
@@ -61,6 +76,11 @@ class GeoZoneIn(BaseModel):
                 if crosses(xy[i],xy[(i+1)%len(xy)],xy[j],xy[(j+1)%len(xy)]):
                     raise ValueError('Geofence polygon must not cross itself')
         return self
+
+class ZoneImportIn(BaseModel):
+    filename: str = Field(min_length=1,max_length=200)
+    content_b64: str = Field(min_length=1,max_length=1_400_000)
+    check_only: bool = True
 
 class ZoneVehiclesIn(BaseModel):
     vehicle_ids: list[int] | None = None
@@ -120,7 +140,7 @@ def add_phase4_zone(data:GeoZoneIn,company_id:int|None=None,db:Session=Depends(g
     allow(user,'super_admin','company_admin')
     cid=_company_for_policy(db,user,company_id)
     zones=phase4_zones(db,cid)
-    if len(zones)>=100: raise HTTPException(422,'Maximum 100 geofences per company')
+    if len(zones)>=zone_rules.MAX_ZONES: raise HTTPException(422,f'Maximum {zone_rules.MAX_ZONES} geofences per company')
     if data.vehicle_ids is not None:
         selected=set(data.vehicle_ids)
         if len(selected)!=len(data.vehicle_ids) or not selected or db.query(Vehicle.id).filter(Vehicle.company_id==cid,Vehicle.id.in_(selected)).count()!=len(selected):
@@ -131,6 +151,45 @@ def add_phase4_zone(data:GeoZoneIn,company_id:int|None=None,db:Session=Depends(g
     else:db.add(AppSetting(key=key,value=json.dumps(zones)))
     audit(db,'geofence.zone_add',actor=user,target_type='geofence',target_id=zone['id'],company_id=cid,detail={'name':data.name})
     db.commit();return zone
+
+def _sheet_rows(filename,raw):
+    """The cells of the first sheet of an Excel file, or of a CSV file, as lists."""
+    if filename.lower().endswith('.csv'):
+        try: text_value=raw.decode('utf-8-sig')
+        except UnicodeDecodeError: raise HTTPException(422,'Save the CSV file as UTF-8')
+        return [row for row in csv.reader(io.StringIO(text_value))][:zone_rules.MAX_IMPORT_ROWS+50]
+    if not filename.lower().endswith('.xlsx'): raise HTTPException(422,'Choose an Excel (.xlsx) or CSV file')
+    try:
+        from openpyxl import load_workbook
+        book=load_workbook(io.BytesIO(raw),read_only=True,data_only=True)
+        sheet=book.worksheets[0]
+        rows=[list(row)[:30] for row in sheet.iter_rows(max_row=zone_rules.MAX_IMPORT_ROWS+50,max_col=30,values_only=True)]
+        book.close()
+        return rows
+    except HTTPException: raise
+    except Exception: raise HTTPException(422,'This Excel file could not be read')
+
+@app.post('/api/v1/fleet/phase4/zones/import',dependencies=[Depends(limit('service_upload'))])
+def import_phase4_zones(data:ZoneImportIn,company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    """Many circle zones from one sheet. With `check_only` (the default) nothing is saved: the reply says what would be added and
+    every row that is wrong. One wrong row and nothing is imported."""
+    allow(user,'super_admin','company_admin')
+    cid=_company_for_policy(db,user,company_id)
+    try: raw=base64.b64decode(data.content_b64,validate=True)
+    except (binascii.Error,ValueError): raise HTTPException(422,'The file did not arrive whole')
+    if len(raw)>zone_rules.MAX_IMPORT_BYTES: raise HTTPException(422,'The file is larger than 1 MB')
+    zones=phase4_zones(db,cid)
+    result=zone_rules.read_rows(_sheet_rows(data.filename,raw),[z.get('name') or '' for z in zones],zone_rules.MAX_ZONES-len(zones))
+    reply={'rows':result['rows'],'problems':result['problems'],'imported':0,
+           'zones':[{'name':z['name'],'kind':z['kind'],'kind_label':z['kind_label'],'radius_m':z['radius_m']} for z in result['zones']]}
+    if data.check_only or result['problems'] or not result['zones']: return reply
+    added=[{'id':secrets.token_hex(8),**GeoZoneIn(**z).model_dump()} for z in result['zones']]
+    zones.extend(added);key=f'phase4_zones:{cid}';row=db.get(AppSetting,key)
+    if row:row.value=json.dumps(zones)
+    else:db.add(AppSetting(key=key,value=json.dumps(zones)))
+    audit(db,'geofence.zone_import',actor=user,target_type='company',target_id=cid,company_id=cid,detail={'zones':len(added),'file':data.filename[:120]})
+    db.commit()
+    return {**reply,'imported':len(added)}
 
 @app.put('/api/v1/fleet/phase4/zones/{zone_id}')
 def update_phase4_zone(zone_id:str,data:GeoZoneIn,company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
@@ -270,5 +329,31 @@ def geofence_visit_report(company_id:int|None=None,days:int=Query(7,ge=1,le=92),
          WHERE g.company_id = :c AND (g.entered_at >= now() - make_interval(days => :days) OR g.exited_at IS NULL)
            AND (CAST(:zone AS varchar) IS NULL OR g.zone_id = :zone) AND (CAST(:vehicle AS integer) IS NULL OR g.vehicle_id = :vehicle)
          ORDER BY g.entered_at DESC LIMIT 1000"""),{'c':cid,'days':days,'zone':zone_id,'vehicle':vehicle_id}).mappings().all()
+    limits={str(z.get('id')):zone_rules.zone_limit(z) for z in phase4_zones(db,cid)}
     return {'company_id':cid,'days':days,'visits':[{**dict(r),'inside_now':r['exited_at'] is None,
+            'limit_minutes':limits.get(r['zone_id']),'too_long':zone_rules.too_long(r['seconds_inside'],limits.get(r['zone_id'])),
             'entered_at':r['entered_at'].isoformat(),'exited_at':r['exited_at'].isoformat() if r['exited_at'] else None} for r in rows]}
+
+VISIT_SUMMARY_SQL=text("""
+    SELECT g.zone_id, g.zone_name, (g.exited_at IS NULL) AS inside_now,
+           EXTRACT(EPOCH FROM (COALESCE(g.exited_at, now()) - g.entered_at))::bigint AS seconds_inside
+      FROM geofence_visits g
+     WHERE g.company_id = :c AND (g.entered_at >= now() - make_interval(days => :days) OR g.exited_at IS NULL)
+     ORDER BY g.entered_at DESC LIMIT 20000""")
+OPEN_VISITS_SQL=text("""
+    SELECT g.zone_id, EXTRACT(EPOCH FROM (now() - g.entered_at))::bigint AS seconds_inside
+      FROM geofence_visits g WHERE g.company_id = :c AND g.exited_at IS NULL""")
+
+def visits_too_long_now(db,cid)->int:
+    """Vehicles inside a zone right now for longer than the zone allows (the Overview's "needs attention" strip)."""
+    limits={str(z.get('id')):zone_rules.zone_limit(z) for z in phase4_zones(db,cid)}
+    if not any(limits.values()): return 0
+    return sum(1 for r in db.execute(OPEN_VISITS_SQL,{'c':cid}).mappings() if zone_rules.too_long(r['seconds_inside'],limits.get(r['zone_id'])))
+
+@app.get('/api/v1/fleet/geofence-visits/summary')
+def geofence_visit_summary(company_id:int|None=None,days:int=Query(7,ge=1,le=92),db:Session=Depends(get_db),user:User=Depends(current_user)):
+    """One line per zone: visits, total, average and longest time inside, who is inside now, and visits longer than the zone allows."""
+    cid=_company_for_policy(db,user,company_id)
+    rows=[dict(r) for r in db.execute(VISIT_SUMMARY_SQL,{'c':cid,'days':days}).mappings()]
+    zones=zone_rules.summary(rows,phase4_zones(db,cid))
+    return {'company_id':cid,'days':days,'zones':zones,'too_long_now':sum(z['too_long_now'] for z in zones)}

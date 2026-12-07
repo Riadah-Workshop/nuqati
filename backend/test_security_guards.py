@@ -227,6 +227,7 @@ AUDITED_HANDLERS = {
     "put_event_policy": "settings.event_policy_update",
     "put_phase4_settings": "geofence.settings_update",
     "add_phase4_zone": "geofence.zone_add",
+    "import_phase4_zones": "geofence.zone_import",
     "update_phase4_zone_vehicles": "geofence.zone_vehicles_update",
     "delete_phase4_zone": "geofence.zone_delete",
     "update_branding": "branding.update",
