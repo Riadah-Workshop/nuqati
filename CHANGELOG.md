@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: speed colours on the trip map of Historical Tracking (dashboard)
+
+Asked for: the same speed colours as Live Tracking and Passenger Trips.
+
+- The route in the trip window is now drawn by speed: blue under 40 km/h, green 40 to 80, amber 80 to 120, red 120 and more, with
+  a small legend at the top of the map. It was one blue line.
+- During playback the part already driven is a lime glow under the route, so the colours stay visible.
+- Speeding stretches and the marks of each violation are unchanged, on top.
+- One rule for every map: `web/src/speedBands.ts` (test: `web/tests/speed_bands.test.ts`, which also checks the live map uses
+  the same numbers).
+
 ### Changed: Passenger Mode is one-way for a trip (driver app and server)
 
 Asked for: one press; no way back to driving during the trip; off again by itself for the next trip; a message when he tries.
