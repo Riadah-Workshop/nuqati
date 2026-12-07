@@ -154,7 +154,7 @@ def test_the_dashboard_has_four_tabs_and_the_reminders_screen():
         assert call in page, call
     assert "const can=data.can_manage;" in page and "{can&&<td className=\"nq-sr-row-actions\">" in page, "someone who only reads sees no buttons"
     assert "{item.service_type!=='TYRES'&&<button" in page, "the tyre reminder has no Delete"
-    assert page.count("window.confirm(") == 3, "delete a reminder, apply a program, delete a program are asked first"
+    assert page.count("window.confirm(") == 4, "delete a reminder, open a ticket, apply a program, delete a program are asked first"
     assert "localStorage" not in page and "dangerouslySetInnerHTML" not in page
     ui = (web / "serviceRemindersUi.ts").read_text(encoding="utf-8")
     for code in r.CATALOG:

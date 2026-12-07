@@ -35,6 +35,7 @@ import AttendanceSheet from './AttendanceSheet';
 import RolesAccess from './RolesAccess';
 import EventRules from './EventRules';
 import ServiceReminders from './ServiceReminders';
+import WorkshopTickets from './WorkshopTickets';
 import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs } from './eventRulesUi';
 import { ROLE_PAGES, can, viewOnly, type Permissions } from './accessUi';
 import VehicleCleaning from './VehicleCleaning';
@@ -517,18 +518,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   }
   async function saveAssistPhones(){try{setAssistPhones(await request('/api/v1/workshop/assistance/contacts',{method:'PUT',body:JSON.stringify(assistPhones)}));setMessage('Workshop contacts saved');}catch(e){setMessage(String(e));}}
   async function updateAssistTicket(ticket:AssistTicket){try{await request(`/api/v1/workshop/assistance/requests/${ticket.id}`,{method:'PATCH',body:JSON.stringify({status:ticket.status,resolution_note:ticket.resolution_note})});setMessage('Request updated');await loadAssistance();}catch(e){setMessage(String(e));}}
-  useEffect(()=>{
-    if(tab!=='assistance'||!me)return;
-    // Don't request cross-company tickets before the user selects a company.
-    if(!assistCompany){setAssistTickets([]);}else{
-      let active=true;
-      const qs=new URLSearchParams({company_id:assistCompany});
-      if(assistFrom)qs.set('from_date',assistFrom);
-      if(assistTo)qs.set('to_date',assistTo);
-      void request('/api/v1/workshop/assistance/requests?'+qs).then((tickets:any)=>{if(active)setAssistTickets(tickets);}).catch((err:any)=>{if(active){setAssistTickets([]);setMessage(String(err));}});
-      return ()=>{active=false;};
-    }
-  },[tab,me?.id,assistCompany,assistFrom,assistTo]);
+  // (the list of requests is read by the ticket desk itself since December 2026: WorkshopTickets.tsx)
   useEffect(()=>{if(tab==='assistance'&&me?.role==='super_admin')void request('/api/v1/workshop/assistance/contacts').then(setAssistPhones).catch(e=>setMessage(String(e)));},[tab,me?.id]);
   const [stats,setStats] = useState({companies:0,drivers:0,vehicles:0,trips_active:0});
   const [message,setMessage] = useState('');
@@ -1544,14 +1534,13 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         <OrganizedPageHeader lang={lang}
           titleEn="Workshop Requests" titleAr="طلبات الورشة"
           active={assistanceSection} onChange={value=>setAssistanceSection(value as typeof assistanceSection)}
-          sections={[{id:'requests',en:'Driver requests',ar:'طلبات السائقين'},
+          sections={[{id:'requests',en:'Tickets',ar:'التذاكر'},
            ...(me.role==='super_admin'?[{id:'contacts',en:'Workshop contacts',ar:'أرقام اتصال الورشة'}]:[])]}/>
-        {assistanceSection==='requests' && <section className="panel nq-privacy-panel nq-organized-panel"><h3>{lang==='en'?'Workshop Assistance Requests':'طلبات المساعدة من الورشة'}<InfoTip lang={lang} text={lang==='en'?'Driver reports, phone advice, technician and towing dispatch. Coordinates appear only if the driver explicitly shared them.':'بلاغات السائقين والاستشارات والإصلاح والسطحات. الموقع يظهر بموافقة السائق فقط.'}/></h3>
-
-      <div className="nq-selection-toolbar"><div className="nq-selection-heading"><strong>{lang==='en'?'Filter workshop requests':'تصفية طلبات الورشة'}<InfoTip lang={lang} text={lang==='en'?'Using the active company; dates use Saudi Arabia time.':'حسب الشركة الحالية والتوقيت السعودي.'}/></strong></div><div className="nq-selection-controls"><label>{lang==='en'?'From date':'من تاريخ'}<input aria-label={lang==='en'?'From date':'من تاريخ'} type="date" value={assistFrom} max={assistTo||undefined} onChange={e=>setAssistFrom(e.target.value)}/></label><label>{lang==='en'?'To date':'إلى تاريخ'}<input aria-label={lang==='en'?'To date':'إلى تاريخ'} type="date" value={assistTo} min={assistFrom||undefined} onChange={e=>setAssistTo(e.target.value)}/></label><button type="button" className="refresh" onClick={()=>{setAssistFrom('');setAssistTo('');setAssistSearch('');setAssistStatus('all');}}>{lang==='en'?'Clear':'مسح'}</button></div></div>
-      {assistCompany?<><div className="entry-form"><label>{lang==='en'?'Search driver, plate, issue':'بحث السائق أو اللوحة أو المشكلة'}<input value={assistSearch} onChange={e=>setAssistSearch(e.target.value)}/></label><label>{lang==='en'?'Status':'الحالة'}<select value={assistStatus} onChange={e=>setAssistStatus(e.target.value)}>{['all','new','assigned','in_progress','awaiting_parts','at_workshop','resolved','cancelled'].map(k=><option key={k} value={k}>{lang==='en'?({all:'All statuses',new:'New',assigned:'Assigned',in_progress:'In progress',awaiting_parts:'Awaiting parts',at_workshop:'At workshop',resolved:'Resolved',cancelled:'Cancelled'} as Record<string,string>)[k]:({all:'جميع الحالات',new:'جديد',assigned:'تم التعيين',in_progress:'قيد المعالجة',awaiting_parts:'بانتظار قطع الغيار',at_workshop:'في الورشة',resolved:'تم الحل',cancelled:'ملغي'} as Record<string,string>)[k]}</option>)}</select></label><button type="button" className="refresh" onClick={loadAssistance}>{lang==='en'?'Refresh requests':'تحديث الطلبات'}</button></div>
-      <div className="nq-workshop-count"><strong>{visibleAssistRows.length}</strong><span>{lang==='en'?'Matching requests':'الطلبات المطابقة'}</span><small>{companies.find(c=>String(c.id)===assistCompany)?.name||''}</small></div>
-      <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'ID / Date':'الرقم / التاريخ'}</th><th>{lang==='en'?'Driver / Vehicle':'السائق / المركبة'}</th><th>{lang==='en'?'Issue':'البلاغ'}</th><th>{lang==='en'?'Shared GPS':'الموقع المشترك'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Advice / resolution':'الملاحظة / الحل'}</th><th>{lang==='en'?'Save':'حفظ'}</th></tr></thead><tbody>{visibleAssistRows.map(t=><tr key={t.id}><td>#{t.id}<br/>{new Date(t.created_at).toLocaleString(lang==='en'?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh'})}</td><td>{t.driver_name}<br/>{t.plate_number||'—'}</td><td><strong>{t.category}</strong><br/>{t.description}</td><td>{t.latitude!=null&&t.longitude!=null?<a target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps?q=${t.latitude},${t.longitude}`}>{lang==='en'?'View location':'عرض الموقع'}</a>:(lang==='en'?'Not shared':'غير مشارك')}</td><td><select value={t.status} onChange={e=>setAssistTickets(all=>all.map(x=>x.id===t.id?{...x,status:e.target.value}:x))}>{['new','assigned','in_progress','awaiting_parts','at_workshop','resolved','cancelled'].map(v=><option key={v} value={v}>{lang==='en'?({new:'New',assigned:'Assigned',in_progress:'In progress',awaiting_parts:'Awaiting parts',at_workshop:'At workshop',resolved:'Resolved',cancelled:'Cancelled'} as Record<string,string>)[v]:({new:'جديد',assigned:'تم التعيين',in_progress:'قيد المعالجة',awaiting_parts:'بانتظار قطع الغيار',at_workshop:'في الورشة',resolved:'تم الحل',cancelled:'ملغي'} as Record<string,string>)[v]}</option>)}</select></td><td><textarea rows={2} value={t.resolution_note} onChange={e=>setAssistTickets(all=>all.map(x=>x.id===t.id?{...x,resolution_note:e.target.value}:x))}/></td><td><button type="button" className="refresh" onClick={()=>updateAssistTicket(t)}>{lang==='en'?'Save':'حفظ'}</button></td></tr>)}</tbody></table></div>{!visibleAssistRows.length&&<div className="nq-selection-empty">{lang==='en'?'No workshop requests match this company and date range.':'لا توجد طلبات ورشة مطابقة للشركة والفترة المحددة.'}</div>}</>:<div className="nq-selection-empty">{lang==='en'?'Select a company to display its workshop requests.':'اختر الشركة لعرض طلبات الورشة الخاصة بها.'}</div>}</section>}
+        {/* December 2026: the list with a state and a note became a ticket desk (WorkshopTickets.tsx): priority, assignee, due day,
+            cost, a timeline, notes, and tickets a manager opens himself. Drivers send requests from the app as before. */}
+        {assistanceSection==='requests'&&<h3 className="nq-wt-heading">{lang==='en'?'Workshop tickets':'تذاكر الورشة'}<InfoTip lang={lang} text={lang==='en'?'Driver reports, phone advice, technician and towing dispatch. Coordinates appear only if the driver explicitly shared them.':'بلاغات السائقين والاستشارات والإصلاح والسطحات. الموقع يظهر بموافقة السائق فقط.'}/><InfoTip lang={lang} caption={lang==='en'?'Dates':'التواريخ'} text={lang==='en'?'Using the active company; dates use Saudi Arabia time.':'حسب الشركة الحالية والتوقيت السعودي.'}/></h3>}
+        {assistanceSection==='requests'&&<WorkshopTickets key={assistCompany} lang={lang} companyId={assistCompany} companyName={companies.find(c=>String(c.id)===assistCompany)?.name||''}
+          canManage={['super_admin','workshop_staff','company_admin','fleet_manager'].includes(me.role)} load={request} vehicles={vehicles} drivers={drivers}/>}
         {assistanceSection==='contacts'&&me.role==='super_admin'&&<section className="panel nq-privacy-panel nq-organized-panel">
           <div className="panel-heading"><div><h3>{lang==='en'?'Workshop contact numbers':'أرقام الاتصال بالورشة'}</h3>
           </div></div>

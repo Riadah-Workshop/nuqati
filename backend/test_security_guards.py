@@ -174,6 +174,9 @@ AUDITED_HANDLERS = {
     "admin_reset_driver_password": "driver.password_reset",
     "driver_change_password": "account.password_changed",
     "add_user": "user.create",
+    "update_assistance_request": "assistance.update",  # features/assistance.py: workshop requests as tickets
+    "add_assistance_note": "assistance.note",
+    "open_assistance_ticket": "assistance.open",
     "save_service_reminder": "service_reminder.save",  # features/service_reminders.py
     "delete_service_reminder": "service_reminder.delete",
     "service_reminder_done": "service_reminder.done",

@@ -422,3 +422,33 @@
 .nq-mt-sub{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
 .nq-mt-sub button{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #4b6970;background:#10212b;color:#d4e8ea;font-weight:700;font-size:13px;cursor:pointer}
 .nq-mt-sub button.is-active{border-color:#b9eb61;background:#2b4a1f;color:#e9ffc6}
+/* Workshop tickets (December 2026) */
+.nq-wt{display:flex;flex-direction:column;gap:14px}
+.nq-wt .nq-sr-tile.is-plainish strong{color:#e6f0f3}
+.nq-wt-filter{display:flex;gap:10px;align-items:center;flex-wrap:wrap;flex:1}
+.nq-wt-filter input[type=search]{flex:1;min-width:220px;max-width:380px}
+.nq-wt-filter label{display:flex;align-items:center;gap:6px;font-size:12px;color:#9fb4c2}
+.nq-wt-filter span{font-size:12px;color:#9fb4c2}
+.nq-wt-wide{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9fb4c2}
+.nq-wt-wide textarea,.nq-wt-wide input{width:100%}
+.nq-wt-ticket header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.nq-wt-ticket header small{color:#9fb4c2;font-size:12px}
+.nq-wt-ticket h5{margin:6px 0 0;font-size:13px;color:#cfe0e6}
+.nq-wt-text{margin:0;font-size:13.5px;line-height:1.6}
+.nq-wt-text a{color:#a5d84c;font-weight:700}
+.nq-wt-timeline{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;border-inline-start:2px solid #2e4150;padding-inline-start:14px}
+.nq-wt-timeline li{display:grid;grid-template-columns:170px 1fr;gap:10px;font-size:13px}
+.nq-wt-timeline time{color:#9fb4c2;font-size:12px}
+.nq-wt-timeline small{color:#9fb4c2}
+.nq-wt-timeline p{margin:3px 0 0;color:#e6f0f3}
+.nq-wt-note{display:flex;gap:8px}
+.nq-wt-note input{flex:1;min-width:0}
+.nq-wt-priority{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#22313d;color:#cfe0e6}
+.nq-wt-priority.is-critical{background:#5a1a17;color:#ffc4bb}
+.nq-wt-priority.is-high{background:#4a3414;color:#ffd9a8}
+.nq-wt-priority.is-low{background:#1d3a52;color:#bfe3ff}
+.nq-wt .nq-wt-late{color:#ff8a80;font-weight:700}
+.nq-wt tr.is-open td{background:#16261a}
+@media (max-width:800px){.nq-wt-timeline li{grid-template-columns:1fr}}
+.nq-wt .nq-sr-tiles{grid-template-columns:repeat(auto-fit,minmax(min(118px,100%),1fr))}
+.nq-wt-heading{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:15px}
