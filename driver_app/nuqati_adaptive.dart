@@ -2522,6 +2522,236 @@ class NuqatiRiderAttendanceCard extends StatelessWidget {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The three policies in Settings (December 2026): Usage policy (how points are counted), Data policy (what is kept and why) and
+// Privacy policy (the driver's choices and rights). Short, in the three languages of the app. The facts are the system's own:
+// the points are nuqatiLocalPenalty in main.dart (2 for an event, 3 for an excessive one), the data is docs/compliance/
+// DATA_INVENTORY.md. No retention period is promised here: none is in force yet (docs/compliance/RETENTION_SCHEDULE.md).
+
+enum NuqatiPolicyKind { usage, data, privacy }
+
+IconData nuqatiPolicyIcon(NuqatiPolicyKind kind) =>
+    kind == NuqatiPolicyKind.usage ? Icons.rule_outlined : (kind == NuqatiPolicyKind.data ? Icons.storage_outlined : Icons.privacy_tip_outlined);
+
+String _pick(String language, String en, String ar, String ur) => language == 'ar' ? ar : (language == 'ur' ? ur : en);
+
+String nuqatiPolicyTitle(NuqatiPolicyKind kind, String language) => switch (kind) {
+      NuqatiPolicyKind.usage => _pick(language, 'Usage policy', 'سياسة الاستخدام', 'استعمال کی پالیسی'),
+      NuqatiPolicyKind.data => _pick(language, 'Data policy', 'سياسة البيانات', 'ڈیٹا پالیسی'),
+      NuqatiPolicyKind.privacy => _pick(language, 'Privacy policy', 'سياسة الخصوصية', 'رازداری کی پالیسی'),
+    };
+
+/// Points taken from a trip for one event, and for one excessive event (0 = that kind has no excessive form).
+/// The same numbers as nuqatiLocalPenalty in main.dart; a contract test keeps them equal.
+const int nuqatiPointsPerEvent = 2;
+const int nuqatiPointsPerExcessiveEvent = 3;
+
+/// One row of the points table: the event, and whether it has an excessive form.
+class NuqatiPointsRow {
+  const NuqatiPointsRow(this.en, this.ar, this.ur, {required this.hasExcessive});
+  final String en;
+  final String ar;
+  final String ur;
+  final bool hasExcessive;
+  String name(String language) => _pick(language, en, ar, ur);
+}
+
+const List<NuqatiPointsRow> nuqatiPointsRows = [
+  NuqatiPointsRow('Speeding', 'تجاوز السرعة', 'تیز رفتاری', hasExcessive: true),
+  NuqatiPointsRow('Harsh braking', 'فرملة قاسية', 'سخت بریک', hasExcessive: true),
+  NuqatiPointsRow('Harsh acceleration', 'تسارع قاسٍ', 'تیز ایکسلریشن', hasExcessive: true),
+  NuqatiPointsRow('Harsh cornering', 'انعطاف قاسٍ', 'تیز موڑ', hasExcessive: false),
+  NuqatiPointsRow('Phone use while driving', 'استخدام الهاتف أثناء القيادة', 'ڈرائیونگ کے دوران فون کا استعمال', hasExcessive: false),
+];
+
+/// A heading and its short lines.
+class NuqatiPolicySection {
+  const NuqatiPolicySection(this.heading, this.lines);
+  final String heading;
+  final List<String> lines;
+}
+
+List<NuqatiPolicySection> nuqatiPolicySections(NuqatiPolicyKind kind, String language) {
+  String t(String en, String ar, String ur) => _pick(language, en, ar, ur);
+  switch (kind) {
+    case NuqatiPolicyKind.usage:
+      return [
+        NuqatiPolicySection(t('How your trip points are counted', 'كيف تُحسب نقاط رحلتك', 'سفر کے پوائنٹس کیسے گنے جاتے ہیں'), [
+          t('Every trip starts at 100 points.', 'تبدأ كل رحلة بـ 100 نقطة.', 'ہر سفر 100 پوائنٹس سے شروع ہوتا ہے۔'),
+          t('Each event takes 2 points. Each excessive event takes 3 points.', 'كل حدث يخصم نقطتين. كل حدث مفرط يخصم 3 نقاط.', 'ہر واقعہ 2 پوائنٹس کم کرتا ہے۔ ہر شدید واقعہ 3 پوائنٹس کم کرتا ہے۔'),
+          t('Trip points = 100 minus what was taken, never below 0.', 'نقاط الرحلة = 100 ناقص المخصوم، ولا تقل عن 0.', 'سفر کے پوائنٹس = 100 منفی کٹوتی، 0 سے کم نہیں۔'),
+          t('Green: 90 to 100. Amber: 60 to 89. Red: below 60.', 'أخضر: 90 إلى 100. أصفر: 60 إلى 89. أحمر: أقل من 60.', 'سبز: 90 سے 100۔ پیلا: 60 سے 89۔ سرخ: 60 سے کم۔'),
+        ]),
+        NuqatiPolicySection(t('Your overall score', 'نقاطك الإجمالية', 'آپ کا مجموعی اسکور'), [
+          t('The score on the home page when you are not driving is calculated by your company\'s system from all your trips and the distance you drove.',
+              'النقاط الظاهرة في الصفحة الرئيسية خارج الرحلة يحسبها نظام شركتك من جميع رحلاتك والمسافة التي قطعتها.',
+              'ہوم پیج پر سفر کے علاوہ نظر آنے والا اسکور آپ کی کمپنی کا نظام آپ کے تمام سفروں اور فاصلے سے نکالتا ہے۔'),
+          t('Your company sets the limits: the speed margin and what counts as harsh or excessive.',
+              'شركتك تحدد الحدود: هامش السرعة وما يُعد قاسياً أو مفرطاً.',
+              'حدود آپ کی کمپنی طے کرتی ہے: رفتار کی گنجائش اور کیا سخت یا شدید شمار ہوگا۔'),
+          t('A trip in Passenger Mode is not counted.', 'الرحلة في وضع الراكب لا تُحتسب.', 'مسافر موڈ کا سفر شمار نہیں ہوتا۔'),
+        ]),
+        NuqatiPolicySection(t('Using the app', 'استخدام التطبيق', 'ایپ کا استعمال'), [
+          t('Your account is for you only, on one phone at a time. Do not share your password.',
+              'حسابك لك وحدك وعلى هاتف واحد في كل مرة. لا تشارك كلمة المرور.',
+              'آپ کا اکاؤنٹ صرف آپ کے لیے ہے، ایک وقت میں ایک فون پر۔ پاس ورڈ کسی کو نہ دیں۔'),
+          t('Keep Location set to "Always" and notifications on, so trips are recorded and warnings reach you.',
+              'أبقِ الموقع على «دائماً» والإشعارات مفعّلة لتُسجَّل الرحلات وتصلك التنبيهات.',
+              'لوکیشن «ہمیشہ» پر اور نوٹیفکیشن آن رکھیں تاکہ سفر ریکارڈ ہوں اور تنبیہات ملیں۔'),
+          t('Use Passenger Mode only when you are not the driver. Your manager can review and change it.',
+              'استخدم وضع الراكب فقط عندما لا تكون أنت السائق. يستطيع مديرك مراجعته وتغييره.',
+              'مسافر موڈ صرف تب استعمال کریں جب آپ ڈرائیور نہ ہوں۔ آپ کا مینیجر اسے دیکھ اور بدل سکتا ہے۔'),
+          t('Do not hold or use the phone while driving.', 'لا تمسك الهاتف ولا تستخدمه أثناء القيادة.', 'ڈرائیونگ کے دوران فون ہاتھ میں نہ لیں اور استعمال نہ کریں۔'),
+        ]),
+      ];
+    case NuqatiPolicyKind.data:
+      return [
+        NuqatiPolicySection(t('What Nuqati keeps about you', 'ما الذي يحفظه نقاطي عنك', 'نقاطی آپ کے بارے میں کیا رکھتا ہے'), [
+          t('Your name, phone number and ID / Iqama number, entered by your company.', 'اسمك ورقم جوالك ورقم الهوية / الإقامة، يدخلها شركتك.', 'آپ کا نام، فون نمبر اور شناختی / اقامہ نمبر، جو آپ کی کمپنی درج کرتی ہے۔'),
+          t('During a trip: your location, speed, distance and driving events.', 'أثناء الرحلة: موقعك وسرعتك والمسافة وأحداث القيادة.', 'سفر کے دوران: آپ کا مقام، رفتار، فاصلہ اور ڈرائیونگ کے واقعات۔'),
+          t('What you enter or photograph: odometer readings, vehicle handover photos and notes, service records and invoices.',
+              'ما تُدخله أو تصوّره: قراءات العداد، صور وملاحظات استلام المركبة، سجلات الصيانة والفواتير.',
+              'جو آپ درج کریں یا تصویر لیں: اوڈومیٹر ریڈنگ، گاڑی حوالگی کی تصاویر اور نوٹس، سروس ریکارڈ اور رسیدیں۔'),
+          t('A workshop help request, with one location taken when you send it.', 'طلب مساعدة الورشة، مع موقع واحد يؤخذ عند الإرسال.', 'ورکشاپ مدد کی درخواست، بھیجتے وقت لیے گئے ایک مقام کے ساتھ۔'),
+          t('App health: whether GPS and permissions work, error reports, the phone\'s notification address.',
+              'حالة التطبيق: هل يعمل GPS والصلاحيات، تقارير الأخطاء، وعنوان الإشعارات للهاتف.',
+              'ایپ کی حالت: جی پی ایس اور اجازتیں کام کر رہی ہیں یا نہیں، خرابی کی رپورٹس، فون کا نوٹیفکیشن پتہ۔'),
+        ]),
+        NuqatiPolicySection(t('What Nuqati does not keep', 'ما الذي لا يحفظه نقاطي', 'نقاطی کیا نہیں رکھتا'), [
+          t('No audio, no video, no contacts, no messages, no payment cards.', 'لا صوت ولا فيديو ولا جهات اتصال ولا رسائل ولا بطاقات دفع.', 'نہ آواز، نہ ویڈیو، نہ رابطے، نہ پیغامات، نہ ادائیگی کے کارڈ۔'),
+          t('No location while Privacy Mode is on or after you sign out.', 'لا موقع أثناء تفعيل وضع الخصوصية أو بعد تسجيل الخروج.', 'پرائیویسی موڈ آن ہونے پر یا سائن آؤٹ کے بعد کوئی مقام نہیں۔'),
+          t('Only the photos you take or choose in the app.', 'فقط الصور التي تلتقطها أو تختارها داخل التطبيق.', 'صرف وہ تصاویر جو آپ ایپ میں لیں یا منتخب کریں۔'),
+        ]),
+        NuqatiPolicySection(t('Why, and who sees it', 'لماذا، ومن يراها', 'کیوں، اور کون دیکھتا ہے'), [
+          t('Purpose: driving safety and scores, managing vehicles and maintenance, proof of a vehicle\'s condition, and support.',
+              'الغرض: سلامة القيادة والنقاط، إدارة المركبات والصيانة، إثبات حالة المركبة، والدعم.',
+              'مقصد: محفوظ ڈرائیونگ اور اسکور، گاڑیوں اور دیکھ بھال کا انتظام، گاڑی کی حالت کا ثبوت، اور مدد۔'),
+          t('Seen by: the managers and administrators of your company, and Nuqati support staff when they help your company.',
+              'يراها: مديرو ومسؤولو شركتك، وفريق دعم نقاطي عند مساعدة شركتك.',
+              'دیکھتے ہیں: آپ کی کمپنی کے مینیجر اور منتظمین، اور نقاطی کا سپورٹ عملہ جب وہ آپ کی کمپنی کی مدد کرے۔'),
+          t('Other companies cannot see it. Other drivers see only the monthly honour roll.',
+              'لا تراها الشركات الأخرى. السائقون الآخرون يرون لوحة الشرف الشهرية فقط.',
+              'دوسری کمپنیاں نہیں دیکھ سکتیں۔ دوسرے ڈرائیور صرف ماہانہ اعزازی فہرست دیکھتے ہیں۔'),
+        ]),
+        NuqatiPolicySection(t('Where it is kept, and for how long', 'أين تُحفظ، وإلى متى', 'کہاں رکھا جاتا ہے، اور کب تک'), [
+          t('On Nuqati\'s server, over an encrypted connection, with encrypted backups.', 'على خادم نقاطي عبر اتصال مشفّر، مع نسخ احتياطية مشفّرة.', 'نقاطی کے سرور پر، خفیہ کنکشن کے ذریعے، خفیہ بیک اپ کے ساتھ۔'),
+          t('Service providers receive only what their task needs: the server host, the e-mail service, Apple or Google for notifications, and the map service.',
+              'مزودو الخدمة يستلمون ما تحتاجه مهمتهم فقط: مستضيف الخادم، خدمة البريد، Apple أو Google للإشعارات، وخدمة الخرائط.',
+              'سروس فراہم کنندگان کو صرف وہی ملتا ہے جو ان کے کام کے لیے ضروری ہے: سرور ہوسٹ، ای میل سروس، نوٹیفکیشن کے لیے Apple یا Google، اور نقشہ سروس۔'),
+          t('Your company decides how long records are kept. Ask your manager for the period that applies to you.',
+              'شركتك تحدد مدة حفظ السجلات. اسأل مديرك عن المدة المطبّقة عليك.',
+              'ریکارڈ کتنی دیر رکھے جائیں، یہ آپ کی کمپنی طے کرتی ہے۔ اپنے مینیجر سے لاگو مدت پوچھیں۔'),
+        ]),
+      ];
+    case NuqatiPolicyKind.privacy:
+      return [
+        NuqatiPolicySection(t('Who is responsible', 'من المسؤول', 'ذمہ دار کون ہے'), [
+          t('Your company decides why and how your data is used. Nuqati runs the system for your company.',
+              'شركتك تحدد لماذا وكيف تُستخدم بياناتك. نقاطي يشغّل النظام لصالح شركتك.',
+              'آپ کا ڈیٹا کیوں اور کیسے استعمال ہو، یہ آپ کی کمپنی طے کرتی ہے۔ نقاطی آپ کی کمپنی کے لیے نظام چلاتا ہے۔'),
+        ]),
+        NuqatiPolicySection(t('Your choices in the app', 'خياراتك في التطبيق', 'ایپ میں آپ کے اختیارات'), [
+          t('Privacy Mode: pauses location recording when you are off duty, after your manager approves.',
+              'وضع الخصوصية: يوقف تسجيل الموقع خارج أوقات العمل بعد موافقة مديرك.',
+              'پرائیویسی موڈ: ڈیوٹی کے بعد مقام کی ریکارڈنگ روکتا ہے، مینیجر کی منظوری کے بعد۔'),
+          t('Passenger Mode: a trip you did not drive is not counted for your score.', 'وضع الراكب: الرحلة التي لم تقدها لا تُحتسب في نقاطك.', 'مسافر موڈ: جو سفر آپ نے نہیں چلایا وہ اسکور میں شمار نہیں ہوتا۔'),
+          t('Permissions: you can change location, notification and camera permissions in the phone\'s settings. Without location, trips are not recorded.',
+              'الصلاحيات: يمكنك تغيير صلاحيات الموقع والإشعارات والكاميرا من إعدادات الهاتف. بدون الموقع لا تُسجَّل الرحلات.',
+              'اجازتیں: آپ فون کی سیٹنگز میں لوکیشن، نوٹیفکیشن اور کیمرے کی اجازت بدل سکتے ہیں۔ لوکیشن کے بغیر سفر ریکارڈ نہیں ہوتے۔'),
+          t('Nothing is recorded in secret: the app shows when a trip is being recorded.', 'لا يُسجَّل شيء في الخفاء: يُظهر التطبيق متى تُسجَّل الرحلة.', 'کچھ بھی خفیہ طور پر ریکارڈ نہیں ہوتا: ایپ دکھاتی ہے کہ سفر کب ریکارڈ ہو رہا ہے۔'),
+        ]),
+        NuqatiPolicySection(t('Your rights', 'حقوقك', 'آپ کے حقوق'), [
+          t('You can ask for a copy of your data, for a correction, or for deletion.', 'يمكنك طلب نسخة من بياناتك أو تصحيحها أو حذفها.', 'آپ اپنے ڈیٹا کی نقل، درستگی یا حذف کرنے کی درخواست کر سکتے ہیں۔'),
+          t('Ask your manager or your company\'s administration. Nuqati helps your company answer, normally within 30 days.',
+              'اطلب ذلك من مديرك أو إدارة شركتك. يساعد نقاطي شركتك على الرد، عادةً خلال 30 يوماً.',
+              'اپنے مینیجر یا کمپنی کی انتظامیہ سے کہیں۔ نقاطی آپ کی کمپنی کو جواب دینے میں مدد کرتا ہے، عام طور پر 30 دن کے اندر۔'),
+          t('Some records may have to be kept when a law or a dispute requires it.', 'قد يلزم الاحتفاظ ببعض السجلات إذا تطلّب ذلك نظام أو نزاع.', 'کچھ ریکارڈ رکھنا لازم ہو سکتا ہے جب قانون یا کوئی تنازع تقاضا کرے۔'),
+        ]),
+        NuqatiPolicySection(t('How it is protected', 'كيف تُحمى', 'حفاظت کیسے ہوتی ہے'), [
+          t('Encrypted connection, passwords that cannot be read back, each company\'s data kept apart, and a record of who changed what.',
+              'اتصال مشفّر، كلمات مرور لا يمكن قراءتها، بيانات كل شركة معزولة، وسجل بمن غيّر ماذا.',
+              'خفیہ کنکشن، ناقابلِ خواندہ پاس ورڈ، ہر کمپنی کا ڈیٹا الگ، اور یہ ریکارڈ کہ کس نے کیا بدلا۔'),
+          t('Your data is not sold and not used for advertising.', 'بياناتك لا تُباع ولا تُستخدم للإعلانات.', 'آپ کا ڈیٹا فروخت نہیں ہوتا اور اشتہارات کے لیے استعمال نہیں ہوتا۔'),
+        ]),
+      ];
+  }
+}
+
+/// One policy as a page: a title, the points table (Usage policy only), then short sections.
+class NuqatiPolicyPage extends StatelessWidget {
+  const NuqatiPolicyPage({super.key, required this.kind, required this.language});
+  final NuqatiPolicyKind kind;
+  final String language;
+
+  String _t(String en, String ar, String ur) => _pick(language, en, ar, ur);
+
+  Widget _cell(String text, {bool head = false, bool center = false, Color? color}) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        child: Text(text,
+            textAlign: center ? TextAlign.center : TextAlign.start,
+            style: TextStyle(color: color ?? (head ? nuqatiLime : Colors.white), fontSize: head ? 12.5 : 14, fontWeight: head ? FontWeight.w800 : FontWeight.w600, height: 1.25)),
+      );
+
+  Widget _pointsTable() => ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Table(
+          key: const Key('policy-points-table'),
+          columnWidths: const {0: FlexColumnWidth(5), 1: FlexColumnWidth(2.4), 2: FlexColumnWidth(2.6)},
+          border: TableBorder.symmetric(inside: BorderSide(color: Colors.white.withOpacity(0.10))),
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          children: [
+            TableRow(decoration: BoxDecoration(color: Colors.white.withOpacity(0.08)), children: [
+              _cell(_t('Event', 'الحدث', 'واقعہ'), head: true),
+              _cell(_t('Points', 'النقاط', 'پوائنٹس'), head: true, center: true),
+              _cell(_t('Excessive', 'مفرط', 'شدید'), head: true, center: true),
+            ]),
+            for (final row in nuqatiPointsRows)
+              TableRow(decoration: BoxDecoration(color: Colors.white.withOpacity(0.03)), children: [
+                _cell(row.name(language)),
+                _cell('−$nuqatiPointsPerEvent', center: true, color: const Color(0xffffc45b)),
+                _cell(row.hasExcessive ? '−$nuqatiPointsPerExcessiveEvent' : '—', center: true, color: row.hasExcessive ? const Color(0xffff8a80) : Colors.white38),
+              ]),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final sections = nuqatiPolicySections(kind, language);
+    return Directionality(
+      textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: nuqatiInk,
+        appBar: AppBar(backgroundColor: nuqatiInk, foregroundColor: Colors.white, elevation: 0, title: Text(nuqatiPolicyTitle(kind, language), style: const TextStyle(fontWeight: FontWeight.w800))),
+        body: SafeArea(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+            if (kind == NuqatiPolicyKind.usage) ...[_pointsTable(), const SizedBox(height: 14)],
+            for (final section in sections)
+              NuqatiCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(section.heading, style: const TextStyle(color: nuqatiLime, fontSize: 15, fontWeight: FontWeight.w800)),
+                  for (final line in section.lines)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Padding(padding: EdgeInsets.only(top: 7), child: Icon(Icons.circle, size: 6, color: Colors.white54)),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(line, style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.4))),
+                      ]),
+                    ),
+                ]),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_t('Updated December 2026', 'آخر تحديث: ديسمبر 2026', 'تازہ کاری: دسمبر 2026'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 11.5)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class NuqatiMarkPainter extends CustomPainter {
   const NuqatiMarkPainter(this.color);
 
