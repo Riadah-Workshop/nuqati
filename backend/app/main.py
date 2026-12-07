@@ -49,6 +49,7 @@ app.include_router(handover_router)
 from .connectivity_alerts import install_connection_monitor
 install_connection_monitor(app)
 from .features import access_roles  # noqa: F401  (custom roles: a level per page for a company's user)
+from .features import overview_insights  # noqa: F401  (the Overview's "needs attention" strip and safety picture)
 from .features import service_reminders  # noqa: F401  (reminders by distance or time for any service, and service programs)
 from .features import event_rules  # noqa: F401  (event rules at three levels: company, group of vehicles, one vehicle)
 from .features import fleet_documents  # noqa: F401  (vehicle and driver documents with expiry days)
