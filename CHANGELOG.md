@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: iPhone would not sign out after a trip had ended ("Trip in progress" while the home page said "Waiting for trip")
+
+Reported with a screenshot. Sign-out also looks at the phone's own trip table. On iPhone a finished trip could stay open there (its
+end not copied from the recorder yet, or a row that mirrored a trip the server ended itself), and then sign-out, privacy mode and app
+updates were refused for good.
+
+- Such a leftover is now closed (never deleted) each time records are copied from the recorder, and again just before sign-out
+  decides. It ends at its last recorded position and uploads as a finished trip.
+- Only on iPhone, and only when the recorder has no trip: a trip really in progress still stops sign-out.
+- App Diagnostics now says which check refused a sign-out (`LOGOUT_BLOCKED_BY ...`) and when a leftover was closed
+  (`IOS_LEFTOVER_TRIP_CLOSED`).
+- Test: `backend/test_driver_ios_leftover_trip_contract.py`. Not tested on an iPhone.
 ### Added: edit a geofence; sign in as a user (Super Admin); managers switch driver and passenger (server and dashboard)
 
 Asked for: change a zone after it is made; let the admin work inside a user's account to check a problem or help him add drivers or
