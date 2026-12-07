@@ -44,7 +44,7 @@ def documented(heading: str) -> set[str]:
 
 def test_this_is_the_newest_revision_and_ci_expects_it():
     newest = sorted(p.name[:4] for p in VERSIONS.glob("0*.py"))[-1]
-    assert newest == "0019", "a new revision was added: move the pins in ci.yml and the expectations of this test"
+    assert newest == "0020", "a new revision was added: move the pins in ci.yml and the expectations of this test"
     assert 'revision = "0017"' in MIGRATION and 'down_revision = "0016"' in MIGRATION
     assert CI.count(f'= "{newest}"') >= 3
     assert "|change_log' added.txt" in CI, "the log's table, functions and triggers are on the list of objects an adopted database may gain"

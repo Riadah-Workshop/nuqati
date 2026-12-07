@@ -5,6 +5,23 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: vehicle and driver documents, daily cleaning photos, a Passengers page (server and dashboard)
+
+Asked for: the yearly periodic inspection (MVPI), insurance and registration of each vehicle; each driver's licence and Iqama, with
+photo and expiry; passengers and drivers on two pages; daily photos of the cleaned vehicle.
+
+- **Documents** (new page). Vehicles: periodic inspection (MVPI), insurance, registration. Drivers: driving licence, Iqama / ID.
+  Each is a photo (optional) and an expiry date, shown as Valid, Expires in N days (30 days or fewer), Expired, No expiry date or
+  Missing, the most urgent first. A manager adds, changes and deletes; the driver adds his own and his vehicle's from the app.
+  A vehicle's documents stay with the vehicle when its driver changes.
+- **Vehicle Cleaning** (new page beside Vehicle Handover). Each day's photos per driver, how many of the days he drove he also sent
+  photos (cleaning rate), and Delete. Photos are removed 72 hours after they were taken; the line that it was done stays.
+- **Passengers** (new page). The Drivers page lists drivers only; passengers have their own page with the same form.
+- Database revision 0020 (`fleet_documents`, `vehicle_cleaning`, `vehicle_cleaning_photos`).
+- **Not done: cleaning does not change the driving score yet.** The cleaning rate is shown; how many points a missed day costs
+  needs a decision first.
+- Tests: `backend/test_fleet_documents_logic.py`, `backend/test_web_documents_cleaning_contract.py`, `web/tests/documents.test.ts`.
+
 ### Changed: home page spacing; the points rule moved to Settings; three policies added (driver app)
 
 Asked for, with a screenshot of the home page:
