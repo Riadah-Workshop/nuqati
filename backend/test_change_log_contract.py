@@ -44,7 +44,7 @@ def documented(heading: str) -> set[str]:
 
 def test_this_is_the_newest_revision_and_ci_expects_it():
     newest = sorted(p.name[:4] for p in VERSIONS.glob("0*.py"))[-1]
-    assert newest == "0019", "a new revision was added: move the pins in ci.yml and the expectations of this test"
+    assert newest == "0021", "a new revision was added: move the pins in ci.yml and the expectations of this test"
     assert 'revision = "0017"' in MIGRATION and 'down_revision = "0016"' in MIGRATION
     assert CI.count(f'= "{newest}"') >= 3
     assert "|change_log' added.txt" in CI, "the log's table, functions and triggers are on the list of objects an adopted database may gain"
@@ -111,7 +111,7 @@ def test_a_permanently_deleted_company_does_not_live_on_in_the_log():
 
 def test_the_dashboard_has_the_page_for_admins():
     assert "{id:'change-log',emoji:'🧾',label:lang==='en'?'Change Log':'سجل التغييرات'" in DASHBOARD
-    assert "['users','billing','settings','change-log','my-account']] as const" in DASHBOARD
+    assert "['users','roles','billing','settings','change-log','my-account']] as const" in DASHBOARD
     assert "const canSeeChanges=me.role==='super_admin'||me.role==='company_admin';" in DASHBOARD and "(n.id!=='change-log'||canSeeChanges)" in DASHBOARD
     assert "{tab==='change-log'&&canSeeChanges&&<ChangeLog key={activeCompanyId} request={request} lang={lang}/>}" in DASHBOARD
     assert "request(`/api/v1/change-log?${q}`)" in PAGE and "request('/api/v1/change-log/tables')" in PAGE

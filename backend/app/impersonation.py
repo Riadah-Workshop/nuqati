@@ -16,7 +16,7 @@ TARGET_ROLES = ('company_admin', 'fleet_manager', 'representative', 'workshop_st
 # What may be asked for with any method while signed in as someone else.
 ALWAYS_ALLOWED = ('/api/v1/admin/impersonate/stop',)
 # Changes under these paths are the user's own to make (reading stays possible).
-BLOCKED_PREFIXES = ('/api/v1/auth/', '/api/v1/account/', '/api/v1/users', '/api/v1/invitations', '/api/v1/admin/')
+BLOCKED_PREFIXES = ('/api/v1/auth/', '/api/v1/account/', '/api/v1/users', '/api/v1/roles', '/api/v1/invitations', '/api/v1/admin/')
 READ_METHODS = ('GET', 'HEAD', 'OPTIONS')
 
 

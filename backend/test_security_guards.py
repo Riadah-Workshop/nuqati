@@ -174,6 +174,12 @@ AUDITED_HANDLERS = {
     "admin_reset_driver_password": "driver.password_reset",
     "driver_change_password": "account.password_changed",
     "add_user": "user.create",
+    "create_role": "role.create",  # features/access_roles.py: custom roles of a company
+    "update_role": "role.update",
+    "delete_role": "role.delete",
+    "assign_role": "user.role_assign",
+    "fleet_delete_document": "document.delete",  # features/fleet_documents.py
+    "delete_cleaning": "cleaning.delete",  # features/vehicle_cleaning.py: a manager removes a day's cleaning photos
     "start_impersonation": "admin.impersonate_start",  # features/impersonation.py: a Super Admin signs in as a company's user
     "stop_impersonation": "admin.impersonate_stop",
     "update_phase4_zone": "geofence.zone_update",  # a geofence is changed in place
@@ -245,6 +251,7 @@ AUDIT_HELPERS = {
     "_create": "service_record.create",  # features/service_records.py: the driver's and the manager's "add a record" routes
     "_attach": "service_record.attach",  # features/service_records.py: adding the invoice or warranty card later (driver and manager)
     "make_root": "user.root_assigned",  # app/make_root.py: the server command that sets the root account
+    "_save_document": "document.save",  # features/fleet_documents.py: the driver's and the manager's "save a document" routes
     "close_stale_trips": "trip.system_end",  # app/passenger_trips.py: the server ends a trip left active for more than a day
 }
 

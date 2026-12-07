@@ -128,6 +128,12 @@ def purge_company_records(db: Session, company_id: int):
     from ..vehicle_handover import purge_handover_company
     purge_handover_company(db,company_id)
     # passenger accounts (features/passenger_accounts.py): both tables point at drivers, vehicles and users
+    # documents and cleaning photos (features/fleet_documents.py, features/vehicle_cleaning.py) point at drivers, vehicles and users
+    # custom roles (features/access_roles.py): users let go of theirs first, then the roles go
+    db.execute(text('UPDATE users SET custom_role_id = NULL WHERE company_id = :c'),{'c':company_id})
+    db.execute(text('DELETE FROM company_roles WHERE company_id = :c'),{'c':company_id})
+    db.execute(text('DELETE FROM vehicle_cleaning WHERE company_id = :c'),{'c':company_id})
+    db.execute(text('DELETE FROM fleet_documents WHERE company_id = :c'),{'c':company_id})
     db.execute(text('DELETE FROM sos_alerts WHERE company_id = :c'),{'c':company_id})
     db.execute(text('DELETE FROM passenger_attendance WHERE company_id = :c'),{'c':company_id})
     user_ids = select(User.id).where(User.company_id == company_id)

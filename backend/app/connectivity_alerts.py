@@ -186,6 +186,16 @@ def install_connection_monitor(app) -> None:
                         log.info('NUQATI_STALE_TRIPS_ENDED count=%s', len(closed))
                 except Exception:
                     log.exception('NUQATI_STALE_TRIPS_FAILED')
+                # and remove the cleaning photos older than 72 hours (features/vehicle_cleaning.py)
+                try:
+                    from .db import SessionLocal
+                    from .features.vehicle_cleaning import purge_cleaning_photos
+                    with SessionLocal() as session:
+                        gone = purge_cleaning_photos(session)
+                    if gone:
+                        log.info('NUQATI_CLEANING_PHOTOS_REMOVED count=%s', gone)
+                except Exception:
+                    log.exception('NUQATI_CLEANING_PHOTOS_PURGE_FAILED')
             if _monitor_stop.wait(POLL_SECONDS):
                 break
 

@@ -16,6 +16,41 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - The iPhone permission texts for the camera and photos now name these uses.
 - Needs the server change "documents and cleaning" (revision 0020) to be deployed first. Not tested on a phone.
 - Tests: `driver_app/test/driving_board_test.dart`, `backend/test_driver_documents_cleaning_contract.py`.
+### Added: custom roles (access control per page) (server and dashboard)
+
+Asked for: a company manager creates his users and chooses what each can see, add or delete. Three levels were agreed.
+
+- **Roles & Access** (new page under Administration, for the Super Admin and company admins). A role has a name and, for each of
+  23 pages, one level: **None**, **View**, or **Manage** (add, change and delete). The page also lists the company's users, sets
+  each one's role, and adds a fleet manager or a representative.
+- **Enforced on the server, on every request**, before anything else is decided. A role only reduces what the user's account type
+  allows; all earlier checks still run, so a role can never give more. A user without a role is not affected at all.
+- **Nobody gives more than he has.** Someone who holds a role himself can only make or give roles his own role covers.
+- **A role that someone holds cannot be deleted** (deleting it would hand back full access).
+- **The dashboard follows the role:** the menu shows only the pages it includes, a page it leaves out is never opened, and a
+  view-only page says so at the top.
+- Database revision 0021 (`company_roles`, `users.custom_role_id`). Every server route has a rule, and a test fails when a new
+  route has none.
+- **Not done:** on a view-only page the add, change and delete buttons are still drawn; pressing one is refused by the server with
+  "Your role can view this page but not change it". Hiding each button is a later step.
+- Tests: `backend/test_access_control.py`, `web/tests/access.test.ts`.
+
+### Added: vehicle and driver documents, daily cleaning photos, a Passengers page (server and dashboard)
+
+Asked for: the yearly periodic inspection (MVPI), insurance and registration of each vehicle; each driver's licence and Iqama, with
+photo and expiry; passengers and drivers on two pages; daily photos of the cleaned vehicle.
+
+- **Documents** (new page). Vehicles: periodic inspection (MVPI), insurance, registration. Drivers: driving licence, Iqama / ID.
+  Each is a photo (optional) and an expiry date, shown as Valid, Expires in N days (30 days or fewer), Expired, No expiry date or
+  Missing, the most urgent first. A manager adds, changes and deletes; the driver adds his own and his vehicle's from the app.
+  A vehicle's documents stay with the vehicle when its driver changes.
+- **Vehicle Cleaning** (new page beside Vehicle Handover). Each day's photos per driver, how many of the days he drove he also sent
+  photos (cleaning rate), and Delete. Photos are removed 72 hours after they were taken; the line that it was done stays.
+- **Passengers** (new page). The Drivers page lists drivers only; passengers have their own page with the same form.
+- Database revision 0020 (`fleet_documents`, `vehicle_cleaning`, `vehicle_cleaning_photos`).
+- **Not done: cleaning does not change the driving score yet.** The cleaning rate is shown; how many points a missed day costs
+  needs a decision first.
+- Tests: `backend/test_fleet_documents_logic.py`, `backend/test_web_documents_cleaning_contract.py`, `web/tests/documents.test.ts`.
 
 ### Changed: home page spacing; the points rule moved to Settings; three policies added (driver app)
 

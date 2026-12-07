@@ -108,7 +108,7 @@ def test_company_pages_wait_for_a_company():
     assert "const needsCompany=me.role==='super_admin'&&!activeCompany&&!['companies','users','billing','settings','change-log','my-account'].includes(tab);" in APP
     assert "{needsCompany?<section className=\"panel nq-choose-company\" role=\"status\">" in APP
     gate = APP.index("{needsCompany?<section")
-    for page in ("{tab==='vehicles'", "{tab==='drivers'", "{tab==='maintenance'", "{tab==='live-tracking'", "{tab==='historical-tracking'", "{tab==='overview'"):
+    for page in ("{tab==='vehicles'", "{(tab==='drivers'||tab==='passengers')", "{tab==='documents'", "{tab==='vehicle-cleaning'", "{tab==='maintenance'", "{tab==='live-tracking'", "{tab==='historical-tracking'", "{tab==='overview'"):
         assert APP.index(page, gate) > gate, page
 
 

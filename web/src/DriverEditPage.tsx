@@ -18,15 +18,17 @@ type Props = {
   lastLogin?:string; lang:'en'|'ar';onClose:()=>void;onSave:(changes:DriverUpdate)=>Promise<void>;onCreate?:(driver:NewDriver,photo?:Blob|null)=>Promise<void>;
   // Where and as whom the photo is fetched and sent; without it the page has no photo block. Adding hands the chosen photo up with the new driver.
   photo?:{api:string;token:string};
+  // Adding from the Passengers page starts the form as a passenger.
+  initialKind?:'driver'|'passenger';
   // Sign-in controls: only passed for super admins and company admins (the server enforces the same rule).
   canManageAccess?:boolean; deviceSession?:DriverDeviceSession|null;
   onReleaseDevice?:()=>Promise<void>; onResetPassword?:(options:{newPassword?:string;releaseDevice:boolean})=>Promise<DriverPasswordResult>;
 };
-export default function DriverEditPage({driver,details,companyId,companyName,needsSite,vehicles,lastLogin,lang,onClose,onSave,onCreate,photo,canManageAccess,deviceSession,onReleaseDevice,onResetPassword}:Props){
+export default function DriverEditPage({driver,details,companyId,companyName,needsSite,vehicles,lastLogin,lang,onClose,onSave,onCreate,photo,initialKind,canManageAccess,deviceSession,onReleaseDevice,onResetPassword}:Props){
   const ar=lang==='ar';const t=(en:string,arabic:string)=>ar?arabic:en;
   const creating=driver===null||details===null;
   const words=modeText(creating?'create':'edit',lang);
-  const [form,setForm]=useState(()=>formFromDriver(driver,details));
+  const [form,setForm]=useState(()=>driver===null&&initialKind==='passenger'?{...formFromDriver(driver,details),kind:'passenger'}:formFromDriver(driver,details));
   const set=(key:keyof typeof form,value:string)=>setForm(current=>({...current,[key]:value}));
   const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [pendingPhoto,setPendingPhoto]=useState<Blob|null>(null);
   const changed=formChanged(driver,details,form,needsSite);

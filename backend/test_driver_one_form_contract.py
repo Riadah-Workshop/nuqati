@@ -95,14 +95,14 @@ def test_a_site_is_asked_for_only_when_the_account_is_a_company_and_never_sent_f
 
 
 def test_there_is_one_page_for_both_and_the_old_inline_form_is_gone():
-    assert "<DriverEditPage key=\"new-driver\" driver={null} details={null}" in APP, "adding opens the editor with no driver"
+    assert "<DriverEditPage key=\"new-driver\" initialKind={tab==='passengers'?'passenger':'driver'} driver={null} details={null}" in APP, "adding opens the editor with no driver"
     assert "onCreate={createDriverFromEditor}" in APP
     assert "<DriverEditPage key={d.id} driver={d} details={details}" in APP, "editing opens the same editor with the driver"
     for old in ("addDriver", "setDriverName", "setDriverPhone", "setDriverIdNumber", "setDriverSite", "setDriverVehicle", "setDriverInitialPassword",
                 "driverInitialPassword", "Add Driver + Enable Login"):
         assert old not in APP, f"{old}: the separate add form was removed"
     assert "سائق تجريبي" not in APP, "a new driver starts with an empty name, not a test name"
-    listing = APP.split("tab==='drivers' && (creatingDriver", 1)[1].split("{tab==='mobile-diagnostics'", 1)[0]
+    listing = APP.split("(tab==='drivers'||tab==='passengers') && (creatingDriver", 1)[1].split("{tab==='mobile-diagnostics'", 1)[0]
     assert "className=\"entry-form\"" not in listing, "no second form on the driver list"
     assert "onClick={beginDriverCreate}" in listing
     # the server lets exactly these three roles onboard a driver, and only those see the button
@@ -117,8 +117,8 @@ def test_adding_posts_to_the_onboard_route_and_refreshes_and_closes_like_editing
     assert creator.index("request(") < creator.index("setCreatingDriver(false)"), "the page stays open when the server refuses"
     opener = APP.split("function beginDriverCreate()", 1)[1].split("\n  }\n", 1)[0]
     assert "Select a company in the top bar first" in opener
-    assert "setCreatingDriver(false);setTab('drivers')" in APP, "opening a driver closes the new-driver page"
-    assert "tab==='drivers'&&editingDriver===null&&!creatingDriver&&<section className=\"nq-selection-toolbar\"" in APP
+    assert "setCreatingDriver(false);setTab(d.kind==='passenger'?'passengers':'drivers')" in APP, "opening a driver closes the new-driver page"
+    assert "(tab==='drivers'||tab==='passengers')&&editingDriver===null&&!creatingDriver&&<section className=\"nq-selection-toolbar\"" in APP
 
 
 def test_the_editor_asks_before_throwing_work_away_and_shows_a_refusal_on_the_page():

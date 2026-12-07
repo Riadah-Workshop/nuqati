@@ -249,3 +249,47 @@
 .nq-reference-layout.nq-shell .nq-as-banner button{min-height:34px;padding:0 14px;border-radius:999px;border:0;background:#fbbf24;color:#451a03;font-weight:800;cursor:pointer}
 .nq-reference-layout .nuqati-geo-form.is-editing{outline:2px solid #fbbf24;outline-offset:4px;border-radius:12px}
 .nq-zone-edit-note{margin:4px 0 10px;font-size:13px;color:#fde68a;max-width:80ch}
+/* Documents and Vehicle Cleaning (December 2026) */
+.nq-lt .nq-att-strip .is-bad b{color:#ff8a80}
+.nq-lt .nq-docs-check{flex-direction:row!important;align-items:center;gap:8px!important;min-width:0!important;color:#dbe7ee!important;font-size:13px!important}
+.nq-lt .nq-docs-stage{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.nq-lt .nq-docs-stage .table-wrap{flex:1 1 520px;min-width:0}
+.nq-lt .nq-docs-note{color:var(--nq-s-muted,#9fb4c2)}
+.nq-lt .nq-docs-cell{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:7px 10px;border-radius:10px;border:1px solid #2e4150;background:#101c27;color:#dbe7ee;cursor:pointer;text-align:start}
+.nq-lt .nq-docs-cell b{font-size:12.5px}
+.nq-lt .nq-docs-cell span{font-size:11.5px;color:#9fb4c2}
+.nq-lt .nq-docs-cell.is-valid b{color:#a5d84c}
+.nq-lt .nq-docs-cell.is-expiring{border-color:#b7791f}.nq-lt .nq-docs-cell.is-expiring b{color:#f6ad55}
+.nq-lt .nq-docs-cell.is-expired{border-color:#dc2626;background:#3b1010}.nq-lt .nq-docs-cell.is-expired b{color:#ff8a80}
+.nq-lt .nq-docs-cell.is-missing b,.nq-lt .nq-docs-cell.is-no_date b{color:#cbd5e1}
+.nq-lt .nq-docs-cell.is-open{outline:2px solid #a5d84c;outline-offset:1px}
+.nq-lt .nq-docs-editor{flex:0 1 320px;display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;border:1px solid #2e4150;background:#101c27}
+.nq-lt .nq-docs-editor header{display:flex;justify-content:space-between;gap:8px}
+.nq-lt .nq-docs-editor header div{display:flex;flex-direction:column;gap:2px}
+.nq-lt .nq-docs-editor header span{font-size:12.5px;color:#9fb4c2}
+.nq-lt .nq-docs-editor label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fb4c2}
+.nq-lt .nq-docs-state{margin:0;font-weight:700;font-size:13px}
+.nq-lt .nq-docs-state.is-expired{color:#ff8a80}.nq-lt .nq-docs-state.is-expiring{color:#f6ad55}.nq-lt .nq-docs-state.is-valid{color:#a5d84c}
+.nq-lt .nq-docs-photo{display:block;max-width:100%;max-height:260px;border-radius:10px;border:1px solid #2e4150;color:#a5d84c}
+.nq-lt .nq-docs-empty{margin:0;color:#9fb4c2;font-size:13px}
+.nq-lt .nq-docs-actions{display:flex;gap:8px;flex-wrap:wrap}
+.nq-lt .nq-docs-delete{border-color:#dc2626!important;color:#ff8a80!important}
+.nq-lt .nq-clean-summary{margin-bottom:14px}
+.nq-lt .nq-clean-rate{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:800;font-size:12px;background:#2e4150;color:#dbe7ee}
+.nq-lt .nq-clean-rate.is-good{background:#a5d84c;color:#10283d}.nq-lt .nq-clean-rate.is-mid{background:#b7791f;color:#fff}.nq-lt .nq-clean-rate.is-low{background:#dc2626;color:#fff}
+.nq-lt .nq-clean-lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.nq-lt .nq-clean-line{padding:12px;border-radius:14px;border:1px solid #2e4150;background:#101c27}
+.nq-lt .nq-clean-line header{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px}
+.nq-lt .nq-clean-line header div{display:flex;flex-direction:column;gap:2px}
+.nq-lt .nq-clean-line header span{font-size:12px;color:#9fb4c2}
+.nq-lt .nq-clean-photos{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.nq-lt .nq-clean-photo{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;border:1px solid #2e4150}
+/* Roles and Access (December 2026) */
+.nq-lt .nq-roles-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0 10px}
+.nq-lt .nq-roles-head h3{margin:0}
+.nq-lt .nq-roles-editor{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:14px;border:1px solid #2e4150;background:#101c27;margin-bottom:12px}
+.nq-lt .nq-roles-editor label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fb4c2;max-width:420px}
+.nq-lt .nq-roles-all{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:#9fb4c2}
+.nq-lt .nq-roles-editor td:not(:first-child),.nq-lt .nq-roles-editor th:not(:first-child){text-align:center;width:90px}
+.nq-lt .nq-roles-editor input[type=radio]{width:18px;height:18px;accent-color:#a5d84c}
+.nq-view-only{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px;border-radius:12px;background:#1e293b;border:1px solid #475569;color:#e2e8f0;font-size:13px}
