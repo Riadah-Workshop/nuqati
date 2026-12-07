@@ -90,7 +90,7 @@ def test_a_sheet_is_checked_then_imported_whole_or_not_at_all(world):
         assert client.post(url, json=csv_file(good), headers=manager).status_code == 403
         assert client.get('/api/v1/fleet/phase4', headers=other).json()['zones'] == []
         with SessionLocal() as db:
-            assert db.execute(text("SELECT count(*) FROM audit_logs WHERE action = 'geofence.zone_import' AND company_id = :c"), {'c': world['company_a']}).scalar_one() == 2
+            assert db.execute(text("SELECT count(*) FROM security_audit WHERE action = 'geofence.zone_import' AND company_id = :c"), {'c': world['company_a']}).scalar_one() == 2
 
 
 def test_a_stay_longer_than_the_zone_allows_is_marked_and_reaches_the_overview(world):
