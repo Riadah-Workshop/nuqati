@@ -60,7 +60,7 @@ def test_sidebar_keeps_the_six_tour_groups():
     groups = re.search(r"\(\[(\[.*?\])\] as const\)\.map\(\(ids,index\)", APP, flags=re.S)
     assert groups, "the sidebar group list moved"
     assert len(re.findall(r"\[(?:'[a-z-]+',?)+\]", groups.group(1))) == 6, "the guided tour has one step per group: do not add a group"
-    assert "'drivers','messages','handover'" in APP and "'privacy-audit','recognition'" in APP
+    assert "'drivers','passengers','documents','messages','handover','vehicle-cleaning'" in APP and "'privacy-audit','recognition'" in APP
 
 
 def test_screens_follow_the_company_and_remount_when_it_changes():
