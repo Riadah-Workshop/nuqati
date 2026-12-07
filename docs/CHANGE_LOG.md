@@ -39,7 +39,7 @@ record, and what was it before".
 
 ## 3. What is recorded
 
-38 tables:
+39 tables:
 
 - **Accounts and companies:** `companies`, `users`, `account_invitations`, `company_subscriptions`, `billing_config`, `billing_invoices`
 - **Drivers:** `drivers`, `driver_metadata`, `driver_accounts`, `driver_photos`, `driver_privacy_requests`, `driver_recognition_prefs`,
@@ -51,6 +51,7 @@ record, and what was it before".
   `company_class_thresholds`, `company_event_conditions`, `report_email_subscriptions`
 - **Messages and recognition:** `announcements`, `recognition_periods`, `recognition_awards`, `recognition_exclusions`
 - **Workshop:** `workshop_assistance_requests`
+- **Custom roles:** `company_roles` (a role's name and its level for each page; who holds a role is on `users`)
 - **Documents and cleaning:** `fleet_documents` (a vehicle's inspection, insurance and registration; a driver's licence and Iqama:
   the expiry day and that a photo was added, never the photo), `vehicle_cleaning`, `vehicle_cleaning_photos`
 - **Passenger accounts:** `passenger_attendance` (each boarding: check-in, check-out, arrived safely), `sos_alerts` (raised, acknowledged);

@@ -80,6 +80,19 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security),
             if request is not None and impersonation.blocked(request.method,request.url.path):
                 raise HTTPException(403,'Not available while signed in as another user: this is for the user to do himself')
             user.impersonator=actor
+        # A custom role (app/access_control.py) only reduces: it is judged first, on the path, and every check below still runs.
+        user.permissions=None;user.custom_role_name=''
+        if getattr(user,'custom_role_id',None) is not None:
+            from . import access_control
+            from sqlalchemy import text as _sql
+            held=db.execute(_sql('SELECT name, permissions FROM company_roles WHERE id = :i AND company_id = :c'),
+                            {'i':user.custom_role_id,'c':user.company_id}).first()
+            # a role that cannot be read gives nothing, never everything
+            user.permissions=access_control.clean_permissions(held[1] if held else {})
+            user.custom_role_name=held[0] if held else ''
+            if request is not None:
+                allowed,why=access_control.decide(request.method,request.url.path,user.permissions)
+                if not allowed: raise HTTPException(403,why)
         user.acting_company=acting_company(request,user)
         remember_actor(db,user,request)  # the change log records this account for what the request changes
         return user

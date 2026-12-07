@@ -5,6 +5,25 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: custom roles (access control per page) (server and dashboard)
+
+Asked for: a company manager creates his users and chooses what each can see, add or delete. Three levels were agreed.
+
+- **Roles & Access** (new page under Administration, for the Super Admin and company admins). A role has a name and, for each of
+  23 pages, one level: **None**, **View**, or **Manage** (add, change and delete). The page also lists the company's users, sets
+  each one's role, and adds a fleet manager or a representative.
+- **Enforced on the server, on every request**, before anything else is decided. A role only reduces what the user's account type
+  allows; all earlier checks still run, so a role can never give more. A user without a role is not affected at all.
+- **Nobody gives more than he has.** Someone who holds a role himself can only make or give roles his own role covers.
+- **A role that someone holds cannot be deleted** (deleting it would hand back full access).
+- **The dashboard follows the role:** the menu shows only the pages it includes, a page it leaves out is never opened, and a
+  view-only page says so at the top.
+- Database revision 0021 (`company_roles`, `users.custom_role_id`). Every server route has a rule, and a test fails when a new
+  route has none.
+- **Not done:** on a view-only page the add, change and delete buttons are still drawn; pressing one is refused by the server with
+  "Your role can view this page but not change it". Hiding each button is a later step.
+- Tests: `backend/test_access_control.py`, `web/tests/access.test.ts`.
+
 ### Added: vehicle and driver documents, daily cleaning photos, a Passengers page (server and dashboard)
 
 Asked for: the yearly periodic inspection (MVPI), insurance and registration of each vehicle; each driver's licence and Iqama, with
