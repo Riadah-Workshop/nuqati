@@ -474,7 +474,7 @@ jobs:
           test "$(sql fresh "SELECT count(*) FROM information_schema.columns WHERE table_name='companies' AND column_name='ci_probe'")" = "1"
           expect_exit 0 "status is current again" -- api fresh $(mount 0023_ci_good.py) nuqati-api:ci python -m app.migrate status
           # a revision created with the helper has the next number and points at the newest revision
-          expect_exit 0 "new creates the next revision file" -- api fresh --user root nuqati-api:ci sh -c 'python -m app.migrate new "add a probe column" && cat app/migrations/versions/0022_add_a_probe_column.py'
+          expect_exit 0 "new creates the next revision file" -- api fresh --user root nuqati-api:ci sh -c 'python -m app.migrate new "add a probe column" && cat app/migrations/versions/0023_add_a_probe_column.py'
           grep -q 'revision = .0023.' <<< "$OUT"
           grep -q 'down_revision = .0022.' <<< "$OUT"
 
