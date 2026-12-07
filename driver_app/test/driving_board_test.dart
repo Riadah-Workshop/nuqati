@@ -275,6 +275,59 @@ void main() {
     }
   });
 
+  // ---- The three policies in Settings (December 2026) ----
+
+  testWidgets('usage policy: the table gives 2 points for an event and 3 for an excessive one, and none where there is no excessive form', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: NuqatiPolicyPage(kind: NuqatiPolicyKind.usage, language: 'en')));
+    expect(find.text('Usage policy'), findsOneWidget);
+    expect(find.byKey(const Key('policy-points-table')), findsOneWidget);
+    for (final name in ['Speeding', 'Harsh braking', 'Harsh acceleration', 'Harsh cornering', 'Phone use while driving']) {
+      expect(find.text(name), findsOneWidget, reason: name);
+    }
+    expect(find.text('−2'), findsNWidgets(5));
+    expect(find.text('−3'), findsNWidgets(3));
+    expect(find.text('—'), findsNWidgets(2));
+    expect(find.text('Every trip starts at 100 points.'), findsOneWidget);
+    expect(nuqatiPointsPerEvent, 2);
+    expect(nuqatiPointsPerExcessiveEvent, 3);
+  });
+
+  testWidgets('data and privacy policies have no points table and say who to ask', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: NuqatiPolicyPage(kind: NuqatiPolicyKind.data, language: 'en')));
+    expect(find.text('Data policy'), findsOneWidget);
+    expect(find.byKey(const Key('policy-points-table')), findsNothing);
+    expect(find.text('What Nuqati does not keep'), findsOneWidget);
+    await tester.pumpWidget(const MaterialApp(home: NuqatiPolicyPage(kind: NuqatiPolicyKind.privacy, language: 'en')));
+    expect(find.text('Privacy policy'), findsOneWidget);
+    expect(find.text('Your rights'), findsOneWidget);
+  });
+
+  for (final kind in NuqatiPolicyKind.values) {
+    for (final language in ['en', 'ar', 'ur']) {
+      testWidgets('policy ${kind.name} fits a narrow screen at a large font in $language, and every line has words', (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final sections = nuqatiPolicySections(kind, language);
+        expect(sections.length, greaterThanOrEqualTo(3));
+        for (final section in sections) {
+          expect(section.heading.trim(), isNotEmpty);
+          expect(section.lines, isNotEmpty);
+          for (final line in section.lines) {
+            expect(line.trim().length, greaterThan(8), reason: line);
+          }
+        }
+        expect(nuqatiPolicyTitle(kind, language).trim(), isNotEmpty);
+        await tester.pumpWidget(MaterialApp(
+            home: MediaQuery(data: const MediaQueryData(size: Size(320, 640), textScaler: TextScaler.linear(1.6)), child: NuqatiPolicyPage(kind: kind, language: language))));
+        expect(tester.takeException(), isNull);
+        await tester.drag(find.byType(ListView), const Offset(0, -1500));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   // ---- Passenger accounts: the passenger home's pieces (December 2026) ----
 
   test('passenger account: the bus code is read from the sticker or from typing, and nothing else is a code', () {

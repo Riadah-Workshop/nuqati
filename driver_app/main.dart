@@ -3674,7 +3674,6 @@ Future<void> checkTrackingRequirements() async {
    ]),
    const SizedBox(height:10),Row(children:[Icon(tripId!=null?Icons.directions_car:Icons.flag_outlined,color:lime,size:19),const SizedBox(width:7),Expanded(child:Text(tripId!=null&&displayedNumberForTrip==tripId&&displayedTripNumber!=null?'${tr('Trip','الرحلة')} #$displayedTripNumber · $tripStateLabel':tripStateLabel,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),if(tripId!=null&&tripEndRemaining!=null)Text('${tr('Ends in','تنتهي خلال')} $tripEndRemaining s',style:const TextStyle(color:Colors.orangeAccent,fontSize:12,fontWeight:FontWeight.bold))]),
    const SizedBox(height:9),NuqatiScoreRing(value:officialScoreReady&&officialScoreBreakdown?['score']==null?'—':score.toStringAsFixed(officialScoreReady?1:0),label:rating,progress:score/100,color:scoreColor),
-   if(tripId!=null)Text(tr('2 pts per event · 3 severe','نقطتان للحدث · ٣ للشديد'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70,fontSize:10)),
    if(tripId!=null)Padding(padding:const EdgeInsets.only(top:10),child:NuqatiEqualGrid(spacing:7,minTileWidth:72,children:[
     compactMetric(tr('Speeding','السرعة'),'$speedingCount',Icons.speed),
     compactMetric(tr('Braking','الفرملة'),'$brakingCount',Icons.warning_amber),
@@ -3688,7 +3687,8 @@ Future<void> checkTrackingRequirements() async {
    if(tripId==null&&completedTrip)Text(localizedAlert(language,'FINAL LOCAL TRIP POINTS','نقاط الرحلة المحلية النهائية','سفر کے حتمی مقامی پوائنٹس'),style:const TextStyle(color:lime,fontSize:11,fontWeight:FontWeight.bold)),
    if(tripId==null&&completedTrip)Text(localizedAlert(language,'Trip points / 100 · App coaching only','نقاط الرحلة من ١٠٠ · التقييم المحلي','سفر کے پوائنٹس / 100 · صرف ایپ کی رہنمائی'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70,fontSize:10)),
    if(tripId==null&&completedTrip&&localTripFeedback.isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(localTripFeedback,textDirection:language=='en'?TextDirection.ltr:TextDirection.rtl,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:12))),
-   if(alert.isNotEmpty)Text(alert,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11)),
+   // 14 below the ring: the sentence used to touch it
+   if(alert.isNotEmpty)Padding(key:const Key('score-sentence'),padding:const EdgeInsets.only(top:14),child:Text(alert,textAlign:TextAlign.center,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11))),
   ])),
   if(careReminders.isNotEmpty)...[maintenanceDriverCard(),action(tr('Correct odometer reading','تصحيح قراءة العداد'),()=>showOdometerDialog())],
   if(monthlyOdometerDue)action(tr('Enter first odometer reading','أدخل قراءة العداد لأول مرة'),()=>showOdometerDialog()),
@@ -3698,6 +3698,7 @@ Future<void> checkTrackingRequirements() async {
   // It is on Home only (it was also at the top of the Driving page until December 2026).
   Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
   action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
+  SizedBox(height:NuqatiScreen.of(context).fit(14)),
   coachingCard(),
  ]);
  Future<void> getAssistanceContacts() async {
@@ -4257,6 +4258,12 @@ Future<void> checkTrackingRequirements() async {
     hairline,
     NuqatiActionTile(icon:Icons.tour_outlined,title:say('App tour','جولة في التطبيق','ایپ کا تعارف'),onTap:()=>unawaited(nuqatiShowTour(context,language))),
     hairline,
+    // The three policies (nuqati_adaptive.dart, NuqatiPolicyPage): how points are counted, what data is kept, and the driver's choices.
+    for(final kind in NuqatiPolicyKind.values)...[
+     NuqatiActionTile(key:Key('policy-${kind.name}'),icon:nuqatiPolicyIcon(kind),title:nuqatiPolicyTitle(kind,language),trailing:const Icon(Icons.chevron_right,color:Colors.white54),
+      onTap:()=>unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>NuqatiPolicyPage(kind:kind,language:language))))),
+     hairline,
+    ],
     NuqatiActionTile(icon:Icons.lock_outline,title:tr('Change password','تغيير كلمة المرور'),onTap:()=>setState(()=>changePasswordExpanded=!changePasswordExpanded),trailing:Icon(changePasswordExpanded?Icons.expand_less:Icons.expand_more,color:Colors.white54)),
     if(changePasswordExpanded)...[const SizedBox(height:6),field(oldPassword,tr('Current password','كلمة المرور الحالية'),secret:true),const SizedBox(height:10),field(newPassword,tr('New password (12+ characters)','كلمة المرور الجديدة (12 حرفاً على الأقل)'),secret:true),const SizedBox(height:12),action(tr('Update password','تحديث كلمة المرور'),changePassword),SizedBox(height:screen.fit(10))],
    ]),

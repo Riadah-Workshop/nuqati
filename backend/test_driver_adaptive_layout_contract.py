@@ -146,7 +146,7 @@ def test_home_driver_card_uses_icons_instead_of_labelled_lines():
 def test_home_says_less():
     home = _home_tab()
     assert "MY SAFE TRIP" not in home, "the trip row above the ring already says which trip it is"
-    assert "LIVE POINTS" not in MAIN and "tr('2 pts per event · 3 severe','نقطتان للحدث · ٣ للشديد')" in home
+    assert "LIVE POINTS" not in MAIN and "2 pts per event · 3 severe" not in home, "December 2026: the rule moved to Settings > Usage policy"
     assert "tr('Trip in progress'" not in MAIN
     # the one-word state of the trip row: "In trip" while a trip is recorded (it was "Live"), "Waiting for trip" before one (it was "No trip")
     # ("Ended" shows only for a few seconds after a trip ends: test_driver_trip_end_session_contract.py)

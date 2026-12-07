@@ -5,6 +5,24 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: home page spacing; the points rule moved to Settings; three policies added (driver app)
+
+Asked for, with a screenshot of the home page:
+
+- **The sentence under the score ring** no longer touches the ring (14 of space above it, centred).
+- **"2 pts per event · 3 severe" is removed** from the home page during a trip.
+- **Settings has three new pages**, in English, Arabic and Urdu:
+  - **Usage policy (سياسة الاستخدام):** a table of the five events (2 points each; 3 for excessive speeding, braking and
+    acceleration), how trip points and colours are counted, what the overall score is, and the rules of using the app.
+  - **Data policy (سياسة البيانات):** what is kept, what is not, why, who sees it, where it is kept.
+  - **Privacy policy (سياسة الخصوصية):** who is responsible, the driver's choices in the app, his rights, how data is protected.
+- Also: a gap between "Request workshop help" and the card under it (they touched in the screenshot).
+
+The data and privacy pages state what the system does today (`docs/compliance/DATA_INVENTORY.md`). They promise no retention
+period, because none is in force yet. **They are plain-language summaries, not legal documents: have them reviewed before they are
+treated as the company's official policy.**
+
+- Tests: `driver_app/test/driving_board_test.dart`, `backend/test_driver_policies_contract.py`.
 ### Changed: iPhone builds use Xcode 27 (iOS 27 SDK)
 
 Apple's notice ITMS-90725 on build 16: from April 2027 an upload must be built with the iOS 27 SDK. Build 16 was built with the
