@@ -63,6 +63,8 @@ RULES = (
     ('/api/v1/maintenance/mobile-diagnostics', ('mobile-diagnostics',), (), False),
     ('/api/v1/maintenance', ('maintenance',), ('vehicles',), False),
     ('/api/v1/maintenance-schedules', ('maintenance',), ('vehicles',), False),
+    ('/api/v1/service-reminders', ('maintenance',), ('vehicles',), False),
+    ('/api/v1/service-programs', ('maintenance',), ('vehicles',), False),
     ('/api/v1/odometer-readings', ('maintenance',), ('vehicles',), False),
     ('/api/v1/service-records', ('maintenance',), ('vehicles',), False),
     ('/api/v1/tracking-heartbeats', ('mobile-diagnostics',), (), False),

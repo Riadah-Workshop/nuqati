@@ -75,16 +75,18 @@ def test_odometer_is_no_longer_a_page_of_its_own():
 
 
 def test_odometer_pages_are_tabs_of_maintenance_alerts():
-    union = re.search(r"useState<([^>]*)>\('alerts'\)", APP)
+    # December 2026: the page opens on Reminders, and the three odometer pages sit under one "Odometers" tab, in a second row
+    union = re.search(r"useState<([^>]*)>\('reminders'\)", APP)
     assert union, "maintenanceSection state not found"
+    assert "{id:'odometers',en:'Odometers'" in APP
     for tab in ("odometer-current", "odometer-history", "odometer-record"):
         assert f"'{tab}'" in union.group(1), f"{tab} is a Maintenance section"
-        assert f"id:'{tab}'" in APP, f"{tab} has a tab in the Maintenance page header"
+        assert f"['{tab}'," in APP, f"{tab} has a button under the Odometers tab"
     # the three old panels are still rendered, each from its own section, and the normal maintenance panel steps aside for them
     for marker in ("odometerSection==='current'", "odometerSection==='history'", "odometerSection==='record'", "odometerSection===null"):
         assert marker in APP, marker
     # recording a reading is a write: only people who may manage maintenance see its tab
-    assert re.search(r"\.\.\.\(canManage\?\[\{id:'odometer-record'", APP)
+    assert re.search(r"\.\.\.\(canManage\?\[\['odometer-record'", APP)
 
 
 def test_tour_no_longer_sends_people_to_an_odometer_menu_entry():

@@ -5,6 +5,32 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: Maintenance Alerts becomes service reminders, with service programs (server and dashboard)
+
+Asked for: develop the Maintenance Alerts page the way the leading fleet products do it, keep every feature, and let the company
+admin add service reminders for each vehicle (engine oil, gear oil and all related services). Fleet managers too; a custom role
+can take it away. Programs for vehicle groups were chosen by the owner.
+
+- **Who:** company admins and fleet managers now add, change and delete reminders (before: the Super Admin only).
+- **Which services:** 21 instead of 4: engine oil, oil filter, gear oil, differential oil, air / AC / fuel filters, spark plugs,
+  brake pads and fluid, coolant, power steering fluid, battery, tyres, tyre rotation, alignment, timing belt, AC service, wipers,
+  general inspection, and a service you name yourself.
+- **When due:** by km, by months, or both, whichever comes first, each with its own "due soon" warning.
+- **Reminders screen:** counts of Overdue / Due soon / OK, one list of every reminder with the most urgent first, a bar of how
+  much of the interval is used, what is left, and an expected day (forecast from the vehicle's own daily distance).
+- **Done:** one press records the service and starts the reminder again from that reading and day.
+- **Service programs:** a named set of services with their intervals for all vehicles, a class, or a vehicle group. "Apply to
+  vehicles" writes it onto each vehicle: a vehicle keeps its last service, a missing reminder starts from its odometer and today.
+- **Eight tabs became four:** Reminders, Odometers, Service history, Oil-life estimator. The pages that were tabs are still
+  there, in a second row.
+- The driver's app keeps its four services exactly as before; the new ones are on the dashboard until the app learns them.
+- Database revision 0023 (five new columns on `maintenance_schedules`, `service_programs`, `service_program_items`). Every
+  reminder that exists keeps working unchanged.
+- **Not done:** no phone notification for the new services or for time limits yet; no "open a workshop ticket" from a reminder
+  yet (comes with the workshop tickets); suggested intervals are usual starting points, not manufacturers' schedules.
+- Tests: `backend/test_service_reminders_logic.py`, `backend/test_service_reminders_postgres.py` (real database, in CI),
+  `web/tests/serviceReminders.test.ts`.
+
 ### Changed: an inactive account signs out at once; driver password of 8; document reminder on Home (driver app)
 
 - **Inactive account:** when a manager makes a driver inactive, sign-out no longer waits for the trip to end. The app asks the

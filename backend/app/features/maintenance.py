@@ -1,7 +1,7 @@
 """Maintenance schedules, driver vehicle-care flows, tyre schedules and the smart-oil estimate."""
 
 import math
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -15,15 +15,24 @@ from ..models import DriverLocation, MaintenanceSchedule, OdometerReading, Trip,
 from ..passenger_trips import REAL_TRIP
 from ..schemas import MaintenanceScheduleOut, MaintenanceScheduleUpsert
 from .shared import own_driver
+from .. import service_reminders_logic as reminder_rules
 
+RIYADH = timezone(timedelta(hours=3))
+# The four first services: the ones the driver's app shows, confirms and is reminded of. Other services are the dashboard's
+# (features/service_reminders.py) until the app learns them.
 SERVICE_TYPES = {"ENGINE_OIL", "SPARK_PLUGS", "TRANSMISSION_OIL", "TYRES"}
 
 
 def maintenance_view(row: MaintenanceSchedule, vehicle: Vehicle) -> dict:
+    """The distance side of a reminder, as every earlier page and the driver's app read it. A reminder that is also (or only) by
+    time takes its state from both (app/service_reminders_logic.py); the whole picture is GET /api/v1/service-reminders."""
     due = row.last_service_km + row.interval_km
     current = vehicle.odometer_km
-    remaining = None if current is None else due - current
-    status = "UNKNOWN" if remaining is None else ("OVERDUE" if remaining <= 0 else ("DUE_SOON" if remaining <= row.warning_before_km else "OK"))
+    remaining = None if current is None or not row.interval_km else due - current
+    status = reminder_rules.view(interval_km=row.interval_km, interval_months=row.interval_months, last_service_km=row.last_service_km,
+                                 last_service_on=row.last_service_on, warning_before_km=row.warning_before_km,
+                                 warning_before_days=row.warning_before_days, odometer_km=current,
+                                 today=datetime.now(RIYADH).date())["status"]
     return {"id": row.id, "company_id": row.company_id, "vehicle_id": row.vehicle_id,
             "service_type": row.service_type, "interval_km": row.interval_km,
             "last_service_km": row.last_service_km, "warning_before_km": row.warning_before_km,
@@ -33,7 +42,8 @@ def maintenance_view(row: MaintenanceSchedule, vehicle: Vehicle) -> dict:
 
 @app.put("/api/v1/maintenance-schedules", response_model=MaintenanceScheduleOut)
 def upsert_maintenance(payload: MaintenanceScheduleUpsert, db: Session = Depends(get_db), user:User=Depends(current_user)):
-    allow(user,'super_admin')
+    # December 2026: a company admin and a fleet manager set their own vehicles' reminders (a custom role can take it away)
+    allow(user,'super_admin','company_admin','fleet_manager')
     scope(user,payload.company_id)
     if payload.service_type not in SERVICE_TYPES:
         raise HTTPException(422, "Unsupported service type")
@@ -61,7 +71,7 @@ def driver_maintenance_reminders(db:Session=Depends(get_db),user:User=Depends(cu
     if not v or v.odometer_km is None:return {'vehicle_id':None,'reminders':[]}
     ensure_vehicle_tyre_schedules(db, v.company_id)
     db.commit()
-    schedules=db.scalars(select(MaintenanceSchedule).where(MaintenanceSchedule.vehicle_id==v.id,MaintenanceSchedule.company_id==v.company_id)).all()
+    schedules=db.scalars(select(MaintenanceSchedule).where(MaintenanceSchedule.vehicle_id==v.id,MaintenanceSchedule.company_id==v.company_id,MaintenanceSchedule.service_type.in_(SERVICE_TYPES))).all()
     out=[]
     for row in schedules:
         due=row.last_service_km+row.interval_km
@@ -111,7 +121,7 @@ def mobile_vehicle_care(db: Session = Depends(get_db), user: User = Depends(curr
     driver, vehicle = _driver_vehicle(db, user)
     ensure_vehicle_tyre_schedules(db, vehicle.company_id)
     db.commit()
-    schedules = db.scalars(select(MaintenanceSchedule).where(MaintenanceSchedule.company_id == vehicle.company_id, MaintenanceSchedule.vehicle_id == vehicle.id)).all()
+    schedules = db.scalars(select(MaintenanceSchedule).where(MaintenanceSchedule.company_id == vehicle.company_id, MaintenanceSchedule.vehicle_id == vehicle.id, MaintenanceSchedule.service_type.in_(SERVICE_TYPES))).all()
     reminders = [maintenance_view(row, vehicle) for row in schedules]
     last_driver_reading = db.scalar(select(OdometerReading).where(OdometerReading.company_id == vehicle.company_id, OdometerReading.vehicle_id == vehicle.id, OdometerReading.source == 'DRIVER_MONTHLY').order_by(OdometerReading.created_at.desc(), OdometerReading.id.desc()).limit(1))
     now = datetime.now(timezone.utc)

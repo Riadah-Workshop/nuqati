@@ -174,6 +174,13 @@ AUDITED_HANDLERS = {
     "admin_reset_driver_password": "driver.password_reset",
     "driver_change_password": "account.password_changed",
     "add_user": "user.create",
+    "save_service_reminder": "service_reminder.save",  # features/service_reminders.py
+    "delete_service_reminder": "service_reminder.delete",
+    "service_reminder_done": "service_reminder.done",
+    "create_service_program": "service_program.create",
+    "update_service_program": "service_program.update",
+    "delete_service_program": "service_program.delete",
+    "apply_service_program": "service_program.apply",
     "create_vehicle_group": "event_rules.group_create",  # features/event_rules.py: groups of vehicles and their event rules
     "update_vehicle_group": "event_rules.group_update",
     "delete_vehicle_group": "event_rules.group_delete",
