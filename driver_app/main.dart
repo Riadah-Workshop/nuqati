@@ -281,7 +281,7 @@ Future<void> nuqatiImportNativeRecords() async {
  if (_nuqatiImportBusy) return;
  _nuqatiImportBusy = true;
  try {
- if(Platform.isIOS){await nuqatiImportIOSRecords();return;}
+ if(Platform.isIOS){await nuqatiImportIOSRecords();await nuqatiCloseLeftoverIOSTrips();return;}
  if(!Platform.isAndroid)return;
  final nativePath=path.join(await getDatabasesPath(),'nuqati_native_tracking.db');
  if(!await File(nativePath).exists())return;
@@ -984,6 +984,31 @@ Future<int?> nuqatiCheckInbox(String api) async {
     localizedAlert(lang,'$count new messages','$count رسائل جديدة','$count نئے پیغامات'),const NotificationDetails(android:channel));},
    now:DateTime.now().toUtc());
  }catch(e,s){await nuqatiLog('INBOX_CHECK_FAILED',e,s);return null;}
+}
+/// iPhone only. The native recorder owns trips there (startBackgroundTrip does nothing on iOS), so a row of this phone's own table
+/// that is still open while the recorder has no trip is a leftover: its end was never copied, or it was made to mirror a trip that
+/// the server has since ended. Left alone it blocks sign-out, privacy mode and app updates with "Trip in progress" while the home
+/// page says "Waiting for trip". Such a row is closed at its last recorded position (or at its start when it has none), so it goes
+/// through the normal upload as a finished trip. Nothing is deleted. Returns how many rows were closed.
+Future<int> nuqatiCloseLeftoverIOSTrips() async {
+ if(!Platform.isIOS)return 0;
+ try{
+  final db=await openTrackingDatabase();
+  final open=await db.query('local_trips',columns:['local_id','started_at'],where:'ended_at IS NULL');
+  if(open.isEmpty)return 0;
+  // asked after the rows were read: a trip the recorder starts now is seen here and nothing is touched
+  final native=await nuqatiNative.invokeMapMethod<dynamic,dynamic>('status');
+  if(native==null||native['active_trip_id']!=null)return 0;
+  var closed=0;
+  for(final row in open){
+   final id=row['local_id'] as int;
+   final last=await db.rawQuery('SELECT MAX(captured_at) AS t FROM gps_queue WHERE trip_id=?',[id]);
+   final end=(last.isEmpty?null:last.first['t'] as String?)??(row['started_at'] as String?)??DateTime.now().toUtc().toIso8601String();
+   final changed=await db.update('local_trips',{'ended_at':end},where:'local_id=? AND ended_at IS NULL',whereArgs:[id]);
+   if(changed>0){closed+=changed;await nuqatiLog('IOS_LEFTOVER_TRIP_CLOSED local_id=$id ended_at=$end');}
+  }
+  return closed;
+ }catch(e){await nuqatiLog('IOS_LEFTOVER_TRIP_CHECK_FAILED',e);return 0;}
 }
 Future<int?> locallyActiveTrip() async {
  final db=await openTrackingDatabase();
@@ -3383,8 +3408,16 @@ Future<void> checkTrackingRequirements() async {
  Future<void> logout()async{
   Map<dynamic,dynamic>? native;
   try{native=await nuqatiNative.invokeMapMethod<dynamic,dynamic>('status');}catch(_){ }
-  if(tripId!=null || await locallyActiveTrip()!=null || native?['active_trip_id']!=null){
+  // iPhone: the page said "Waiting for trip" and sign-out said "Trip in progress" when a finished trip was still open in the
+  // phone's own table. Copy what the recorder has and close such a leftover before deciding.
+  if(Platform.isIOS&&tripId==null&&native?['active_trip_id']==null){
+   try{await nuqatiImportIOSRecords();}catch(e){await nuqatiLog('IOS_IMPORT_BEFORE_SIGN_OUT_FAILED',e);}
+   await nuqatiCloseLeftoverIOSTrips();
+  }
+  final localOpen=await locallyActiveTrip();
+  if(tripId!=null || localOpen!=null || native?['active_trip_id']!=null){
    await nuqatiLog('LOGOUT_BLOCKED_ACTIVE_TRIP');
+   await nuqatiLog('LOGOUT_BLOCKED_BY ui_trip=${tripId!=null} phone_table=${localOpen!=null} recorder=${native?['active_trip_id']!=null}');
    await showNotice(icon:Icons.directions_car_filled_outlined,
     title:say('Trip in progress','رحلة جارية','سفر جاری ہے'),
     message:say('You can sign out after this trip ends. Park the vehicle: the trip ends by itself after a few minutes without moving.',
