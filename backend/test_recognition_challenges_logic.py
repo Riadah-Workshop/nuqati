@@ -67,7 +67,7 @@ def test_a_driver_sees_the_top_three_and_himself_never_the_rest():
                      + [row(9, 'Short', 99, km=10)], 'safest_score', 'legacy_100', 100)
     view = c.driver_view(entries, me=5, hidden={2})
     assert [(t['rank'], t['name'], t['is_me']) for t in view['top']] == [(1, 'A', False), (2, None, False), (3, 'C', False)]
-    assert view['me'] == {'rank': 5, 'value': 95, 'reason': None, 'distance_km': 500.0} and view['ranked'] == 5
+    assert view['me'] == {'rank': 5, 'value': 95, 'reason': None, 'km': 500.0} and view['ranked'] == 5
     assert 'D' not in str(view), 'the fourth place is nobody else\'s business'
     own = c.driver_view(entries, me=2, hidden={2})
     assert own['top'][1] == {'rank': 2, 'value': 98, 'is_me': True, 'name': 'B'}, 'a driver who hid his name still sees himself'
@@ -104,6 +104,8 @@ def test_the_server_keeps_the_promises():
     assert "**rules.driver_view(entries, driver.id, hidden)" in feature, 'a driver gets the cut-down view, never the entries'
     mobile = feature.split("# ---- the driver's side")[1]
     assert "'entries'" not in mobile and 'own_driver(db, user)' in mobile
+    assert "'distance_km'" not in mobile and "'driver_id':" not in mobile, "no colleague's distance or id goes to a phone"
+
     assert "named = [] if any(w['driver_id'] in hidden for w in winners) else [w['name'] for w in winners]" in feature
     assert "!= 'ended':\n        raise HTTPException(409, 'A challenge is closed after its last day, once')" in feature
     for route in ('create', '{challenge_id}/cancel', '{challenge_id}/close'):

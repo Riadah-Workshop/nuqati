@@ -121,8 +121,7 @@ def driver_view(entries: list, me: int, hidden: set, top: int = 3) -> dict:
         shown.append({'rank': entry['rank'], 'value': entry['value'], 'is_me': own,
                       'name': None if entry['driver_id'] in hidden and not own else entry['name']})
     return {'top': shown, 'ranked': len(ranked),
-            'me': None if mine is None else {'rank': mine['rank'], 'value': mine['value'], 'reason': mine['reason'],
-                                             'distance_km': round(mine['distance_km'], 1)}}
+            'me': None if mine is None else {'rank': mine['rank'], 'value': mine['value'], 'reason': mine['reason'], 'km': round(mine['distance_km'], 1)}}
 
 
 def safe_km_level(safe_km: float):

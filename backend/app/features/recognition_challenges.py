@@ -284,7 +284,7 @@ def mobile_recognition_progress(db: Session = Depends(get_db), user: User = Depe
         model, entries = _board(db, row, today, fresh=False)
         item = _json(row, today)
         item.pop('min_distance_km')
-        challenges.append({**item, 'min_distance_km': float(row['min_distance_km']), 'lower_is_better': rules.lower_is_better(row['rule'], model),
+        challenges.append({**item, 'least_km': float(row['min_distance_km']), 'lower_is_better': rules.lower_is_better(row['rule'], model),
                            **rules.driver_view(entries, driver.id, hidden)})
     medals = {'gold': 0, 'silver': 0, 'bronze': 0, 'most_improved': 0}
     for r in db.execute(MEDALS_SQL, {'d': driver.id}).mappings():
