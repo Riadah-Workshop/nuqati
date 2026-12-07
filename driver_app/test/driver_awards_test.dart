@@ -94,6 +94,10 @@ class FakeAwardsApi implements DriverAwardsApi {
   Object? summaryError;
   Object? monthError;
   Object? saveError;
+  // Badges and challenges: nothing unless a test gives some, so the older tests see the page as it was.
+  Map<String, dynamic> progressData = <String, dynamic>{'badges': <dynamic>[], 'challenges': <dynamic>[]};
+  Object? progressError;
+  int progressCalls = 0;
   final List<String> monthCalls = <String>[];
   final List<bool> saved = <bool>[];
   int summaryCalls = 0;
@@ -130,7 +134,55 @@ class FakeAwardsApi implements DriverAwardsApi {
     hideName = hide;
     return hide;
   }
+
+  @override
+  Future<Map<String, dynamic>> progress() async {
+    progressCalls += 1;
+    final failure = progressError;
+    if (failure != null) throw failure;
+    return Map<String, dynamic>.from(progressData);
+  }
 }
+
+Map<String, dynamic> sampleProgress() => <String, dynamic>{
+      'badges': [
+        {'key': 'gold', 'count': 2},
+        {'key': 'challenge_winner', 'count': 1},
+        {'key': 'safe_km', 'count': 1000},
+        {'key': 'clean_vehicle', 'count': 22},
+      ],
+      'safe_km': 1840.0,
+      'safe_km_level': 1000,
+      'safe_km_next': 5000,
+      'clean_days_30': 22,
+      'challenges': [
+        {
+          'id': 7, 'name': 'Safe December', 'rule': 'fewest_speeding', 'starts_on': '2026-12-01', 'ends_on': '2026-12-31',
+          'reward': 'A paid day off for the winner', 'state': 'active', 'days_left': 6, 'least_km': 100.0, 'lower_is_better': true, 'ranked': 14,
+          'top': [
+            {'rank': 1, 'value': 0.0, 'is_me': false, 'name': 'Sara Nasser'},
+            {'rank': 2, 'value': 0.25, 'is_me': false, 'name': null},
+            {'rank': 3, 'value': 0.5, 'is_me': false, 'name': 'Yousef Saad'},
+          ],
+          'me': {'rank': 5, 'value': 1.2, 'reason': null, 'km': 640.0},
+        },
+        {
+          'id': 8, 'name': 'Spotless fleet', 'rule': 'cleanest_vehicle', 'starts_on': '2026-11-01', 'ends_on': '2026-11-30',
+          'reward': '', 'state': 'closed', 'days_left': 0, 'least_km': 0.0, 'lower_is_better': false, 'ranked': 3,
+          'top': [
+            {'rank': 1, 'value': 26.0, 'is_me': true, 'name': 'Khalid Omar'},
+          ],
+          'me': {'rank': 1, 'value': 26.0, 'reason': null, 'km': 0.0},
+        },
+      ],
+      'clean_award': {
+        'month': '2026-11',
+        'winners': [
+          {'rank': 1, 'days': 26, 'is_me': true, 'name': 'Khalid Omar'},
+          {'rank': 2, 'days': 22, 'is_me': false, 'name': null},
+        ],
+      },
+    };
 
 Future<void> pumpAwards(
   WidgetTester tester,
@@ -454,6 +506,88 @@ void main() {
       await pumpAwards(tester, FakeAwardsApi(mine: <Map<String, dynamic>>[]));
       expect(find.byKey(const Key('awards-trophy')), findsNothing);
       expect(find.byType(AwardsMedal), findsNothing);
+    });
+  });
+
+  group('badges and challenges', () {
+    test('badges, rules and places have words in three languages', () {
+      for (final key in ['gold', 'silver', 'bronze', 'most_improved', 'challenge_winner', 'safe_km', 'clean_vehicle']) {
+        final names = {for (final language in ['en', 'ar', 'ur']) badgeTitle(language, key, 3)};
+        expect(names.length, 3, reason: key);
+      }
+      expect(badgeTitle('en', 'gold', 1), 'Best Driver');
+      expect(badgeTitle('en', 'gold', 2), 'Best Driver ×2');
+      expect(badgeTitle('en', 'safe_km', 5000), '5000 km without an event');
+      for (final rule in ['safest_score', 'fewest_speeding', 'fewest_harsh', 'cleanest_vehicle']) {
+        expect({for (final language in ['en', 'ar', 'ur']) challengeRuleTitle(language, rule)}.length, 3, reason: rule);
+      }
+      expect(challengeValueText('en', 'fewest_speeding', 0.5), '0.50 per 100 km');
+      expect(challengeValueText('en', 'cleanest_vehicle', 1), '1 day');
+      expect(challengeValueText('en', 'cleanest_vehicle', 12), '12 days');
+      expect(challengeValueText('en', 'safest_score', 96), '96');
+      expect(challengeValueText('en', 'safest_score', null), '—');
+      expect(challengePlaceLine('en', {'rank': 5, 'reason': null}, 14, 100), 'Your place: 5 of 14');
+      expect(challengePlaceLine('en', {'rank': null, 'reason': 'distance'}, 14, 100), 'Drive 100 km in the challenge to be ranked.');
+      expect(challengePlaceLine('en', null, 14, 100), 'You have not taken part in this challenge yet.');
+      expect(challengeTimeLine('en', 'active', 6), '6 days left');
+      expect(challengeTimeLine('en', 'active', 1), 'Last day');
+      expect(challengeTimeLine('en', 'closed', 0), 'Final result');
+    });
+
+    testWidgets('the page shows the badges, the top three and the driver\'s own place, and never names a hidden driver', (tester) async {
+      final api = FakeAwardsApi()..progressData = sampleProgress();
+      await pumpAwards(tester, api);
+      expect(tester.takeException(), isNull);
+      expect(api.progressCalls, 1);
+      expect(find.byKey(const Key('awards-badges')), findsOneWidget);
+      for (final key in ['badge-gold', 'badge-challenge_winner', 'badge-safe_km', 'badge-clean_vehicle', 'badge-next']) {
+        expect(find.byKey(Key(key)), findsOneWidget, reason: key);
+      }
+      expect(inside('badge-gold', 'Best Driver ×2'), findsOneWidget);
+      expect(find.textContaining('Next badge at 5000 km'), findsOneWidget);
+      expect(inside('challenge-7', 'Safe December'), findsOneWidget);
+      expect(inside('challenge-7', '6 days left'), findsOneWidget);
+      expect(inside('challenge-7', 'A paid day off for the winner'), findsOneWidget);
+      expect(inside('challenge-7-top-0', 'Sara Nasser'), findsOneWidget);
+      expect(inside('challenge-7-top-1', 'A driver (name hidden)'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('challenge-7-me')), matching: find.textContaining('Your place: 5 of 14')), findsOneWidget);
+      expect(inside('challenge-8-top-0', 'You'), findsOneWidget);
+      expect(inside('challenge-8', 'Final result'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('awards-clean')), matching: find.textContaining('You · 26 days')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('awards-clean')), matching: find.textContaining('A driver (name hidden) · 22 days')), findsOneWidget);
+      // the awards and the honour roll are still there, under them
+      expect(find.byKey(const Key('award-2026-10-rank')), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const Key('awards-challenges'))).dy, lessThan(tester.getTopLeft(find.byKey(const Key('award-2026-10-rank'))).dy));
+    });
+
+    testWidgets('with nothing to show, or a server that does not answer, the page is as it was', (tester) async {
+      await pumpAwards(tester, FakeAwardsApi());
+      expect(find.byKey(const Key('awards-badges')), findsNothing);
+      expect(find.byKey(const Key('awards-challenges')), findsNothing);
+      final failing = FakeAwardsApi()..progressError = const AwardsApiError('Not Found', status: 404);
+      await pumpAwards(tester, failing);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('awards-badges')), findsNothing);
+      expect(find.byKey(const Key('award-2026-10-rank')), findsOneWidget, reason: 'the awards still load');
+      expect(find.text('Not Found'), findsNothing);
+    });
+
+    testWidgets('badges and challenges fit a small phone with large text in three languages', (tester) async {
+      for (final language in ['en', 'ar', 'ur']) {
+        for (final size in [const Size(280, 6000), const Size(360, 6000)]) {
+          for (final scale in [1.0, 2.0]) {
+            final api = FakeAwardsApi()..progressData = sampleProgress();
+            await pumpAwards(tester, api, language: language, size: size, fontScale: scale);
+            final where = '${size.width.toInt()}px x$scale $language';
+            expect(tester.takeException(), isNull, reason: where);
+            for (final key in ['awards-badges', 'challenge-7', 'challenge-8', 'awards-clean']) {
+              final rect = tester.getRect(find.byKey(Key(key)));
+              expect(rect.left, greaterThanOrEqualTo(0), reason: '$key $where');
+              expect(rect.right, lessThanOrEqualTo(size.width), reason: '$key $where');
+            }
+          }
+        }
+      }
     });
   });
 }
