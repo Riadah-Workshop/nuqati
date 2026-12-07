@@ -284,3 +284,12 @@
 .nq-lt .nq-clean-line header span{font-size:12px;color:#9fb4c2}
 .nq-lt .nq-clean-photos{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
 .nq-lt .nq-clean-photo{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;border:1px solid #2e4150}
+/* Roles and Access (December 2026) */
+.nq-lt .nq-roles-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0 10px}
+.nq-lt .nq-roles-head h3{margin:0}
+.nq-lt .nq-roles-editor{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:14px;border:1px solid #2e4150;background:#101c27;margin-bottom:12px}
+.nq-lt .nq-roles-editor label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9fb4c2;max-width:420px}
+.nq-lt .nq-roles-all{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:#9fb4c2}
+.nq-lt .nq-roles-editor td:not(:first-child),.nq-lt .nq-roles-editor th:not(:first-child){text-align:center;width:90px}
+.nq-lt .nq-roles-editor input[type=radio]{width:18px;height:18px;accent-color:#a5d84c}
+.nq-view-only{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px;border-radius:12px;background:#1e293b;border:1px solid #475569;color:#e2e8f0;font-size:13px}

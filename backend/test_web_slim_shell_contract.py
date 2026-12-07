@@ -16,7 +16,7 @@ NAV = APP[APP.index("  const nav = [{id:'overview'"):]
 NAV = NAV[:NAV.index("] as const;")]
 TOPBAR = APP[APP.index('<header className="topbar">'):]
 TOPBAR = TOPBAR[:TOPBAR.index("</header>")]
-PAGES = ["overview", "companies", "users", "vehicles", "drivers", "passengers", "documents", "handover", "vehicle-cleaning", "messages", "recognition", "live-tracking", "historical-tracking", "passenger-trips", "attendance", "sos-alerts",
+PAGES = ["overview", "companies", "users", "roles", "vehicles", "drivers", "passengers", "documents", "handover", "vehicle-cleaning", "messages", "recognition", "live-tracking", "historical-tracking", "passenger-trips", "attendance", "sos-alerts",
          "assistance", "maintenance", "mobile-diagnostics", "safety", "configuration", "privacy-audit", "reports", "settings", "billing", "change-log", "my-account"]
 
 

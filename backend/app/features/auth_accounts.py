@@ -55,7 +55,10 @@ def user_view(u):
     return {'id':u.id,'email':u.email,'full_name':u.full_name,'role':u.role,'company_id':u.company_id,'is_active':u.is_active,
             'is_root':bool(getattr(u,'is_root',False)),
             # set while a Super Admin is signed in as this user (app/impersonation.py): the dashboard shows it on every page
-            'impersonated_by':{'id':by.id,'full_name':by.full_name} if by is not None else None}
+            'impersonated_by':{'id':by.id,'full_name':by.full_name} if by is not None else None,
+            # a custom role (app/access_control.py): the level of each page for this user, or None when he holds no custom role
+            'custom_role_id':getattr(u,'custom_role_id',None),'custom_role_name':getattr(u,'custom_role_name','') or None,
+            'permissions':getattr(u,'permissions',None)}
 
 @app.post('/api/v1/auth/login')
 def login(payload:LoginIn, request:Request, response:Response, db:Session=Depends(get_db)):
