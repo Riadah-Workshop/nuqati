@@ -3054,6 +3054,44 @@ class NuqatiDocumentReminder extends StatelessWidget {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The polite box (December 2026)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// Shown in place of a part of a screen that failed to draw, instead of Flutter's grey or red box. English and Arabic together,
+/// because it can appear anywhere, before the driver's language is known. [reference] is what support looks the report up by.
+class NuqatiPoliteErrorBox extends StatelessWidget {
+  const NuqatiPoliteErrorBox({super.key, this.reference});
+
+  final String? reference;
+
+  static const TextStyle _style = TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35, fontWeight: FontWeight.w600, decoration: TextDecoration.none);
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Container(
+          key: const Key('polite-error-box'),
+          color: const Color(0xff0b1c30),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.all(14),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.build_circle_outlined, color: Color(0xffa8d941), size: 30),
+              const SizedBox(height: 8),
+              const Text('Sorry, this part could not be shown. Our support team has been told.', textAlign: TextAlign.center, style: _style),
+              const SizedBox(height: 4),
+              const Text('عذراً، تعذر عرض هذا الجزء. تم إبلاغ فريق الدعم.', textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: _style),
+              if (reference != null) ...[
+                const SizedBox(height: 6),
+                Text('Reference · المرجع: $reference', key: const Key('polite-error-reference'), textAlign: TextAlign.center, style: _style.copyWith(color: const Color(0xffa8d941))),
+              ],
+            ]),
+          ),
+        ),
+      );
+}
+
 class NuqatiMarkPainter extends CustomPainter {
   const NuqatiMarkPainter(this.color);
 

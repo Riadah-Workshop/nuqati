@@ -198,8 +198,10 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
     messageLevel = level;
   }
   String errorText(Object e) {
-    final text = e.toString();
-    return text.startsWith('Bad state: ') ? text.substring(11) : text;
+    // A StateError carries a sentence written for the driver (or the server's own). Anything else is reported to support and said
+    // politely with a reference (nuqati_network.dart).
+    if (e is StateError) return e.message;
+    return nuqatiUserMessage(widget.language, e);
   }
   String photoLabel(String key) {
     const labels = {
