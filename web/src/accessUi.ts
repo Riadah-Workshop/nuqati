@@ -9,8 +9,8 @@ export type Role = { id: number; name: string; permissions: Permissions; holders
 /** The pages a role speaks about, in menu order (the same list as the server's PAGES). */
 export const ROLE_PAGES: [string, string, string][] = [
   ['overview', 'Overview', 'نظرة عامة'], ['vehicles', 'Vehicles', 'المركبات'], ['drivers', 'Drivers', 'السائقون'],
-  ['passengers', 'Passengers', 'الركاب'], ['documents', 'Documents', 'المستندات'], ['handover', 'Vehicle Handover', 'استلام وتسليم المركبات'],
-  ['vehicle-cleaning', 'Vehicle Cleaning', 'تنظيف المركبات'], ['messages', 'Messages', 'الرسائل'], ['recognition', 'Driver Recognition', 'تكريم السائقين'],
+  ['passengers', 'Passengers', 'الركاب'], ['handover', 'Vehicle Handover', 'استلام وتسليم المركبات'],
+  ['messages', 'Messages', 'الرسائل'], ['recognition', 'Driver Recognition', 'تكريم السائقين'],
   ['live-tracking', 'Live Tracking', 'التتبع المباشر'], ['historical-tracking', 'Historical Tracking', 'التتبع التاريخي'],
   ['passenger-trips', 'Passenger Trips', 'رحلات الراكب'], ['attendance', 'Attendance Sheet', 'كشف الحضور'], ['sos-alerts', 'SOS Alerts', 'نداءات الاستغاثة'],
   ['assistance', 'Workshop Requests', 'طلبات الورشة'], ['maintenance', 'Maintenance Alerts', 'تنبيهات الصيانة'], ['mobile-diagnostics', 'App Diagnostics', 'تشخيص التطبيق'],

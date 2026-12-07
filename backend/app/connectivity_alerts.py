@@ -196,6 +196,16 @@ def install_connection_monitor(app) -> None:
                         log.info('NUQATI_CLEANING_PHOTOS_REMOVED count=%s', gone)
                 except Exception:
                     log.exception('NUQATI_CLEANING_PHOTOS_PURGE_FAILED')
+                # and remind drivers of documents about to expire: once a day each, daytime in Riyadh (features/fleet_documents.py)
+                try:
+                    from .db import SessionLocal
+                    from .features.fleet_documents import send_document_reminders
+                    with SessionLocal() as session:
+                        reminded = send_document_reminders(session)
+                    if reminded:
+                        log.info('NUQATI_DOCUMENT_REMINDERS_SENT drivers=%s', reminded)
+                except Exception:
+                    log.exception('NUQATI_DOCUMENT_REMINDERS_FAILED')
             if _monitor_stop.wait(POLL_SECONDS):
                 break
 

@@ -57,10 +57,11 @@ def test_the_limits_in_the_form_are_the_limits_of_the_server():
     assert re.search(r"phone: str = Field\(min_length=8,max_length=40\)", DIRECTORY)
     assert re.search(r"id_number: str = Field\(min_length=4,max_length=40\)", DIRECTORY)
     assert re.search(r"site_name: str = Field\(default='',max_length=160\)", DIRECTORY)
-    assert re.search(r"initial_password: str = Field\(min_length=12,max_length=128\)", DIRECTORY)
+    # December 2026: a driver's password is 8 or more with letters and numbers (app/driver_password.py, test_driver_password.py)
+    assert re.search(r"initial_password: str = Field\(min_length=8,max_length=128\)", DIRECTORY)
     assert "len(site_name)<2" in DIRECTORY
     for constant, value in (("MIN_NAME", 2), ("MAX_NAME", 160), ("MAX_PHONE", 40), ("MIN_ID_NUMBER", 4), ("MAX_ID_NUMBER", 40),
-                            ("MIN_SITE", 2), ("MAX_SITE", 160), ("MIN_PASSWORD", 12), ("MAX_PASSWORD", 128)):
+                            ("MIN_SITE", 2), ("MAX_SITE", 160), ("MIN_PASSWORD", 8), ("MAX_PASSWORD", 128)):
         assert f"export const {constant} = {value};" in FORM, constant
     # PATCH /api/v1/drivers/{id}
     assert re.search(r"full_name: str \| None = Field\(default=None,min_length=2,max_length=160\)", RECORDS)

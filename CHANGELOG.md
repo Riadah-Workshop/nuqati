@@ -5,6 +5,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: documents inside the vehicle and driver forms, cleaning under Vehicle Handover, driver password of 8, document reminders (server and dashboard)
+
+Asked for: no separate Documents page (documents are fields of the vehicle and of the driver: add, save, delete); reminders in
+the app for the driver's documents and those of the vehicle he drives; Vehicle Cleaning under Vehicle Handover; a driver's
+password of 8 with letters and numbers.
+
+- **Documents** are a section of the vehicle's form (inspection, insurance, registration) and of the driver's form (licence,
+  Iqama): photo or PDF, expiry date, Save and Delete for each. The Documents page is removed from the menu.
+- **Vehicle cleaning** is a view of Vehicle Handover ("Handover & condition" / "Vehicle cleaning"); its own menu item is removed.
+- **Reminders:** a driver gets a message in the app (with a notification) 30, 14, 7, 3 and 1 days before a document expires, on
+  the day, and weekly while it stays expired. His own documents, and those of the vehicle he holds that day. One message a day
+  at most, between 09:00 and 21:00 Riyadh time, in English and Arabic.
+- **Driver password:** 8 or more characters with at least one letter and one number (symbols allowed, not required), where a
+  driver's password is set: adding a driver, a manager's typed reset, the driver's own change. Dashboard accounts keep 12.
+- Custom roles: the pages "Documents" and "Vehicle Cleaning" are gone; documents follow Vehicles / Drivers / Passengers and
+  cleaning follows Vehicle Handover.
+- **Not done:** the dashboard no longer has one list of every expiring document across the fleet; a manager sees a document's
+  state by opening the vehicle or driver.
+- Tests: `backend/test_driver_password.py`, `backend/test_fleet_documents_logic.py`, `backend/test_web_documents_cleaning_contract.py`.
+
 ### Changed: event rules follow the vehicle at three levels; one "Event rules" tab (server and dashboard)
 
 Asked for: review the Configuration page against the leading fleet products, make the events apply to the vehicle rather than the

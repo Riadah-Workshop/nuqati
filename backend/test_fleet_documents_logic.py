@@ -90,3 +90,41 @@ def test_cleaning_is_for_a_driver_with_a_vehicle_once_a_day_and_photos_go_after_
     assert "allow(user, *MANAGER_ROLES)" in delete and "scope(user, row['company_id'])" in delete and "audit(db, 'cleaning.delete'" in delete
     photo = CLEAN[CLEAN.index("def fleet_cleaning_photo("):CLEAN.index("@app.delete('/api/v1/fleet/cleaning/{cleaning_id}')")]
     assert "scope(user, row['company_id'])" in photo
+
+
+# ---- reminders to the driver (December 2026) ----------------------------------------------------------------------------------------
+
+def test_a_driver_is_reminded_on_set_days_and_weekly_once_expired():
+    assert [left for left in range(31, -22, -1) if r.reminder_due(left)] == [30, 14, 7, 3, 1, 0, -7, -14, -21]
+    assert r.reminder_due(None) is False, "a document without an expiry day is never reminded"
+
+
+def test_reminders_go_out_in_the_daytime_in_riyadh():
+    from datetime import datetime, timezone
+    assert r.reminder_hours(datetime(2026, 12, 7, 6, 0, tzinfo=timezone.utc)) is True       # 09:00 in Riyadh
+    assert r.reminder_hours(datetime(2026, 12, 7, 5, 59, tzinfo=timezone.utc)) is False     # 08:59
+    assert r.reminder_hours(datetime(2026, 12, 7, 17, 59, tzinfo=timezone.utc)) is True     # 20:59
+    assert r.reminder_hours(datetime(2026, 12, 7, 18, 0, tzinfo=timezone.utc)) is False     # 21:00
+
+
+def test_a_reminder_says_which_document_and_when_in_both_languages():
+    from datetime import date
+    day = date(2026, 12, 14)
+    assert r.reminder_line('licence', 7, day) == ('Driving licence: expires in 7 days (2026-12-14).', 'رخصة القيادة: ينتهي خلال 7 يوماً (2026-12-14).')
+    assert r.reminder_line('insurance', 0, day, 'ABC 1200')[0] == 'Vehicle insurance of ABC 1200: expires today.'
+    assert r.reminder_line('mvpi', 1, day)[0] == 'Periodic inspection (MVPI): expires tomorrow (2026-12-14).'
+    assert r.reminder_line('iqama', -7, day)[0] == 'Iqama / ID: expired on 2026-12-14.'
+    body = r.reminder_body([r.reminder_line('licence', 7, day), r.reminder_line('insurance', 0, day, 'ABC 1200')])
+    assert body.index('Driving licence') < body.index('My documents') < body.index('رخصة القيادة') < body.index('مستنداتي')
+    assert set(r.KIND_WORDS) == set(r.VEHICLE_KINDS) | set(r.DRIVER_KINDS)
+
+
+def test_the_reminder_job_is_once_a_day_for_each_driver_and_reaches_the_holder_of_the_vehicle():
+    job = DOCS.split("def send_document_reminders")[1]
+    assert "if not rules.reminder_hours(now):" in job
+    assert "driver_id = row['own_driver'] if row['own_driver'] is not None else row['holder']" in job, "a vehicle's document goes to whoever holds the vehicle"
+    assert "pg_advisory_xact_lock" in job and "link_kind = :k AND link_id = :d AND created_at >= :s" in job, "one message a day, even with several server processes"
+    assert "if driver_id not in reachable[company_id]:" in job, "only an active driver with an app account"
+    assert "notify_drivers(told)" in job
+    monitor = (APP / "connectivity_alerts.py").read_text(encoding="utf-8")
+    assert "send_document_reminders(session)" in monitor and "NUQATI_DOCUMENT_REMINDERS_FAILED" in monitor

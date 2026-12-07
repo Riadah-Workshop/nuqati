@@ -25,7 +25,7 @@ test('someone without a custom role is not limited; with one, each page follows 
 });
 
 test('a role is summed up and checked before it is sent', () => {
-  const p: Permissions = { ...blankPermissions(), vehicles: 'view', drivers: 'manage', documents: 'manage' };
+  const p: Permissions = { ...blankPermissions(), vehicles: 'view', drivers: 'manage', handover: 'manage' };
   assert.equal(summary(p, 'en'), '3 pages: 2 manage, 1 view');
   assert.equal(roleProblem('Night supervisor', p, 'en'), '');
   assert.match(roleProblem('  ', p, 'en'), /name/);

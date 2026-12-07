@@ -3,6 +3,7 @@ import { classOf, createBody, eligibleDrivers, formChanged, formFromVehicle, for
 import { MAX_MAKE_OTHER, MAX_MODEL_OTHER, OTHER, makesFor, modelsFor, withMake, withModel, yearOptions } from './vehicleCatalog';
 import { ArrowLeft, ArrowRight, BadgeCheck, CarFront, ClipboardList, Gauge, Save, UserRound, Wrench } from 'lucide-react';
 import ProfilePhoto from './ProfilePhoto';
+import SubjectDocuments from './SubjectDocuments';
 
 export type EditableVehicle = {
   id:number;
@@ -105,7 +106,7 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
       <div className="nq-ve-workspace">
         <aside className="nq-ve-aside" aria-label={t('Vehicle sections','أقسام المركبة')}>
           <div className="nq-ve-preview"><div className="nq-ve-car"><CarFront size={54} strokeWidth={1.45}/></div><strong>{shownPlate||'—'}</strong><small>{shownModel||'—'}</small><div className="nq-ve-preview-company">{companyName}</div></div>
-          <nav className="nq-ve-sections"><a href="#nq-vehicle-details"><ClipboardList size={17}/>{t('Asset details','تفاصيل المركبة')}</a><a href="#nq-vehicle-assignment"><UserRound size={17}/>{t('Driver assignment','تعيين السائق')}</a><a href="#nq-vehicle-odometer"><Gauge size={17}/>{t('Meter readings','قراءة العداد')}</a></nav>
+          <nav className="nq-ve-sections"><a href="#nq-vehicle-details"><ClipboardList size={17}/>{t('Asset details','تفاصيل المركبة')}</a><a href="#nq-vehicle-assignment"><UserRound size={17}/>{t('Driver assignment','تعيين السائق')}</a><a href="#nq-vehicle-documents"><ClipboardList size={17}/>{t('Documents','المستندات')}</a><a href="#nq-vehicle-odometer"><Gauge size={17}/>{t('Meter readings','قراءة العداد')}</a></nav>
           <div className="nq-ve-aside-tip"><Wrench size={18}/><p>{t('Maintenance, hardware and trip records remain on their existing pages.','تبقى الصيانة وأجهزة التتبع والرحلات في صفحاتها الحالية.')}</p></div>
         </aside>
         <div className="nq-ve-main">
@@ -130,6 +131,10 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
           </section>
           {photo&&<section id="nq-vehicle-photo" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><CarFront size={19}/></span><div><h3>{t('Vehicle photo','صورة المركبة')}</h3></div></div>
             <ProfilePhoto kind="vehicles" ownerId={vehicle?vehicle.id:null} api={photo.api} token={photo.token} lang={lang} canEdit={editable} subject={shownPlate} onPending={creating?setPendingPhoto:undefined}/>
+          </section>}
+          {photo&&<section id="nq-vehicle-documents" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><ClipboardList size={19}/></span><div><h3>{t('Documents','المستندات')}</h3><p>{t('Periodic inspection (MVPI), insurance and registration: a photo and the expiry date. They stay with the vehicle when its driver changes.','الفحص الدوري والتأمين والاستمارة: صورة وتاريخ الانتهاء. تبقى مع المركبة عند تغيير سائقها.')}</p></div></div>
+            {vehicle?<SubjectDocuments subject="vehicle" subjectId={vehicle.id} companyId={vehicle.company_id} api={photo.api} token={photo.token} lang={lang} canEdit name={vehicle.plate_number}/>
+              :<div className="nq-ve-info">{t('Save the vehicle first, then open it to add its documents.','احفظ المركبة أولاً ثم افتحها لإضافة مستنداتها.')}</div>}
           </section>}
           <section id="nq-vehicle-odometer" className="nq-ve-section"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><Gauge size={19}/></span><div><h3>{t('Meter readings','قراءة العداد')}</h3><p>{words.meterSub}</p></div></div>
             <div className="nq-ve-fields"><label>{words.odometerLabel}<input type="number" step="0.1" min="0" value={form.odometer} onChange={e=>set('odometer',e.target.value)} disabled={!editable||(!creating&&!canCorrectOdometer)} placeholder={creating?'85000':t('Not recorded','غير مسجّل')}/></label><div className="nq-ve-info"><Gauge size={17}/>{creating?words.odometerNote:canCorrectOdometer?t('Changing this value creates a dated correction in odometer history.','تغيير هذا الرقم يسجل تصحيحاً مؤرخاً في سجل العداد.'):t('Only the Super Admin may correct the odometer. Record normal readings on the Odometer page.','تصحيح العداد للمدير العام فقط. يمكن تسجيل القراءات العادية من صفحة العداد.')}</div>
