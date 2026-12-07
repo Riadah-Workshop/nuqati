@@ -152,7 +152,7 @@ async function addingWithoutVehicle() {
   setValue(box('Mobile number'), '+966 55 000 1122');
   setValue(box('ID / Iqama number'), '9988776655');
   setValue(box('Site / Branch'), 'Dammam');
-  setValue(box('Private temporary password'), 'twelve chars!');
+  setValue(box('Private temporary password'), 'twelve chars 12');
   const before = calls.created.length;
   submit();
   await waitFor(() => calls.created.length === before + 1);
@@ -166,7 +166,7 @@ async function addingAPassenger() {
   setValue(box('Mobile number'), '+966 55 111 2233');
   setValue(box('ID / Iqama number'), '5566778899');
   setValue(box('Site / Branch'), 'Riyadh');
-  setValue(box('Private temporary password'), 'twelve chars!');
+  setValue(box('Private temporary password'), 'twelve chars 12');
   setValue(box('Assign available vehicle'), '5');
   check('add a passenger: the account type starts as driver', box('Account type').value === 'driver');
   setValue(box('Account type'), 'passenger');
@@ -185,7 +185,7 @@ async function addingForAnIndividual() {
   setValue(box('Full name'), 'Khaled Person');
   setValue(box('Mobile number'), '+966500000001');
   setValue(box('ID / Iqama number'), '1000000001');
-  setValue(box('Private temporary password'), 'twelve chars!');
+  setValue(box('Private temporary password'), 'twelve chars 12');
   const before = calls.created.length;
   submit();
   await waitFor(() => calls.created.length === before + 1);
@@ -257,7 +257,7 @@ async function addingWithAPhoto() {
   // a second driver without a picture: nothing is handed up
   await show({ k: 'add-photo-none', driver: null, details: null, photo: { api: 'https://nuqati.test', token: 't' } });
   setValue(box('Full name'), 'Sami Nasser'); setValue(box('Mobile number'), '0507778899'); setValue(box('ID / Iqama number'), '2345678902');
-  setValue(box('Site / Branch'), 'Jeddah'); setValue(box('Private temporary password'), 'a-long-private-two');
+  setValue(box('Site / Branch'), 'Jeddah'); setValue(box('Private temporary password'), 'a-long-private-2');
   submit();
   await waitFor(() => calls.created.length === before + 2);
   check('photo (add): without a picture none is handed up', calls.photos[before + 1] === null, String(calls.photos[before + 1]));
