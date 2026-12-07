@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import bindparam, delete, select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
@@ -15,6 +15,7 @@ from ..auth import allow, current_user, scope, limited, tenant, chosen_company
 from ..db import get_db
 from ..models import AppSetting, Company, CompanyClassThresholds, CompanyDrivingSettings, User, Vehicle
 from ..speed_limits import SpeedLimits
+from .. import event_rules_logic as rules
 
 VEHICLE_CLASSES = ('LV', 'HV')  # light vehicle, heavy vehicle
 
@@ -65,22 +66,70 @@ def event_values(db,cid,vehicle_class=None):
     row=_class_rows(db,cid).get(vehicle_class) if vehicle_class in VEHICLE_CLASSES else None
     return _values_of(row) if row is not None else company_event_values(db,cid)
 
+# One vehicle with the rules that can apply to it: its own exception and the rule of its group (at most two rows).
+ONE_VEHICLE_SQL = text('''SELECT v.vehicle_class, o.group_id, o.vehicle_id, o.speeding_kmh, o.harsh_accel_ms2, o.harsh_brake_ms2,
+        o.aggressive_accel_ms2, o.aggressive_brake_ms2, o.enabled FROM vehicles v
+    LEFT JOIN event_rule_overrides o ON o.company_id = v.company_id AND (o.vehicle_id = v.id OR (o.group_id IS NOT NULL AND o.group_id = v.group_id))
+    WHERE v.id = :v AND v.company_id = :c''')
+MANY_VEHICLES_SQL = text('''SELECT v.id, v.vehicle_class, o.group_id, o.vehicle_id, o.speeding_kmh, o.harsh_accel_ms2, o.harsh_brake_ms2,
+        o.aggressive_accel_ms2, o.aggressive_brake_ms2, o.enabled FROM vehicles v
+    LEFT JOIN event_rule_overrides o ON o.company_id = v.company_id AND (o.vehicle_id = v.id OR (o.group_id IS NOT NULL AND o.group_id = v.group_id))
+    WHERE v.company_id = :c AND v.id IN :ids''').bindparams(bindparam('ids', expanding=True))
+
+def _rule_values(row):
+    return EventValues(row['speeding_kmh'],row['harsh_accel_ms2'],row['harsh_brake_ms2'],row['aggressive_accel_ms2'],row['aggressive_brake_ms2'],own=True)
+
+def _applied(rows,class_rows):
+    """(values or None, source, the rule's own switches or None) for one vehicle from its joined rows (app/event_rules_logic.py)."""
+    vehicle_rule=next((r for r in rows if r['vehicle_id'] is not None),None)
+    group_rule=next((r for r in rows if r['group_id'] is not None),None)
+    cls=rows[0]['vehicle_class'] if rows else None
+    rule,source=rules.pick(vehicle_rule,group_rule,class_rows.get(cls))
+    if source=='class':return _values_of(rule),source,None
+    if rule is None:return None,source,None
+    return _rule_values(rule),source,rules.clean_enabled(rule['enabled'])
+
+def vehicle_rule(db,cid,vehicle_id):
+    """(values, source, own switches) that judge one vehicle: its own exception, else its group's rule, else its class, else the
+    company. Asked more than once in a request (values, then switches), so the answer is kept on the session for the request."""
+    if vehicle_id is None:return company_event_values(db,cid),'company',None
+    kept=db.info.setdefault('nuqati_vehicle_rule',{})
+    key=(cid,vehicle_id)
+    if key not in kept:
+        rows=db.execute(ONE_VEHICLE_SQL,{'v':vehicle_id,'c':cid}).mappings().all()
+        values,source,enabled=_applied(rows,_class_rows(db,cid))
+        kept[key]=(values or company_event_values(db,cid),source,enabled)
+    return kept[key]
+
+def forget_vehicle_rules(db):
+    """After a rule, a group or a membership changed in this request."""
+    db.info.pop('nuqati_vehicle_rule',None)
+
 def event_values_for_vehicle(db,cid,vehicle_id):
-    """Values for the vehicle of a trip. A company without LV/HV values costs one small query and no vehicle lookup."""
-    rows=_class_rows(db,cid)
-    if not rows or vehicle_id is None:return company_event_values(db,cid)
-    cls=db.scalar(select(Vehicle.vehicle_class).where(Vehicle.id==vehicle_id,Vehicle.company_id==cid))
-    return _values_of(rows[cls]) if cls in rows else company_event_values(db,cid)
+    """Values for the vehicle of a trip (see vehicle_rule)."""
+    return vehicle_rule(db,cid,vehicle_id)[0]
+
+def event_policy_for_vehicle(db,cid,vehicle_id):
+    """The company's event switches with the switches of the vehicle's own rule (or its group's) laid over them."""
+    policy=event_policy(db,cid)
+    own=vehicle_rule(db,cid,vehicle_id)[2]
+    return {**policy,'enabled':rules.merge_enabled(policy['enabled'],own)} if own else policy
 
 def speed_limits_for_trips(db,cid,trips):
     """The speeding limit of every trip in `trips` (one lookup for the whole list), for scoring and reports."""
     base=thresholds(db,cid).speeding_kmh
-    rows=_class_rows(db,cid)
     trips=list(trips or [])
-    if not rows or not trips:return SpeedLimits(base)
-    classes=dict(db.execute(select(Vehicle.id,Vehicle.vehicle_class).where(Vehicle.id.in_({t.vehicle_id for t in trips}))).all())
-    return SpeedLimits(base,{t.id:rows[classes[t.vehicle_id]].speeding_kmh for t in trips
-                             if classes.get(t.vehicle_id) in rows})
+    vehicle_ids=sorted({t.vehicle_id for t in trips if t.vehicle_id is not None})
+    if not vehicle_ids:return SpeedLimits(base)
+    class_rows=_class_rows(db,cid)
+    by_vehicle={}
+    for row in db.execute(MANY_VEHICLES_SQL,{'c':cid,'ids':vehicle_ids}).mappings().all():
+        by_vehicle.setdefault(row['id'],[]).append(row)
+    limits={}
+    for vehicle_id,rows in by_vehicle.items():
+        values,_source,_enabled=_applied(rows,class_rows)
+        if values is not None:limits[vehicle_id]=values.speeding_kmh
+    return SpeedLimits(base,{t.id:limits[t.vehicle_id] for t in trips if t.vehicle_id in limits})
 
 def class_values_view(db,cid):
     """What the settings screen shows: the values in use for each class and whether the class has values of its own."""

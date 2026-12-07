@@ -18,7 +18,7 @@ from ..models import Driver, DriverLocation, DrivingEvent, OdometerReading, Trip
 from ..rate_limits import limit
 from .. import geofence_visits, harsh_events, passenger_trips, trip_distance
 from .driving_policy import event_condition_view, gps_compare
-from .fleet_settings import event_policy, event_values_for_vehicle, speed_limits_for_trips
+from .fleet_settings import event_policy, event_policy_for_vehicle, event_values_for_vehicle, speed_limits_for_trips
 from .geofence_zones import _zone_contains as zone_contains, phase4_candidates, phase4_settings, phase4_zones
 from .scoring import calculate_safety_score, flexible_rag_policy, score_policy
 from .shared import own_driver, own_driving_driver
@@ -274,8 +274,8 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
     if counted.new_anchor:
         db.flush()
         trip.distance_anchor_id=row.id
-    # the values of the class (LV light / HV heavy) of this trip's vehicle, or the company-wide ones
-    cfg=event_values_for_vehicle(db,d.company_id,trip.vehicle_id); policy=event_policy(db,d.company_id); kinds=[]
+    # the rule of this trip's vehicle: its own exception, else its group's, else its class (LV light / HV heavy), else the company's
+    cfg=event_values_for_vehicle(db,d.company_id,trip.vehicle_id); policy=event_policy_for_vehicle(db,d.company_id,trip.vehicle_id); kinds=[]
     if policy['enabled']['speeding'] and data.speed_kmh>cfg.speeding_kmh:
         severe_speed=cfg.speeding_kmh+score_policy(db,d.company_id)['excessive_speed_margin_kmh']
         speed_kind='excessive_speeding' if data.speed_kmh>severe_speed and policy['enabled'].get('excessive_speeding',True) else 'speeding'

@@ -132,6 +132,10 @@ def purge_company_records(db: Session, company_id: int):
     # custom roles (features/access_roles.py): users let go of theirs first, then the roles go
     db.execute(text('UPDATE users SET custom_role_id = NULL WHERE company_id = :c'),{'c':company_id})
     db.execute(text('DELETE FROM company_roles WHERE company_id = :c'),{'c':company_id})
+    # event rules at three levels (features/event_rules.py): the rules first, then vehicles let go of their group, then the groups
+    db.execute(text('DELETE FROM event_rule_overrides WHERE company_id = :c'),{'c':company_id})
+    db.execute(text('UPDATE vehicles SET group_id = NULL WHERE company_id = :c'),{'c':company_id})
+    db.execute(text('DELETE FROM vehicle_groups WHERE company_id = :c'),{'c':company_id})
     db.execute(text('DELETE FROM vehicle_cleaning WHERE company_id = :c'),{'c':company_id})
     db.execute(text('DELETE FROM fleet_documents WHERE company_id = :c'),{'c':company_id})
     db.execute(text('DELETE FROM sos_alerts WHERE company_id = :c'),{'c':company_id})
