@@ -5,6 +5,28 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: driver challenges with a live leaderboard, badges and the cleanest vehicle of the month (server and dashboard)
+
+Asked for: Driver Recognition like the leading products. Step 3 of 3, part 1 (part 2 is the driver app).
+
+- **Challenges:** a manager sets a contest: a name, a rule, the first and last day (at most 92 days), the reward in words and a
+  least distance. Rules: best safety score, fewest speeding events, smoothest driving, cleanest vehicle.
+- **Live leaderboard** on the Driver Recognition page, above the monthly award. Equal drivers share the place; a driver under
+  the least distance is listed with that reason, not ranked.
+- **Closing:** after the last day the manager closes the challenge. The result is then fixed, and all drivers can be told in one
+  message; a winner who hid his name is not named.
+- **Cleanest vehicle of the month:** the drivers with the most days with a cleaning photo (at least 8), shown on the page. It is
+  an award of its own; cleaning stays out of the safety score. It has no certificate.
+- **For the driver app (shown after the next app update):** a driver's badges (monthly medals, most improved, challenges won,
+  kilometres since the last driving event at 1,000 / 5,000 / 10,000 / 25,000, a vehicle cleaned on 20 of the last 30 days), and
+  for each challenge the top three, his own place and how many take part. Never the whole list.
+- The monthly award, certificates and "most improved" are unchanged.
+- Database: revision 0025 adds `recognition_challenges` and `recognition_challenge_results`. Nothing existing changes.
+- **Not done:** badges and challenge results have no certificate; a challenge is for the whole company, not for a site or group;
+  the driver app does not show any of this until its own update.
+- Tests: `backend/test_recognition_challenges_logic.py`, `backend/test_recognition_challenges_postgres.py` (real database, in
+  CI), `web/tests/recognitionChallenges.test.ts`.
+
 ### Added: geofence types, the longest visit, a report for each zone, and import from Excel (server and dashboard)
 
 Asked for: the Geofence Location page like the leading products. Step 2 of 3 (next: Driver Recognition).

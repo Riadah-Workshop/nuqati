@@ -38,6 +38,7 @@ import ServiceReminders from './ServiceReminders';
 import WorkshopTickets from './WorkshopTickets';
 import OverviewInsights from './OverviewInsights';
 import GeofenceImport from './GeofenceImport';
+import RecognitionChallenges from './RecognitionChallenges';
 import { ZONE_KINDS, filterZones, kindColour, kindCounts, kindIcon, kindText, limitProblem, limitText, zoneColour, zoneKind, zoneKindText } from './geofenceZonesUi';
 import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs } from './eventRulesUi';
 import { ROLE_PAGES, can, viewOnly, type Permissions } from './accessUi';
@@ -1412,6 +1413,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
       {tab==='change-log'&&canSeeChanges&&<ChangeLog key={activeCompanyId} request={request} lang={lang}/>}
       {tab==='billing'&&canSeeBilling&&<Billing request={request} lang={lang} role={me.role} onChanged={()=>setBillingTick(t=>t+1)}/>}
       {tab==='messages'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Messages key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId}/>}
+      {/* December 2026: challenges with a live leaderboard and the cleanest vehicle, above the monthly award */}
+      {tab==='recognition'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<RecognitionChallenges key={'ch'+activeCompanyId} lang={lang} companyId={activeCompanyId} load={request}/>}
       {tab==='recognition'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Recognition key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId} companyName={companies.find(c=>String(c.id)===activeCompanyId)?.name||''}/>}
       {tab==='handover'&&<div className="nq-ho-views" role="group" aria-label={lang==='en'?'Vehicle Handover views':'عروض استلام وتسليم المركبات'}>
         <button type="button" className={handoverView==='handover'?'is-active':''} aria-pressed={handoverView==='handover'} onClick={()=>setHandoverView('handover')}>{lang==='en'?'Handover & condition':'الاستلام والتسليم والحالة'}</button>

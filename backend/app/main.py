@@ -60,6 +60,7 @@ from .features import connection_alerts  # noqa: F401  (unreachable-driver alert
 from .features import security_audit_log  # noqa: F401  (read access to the security audit trail)
 from .features import announcements  # noqa: F401  (manager messages to drivers and the driver inbox)
 from .features import recognition  # noqa: F401  (monthly driver recognition: ranking, awards, honour roll)
+from .features import recognition_challenges  # noqa: F401  (challenges, live leaderboard, badges, cleanest vehicle)
 from .features import service_records  # noqa: F401  (battery and tyre invoices with warranty, vehicle service history)
 from .features import photos  # noqa: F401  (the photo of a driver and of a vehicle, added from the dashboard)
 from .features import billing  # noqa: F401  (subscriptions: the switch, the trial, the price per vehicle, invoices)
