@@ -1975,7 +1975,7 @@ class NuqatiBottomBar extends StatelessWidget {
 }
 // ---- Passenger mode (December 2026) --------------------------------------------------------------------------------------------
 // A driver who rides in someone else's car presses "Passenger": that trip is uploaded like any trip but marked as a passenger trip
-// (no score, no odometer; a manager sees it on its own page and can change it). Pressing again goes back to "Driver".
+// (no score, no odometer; a manager sees it on its own page and can change it). For a trip it is one-way: see nuqatiPassengerLocked.
 // The button can be pressed before the trip starts (it then holds for the next trip only), during the trip, and up to 30 seconds
 // after it ended. The rule is here, with no database, so it is tested on its own (test/driving_board_test.dart).
 
@@ -2031,6 +2031,11 @@ class NuqatiPassengerView {
   final String scope;
 }
 
+/// Passenger mode is one-way for a trip (December 2026): once it is on for the trip that is running, or for the one that just
+/// ended, the button cannot turn it off; it goes back to off by itself for the next trip. A press made while waiting, before any
+/// trip, can still be taken back: there is no trip yet to protect.
+bool nuqatiPassengerLocked(NuqatiPassengerView view) => view.passenger && view.scope != 'next';
+
 /// The Passenger button. Light orange "Passenger Mode OFF" while driving; pressed, it turns strong orange and says "Passenger Mode ON".
 class NuqatiPassengerButton extends StatelessWidget {
   const NuqatiPassengerButton({super.key, required this.view, required this.language, required this.onPressed, this.busy = false});
@@ -2052,7 +2057,7 @@ class NuqatiPassengerButton extends StatelessWidget {
     final String note = on
         ? (view.scope == 'next'
             ? _t('Passenger for the next trip. Tap to drive.', 'راكب في الرحلة القادمة. اضغط للقيادة.', 'اگلے سفر میں مسافر۔ ڈرائیونگ کے لیے دبائیں۔')
-            : _t('Passenger trip: not counted. Tap if you are driving.', 'رحلة راكب: لا تُحتسب. اضغط إن كنت السائق.', 'مسافر کا سفر: شمار نہیں ہوگا۔ اگر آپ ڈرائیور ہیں تو دبائیں۔'))
+            : _t('Passenger trip: not counted. It stays on until the trip is done.', 'رحلة راكب: لا تُحتسب. يبقى مفعّلاً حتى تنتهي الرحلة.', 'مسافر کا سفر: شمار نہیں ہوگا۔ سفر ختم ہونے تک آن رہے گا۔'))
         : (view.scope == 'next'
             ? _t('Not driving the next trip? Tap here.', 'لن تقود الرحلة القادمة؟ اضغط هنا.', 'اگلا سفر آپ نہیں چلا رہے؟ یہاں دبائیں۔')
             : _t('Not driving this trip? Tap here.', 'لست سائق هذه الرحلة؟ اضغط هنا.', 'یہ سفر آپ نہیں چلا رہے؟ یہاں دبائیں۔'));

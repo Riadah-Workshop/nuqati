@@ -5,6 +5,19 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: Passenger Mode is one-way for a trip (driver app and server)
+
+Asked for: one press; no way back to driving during the trip; off again by itself for the next trip; a message when he tries.
+
+- **On stays on.** Once Passenger Mode is on for the trip that is running (or the one that just ended), pressing the button shows
+  "You cannot turn Passenger Mode off until this trip is done" and changes nothing.
+- **It resets by itself.** The next trip starts with Passenger Mode OFF, as before.
+- **Turning it on is asked once** during a trip ("Turn on Passenger Mode? ... You cannot turn it off until the trip is done").
+- **Before any trip** (waiting), a press can still be taken back: there is no trip yet.
+- **Server:** the driver's app can no longer turn a passenger trip back into a driving trip, on any route. A manager still can,
+  from Passenger Trips.
+- Tests: `backend/test_passenger_trips.py`, `backend/test_driver_passenger_button_contract.py`, `driver_app/test/driving_board_test.dart`.
+
 ### Changed: passenger button and workshop help (driver app)
 
 Asked for, three notes:

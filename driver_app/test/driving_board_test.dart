@@ -266,6 +266,15 @@ void main() {
     expect(pressed, 0);
   });
 
+  test('passenger button: on is locked for the running trip and the one that just ended, not while waiting for a trip', () {
+    expect(nuqatiPassengerLocked(const NuqatiPassengerView(passenger: true, scope: 'trip')), isTrue);
+    expect(nuqatiPassengerLocked(const NuqatiPassengerView(passenger: true, scope: 'ended')), isTrue);
+    expect(nuqatiPassengerLocked(const NuqatiPassengerView(passenger: true, scope: 'next')), isFalse, reason: 'no trip yet: a wrong press can be taken back');
+    for (final scope in ['trip', 'ended', 'next']) {
+      expect(nuqatiPassengerLocked(NuqatiPassengerView(passenger: false, scope: scope)), isFalse, reason: 'off can always be turned on: $scope');
+    }
+  });
+
   // ---- Passenger accounts: the passenger home's pieces (December 2026) ----
 
   test('passenger account: the bus code is read from the sticker or from typing, and nothing else is a code', () {
