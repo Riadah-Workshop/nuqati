@@ -5,6 +5,29 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: Workshop Requests becomes a ticket desk (server and dashboard)
+
+Asked for: develop the Workshop Requests page the way the leading products do it (a ticketing system), keeping every feature.
+
+- **Every request is a ticket** with a priority (Critical, High, Medium, Low), someone it is assigned to, a due day and a cost.
+  A driver's towing request starts High, the others Medium. The due day comes from the priority (same day, 1, 3 or 7 days) and
+  can be changed. A ticket still open after its due day is **Overdue**.
+- **Counters on top:** Open, New, In progress, Awaiting parts, At workshop, Overdue, Resolved; pressing one narrows the list.
+- **The list** shows open tickets first, the highest priority first, with age and due day. The seven states, the date range and
+  the search stay.
+- **Opening a ticket** shows its fields, the place the driver shared, and a **timeline**: the opening, every change and every
+  note, with who and when. Notes are for the team; "Advice / resolution" is what the driver reads.
+- **A manager can open a ticket** for a vehicle. It belongs to the vehicle's driver, who sees it in his app.
+- **From a service reminder:** a due reminder has a "Ticket" button; one open ticket per reminder.
+- **The driver is told** in the app (a message with a notification) each time the state of his request changes.
+- Workshop phone numbers are unchanged: one list, set by the Super Admin.
+- Database revision 0024 (nine new columns on `workshop_assistance_requests`, new table `workshop_ticket_events`). Requests that
+  exist become Medium tickets with no due day; nothing else about them changes.
+- **Not done:** the assignee is a name you type (not a user account with its own inbox); no photos on a ticket; no parts or
+  labour lines; the app shows the state and the note of a request as before, not the timeline.
+- Tests: `backend/test_workshop_tickets_logic.py`, `backend/test_workshop_tickets_postgres.py` (real database, in CI),
+  `web/tests/workshopTickets.test.ts`.
+
 ### Changed: Maintenance Alerts becomes service reminders, with service programs (server and dashboard)
 
 Asked for: develop the Maintenance Alerts page the way the leading fleet products do it, keep every feature, and let the company

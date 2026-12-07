@@ -84,6 +84,14 @@ export default function ServiceReminders({lang,companyId,vehicles,load}:Props){
     loader.current(`/api/v1/service-programs/${program.id}/apply`,{method:'POST'}).then(reply=>{const r=reply as {vehicles:number;added:number;changed:number};setReload(k=>k+1);
       setMessage(en?`Applied to ${r.vehicles} vehicles: ${r.added} reminders added, ${r.changed} updated.`:`طُبّق على ${r.vehicles} مركبة: أضيف ${r.added} تذكيراً وحُدّث ${r.changed}.`);}).catch(e=>setMessage(String(e))).finally(()=>setBusy(false));
   };
+  // A reminder that is due goes to the workshop as a ticket (Workshop Requests): once while that ticket is open.
+  const openTicket = (item:Reminder)=>{
+    if(!window.confirm(en?`Open a workshop ticket for ${serviceText(item,lang)} of ${item.plate}?`:`فتح تذكرة ورشة لخدمة ${serviceText(item,lang)} للمركبة ${item.plate}؟`))return;
+    setBusy(true);setMessage('');
+    loader.current('/api/v1/workshop/assistance/requests',{method:'POST',body:JSON.stringify({vehicle_id:item.vehicle_id,category:'mechanic',reminder_id:item.id,priority:item.status==='OVERDUE'?'high':'medium',
+      title:`${en?'Service due':'خدمة مستحقة'}: ${serviceText(item,lang)}`,description:`${everyText(item,lang)} · ${leftText(item,lang)}`})})
+      .then(reply=>setMessage(en?`Ticket #${(reply as {id:number}).id} opened in Workshop Requests.`:`فُتحت التذكرة رقم ${(reply as {id:number}).id} في طلبات الورشة.`)).catch(e=>setMessage(String(e))).finally(()=>setBusy(false));
+  };
   const removeProgram = (program:Program)=>{
     if(!window.confirm(en?`Delete the program "${program.name}"? The reminders it made stay on each vehicle.`:`حذف البرنامج «${program.name}»؟ تبقى التذكيرات التي أنشأها على كل مركبة.`))return;
     void run(()=>loader.current(`/api/v1/service-programs/${program.id}`,{method:'DELETE'}),en?'Program deleted.':'تم حذف البرنامج.');
@@ -156,6 +164,7 @@ export default function ServiceReminders({lang,companyId,vehicles,load}:Props){
             <td>{item.expected_on||'—'}{item.forecast_on&&item.expected_on===item.forecast_on&&<small>{en?'forecast from daily km':'تقدير من المسافة اليومية'}</small>}</td>
             <td><span className={`nq-sr-state is-${item.status.toLowerCase()}`}>{stateText(item.status,lang)}</span></td>
             {can&&<td className="nq-sr-row-actions"><button type="button" className="refresh" onClick={()=>{setDone({item,km:text(item.odometer_km),on:data.today});setDraft(null);setMessage('');}}>{en?'Done':'تمت'}</button>
+              {(item.status==='OVERDUE'||item.status==='DUE_SOON')&&<button type="button" className="refresh" disabled={busy} onClick={()=>openTicket(item)}>{en?'Ticket':'تذكرة'}</button>}
               <button type="button" className="refresh" onClick={()=>editReminder(item)}>{en?'Edit':'تعديل'}</button>
               {item.service_type!=='TYRES'&&<button type="button" className="refresh nq-sr-danger" onClick={()=>removeReminder(item)}>{en?'Delete':'حذف'}</button>}</td>}
           </tr>)}
