@@ -555,3 +555,28 @@
 .nq-ch-clean ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px}
 .nq-ch-clean li small{color:#9fb4c2;margin-inline-start:8px}
 @media (max-width:820px){.nq-ch-body{grid-template-columns:1fr}}
+/* Errors the apps report, for support (December 2026) */
+.nq-ae{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+.nq-ae-head h3{margin:0 0 4px}
+.nq-ae-count{display:inline-block;min-width:24px;padding:1px 8px;border-radius:999px;background:#a8362e;color:#fff;font-size:12px;text-align:center}
+.nq-ae-help{margin:0;font-size:12.5px;color:#9fb4c2;line-height:1.55;max-width:90ch}
+.nq-ae-problem{margin:0;font-size:13px;color:#f6d98a}
+.nq-ae-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.nq-ae-filters label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9fb4c2}
+.nq-ae-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.nq-ae-list li{border:1px solid #2e4150;border-radius:12px;background:#101c27;overflow:hidden}
+.nq-ae-list li.is-resolved{opacity:.72}
+.nq-ae-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;width:100%;padding:11px 13px;background:none;border:0;color:inherit;text-align:start;cursor:pointer;font:inherit}
+.nq-ae-row code{font-size:12.5px;color:#a5d84c;font-weight:700}
+.nq-ae-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.nq-ae-main strong,.nq-ae-main small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.nq-ae-main small,.nq-ae-meta small{color:#9fb4c2;font-size:11.5px}
+.nq-ae-meta{display:flex;flex-direction:column;gap:2px;align-items:flex-end;font-size:12.5px;white-space:nowrap}
+.nq-ae-detail{display:flex;flex-direction:column;gap:10px;padding:0 13px 13px}
+.nq-ae-detail dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:12.5px}
+.nq-ae-detail dt{color:#9fb4c2}
+.nq-ae-detail dd{margin:0}
+.nq-ae-detail pre{margin:0;padding:10px;border-radius:10px;background:#0a141d;border:1px solid #1d2b37;font-size:11.5px;line-height:1.5;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;text-align:left}
+.nq-ae-resolve{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.nq-ae-resolve label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9fb4c2;flex:1 1 240px}
+@media (max-width:760px){.nq-ae-row{grid-template-columns:1fr 1fr}.nq-ae-main{grid-column:1 / -1}}

@@ -17,6 +17,7 @@ KINDS = ('customer', 'depot', 'workshop', 'fuel', 'restricted', 'other', 'custom
 MAX_ZONES = 300
 MAX_IMPORT_ROWS = 300
 MAX_IMPORT_BYTES = 1_000_000
+MAX_IMPORT_UNPACKED_BYTES = 20_000_000   # an .xlsx is a zip; one that unpacks to more than this is refused unread
 VISIT_MINUTES = (5, 43200)  # five minutes to thirty days
 
 # Column titles a sheet may use, lower case; the first row of the sheet is matched against these.

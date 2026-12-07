@@ -19,6 +19,7 @@ from ..passenger_trips import REAL_TRIP
 from ..rate_limits import limit
 from .fleet_settings import speed_limits_for_trips
 from .scoring import calculate_safety_score, flexible_rag_policy, score_policy
+from ..export_safety import safe_cell, safe_row
 
 def _monthly_fleet_data(db, cid, year, month, driver_id=None):
     start=datetime(year,month,1,tzinfo=timezone.utc)
@@ -84,14 +85,14 @@ def monthly_fleet_export(year:int,month:int,format:Literal['pdf','csv','xlsx'],k
         rows=[[d['driver_name'],d['violations']['speeding'],d['violations']['excessive_speeding'],d['violations']['harsh_braking'],d['violations']['harsh_acceleration'],d['violations']['harsh_cornering'],d['total_violations']] for d in data['drivers']]
     filename=f"nuqati-{kind}-{data['company_id']}-{data['month_label']}.{format}"
     if format=='csv':
-        f=StringIO();w=csv.writer(f);w.writerow(cols);w.writerows(rows)
+        f=StringIO();w=csv.writer(f);w.writerow(cols);w.writerows(safe_row(row) for row in rows)
         payload=('\ufeff'+f.getvalue()).encode('utf-8-sig')
         mime='text/csv; charset=utf-8'
     elif format=='xlsx':
         from openpyxl import Workbook
         from openpyxl.styles import Font, PatternFill
         wb=Workbook();ws=wb.active;ws.title=kind.capitalize();ws.append(cols)
-        for row in rows:ws.append([v if v is not None else '' for v in row])
+        for row in rows:ws.append([safe_cell(v) if v is not None else '' for v in row])
         for cell in ws[1]:cell.font=Font(bold=True,color='FFFFFF');cell.fill=PatternFill('solid',fgColor='17324D')
         ws.freeze_panes='A2';ws.auto_filter.ref=ws.dimensions
         for col in ws.columns:
