@@ -5,6 +5,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the tours take people around, and cover what was added (dashboard and driver app)
+
+Asked for: update the tour of the dashboard and of the apps for the many features added; in the app, take the person around
+instead of showing everything in one place.
+
+- **Driver app:** each step now opens the page it talks about: Home, the pull-down for the vehicle and messages, Driving,
+  Settings, and back to Home. The card sits at the bottom so the page is seen above it, and says where you are ("Driving · 6/9").
+  New steps: the buttons on Home (Passenger Mode, workshop help, cleaning photos) and My documents. Skip or Done returns to Home.
+- **Passenger accounts** get their own short tour of the passenger home (SOS circle, bus check-in, my bus and attendance);
+  before, they had none.
+- **Dashboard:** the tour opens each page as it explains it (Vehicles, Drivers, Live Tracking, Vehicle Handover, Messages,
+  Geofences, Event rules, Maintenance Alerts, Workshop Requests, Reports, Roles & Access), puts the spotlight on that page's menu
+  button, and dims the page less so it can be seen. It only opens pages the person has, and returns to the page he was on.
+- 21 steps for a Super Admin (fewer for other roles), covering: documents in the forms, passengers, speed colours, cleaning
+  photos, document reminders, SOS and attendance, event rules at three levels, service reminders and programs, workshop tickets,
+  custom roles, and the 8-character driver password.
+- **Shown once more:** because the tours were rewritten, each person sees the new one once (dashboard and app), then only on
+  request (account menu > Tour; Settings > App tour).
+- Tests: `backend/test_web_tour_contract.py`, `backend/test_driver_app_tour_contract.py`, `driver_app/test/driving_board_test.dart`.
+
 ### Changed: Workshop Requests becomes a ticket desk (server and dashboard)
 
 Asked for: develop the Workshop Requests page the way the leading products do it (a ticketing system), keeping every feature.

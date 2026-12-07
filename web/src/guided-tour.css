@@ -28,3 +28,5 @@
 .nq-tour-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .nq-tour-nav{display:inline-flex;gap:8px}
 @media (prefers-reduced-motion:reduce){.nq-tour-hole,.nq-tour-quiet,.nq-tour-icon,.nq-tour-secondary,.nq-tour-primary{transition:none}}
+/* a step that opened a page: a lighter shade, so the page it talks about is seen behind the card (December 2026) */
+.nq-tour-hole.is-page{box-shadow:0 0 0 9999px rgba(4,11,18,.42),0 0 0 2px #b9eb61,0 0 24px 4px #b9eb6140}

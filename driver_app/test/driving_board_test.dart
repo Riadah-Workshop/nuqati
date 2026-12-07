@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuqati_driver/nuqati_adaptive.dart';
+import 'package:nuqati_driver/nuqati_tour.dart';
 
 const navy = Color(0xff0b1c30);
 
@@ -671,6 +672,88 @@ void main() {
     for (final language in ['en', 'ar', 'ur']) {
       await show(items, language: language, width: 320);
       expect(tester.takeException(), isNull, reason: '$language at 320 wide');
+    }
+  });
+
+  // ---- December 2026: the app tour takes the driver around ----
+
+  test('the tour visits Home, the pull-down, Driving and Settings, and ends on Home; every step has three languages', () {
+    final pages = nuqatiTourSteps.map((step) => step.page).toList();
+    expect(pages.first, NuqatiTourPage.home);
+    expect(pages.last, NuqatiTourPage.home);
+    expect(pages.toSet(), NuqatiTourPage.values.toSet(), reason: 'it goes to every page');
+    for (final step in [...nuqatiTourSteps, ...nuqatiPassengerTourSteps]) {
+      expect(step.title.length, 3);
+      expect(step.body.length, 3);
+      expect(step.title.every((text) => text.trim().isNotEmpty) && step.body.every((text) => text.trim().isNotEmpty), isTrue);
+    }
+    expect(nuqatiPassengerTourSteps.every((step) => step.page == NuqatiTourPage.home), isTrue, reason: 'a passenger has one page');
+    for (final page in NuqatiTourPage.values) {
+      expect(nuqatiTourPageName(page).length, 3);
+    }
+  });
+
+  testWidgets('each step tells the app which page to open; skipping or finishing brings the driver back to Home', (tester) async {
+    final visited = <NuqatiTourPage>[];
+    Future<void> open({bool passenger = false, String language = 'en', double width = 390}) async {
+      tester.view.physicalSize = Size(width, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      visited.clear();
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => Center(
+          child: ElevatedButton(onPressed: () => nuqatiShowTour(context, language, onPage: visited.add, passenger: passenger), child: const Text('tour')))))));
+      await tester.tap(find.text('tour'));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.text('Welcome to Nuqati'), findsOneWidget);
+    expect(find.text('Home · 1/${nuqatiTourSteps.length}'), findsOneWidget);
+    for (var i = 1; i < nuqatiTourSteps.length; i++) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('That is the tour'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(visited, [...nuqatiTourSteps.map((step) => step.page), NuqatiTourPage.home]);
+    expect(find.text('That is the tour'), findsNothing);
+
+    // Back goes to the page of the step before; Skip ends on Home
+    await open();
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Driving · 6/${nuqatiTourSteps.length}'), findsOneWidget);
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(visited.last, NuqatiTourPage.shortcuts);
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(visited.last, NuqatiTourPage.home);
+
+    // a passenger's tour stays on the one page
+    await open(passenger: true);
+    expect(find.text('A short tour of your passenger page.'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('The SOS circle'), findsOneWidget);
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(visited.toSet(), {NuqatiTourPage.home});
+
+    // every step fits a small phone in each language
+    for (final language in ['en', 'ar', 'ur']) {
+      await open(language: language, width: 320);
+      for (var i = 1; i < nuqatiTourSteps.length; i++) {
+        expect(tester.takeException(), isNull, reason: '$language step $i at 320 wide');
+        await tester.tap(find.byType(FilledButton));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull, reason: '$language last step at 320 wide');
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
     }
   });
 }

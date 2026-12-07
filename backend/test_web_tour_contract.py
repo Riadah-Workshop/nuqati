@@ -72,3 +72,32 @@ def test_the_tour_is_remembered_per_user_and_can_be_replayed():
     assert "{id:'tour',label:lang==='en'?'Tour':'جولة',icon:<Compass size={16}/>,onSelect:()=>setTourOpen(true)}" in APP
     assert "data-tour=\"account\"" in APP
     assert "<GuidedTour" in APP
+
+
+def test_the_tour_takes_people_around_the_dashboard():
+    # December 2026: a step can name a page of the side menu; the dashboard opens it while the step is shown
+    pages = re.findall(r"page:\s*\"([a-z-]+)\"", STEPS)
+    assert len(pages) >= 10 and len(set(pages)) >= 9, pages
+    for page in set(pages):
+        assert f"{{id:'{page}'," in APP, f"the tour opens {page}, which is not a page of the side menu"
+    tour = (SRC / "GuidedTour.tsx").read_text(encoding="utf-8")
+    assert "pageOpener.current?.(step.page);" in tour and "window.setTimeout(measure, 380)" in tour, "the spotlight is measured again once the page is open"
+    assert "document.querySelector<HTMLElement>(`[data-nav=\"${step.page}\"]`)" in tour, "the spotlight is on the menu button of the page that was opened"
+    assert "onPage={tourOpenPage}" in APP and "data-nav={n.id}" in APP
+    opener = APP.split("function tourOpenPage(page:string){")[1].split("function closeTour()")[0]
+    assert "if(document.querySelector(`[data-nav=\"${page}\"]`))setTab(page as typeof tab);" in opener, "only a page this person has in the menu is opened"
+    close = APP.split("function closeTour(){")[1].split("\n")[0]
+    assert "setTab(tourStartTab.current as typeof tab)" in close, "when the tour ends the person is back where he was"
+
+
+def test_the_rewritten_tour_is_shown_once_more():
+    tour = (SRC / "GuidedTour.tsx").read_text(encoding="utf-8")
+    assert "`nuqati.tour.v2.${userId}`" in tour and "nuqati.tour.v1." not in tour
+
+
+def test_the_tour_covers_what_was_added():
+    ids = [step_id for step_id, _ in BLOCKS]
+    for step_id in ("vehicles", "drivers", "tracking", "handover", "messages", "event-rules", "maintenance", "service-reminders", "workshop", "roles"):
+        assert step_id in ids, step_id
+    for phrase in ("documents", "Passengers", "Vehicle cleaning", "three levels", "Service programs", "ticket", "None, View or Manage", "8 or more characters"):
+        assert phrase in STEPS, phrase

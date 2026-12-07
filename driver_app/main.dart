@@ -2959,6 +2959,7 @@ Future<void> checkTrackingRequirements() async {
    phone=(profile['phone']??'').toString();logoData=(profile['logoData']??'').toString();
    status=offline?'Offline session restored. Trips are saved locally until connection returns.':'Session restored';});
   await loadAccountKind();
+  if(isPassenger)unawaited(showTourIfNew());   // a passenger's own short tour of the passenger home (nuqati_tour.dart)
   if(isPassenger){startInboxPolling();return;}   // a passenger: messages and the passenger home, none of a driver's duties
   if(!offline)await reconcileBackendTripStateAtLogin();
   unawaited(syncDrivingPolicy());
@@ -3069,6 +3070,7 @@ Future<void> checkTrackingRequirements() async {
   final signedInIqama=iqama.text.trim(),signedInPassword=password.text;
   await _secureStore.write(key:'nuqati_last_iqama',value:signedInIqama);
   unawaited(offerBiometric(signedInIqama,signedInPassword).then((_)=>showTourIfNew()));
+  if(isPassenger)unawaited(showTourIfNew());   // a passenger's own short tour of the passenger home (nuqati_tour.dart)
   if(isPassenger){startInboxPolling();return;}   // a passenger: messages and the passenger home, none of a driver's duties
   await reconcileBackendTripStateAtLogin();
   unawaited(syncDrivingPolicy());policyTimer?.cancel();policyTimer=Timer.periodic(const Duration(seconds:60),(_){syncDrivingPolicy();});startInboxPolling();startLivePositionRequestPolling();if(!privacyMode){await restoreActiveTrip();await ensureAutomaticMonitoring();}unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());await requestTrackingConsentIfNeeded();if(mounted)unawaited(refreshVehicleCare());
@@ -3579,11 +3581,17 @@ Future<void> checkTrackingRequirements() async {
   }catch(e){await nuqatiLog('BIOMETRIC_OFFER_FAILED',e);}
  }
  // The app tour (nuqati_tour.dart): once per driver on this phone, never over the lock screen; replayed from Settings.
+ /// The tour takes the driver around: each step names its page and the app opens it behind the tour's card (nuqati_tour.dart).
+ /// A passenger account has one page, so there is nowhere to go.
+ void tourGoTo(NuqatiTourPage page){
+  if(!mounted||token.isEmpty||isPassenger)return;
+  setState((){tab=page==NuqatiTourPage.driving?1:page==NuqatiTourPage.settings?2:0;shortcutsOpen=page==NuqatiTourPage.shortcuts;});
+ }
  Future<void> showTourIfNew() async {
   try{
    final owner=await recordingOwner();
-   if(owner==null||!mounted||token.isEmpty||isPassenger)return;
-   await nuqatiShowTourOnce(context,nuqatiSecureStorage,owner['driver_id']!,language);
+   if(owner==null||!mounted||token.isEmpty)return;
+   await nuqatiShowTourOnce(context,nuqatiSecureStorage,owner['driver_id']!,language,onPage:tourGoTo,passenger:isPassenger);
   }catch(e){await nuqatiLog('TOUR_FAILED',e);}
  }
  Future<void> signInWithBiometric() async {
@@ -4432,7 +4440,7 @@ Future<void> checkTrackingRequirements() async {
     hairline,
     NuqatiActionTile(icon:Icons.verified_user_outlined,title:tr('Check tracking permissions','فحص صلاحيات التتبع'),onTap:checkTrackingRequirements),
     hairline,
-    NuqatiActionTile(icon:Icons.tour_outlined,title:say('App tour','جولة في التطبيق','ایپ کا تعارف'),onTap:()=>unawaited(nuqatiShowTour(context,language))),
+    NuqatiActionTile(icon:Icons.tour_outlined,title:say('App tour','جولة في التطبيق','ایپ کا تعارف'),onTap:()=>unawaited(nuqatiShowTour(context,language,onPage:tourGoTo,passenger:isPassenger))),
     hairline,
     NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:say('My documents','مستنداتي','میری دستاویزات'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
     hairline,
