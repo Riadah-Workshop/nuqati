@@ -117,3 +117,18 @@ def test_the_comparison_limit_is_the_same_on_the_page_and_in_the_dialog():
 def test_the_browser_check_runs_in_ci():
     assert "node scripts/check-trip-dialog.mjs" in WORKFLOW
     assert (ROOT / "web" / "scripts" / "check-trip-dialog.mjs").exists() and (ROOT / "web" / "scripts" / "trip-dialog-harness.jsx").exists()
+
+
+def test_the_trip_route_is_coloured_by_speed_with_the_bands_of_the_live_map():
+    """December 2026, asked for: the trip window of Historical Tracking shows speed colours like Live Tracking and Passenger Trips."""
+    assert "import { SPEED_BANDS, speedRuns } from './speedBands';" in MAP
+    assert "runs:speedRuns(route.points.filter(" in MAP
+    assert "for(const run of data.runs||[])L.polyline(run.path,{color:run.color,weight:5,opacity:.95,interactive:false}).addTo(map);" in MAP
+    assert "L.polyline(coords,{color:'#2563eb',weight:5,opacity:.8})" not in MAP, "the single blue line is gone"
+    assert "L.polyline(coords,{color:'#fff',weight:8,opacity:.9,interactive:false}).addTo(map);" in MAP, "a white casing keeps the colours readable on any map"
+    # playback: what was driven is a halo under the colours, so they stay visible while it plays
+    assert "map.createPane('driven').style.zIndex='350';" in MAP and "{pane:'driven',color:'#a5d84c',weight:13," in MAP
+    assert '<div class="bands"' in MAP, "the legend"
+    assert "body.has-route .bands{display:flex}" in MAP
+    bands = (SRC / "speedBands.ts").read_text(encoding="utf-8")
+    assert "import " not in bands, "plain Node runs its tests"
