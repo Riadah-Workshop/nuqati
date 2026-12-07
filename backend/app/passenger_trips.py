@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 
 from .audit import audit
 from .models import DriverLocation, OdometerReading, Trip, Vehicle
-from .passenger_rules import DRIVER_WINDOW, QUIET_FOR, STALE_AFTER, _utc, driver_may_change, is_stale, odometer_change, stale_end_time  # noqa: F401
+from .passenger_rules import DRIVER_WINDOW, QUIET_FOR, STALE_AFTER, _utc, driver_may_change, driver_may_set, is_stale, odometer_change, stale_end_time  # noqa: F401
 
 # A trip that counts as driving. Use it in every read that scores, reports or shows a vehicle.
 REAL_TRIP = Trip.is_passenger.is_(False)

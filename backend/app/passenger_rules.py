@@ -34,6 +34,14 @@ def driver_may_change(trip, now=None) -> bool:
     return ended is not None and (now or datetime.now(timezone.utc)) - ended <= DRIVER_WINDOW
 
 
+def driver_may_set(trip, wanted, now=None) -> bool:
+    """Passenger mode is one-way for the driver (December 2026): his app may turn it on while it may change the trip at all, and
+    may never turn it off again. A trip marked by mistake is put right by a manager."""
+    if not driver_may_change(trip, now):
+        return False
+    return not (bool(getattr(trip, 'is_passenger', False)) and not wanted)
+
+
 def stale_end_time(started_at, device_ended_at=None, last_point_at=None, next_trip_started_at=None):
     """When a trip the system ends is taken to have ended."""
     started = _utc(started_at)

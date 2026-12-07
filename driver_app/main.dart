@@ -3829,7 +3829,26 @@ Future<void> checkTrackingRequirements() async {
  // trip it is told at once as well (the dashboard then shows it without waiting for the trip to finish).
  Future<void> togglePassenger() async {
   if(passengerBusy)return;
+  // One-way for a trip: on stays on until the trip is done, then it is off again for the next trip.
+  if(nuqatiPassengerLocked(passengerView)){
+   await nuqatiLog('PASSENGER_OFF_REFUSED scope=${passengerView.scope}');
+   await showNotice(icon:Icons.airline_seat_recline_normal,
+    title:say('Passenger Mode is ON','وضع الراكب مفعّل','مسافر موڈ آن ہے'),
+    message:say('You cannot turn Passenger Mode off until this trip is done. It goes back to OFF by itself for your next trip. If this trip is yours as the driver, ask your manager to change it.',
+     'لا يمكنك إيقاف وضع الراكب حتى تنتهي هذه الرحلة. يعود إلى الإيقاف تلقائياً في رحلتك القادمة. إن كنت أنت سائق هذه الرحلة فاطلب من مديرك تغييرها.',
+     'جب تک یہ سفر ختم نہ ہو آپ مسافر موڈ بند نہیں کر سکتے۔ اگلے سفر کے لیے یہ خود بخود بند ہو جائے گا۔ اگر اس سفر کے ڈرائیور آپ ہیں تو اپنے مینیجر سے تبدیلی کا کہیں۔'));
+   return;
+  }
   final wanted=!passengerView.passenger;
+  // Turning it on for a trip cannot be taken back, so it is asked once.
+  if(wanted&&passengerView.scope!='next'){
+   final sure=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+    title:Text(say('Turn on Passenger Mode?','تفعيل وضع الراكب؟','مسافر موڈ آن کریں؟')),
+    content:Text(say('This trip will not count for your score. You cannot turn it off until the trip is done.','لن تُحتسب هذه الرحلة في نقاطك. لا يمكنك إيقافه حتى تنتهي الرحلة.','یہ سفر آپ کے اسکور میں شمار نہیں ہوگا۔ سفر ختم ہونے تک آپ اسے بند نہیں کر سکتے۔')),
+    actions:[TextButton(key:const Key('passenger-confirm-no'),onPressed:()=>Navigator.pop(ctx,false),child:Text(say('Cancel','إلغاء','منسوخ'))),
+     ElevatedButton(key:const Key('passenger-confirm-yes'),onPressed:()=>Navigator.pop(ctx,true),child:Text(say('Turn on','تفعيل','آن کریں')))]));
+   if(sure!=true||!mounted)return;
+  }
   setState((){passengerBusy=true;});
   try{
    final db=await openTrackingDatabase();

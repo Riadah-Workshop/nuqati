@@ -87,7 +87,7 @@ def test_the_two_lists_are_never_mixed():
 def test_the_app_sends_the_mark_with_start_and_finish_and_older_apps_send_nothing():
     assert TRIPS.count("    passenger: bool | None = None\n") == 2
     assert "as_passenger=bool(payload and payload.passenger)" in TRIPS
-    assert "if wanted is not None: passenger_trips.set_passenger(db,trip,wanted,'driver')" in TRIPS
+    assert "if wanted is not None and passenger_trips.driver_may_set(trip,wanted): passenger_trips.set_passenger(db,trip,wanted,'driver')" in TRIPS
 
 
 def test_the_driver_cannot_overrule_a_manager_and_the_manager_change_is_audited():
@@ -104,3 +104,20 @@ def test_the_background_monitor_ends_stale_trips():
     monitor = (APP / "connectivity_alerts.py").read_text(encoding="utf-8")
     assert "close_stale_trips(session)" in monitor and "if rounds % 10 == 1:" in monitor
     assert "trip.last_upload_at=now" in TRIPS
+
+
+def test_passenger_mode_is_one_way_for_the_driver():
+    """December 2026: the driver's app turns it on and never off; a manager puts a mistake right."""
+    running = SimpleNamespace(status='active', ended_at=None, is_passenger=False)
+    assert p.driver_may_set(running, True) and p.driver_may_set(running, False)
+    marked = SimpleNamespace(status='active', ended_at=None, is_passenger=True)
+    assert p.driver_may_set(marked, True), 'saying it again changes nothing and is not refused'
+    assert not p.driver_may_set(marked, False), 'on stays on'
+    just_ended = SimpleNamespace(status='completed', ended_at=h(1), is_passenger=True)
+    assert not p.driver_may_set(just_ended, False, now=h(1) + timedelta(minutes=1))
+    late = SimpleNamespace(status='completed', ended_at=h(1), is_passenger=False)
+    assert not p.driver_may_set(late, True, now=h(1) + timedelta(minutes=11)), 'after the window nothing is taken from the app'
+    routes = (Path(__file__).resolve().parent / 'app' / 'features' / 'trips.py').read_text(encoding='utf-8')
+    assert routes.count('passenger_trips.driver_may_set(') == 4, 'start retry, finish (both paths) and the button route'
+    assert "Passenger mode stays on until this trip is done; a manager can change it" in routes
+    assert "passenger_trips.set_passenger(db,trip,payload.passenger,'manager')" in routes, 'the manager can still change it either way'

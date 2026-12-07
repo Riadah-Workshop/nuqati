@@ -69,3 +69,16 @@ def test_dart_tests_cover_the_rule_and_the_button():
     for name in ("passenger: a press before the trip holds for that trip, and only for one trip", "passenger: a press during the trip, or up to 30 seconds after it ended, applies; later it does not",
                  "passenger: a press that was never followed by a trip is forgotten after two hours", "passenger button fits:"):
         assert name in TESTS, name
+
+
+def test_passenger_mode_cannot_be_turned_off_during_a_trip_and_turning_it_on_is_asked_once():
+    """December 2026, asked for: one press; no way back to driving until the trip is done; a message says so."""
+    assert "bool nuqatiPassengerLocked(NuqatiPassengerView view) => view.passenger && view.scope != 'next';" in ADAPTIVE
+    toggle = MAIN[MAIN.index(" Future<void> togglePassenger() async {"):MAIN.index(" Widget passengerButton()=>")]
+    locked = toggle.index("if(nuqatiPassengerLocked(passengerView)){")
+    assert locked < toggle.index("final wanted=!passengerView.passenger;"), "the lock is looked at before anything is changed"
+    refusal = toggle[locked:toggle.index("final wanted=!passengerView.passenger;")]
+    assert "You cannot turn Passenger Mode off until this trip is done." in refusal and "return;" in refusal
+    assert "nuqatiPassengerPressed(" not in refusal and "nuqatiHttpPost(" not in refusal, "nothing is written or sent"
+    assert "if(wanted&&passengerView.scope!='next'){" in toggle and "if(sure!=true||!mounted)return;" in toggle
+    assert toggle.index("if(sure!=true||!mounted)return;") < toggle.index("nuqatiPassengerPressed(db,wanted)")

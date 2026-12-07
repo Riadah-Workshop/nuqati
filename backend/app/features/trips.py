@@ -142,7 +142,7 @@ def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(ge
             if existing.driver_id!=d.id or existing.company_id!=d.company_id or existing.vehicle_id!=payload.recorded_vehicle_id:
                 raise HTTPException(403,'Recorded trip identity does not match original trip')
             trip_number=trip_number_for(db,existing)
-            if payload.passenger is not None and passenger_trips.driver_may_change(existing):
+            if payload.passenger is not None and passenger_trips.driver_may_set(existing,payload.passenger):
                 passenger_trips.set_passenger(db,existing,payload.passenger,'driver')
             db.commit()
             return {'trip_id':existing.id,'trip_number':trip_number,'started_at':existing.started_at.isoformat(),'resumed':True,'passenger':existing.is_passenger}
@@ -586,10 +586,10 @@ def finish_mobile_trip(trip_id:int,payload:OfflineTripFinish | None=None,db:Sess
     wanted=payload.passenger if payload else None
     if trip.status=='completed':
         # already finished (a retry, or the system ended it): the app's passenger mark is still taken for a short while
-        if wanted is not None and passenger_trips.driver_may_change(trip) and passenger_trips.set_passenger(db,trip,wanted,'driver'): db.commit()
+        if wanted is not None and passenger_trips.driver_may_set(trip,wanted) and passenger_trips.set_passenger(db,trip,wanted,'driver'): db.commit()
         return {'trip_id':trip.id,'status':'completed','distance_km':trip.distance_km,'passenger':trip.is_passenger}
     if trip.status!='active': raise HTTPException(409,'Trip cannot be completed')
-    if wanted is not None: passenger_trips.set_passenger(db,trip,wanted,'driver')   # still active: nothing was added to the odometer yet
+    if wanted is not None and passenger_trips.driver_may_set(trip,wanted): passenger_trips.set_passenger(db,trip,wanted,'driver')   # still active: nothing was added to the odometer yet
     # Lock the vehicle to serialize mileage updates from overlapping trip completions.
     vehicle=db.scalar(select(Vehicle).where(Vehicle.id==trip.vehicle_id).with_for_update())
     if not vehicle: raise HTTPException(404,'Vehicle not found')
@@ -617,6 +617,8 @@ def mark_mobile_trip_passenger(trip_id:int,payload:PassengerMark,db:Session=Depe
     check_pass_covers(user,trip.started_at)
     if not passenger_trips.driver_may_change(trip): raise HTTPException(409,'This trip can now only be changed by a manager')
     if trip.passenger_set_by=='manager': raise HTTPException(409,'A manager has decided this trip')
+    # one-way for the driver: once a trip is a passenger trip his app cannot make it a driving trip again
+    if not passenger_trips.driver_may_set(trip,payload.passenger): raise HTTPException(409,'Passenger mode stays on until this trip is done; a manager can change it')
     passenger_trips.set_passenger(db,trip,payload.passenger,'driver')
     db.commit()
     return {'trip_id':trip.id,'passenger':trip.is_passenger,'status':trip.status}
