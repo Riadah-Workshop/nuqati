@@ -329,6 +329,34 @@ def edit_driver(driver_id:int,payload:DriverEdit,db:Session=Depends(get_db),user
     db.refresh(row)
     return row
 
+class DriverKindIn(BaseModel):
+    kind: str
+
+@app.put('/api/v1/drivers/{driver_id}/kind')
+def set_driver_kind(driver_id:int,payload:DriverKindIn,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    """The manager's switch between driver and passenger (app/rider_rules.py). A person made a passenger stays one until a manager
+    makes him a driver here; a driver made a passenger loses his vehicle link in the same save, by the rules of every unlinking."""
+    allow(user,'super_admin','company_admin','fleet_manager')
+    row=db.get(Driver,driver_id)
+    if not row:raise HTTPException(404,'Driver not found')
+    scope(user,row.company_id)
+    from ..rider_rules import clean_kind
+    kind=clean_kind(payload.kind)
+    if not kind:raise HTTPException(422,'Choose driver or passenger')
+    before=row.kind
+    if kind!=before:
+        if kind=='passenger':
+            if db.scalar(select(Trip.id).where(Trip.driver_id==driver_id,Trip.status=='active').limit(1)):raise HTTPException(409,'Finish the active trip before changing this driver to a passenger')
+            if db.scalar(select(Vehicle.id).where(Vehicle.assigned_driver_id==driver_id).limit(1)) is not None:
+                from ..vehicle_handover import enforce_managed_link
+                enforce_managed_link(db,driver_id=driver_id,vehicle_id=None)
+                for v in db.scalars(select(Vehicle).where(Vehicle.assigned_driver_id==driver_id)):v.assigned_driver_id=None
+        row.kind=kind
+        audit(db,'driver.kind_change',actor=user,target_type='driver',target_id=driver_id,company_id=row.company_id,detail={'kind_from':before,'kind_to':kind})
+        try:db.commit()
+        except IntegrityError:db.rollback();raise HTTPException(409,'Update conflicts with another record')
+    return {'driver_id':driver_id,'kind':kind,'changed':kind!=before}
+
 @app.delete('/api/v1/drivers/{driver_id}')
 def delete_driver(driver_id:int,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin');row=db.get(Driver,driver_id)

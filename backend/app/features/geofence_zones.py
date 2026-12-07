@@ -132,6 +132,27 @@ def add_phase4_zone(data:GeoZoneIn,company_id:int|None=None,db:Session=Depends(g
     audit(db,'geofence.zone_add',actor=user,target_type='geofence',target_id=zone['id'],company_id=cid,detail={'name':data.name})
     db.commit();return zone
 
+@app.put('/api/v1/fleet/phase4/zones/{zone_id}')
+def update_phase4_zone(zone_id:str,data:GeoZoneIn,company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    """Change a geofence in place: name, shape, place, size, mode, speed limit, vehicles. It keeps its id, so the crossings and visits
+    already recorded stay with it; from now on the new boundary is the one that counts."""
+    allow(user,'super_admin','company_admin')
+    cid=_company_for_policy(db,user,company_id)
+    if data.vehicle_ids is not None:
+        selected=set(data.vehicle_ids)
+        if len(selected)!=len(data.vehicle_ids) or not selected or db.query(Vehicle.id).filter(Vehicle.company_id==cid,Vehicle.id.in_(selected)).count()!=len(selected):
+            raise HTTPException(422,'Select valid company vehicles, or use all vehicles')
+    zones=phase4_zones(db,cid)
+    index=next((i for i,z in enumerate(zones) if z['id']==zone_id),None)
+    if index is None:raise HTTPException(404,'Geofence not found')
+    before=zones[index]
+    zones[index]={'id':zone_id,**data.model_dump()}
+    db.get(AppSetting,f'phase4_zones:{cid}').value=json.dumps(zones)
+    audit(db,'geofence.zone_update',actor=user,target_type='geofence',target_id=zone_id,company_id=cid,
+          detail={'name':data.name,'was':before.get('name'),'shape':data.shape,'moved':(before.get('latitude'),before.get('longitude'))!=(data.latitude,data.longitude) or before.get('polygon_points')!=data.polygon_points})
+    db.commit()
+    return zones[index]
+
 @app.put('/api/v1/fleet/phase4/zones/{zone_id}/vehicles')
 def update_phase4_zone_vehicles(zone_id:str,data:ZoneVehiclesIn,company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin')

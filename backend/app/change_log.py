@@ -33,6 +33,11 @@ def remember_actor(db, user, request=None) -> None:
     if request is not None and _UPLOADS.match(getattr(getattr(request, 'url', None), 'path', '') or ''):
         return
     actor = (str(int(user.id)), actor_label(user))
+    by = getattr(user, 'impersonator', None)
+    if by is not None and getattr(by, 'id', None) is not None:
+        # a Super Admin signed in as this user: the change is his, and the label says for whom
+        from .impersonation import label
+        actor = (str(int(by.id)), label(actor_label(by), actor_label(user)))
     db.info[ACTOR_KEY] = actor
     # Finding out who is signed in has already opened this request's first transaction, so `after_begin` below will not run for it:
     # state the account for that transaction now. Later transactions of the request are covered by `after_begin`.

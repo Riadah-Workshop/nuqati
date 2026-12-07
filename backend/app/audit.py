@@ -43,6 +43,14 @@ def audit(db, action, *, actor=None, outcome='ok', target_type=None, target_id=N
           request=None, detail=None, actor_email=None):
     """Add one audit row to the caller's transaction. Never raises."""
     try:
+        by = getattr(actor, 'impersonator', None)
+        if by is not None:
+            # a Super Admin signed in as this user (app/impersonation.py): the row is his, and says as whom
+            detail = {**(detail if isinstance(detail, dict) else ({} if detail is None else {'detail': detail})),
+                      'as_user_id': getattr(actor, 'id', None), 'as_user': getattr(actor, 'full_name', None)}
+            if company_id is None:
+                company_id = getattr(actor, 'company_id', None)
+            actor, actor_email = by, None
         params = {
             'uid': getattr(actor, 'id', None),
             'email': (actor_email or getattr(actor, 'email', None) or None),
