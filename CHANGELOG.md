@@ -5,6 +5,24 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: edit a geofence; sign in as a user (Super Admin); managers switch driver and passenger (server and dashboard)
+
+Asked for: change a zone after it is made; let the admin work inside a user's account to check a problem or help him add drivers or
+geofences, without taking his username and password; and a passenger stays a passenger until his manager makes him a driver.
+
+- **Edit a geofence.** Open a zone, "Edit zone": its values load into the form (name, shape, radius, mode, speed limit); click the
+  map to move it; "Save changes". The zone keeps its id, so crossings already recorded stay with it, and its vehicles are kept.
+- **Sign in as this user** (Users & Access, Super Admin only). A reason must be written. For 30 minutes the dashboard is that user's
+  dashboard, with an amber strip on every page and "Return to my account". Rules:
+  - only a company's dashboard account: never another Super Admin, never a driver's phone login, never a deactivated account;
+  - everything done is recorded under the Super Admin's own name, marked "as <user>" (security audit and Change Log), and the start
+    and the end are recorded in the user's company;
+  - the user's password, e-mail, two-step sign-in, sign-out and other users' accounts cannot be changed in it;
+  - it cannot be renewed, and it ends at once when the Super Admin signs out.
+- **Driver or passenger.** Company admins and fleet managers now have "Make passenger" / "Make driver" in the drivers list (before,
+  only the Super Admin could change the type). Making a driver a passenger unlinks his vehicle by the usual rules.
+- Tests: `backend/test_impersonation.py`, `backend/test_zone_edit_and_kind_switch_contract.py`.
+
 ### Added: the passenger's home in the app (driver app, iPhone and Android)
 
 Asked for: when a passenger signs in he sees none of the driver's details; a big panic circle; what leading passenger apps offer.

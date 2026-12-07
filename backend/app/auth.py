@@ -48,6 +48,16 @@ def encode_token(user: User, *, refresh: bool=False, session_id: str | None=None
     body = base64.urlsafe_b64encode(data).rstrip(b'=').decode()
     sig = hmac.new(secret(),body.encode(),hashlib.sha256).hexdigest()
     return body+'.'+sig
+def encode_impersonation(actor: User, target: User) -> str:
+    """An access token for `target`, issued to the Super Admin `actor` (app/impersonation.py): 30 minutes, never renewed, and it
+    names the Super Admin and his sign-in version so that it ends when he signs out."""
+    from .impersonation import LIFETIME_SECONDS
+    claims={'sub':target.id,'exp':int(time.time())+LIFETIME_SECONDS,'ver':int(getattr(target,'auth_version',0)),'typ':'access',
+            'imp':actor.id,'iver':int(getattr(actor,'auth_version',0))}
+    data = json.dumps(claims, separators=(',',':')).encode()
+    body = base64.urlsafe_b64encode(data).rstrip(b'=').decode()
+    return body+'.'+hmac.new(secret(),body.encode(),hashlib.sha256).hexdigest()
+
 def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security), db:Session=Depends(get_db), request: Request = None) -> User:
     if creds is None: raise HTTPException(401, 'Login required', headers={'WWW-Authenticate':'Bearer'})
     try:
@@ -61,6 +71,15 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security),
         if user.role=='driver':
             locked=db.get(DriverDeviceSession,user.id)
             if not locked or not payload.get('sid') or not hmac.compare_digest(str(payload['sid']),locked.session_id): raise ValueError()
+        if payload.get('imp') is not None:
+            # A Super Admin signed in as this user (app/impersonation.py). Checked on every request; what is the user's own to
+            # change is refused; and what is done is recorded under the Super Admin's name (audit.audit, change_log.remember_actor).
+            from . import impersonation
+            actor=db.get(User,int(payload['imp']))
+            if not impersonation.session_stands(actor,user,payload.get('iver')): raise ValueError()
+            if request is not None and impersonation.blocked(request.method,request.url.path):
+                raise HTTPException(403,'Not available while signed in as another user: this is for the user to do himself')
+            user.impersonator=actor
         user.acting_company=acting_company(request,user)
         remember_actor(db,user,request)  # the change log records this account for what the request changes
         return user

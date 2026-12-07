@@ -51,8 +51,11 @@ class UserIn(BaseModel):
     company_id: int | None = None
 
 def user_view(u):
+    by=getattr(u,'impersonator',None)
     return {'id':u.id,'email':u.email,'full_name':u.full_name,'role':u.role,'company_id':u.company_id,'is_active':u.is_active,
-            'is_root':bool(getattr(u,'is_root',False))}
+            'is_root':bool(getattr(u,'is_root',False)),
+            # set while a Super Admin is signed in as this user (app/impersonation.py): the dashboard shows it on every page
+            'impersonated_by':{'id':by.id,'full_name':by.full_name} if by is not None else None}
 
 @app.post('/api/v1/auth/login')
 def login(payload:LoginIn, request:Request, response:Response, db:Session=Depends(get_db)):

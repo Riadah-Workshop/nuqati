@@ -242,3 +242,10 @@
   body.nq-print-sticker .nq-att-sticker,body.nq-print-sticker .nq-att-sticker *{visibility:visible}
   body.nq-print-sticker .nq-att-sticker{position:fixed;left:10mm;top:10mm;border:1px solid #000}
 }
+/* Signed in as another user (Super Admin), zone editing (December 2026) */
+.nq-as-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:14px;border-radius:12px;background:#78350f;border:1px solid #fbbf24;color:#fff;position:sticky;top:8px;z-index:30}
+.nq-as-banner strong{font-size:15px}
+.nq-as-banner span{font-size:13px;color:#fde68a;flex:1 1 240px}
+.nq-reference-layout.nq-shell .nq-as-banner button{min-height:34px;padding:0 14px;border-radius:999px;border:0;background:#fbbf24;color:#451a03;font-weight:800;cursor:pointer}
+.nq-reference-layout .nuqati-geo-form.is-editing{outline:2px solid #fbbf24;outline-offset:4px;border-radius:12px}
+.nq-zone-edit-note{margin:4px 0 10px;font-size:13px;color:#fde68a;max-width:80ch}
