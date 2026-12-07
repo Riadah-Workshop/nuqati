@@ -46,6 +46,10 @@ Asked for: the Overview page like the leading products. Step 1 of 3 (then Geofen
 - **Not done:** vehicles that stopped reporting are not in the strip; the score cannot be compared across sites or groups yet.
 - Tests: `backend/test_overview_insights_logic.py`, `backend/test_overview_insights_postgres.py` (real database, in CI),
   `web/tests/overviewInsights.test.ts`.
+### Fixed: the app tour's buttons stay in view (driver app)
+
+- With long text (a small phone, a large font) the whole tour card scrolled, and Next, Back and Skip could go below the edge.
+  Now only the text scrolls. Found by the tour's own widget test the first time CI ran it (#148 was merged before its checks ran).
 
 ### Changed: the tours take people around, and cover what was added (dashboard and driver app)
 
