@@ -29,6 +29,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:image_picker/image_picker.dart';
 
 // Native Android is the single GPS/event producer. Flutter imports its durable
 // records into the existing, acknowledged backend queue only while the UI runs.
@@ -2765,7 +2766,7 @@ Future<void> checkTrackingRequirements() async {
  @override void didChangeAppLifecycleState(AppLifecycleState state){
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);passengerTimer?.cancel();riderTimer?.cancel();kindTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);passengerTimer?.cancel();riderTimer?.cancel();kindTimer?.cancel();cleaningTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  // Tap on the GPS sign (iPhone and Android): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
  // orange means it has not, and this says what is missing.
  void showGpsExplanation(){
@@ -3608,7 +3609,7 @@ Future<void> checkTrackingRequirements() async {
  // Everything signing out removes from this phone: the sign-in, the owner binding, cached profile and policy. Trips recorded on
  // the phone are kept (they upload with the next sign-in, or with an upload pass).
  Future<void> clearLocalSession() async {
-  timer?.cancel();timer=null;inboxTimer?.cancel();inboxTimer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;positionSubscription?.cancel();positionSubscription=null;await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;try{await nuqatiNative.invokeMethod('stop');}catch(_){ }riderTimer?.cancel();riderTimer=null;kindTimer?.cancel();kindTimer=null;accountKind='driver';riderHome=const NuqatiRiderHome();riderLines=const <NuqatiRiderLine>[];sosState=NuqatiSosState.idle;riderMessage='';riderMessageBad=false;await _secureStore.delete(key:'nuqati_account_kind');await _secureStore.delete(key:'nuqati_privacy_disable_pending');await _secureStore.delete(key:'nuqati_driver_access_token');await _secureStore.delete(key:'nuqati_driver_refresh_token');await _secureStore.delete(key:'nuqati_remember_me');await _secureStore.delete(key:'nuqati_offline_profile');await _secureStore.delete(key:'nuqati_driver_company_id');await _secureStore.delete(key:'nuqati_driver_id');await _secureStore.delete(key:'nuqati_driver_vehicle_id');try{await nuqatiNative.invokeMethod('clearRecordingOwner');}catch(_){}await _secureStore.delete(key:'nuqati_driving_policy');try{await const MethodChannel('nuqati/native_tracking').invokeMethod('clearPolicy');}catch(_){ }await _secureStore.delete(key:'nuqati_vehicle_care_cache');setState((){token='';name='';plate='';company='';vehicleModel='';vehicleDoor='';vehicleYear='';logoData='';displayedOdometer=null;careReminders=[];inboxUnread=0;monthlyOdometerDue=false;report=null;status='Signed out';busy=false;});
+  timer?.cancel();timer=null;inboxTimer?.cancel();inboxTimer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;positionSubscription?.cancel();positionSubscription=null;await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;try{await nuqatiNative.invokeMethod('stop');}catch(_){ }riderTimer?.cancel();riderTimer=null;kindTimer?.cancel();kindTimer=null;cleaningTimer?.cancel();cleaningTimer=null;cleaningDone=false;cleaningPhotos=0;accountKind='driver';riderHome=const NuqatiRiderHome();riderLines=const <NuqatiRiderLine>[];sosState=NuqatiSosState.idle;riderMessage='';riderMessageBad=false;await _secureStore.delete(key:'nuqati_account_kind');await _secureStore.delete(key:'nuqati_privacy_disable_pending');await _secureStore.delete(key:'nuqati_driver_access_token');await _secureStore.delete(key:'nuqati_driver_refresh_token');await _secureStore.delete(key:'nuqati_remember_me');await _secureStore.delete(key:'nuqati_offline_profile');await _secureStore.delete(key:'nuqati_driver_company_id');await _secureStore.delete(key:'nuqati_driver_id');await _secureStore.delete(key:'nuqati_driver_vehicle_id');try{await nuqatiNative.invokeMethod('clearRecordingOwner');}catch(_){}await _secureStore.delete(key:'nuqati_driving_policy');try{await const MethodChannel('nuqati/native_tracking').invokeMethod('clearPolicy');}catch(_){ }await _secureStore.delete(key:'nuqati_vehicle_care_cache');setState((){token='';name='';plate='';company='';vehicleModel='';vehicleDoor='';vehicleYear='';logoData='';displayedOdometer=null;careReminders=[];inboxUnread=0;monthlyOdometerDue=false;report=null;status='Signed out';busy=false;});
  }
  // The server no longer accepts this phone's sign-in: an administrator signed the driver out from the dashboard, the sign-in
  // expired, or the account was reset or disabled. The app says so and returns to the sign-in screen, so the driver can sign
@@ -3698,6 +3699,8 @@ Future<void> checkTrackingRequirements() async {
   // It is on Home only (it was also at the top of the Driving page until December 2026).
   Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
   action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
+  // Daily cleaning photos: under the workshop button, the same shape, in blue (nuqati_adaptive.dart, NuqatiCleaningButton).
+  Padding(key:const Key('cleaning-button'),padding:const EdgeInsets.only(top:10),child:NuqatiCleaningButton(language:language,done:cleaningDone,photos:cleaningPhotos,busy:cleaningBusy,onPressed:()=>unawaited(startCleaning()))),
   SizedBox(height:NuqatiScreen.of(context).fit(14)),
   coachingCard(),
  ]);
@@ -3872,6 +3875,162 @@ Future<void> checkTrackingRequirements() async {
   }catch(e){await nuqatiLog('PASSENGER_PRESS_FAILED',e);}
   finally{if(mounted)setState((){passengerBusy=false;});}
  }
+ // ---- My documents and vehicle cleaning (December 2026) -----------------------------------------------------------------------
+ // Documents: the driver's licence and Iqama, and the inspection, insurance and registration of the vehicle he is linked to: a photo
+ // and an expiry day each (the server keeps a vehicle's documents with the vehicle). Cleaning: once a day, 1 to 4 photos taken with
+ // the camera at that moment (the gallery is never offered); the server removes the photos after 72 hours.
+ List<NuqatiDocItem> docsOwn=const <NuqatiDocItem>[]; List<NuqatiDocItem>? docsVehicle; String docsPlate='';
+ bool docsLoading=false; String docsBusy=''; String docsMessage=''; bool docsProblem=false;
+ final ValueNotifier<int> docsTick=ValueNotifier<int>(0);
+ bool cleaningDone=false; int cleaningPhotos=0; bool cleaningBusy=false; Timer? cleaningTimer;
+ void docsChanged(VoidCallback change){if(mounted){setState(change);}else{change();}docsTick.value++;}
+ String docsProblemText(Object e){
+  if(nuqatiIsNetworkFailure(e)||e is TimeoutException)return say('No internet connection. Try again.','لا يوجد اتصال بالإنترنت. حاول مرة أخرى.','انٹرنیٹ کنکشن نہیں۔ دوبارہ کوشش کریں۔');
+  if(e is NuqatiApiException)return e.detail;
+  return say('Something went wrong. Try again.','حدث خطأ. حاول مرة أخرى.','کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔');
+ }
+ Future<void> refreshDocuments() async {
+  if(token.isEmpty)return;
+  docsChanged((){docsLoading=true;});
+  try{
+   final data=await call('/api/v1/mobile/documents');
+   final vehicle=data['vehicle'] is Map?Map<String,dynamic>.from(data['vehicle'] as Map):null;
+   docsChanged((){docsOwn=NuqatiDocItem.listFromJson(data['driver']);docsVehicle=vehicle==null?null:NuqatiDocItem.listFromJson(vehicle['items']);docsPlate=(vehicle?['plate_number']??'').toString();docsLoading=false;});
+  }catch(e){docsChanged((){docsLoading=false;docsMessage=docsProblemText(e);docsProblem=true;});}
+ }
+ Future<void> openDocuments() async {
+  docsMessage='';docsProblem=false;
+  unawaited(refreshDocuments());
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ValueListenableBuilder<int>(valueListenable:docsTick,builder:(_,__,___)=>NuqatiDocumentsPage(
+   language:language,own:docsOwn,vehicle:docsVehicle,plate:docsPlate,loading:docsLoading,busyKind:docsBusy,message:docsMessage,messageIsProblem:docsProblem,
+   onPhoto:(item)=>unawaited(docPickPhoto(item)),onDate:(item)=>unawaited(docPickDate(item)),onView:(item)=>unawaited(docView(item)),onRefresh:refreshDocuments))));
+ }
+ Future<void> docSave(NuqatiDocItem item,Map<String,dynamic> body,String done) async {
+  docsChanged((){docsBusy=item.kind;docsMessage='';docsProblem=false;});
+  try{
+   await call('/api/v1/mobile/documents/${item.kind}',method:'PUT',body:body);
+   docsChanged((){docsMessage=done;docsProblem=false;});
+   await refreshDocuments();
+  }catch(e){docsChanged((){docsMessage=docsProblemText(e);docsProblem=true;});}
+  finally{docsChanged((){docsBusy='';});}
+ }
+ // A document may be photographed now or chosen from the phone's photos (a cleaning photo may not: see startCleaning).
+ Future<void> docPickPhoto(NuqatiDocItem item) async {
+  final source=await showModalBottomSheet<ImageSource>(context:context,backgroundColor:blue,builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
+   ListTile(leading:const Icon(Icons.photo_camera_outlined,color:lime),title:Text(say('Take a photo','التقاط صورة','تصویر لیں'),style:const TextStyle(color:Colors.white)),onTap:()=>Navigator.pop(ctx,ImageSource.camera)),
+   ListTile(leading:const Icon(Icons.photo_library_outlined,color:lime),title:Text(say('Choose from photos','اختيار من الصور','تصاویر میں سے منتخب کریں'),style:const TextStyle(color:Colors.white)),onTap:()=>Navigator.pop(ctx,ImageSource.gallery)),
+  ])));
+  if(source==null)return;
+  Uint8List? bytes;
+  try{
+   final file=await ImagePicker().pickImage(source:source,imageQuality:60,maxWidth:1600,maxHeight:1600);
+   if(file==null)return;
+   bytes=await file.readAsBytes();
+   if(source==ImageSource.camera){try{await File(file.path).delete();}catch(_){ }}
+  }catch(e){docsChanged((){docsMessage=say('The camera or the photos could not be opened. Check the permission in the phone settings.','تعذر فتح الكاميرا أو الصور. تحقق من الصلاحية في إعدادات الهاتف.','کیمرہ یا تصاویر نہیں کھل سکیں۔ فون کی سیٹنگز میں اجازت چیک کریں۔');docsProblem=true;});return;}
+  if(bytes.length>940000){docsChanged((){docsMessage=say('The photo is too large. Take it again a little farther away.','الصورة كبيرة جداً. التقطها مرة أخرى من مسافة أبعد قليلاً.','تصویر بہت بڑی ہے۔ تھوڑا دور سے دوبارہ لیں۔');docsProblem=true;});return;}
+  final png=bytes.length>4&&bytes[0]==0x89&&bytes[1]==0x50;
+  await docSave(item,<String,dynamic>{'mime_type':png?'image/png':'image/jpeg','data_base64':base64Encode(bytes)},say('Photo saved.','تم حفظ الصورة.','تصویر محفوظ ہو گئی۔'));
+ }
+ Future<void> docPickDate(NuqatiDocItem item) async {
+  final today=DateTime.now();
+  final current=item.expiresOn==null?null:DateTime.tryParse(item.expiresOn!);
+  final first=DateTime(2000),last=DateTime(today.year+15,today.month,today.day);
+  final initial=current==null||current.isBefore(first)||current.isAfter(last)?today:current;
+  final picked=await showDatePicker(context:context,initialDate:initial,firstDate:first,lastDate:last,helpText:say('Expiry date','تاريخ الانتهاء','میعاد کی تاریخ'));
+  if(picked==null)return;
+  final day='${picked.year}-${picked.month.toString().padLeft(2,'0')}-${picked.day.toString().padLeft(2,'0')}';
+  await docSave(item,<String,dynamic>{'expires_on':day},say('Expiry date saved.','تم حفظ تاريخ الانتهاء.','میعاد کی تاریخ محفوظ ہو گئی۔'));
+ }
+ Future<void> docView(NuqatiDocItem item) async {
+  docsChanged((){docsBusy=item.kind;docsMessage='';});
+  Uint8List? bytes;String type='';
+  try{
+   final bearer=await nuqatiValidDriverToken(api);
+   final r=await nuqatiHttpGet(Uri.parse('$api/api/v1/mobile/documents/${item.kind}/photo'),headers:{'Authorization':'Bearer ${bearer??token}'});
+   if(r.statusCode==200){bytes=r.bodyBytes;type=r.headers['content-type']??'';}
+  }catch(_){ }
+  docsChanged((){docsBusy='';});
+  if(!mounted)return;
+  if(bytes==null){docsChanged((){docsMessage=say('The photo could not be opened. Try again.','تعذر فتح الصورة. حاول مرة أخرى.','تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔');docsProblem=true;});return;}
+  if(type.contains('pdf')){docsChanged((){docsMessage=say('This document is a PDF added by your manager. It cannot be shown here.','هذا المستند ملف PDF أضافه مديرك ولا يمكن عرضه هنا.','یہ دستاویز پی ڈی ایف ہے جو آپ کے مینیجر نے شامل کی۔ یہاں نہیں دکھائی جا سکتی۔');docsProblem=false;});return;}
+  final shown=bytes;
+  await showDialog<void>(context:context,builder:(ctx)=>Dialog(backgroundColor:navy,insetPadding:const EdgeInsets.all(12),child:Column(mainAxisSize:MainAxisSize.min,children:[
+   Row(children:[Expanded(child:Padding(padding:const EdgeInsets.all(12),child:Text(nuqatiDocKindName(item.kind,language),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w800)))),IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:Colors.white70))]),
+   Flexible(child:InteractiveViewer(child:Image.memory(shown,fit:BoxFit.contain,errorBuilder:(_,__,___)=>Padding(padding:const EdgeInsets.all(24),child:Text(say('This file cannot be shown.','لا يمكن عرض هذا الملف.','یہ فائل نہیں دکھائی جا سکتی۔'),style:const TextStyle(color:Colors.white70)))))),
+  ])));
+ }
+ Future<void> refreshCleaning() async {
+  if(token.isEmpty||isPassenger)return;
+  try{
+   final data=await call('/api/v1/mobile/cleaning/today');
+   if(mounted)setState((){cleaningDone=data['done']==true;cleaningPhotos=(data['photos'] as num?)?.toInt()??0;});
+  }catch(_){ /* the button stays as it was; a press says what is wrong */ }
+ }
+ // 1 to 4 photos, each taken now with the camera (ImageSource.camera only: the gallery is never offered), then sent together.
+ Future<void> startCleaning() async {
+  if(cleaningBusy||cleaningDone)return;
+  final taken=<Uint8List>[];
+  String note='';
+  final send=await showDialog<bool>(context:context,barrierDismissible:false,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>Dialog(
+   backgroundColor:navy,insetPadding:const EdgeInsets.symmetric(horizontal:18,vertical:24),
+   shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24),side:BorderSide(color:NuqatiCleaningButton.blue.withOpacity(.5))),
+   child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(18,18,18,16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Row(children:[
+     Container(width:44,height:44,decoration:BoxDecoration(color:NuqatiCleaningButton.blue.withOpacity(.18),shape:BoxShape.circle,border:Border.all(color:NuqatiCleaningButton.blue)),child:const Icon(Icons.cleaning_services_outlined,color:NuqatiCleaningButton.blue,size:24)),
+     const SizedBox(width:12),
+     Expanded(child:Text(say('Vehicle cleaning','تنظيف المركبة','گاڑی کی صفائی'),style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800))),
+     IconButton(key:const Key('cleaning-close'),onPressed:()=>Navigator.pop(ctx,false),icon:const Icon(Icons.close,color:Colors.white70)),
+    ]),
+    const SizedBox(height:10),
+    Text(say('Take 1 to 4 photos of the clean vehicle now. Once a day.','التقط من صورة إلى 4 صور للمركبة النظيفة الآن. مرة واحدة يومياً.','صاف گاڑی کی ابھی 1 سے 4 تصاویر لیں۔ دن میں ایک بار۔'),style:const TextStyle(color:Colors.white70,fontSize:13)),
+    const SizedBox(height:12),
+    if(taken.isNotEmpty)GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,mainAxisSpacing:8,crossAxisSpacing:8,childAspectRatio:4/3,children:[
+     for(var i=0;i<taken.length;i++)Stack(fit:StackFit.expand,children:[
+      ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.memory(taken[i],fit:BoxFit.cover)),
+      Positioned(top:4,right:4,child:Material(color:Colors.black54,shape:const CircleBorder(),child:InkWell(customBorder:const CircleBorder(),onTap:()=>refresh(()=>taken.removeAt(i)),child:const Padding(padding:EdgeInsets.all(5),child:Icon(Icons.close,color:Colors.white,size:18))))),
+     ]),
+    ]),
+    if(note.isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(note,style:const TextStyle(color:Color(0xffffb4ab),fontSize:13))),
+    const SizedBox(height:12),
+    if(taken.length<4)ConstrainedBox(constraints:const BoxConstraints(minHeight:48),child:OutlinedButton.icon(key:const Key('cleaning-take'),
+     onPressed:() async {
+      try{
+       final file=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:45,maxWidth:1280,maxHeight:1280);
+       if(file==null)return;
+       final bytes=await file.readAsBytes();
+       try{await File(file.path).delete();}catch(_){ }
+       if(bytes.length>940000){refresh(()=>note=say('That photo is too large. Take it again.','تلك الصورة كبيرة جداً. التقطها مرة أخرى.','وہ تصویر بہت بڑی ہے۔ دوبارہ لیں۔'));return;}
+       refresh((){taken.add(bytes);note='';});
+      }catch(e){refresh(()=>note=say('The camera could not be opened. Allow the camera for Nuqati in the phone settings.','تعذر فتح الكاميرا. اسمح بالكاميرا لنقاطي من إعدادات الهاتف.','کیمرہ نہیں کھل سکا۔ فون کی سیٹنگز میں نقاطی کے لیے کیمرے کی اجازت دیں۔'));}
+     },
+     icon:const Icon(Icons.photo_camera_outlined,size:20),
+     label:Text(taken.isEmpty?say('Take a photo','التقاط صورة','تصویر لیں'):say('Take another photo','التقاط صورة أخرى','ایک اور تصویر لیں')),
+     style:OutlinedButton.styleFrom(foregroundColor:Colors.white,side:const BorderSide(color:Colors.white30),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))))),
+    const SizedBox(height:8),
+    ConstrainedBox(constraints:const BoxConstraints(minHeight:50),child:ElevatedButton.icon(key:const Key('cleaning-send'),
+     onPressed:taken.isEmpty?null:()=>Navigator.pop(ctx,true),
+     icon:const Icon(Icons.send_rounded,size:20),
+     label:Text(say('Send ${taken.length} photos','إرسال ${taken.length} صور','${taken.length} تصاویر بھیجیں'),style:const TextStyle(fontWeight:FontWeight.w800,fontSize:15)),
+     style:ElevatedButton.styleFrom(backgroundColor:NuqatiCleaningButton.blue,foregroundColor:Colors.white,disabledBackgroundColor:NuqatiCleaningButton.blue.withOpacity(.35),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))))),
+   ]))))));
+  if(send!=true||taken.isEmpty||!mounted)return;
+  setState(()=>cleaningBusy=true);
+  var sent=0;String problem='';
+  for(final bytes in taken){
+   try{
+    final data=await call('/api/v1/mobile/cleaning/photo',method:'POST',body:<String,dynamic>{'mime_type':'image/jpeg','data_base64':base64Encode(bytes)});
+    sent++;
+    if(mounted)setState((){cleaningDone=data['done']==true;cleaningPhotos=(data['photos'] as num?)?.toInt()??sent;});
+   }catch(e){problem=docsProblemText(e);break;}
+  }
+  await nuqatiLog('CLEANING_PHOTOS sent=$sent of=${taken.length}');
+  if(!mounted)return;
+  setState(()=>cleaningBusy=false);
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(problem.isEmpty
+   ?say('Cleaning photos sent. Thank you.','تم إرسال صور التنظيف. شكراً لك.','صفائی کی تصاویر بھیج دی گئیں۔ شکریہ۔')
+   :(sent>0?say('$sent photos were sent, the rest were not: $problem','أُرسلت $sent صور ولم يُرسل الباقي: $problem','$sent تصاویر بھیجی گئیں، باقی نہیں: $problem'):problem))));
+ }
  // ---- Passenger accounts (December 2026) ------------------------------------------------------------------------------------
  // The server says what the account is (`kind` in /mobile/me, kept in secure storage with the identity). A passenger rides the
  // company's buses: he sees the passenger home below and none of a driver's pages, and this phone starts no tracking for him. His
@@ -3889,6 +4048,8 @@ Future<void> checkTrackingRequirements() async {
   // the administrator can change the account while it is signed in: ask every two minutes, never during a trip
   kindTimer??=Timer.periodic(const Duration(minutes:2),(_){unawaited(refreshAccountKindFromServer());});
   riderTimer?.cancel();riderTimer=null;
+  cleaningTimer?.cancel();cleaningTimer=null;
+  if(next=='driver'){cleaningTimer=Timer.periodic(const Duration(minutes:10),(_){unawaited(refreshCleaning());});unawaited(refreshCleaning());}
   if(next=='passenger'){
    riderTimer=Timer.periodic(const Duration(seconds:30),(_){unawaited(refreshRiderHome());});
    unawaited(refreshRiderHome());unawaited(refreshRiderAttendance());
@@ -4257,6 +4418,8 @@ Future<void> checkTrackingRequirements() async {
     NuqatiActionTile(icon:Icons.verified_user_outlined,title:tr('Check tracking permissions','فحص صلاحيات التتبع'),onTap:checkTrackingRequirements),
     hairline,
     NuqatiActionTile(icon:Icons.tour_outlined,title:say('App tour','جولة في التطبيق','ایپ کا تعارف'),onTap:()=>unawaited(nuqatiShowTour(context,language))),
+    hairline,
+    NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:say('My documents','مستنداتي','میری دستاویزات'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
     hairline,
     // The three policies (nuqati_adaptive.dart, NuqatiPolicyPage): how points are counted, what data is kept, and the driver's choices.
     for(final kind in NuqatiPolicyKind.values)...[

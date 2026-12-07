@@ -2752,6 +2752,245 @@ class NuqatiPolicyPage extends StatelessWidget {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// My documents and Vehicle cleaning (December 2026). The driver adds his driving licence and Iqama, and the periodic inspection
+// (MVPI), insurance and registration of the vehicle he is linked to: a photo and the day it expires. A vehicle's documents stay
+// with the vehicle, so the next driver sees them. Once a day he photographs the cleaned vehicle with the camera, 1 to 4 photos.
+// The rules are the server's (backend/app/fleet_documents_logic.py).
+
+/// One document as GET /api/v1/mobile/documents gives it.
+class NuqatiDocItem {
+  const NuqatiDocItem({required this.kind, this.status = 'missing', this.expiresOn, this.daysLeft, this.hasPhoto = false});
+  final String kind;
+  final String status; // missing, no_date, expired, expiring, valid
+  final String? expiresOn; // 2027-05-31
+  final int? daysLeft;
+  final bool hasPhoto;
+
+  bool get needsAttention => status != 'valid';
+
+  static List<NuqatiDocItem> listFromJson(Object? items) {
+    final result = <NuqatiDocItem>[];
+    if (items is! List) return result;
+    for (final item in items) {
+      if (item is! Map || item['kind'] is! String) continue;
+      result.add(NuqatiDocItem(
+        kind: item['kind'] as String,
+        status: (item['status'] ?? 'missing').toString(),
+        expiresOn: item['expires_on'] is String ? item['expires_on'] as String : null,
+        daysLeft: (item['days_left'] as num?)?.toInt(),
+        hasPhoto: item['has_photo'] == true,
+      ));
+    }
+    return result;
+  }
+}
+
+String nuqatiDocKindName(String kind, String language) => switch (kind) {
+      'mvpi' => _pick(language, 'Periodic inspection (MVPI)', 'الفحص الدوري', 'معائنہ (MVPI)'),
+      'insurance' => _pick(language, 'Insurance', 'التأمين', 'انشورنس'),
+      'registration' => _pick(language, 'Vehicle registration', 'رخصة سير المركبة (الاستمارة)', 'گاڑی کی رجسٹریشن'),
+      'licence' => _pick(language, 'Driving licence', 'رخصة القيادة', 'ڈرائیونگ لائسنس'),
+      'iqama' => _pick(language, 'Iqama / ID', 'الإقامة / الهوية', 'اقامہ / شناختی کارڈ'),
+      _ => kind,
+    };
+
+String nuqatiDocStatusText(NuqatiDocItem item, String language) {
+  final days = (item.daysLeft ?? 0).abs();
+  return switch (item.status) {
+    'missing' => _pick(language, 'Not added', 'غير مضاف', 'شامل نہیں'),
+    'no_date' => _pick(language, 'No expiry date', 'بلا تاريخ انتهاء', 'میعاد کی تاریخ نہیں'),
+    'expired' => _pick(language, 'Expired $days days ago', 'منتهٍ منذ $days يوم', '$days دن پہلے ختم'),
+    'expiring' => item.daysLeft == 0
+        ? _pick(language, 'Expires today', 'ينتهي اليوم', 'آج ختم ہو رہا ہے')
+        : _pick(language, 'Expires in $days days', 'ينتهي خلال $days يوم', '$days دن میں ختم'),
+    _ => _pick(language, 'Valid', 'ساري', 'درست'),
+  };
+}
+
+Color nuqatiDocStatusColor(String status) => switch (status) {
+      'valid' => nuqatiLime,
+      'expiring' => const Color(0xfff6ad55),
+      'expired' => const Color(0xffff8a80),
+      _ => Colors.white60,
+    };
+
+/// One document: its name, its state, and the three things to do with it.
+class NuqatiDocumentTile extends StatelessWidget {
+  const NuqatiDocumentTile({super.key, required this.item, required this.language, this.busy = false, this.onPhoto, this.onDate, this.onView});
+  final NuqatiDocItem item;
+  final String language;
+  final bool busy;
+  final VoidCallback? onPhoto;
+  final VoidCallback? onDate;
+  final VoidCallback? onView;
+
+  String _t(String en, String ar, String ur) => _pick(language, en, ar, ur);
+
+  Widget _button(String key, IconData icon, String label, VoidCallback? onPressed) => OutlinedButton.icon(
+        key: Key(key),
+        onPressed: busy ? null : onPressed,
+        icon: Icon(icon, size: 17),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white,
+          disabledForegroundColor: Colors.white30,
+          side: BorderSide(color: Colors.white.withOpacity(0.28)),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          minimumSize: const Size(0, 42),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final color = nuqatiDocStatusColor(item.status);
+    return NuqatiCard(
+      accent: item.status == 'expired' || item.status == 'expiring' ? color : null,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(nuqatiDocKindName(item.kind, language), style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(nuqatiDocStatusText(item, language), key: Key('doc-status-${item.kind}'), style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700)),
+        if (item.expiresOn != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text('${_t('Expiry', 'الانتهاء', 'میعاد')}: ${item.expiresOn}', textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+          ),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _button('doc-photo-${item.kind}', Icons.photo_camera_outlined, item.hasPhoto ? _t('Replace photo', 'استبدال الصورة', 'تصویر بدلیں') : _t('Add photo', 'إضافة صورة', 'تصویر شامل کریں'), onPhoto),
+          _button('doc-date-${item.kind}', Icons.event_outlined, _t('Expiry date', 'تاريخ الانتهاء', 'میعاد کی تاریخ'), onDate),
+          if (item.hasPhoto) _button('doc-view-${item.kind}', Icons.visibility_outlined, _t('View', 'عرض', 'دیکھیں'), onView),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// The page: "My documents" (licence, Iqama) and, with a vehicle linked, "Vehicle documents" (inspection, insurance, registration).
+class NuqatiDocumentsPage extends StatelessWidget {
+  const NuqatiDocumentsPage({
+    super.key,
+    required this.language,
+    required this.own,
+    required this.vehicle,
+    required this.plate,
+    this.loading = false,
+    this.busyKind = '',
+    this.message = '',
+    this.messageIsProblem = false,
+    this.onPhoto,
+    this.onDate,
+    this.onView,
+    this.onRefresh,
+  });
+  final String language;
+  final List<NuqatiDocItem> own;
+  final List<NuqatiDocItem>? vehicle; // null: no vehicle is linked
+  final String plate;
+  final bool loading;
+  final String busyKind;
+  final String message;
+  final bool messageIsProblem;
+  final void Function(NuqatiDocItem item)? onPhoto;
+  final void Function(NuqatiDocItem item)? onDate;
+  final void Function(NuqatiDocItem item)? onView;
+  final Future<void> Function()? onRefresh;
+
+  String _t(String en, String ar, String ur) => _pick(language, en, ar, ur);
+
+  Widget _tile(NuqatiDocItem item) => NuqatiDocumentTile(
+        item: item,
+        language: language,
+        busy: busyKind.isNotEmpty,
+        onPhoto: onPhoto == null ? null : () => onPhoto!(item),
+        onDate: onDate == null ? null : () => onDate!(item),
+        onView: onView == null ? null : () => onView!(item),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: nuqatiInk,
+        appBar: AppBar(backgroundColor: nuqatiInk, foregroundColor: Colors.white, elevation: 0, title: Text(_t('My documents', 'مستنداتي', 'میری دستاویزات'), style: const TextStyle(fontWeight: FontWeight.w800))),
+        body: SafeArea(
+          child: RefreshIndicator(
+            color: nuqatiInk,
+            backgroundColor: nuqatiLime,
+            onRefresh: onRefresh ?? () async {},
+            child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+              if (message.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(message, key: const Key('docs-message'), textAlign: TextAlign.center, style: TextStyle(color: messageIsProblem ? const Color(0xffffb4ab) : nuqatiLime, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                ),
+              if (loading && own.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: nuqatiLime))),
+              if (own.isNotEmpty) NuqatiSectionTitle(text: _t('Mine', 'مستنداتي الشخصية', 'میری'), icon: Icons.badge_outlined),
+              const SizedBox(height: 6),
+              for (final item in own) _tile(item),
+              if (!loading || own.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                NuqatiSectionTitle(text: _t('Vehicle', 'المركبة', 'گاڑی'), icon: Icons.directions_car_outlined, trailing: plate),
+                const SizedBox(height: 6),
+                if (vehicle == null)
+                  Text(_t('No vehicle is linked to you. Its documents appear here when one is.', 'لا توجد مركبة مرتبطة بك. تظهر مستنداتها هنا عند الربط.', 'آپ سے کوئی گاڑی منسلک نہیں۔ منسلک ہونے پر اس کی دستاویزات یہاں نظر آئیں گی۔'),
+                      key: const Key('docs-no-vehicle'), style: const TextStyle(color: Colors.white70, fontSize: 13))
+                else ...[
+                  for (final item in vehicle!) _tile(item),
+                  Text(_t('These stay with the vehicle: the next driver sees them too.', 'تبقى هذه مع المركبة: يراها السائق التالي أيضاً.', 'یہ گاڑی کے ساتھ رہتی ہیں: اگلا ڈرائیور بھی انہیں دیکھے گا۔'),
+                      style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                ],
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The "Vehicle cleaning" button on Home, under "Request workshop help": the same shape and size, in blue. Once today's photos
+/// are sent it says so and takes no more presses until tomorrow.
+class NuqatiCleaningButton extends StatelessWidget {
+  const NuqatiCleaningButton({super.key, required this.language, required this.done, required this.photos, required this.onPressed, this.busy = false});
+  final String language;
+  final bool done;
+  final int photos;
+  final VoidCallback? onPressed;
+  final bool busy;
+
+  static const Color blue = Color(0xff0ea5e9);
+  static const Color doneBlue = Color(0xff164e63);
+
+  @override
+  Widget build(BuildContext context) {
+    final title = done
+        ? _pick(language, 'Cleaned today ✓ · $photos photos', 'نُظفت اليوم ✓ · $photos صور', 'آج صاف کی گئی ✓ · $photos تصاویر')
+        : _pick(language, 'Vehicle cleaning photos', 'صور تنظيف المركبة', 'گاڑی کی صفائی کی تصاویر');
+    final color = done ? doneBlue : blue;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 50),
+      child: ElevatedButton.icon(
+        onPressed: done || busy ? null : onPressed,
+        icon: busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : Icon(done ? Icons.check_circle_outline : Icons.cleaning_services_outlined, size: 20),
+        label: FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold))),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: color,
+          disabledForegroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+    );
+  }
+}
+
 class NuqatiMarkPainter extends CustomPainter {
   const NuqatiMarkPainter(this.color);
 

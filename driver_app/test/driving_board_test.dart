@@ -328,6 +328,111 @@ void main() {
     }
   }
 
+  // ---- My documents and the cleaning button (December 2026) ----
+
+  test('documents: the list is read without trusting any field, and the state has words', () {
+    final items = NuqatiDocItem.listFromJson([
+      {'kind': 'licence', 'status': 'expiring', 'expires_on': '2026-12-20', 'days_left': 13, 'has_photo': true},
+      {'kind': 'iqama'},
+      {'status': 'valid'},
+      'not a document',
+    ]);
+    expect(items.length, 2);
+    expect(items[0].hasPhoto, isTrue);
+    expect(items[1].status, 'missing');
+    expect(items[1].needsAttention, isTrue);
+    expect(nuqatiDocStatusText(items[0], 'en'), 'Expires in 13 days');
+    expect(nuqatiDocStatusText(items[1], 'en'), 'Not added');
+    expect(nuqatiDocStatusText(const NuqatiDocItem(kind: 'mvpi', status: 'expired', daysLeft: -4), 'en'), 'Expired 4 days ago');
+    expect(nuqatiDocStatusText(const NuqatiDocItem(kind: 'mvpi', status: 'expiring', daysLeft: 0), 'en'), 'Expires today');
+    expect(nuqatiDocStatusText(const NuqatiDocItem(kind: 'mvpi', status: 'valid', daysLeft: 200), 'en'), 'Valid');
+    expect(NuqatiDocItem.listFromJson(null), isEmpty);
+    for (final kind in ['mvpi', 'insurance', 'registration', 'licence', 'iqama']) {
+      for (final language in ['en', 'ar', 'ur']) {
+        expect(nuqatiDocKindName(kind, language).trim(), isNotEmpty);
+        expect(nuqatiDocKindName(kind, language), isNot(kind));
+      }
+    }
+  });
+
+  testWidgets('documents page: mine and the vehicle\'s, each with photo and date buttons; View only where a photo exists', (tester) async {
+    final pressed = <String>[];
+    await tester.pumpWidget(MaterialApp(
+        home: NuqatiDocumentsPage(
+      language: 'en',
+      plate: 'ABC 1200',
+      own: const [NuqatiDocItem(kind: 'licence', status: 'valid', expiresOn: '2028-01-01', daysLeft: 390, hasPhoto: true), NuqatiDocItem(kind: 'iqama')],
+      vehicle: const [NuqatiDocItem(kind: 'mvpi', status: 'expired', expiresOn: '2026-11-30', daysLeft: -7, hasPhoto: true), NuqatiDocItem(kind: 'insurance'), NuqatiDocItem(kind: 'registration')],
+      onPhoto: (item) => pressed.add('photo:${item.kind}'),
+      onDate: (item) => pressed.add('date:${item.kind}'),
+      onView: (item) => pressed.add('view:${item.kind}'),
+    )));
+    expect(find.text('My documents'), findsOneWidget);
+    expect(find.text('Driving licence'), findsOneWidget);
+    expect(find.text('Iqama / ID'), findsOneWidget);
+    expect(find.byKey(const Key('doc-view-licence')), findsOneWidget);
+    expect(find.byKey(const Key('doc-view-iqama')), findsNothing);
+    await tester.tap(find.byKey(const Key('doc-photo-iqama')));
+    await tester.tap(find.byKey(const Key('doc-date-licence')));
+    await tester.tap(find.byKey(const Key('doc-view-licence')));
+    expect(pressed, ['photo:iqama', 'date:licence', 'view:licence']);
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pump();
+    expect(find.text('Periodic inspection (MVPI)'), findsOneWidget);
+    expect(find.text('Expired 7 days ago'), findsOneWidget);
+    expect(find.textContaining('These stay with the vehicle'), findsOneWidget);
+  });
+
+  testWidgets('documents page: without a vehicle it says so, and a busy page takes no press', (tester) async {
+    var pressed = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: NuqatiDocumentsPage(language: 'en', plate: '', own: const [NuqatiDocItem(kind: 'licence')], vehicle: null, busyKind: 'licence', message: 'Photo saved.', onPhoto: (_) => pressed++)));
+    expect(find.byKey(const Key('docs-no-vehicle')), findsOneWidget);
+    expect(find.text('Photo saved.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('doc-photo-licence')), warnIfMissed: false);
+    expect(pressed, 0);
+  });
+
+  for (final language in ['en', 'ar', 'ur']) {
+    testWidgets('documents page and cleaning button fit a narrow screen at a large font in $language', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const all = [NuqatiDocItem(kind: 'mvpi', status: 'expiring', expiresOn: '2026-12-20', daysLeft: 13, hasPhoto: true), NuqatiDocItem(kind: 'insurance', status: 'expired', expiresOn: '2026-11-01', daysLeft: -36, hasPhoto: true), NuqatiDocItem(kind: 'registration')];
+      await tester.pumpWidget(MaterialApp(
+          home: MediaQuery(
+              data: const MediaQueryData(size: Size(320, 640), textScaler: TextScaler.linear(1.6)),
+              child: NuqatiDocumentsPage(language: language, plate: 'ABC 1200 KSA', own: const [NuqatiDocItem(kind: 'licence', status: 'valid', expiresOn: '2028-01-01', daysLeft: 390, hasPhoto: true), NuqatiDocItem(kind: 'iqama')], vehicle: all))));
+      expect(tester.takeException(), isNull);
+      await tester.drag(find.byType(ListView), const Offset(0, -1200));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      for (final done in [false, true]) {
+        await tester.pumpWidget(MaterialApp(
+            home: MediaQuery(
+                data: const MediaQueryData(size: Size(320, 640), textScaler: TextScaler.linear(1.6)),
+                child: Directionality(textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl, child: Scaffold(body: Padding(padding: const EdgeInsets.all(14), child: NuqatiCleaningButton(language: language, done: done, photos: 4, onPressed: () {})))))));
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
+
+  testWidgets('cleaning button: blue and pressable until today is done, then it says so and takes no press', (tester) async {
+    var pressed = 0;
+    Future<void> show({required bool done, bool busy = false}) => tester.pumpWidget(MaterialApp(home: Scaffold(body: NuqatiCleaningButton(language: 'en', done: done, photos: 3, busy: busy, onPressed: () => pressed++))));
+    await show(done: false);
+    expect(find.text('Vehicle cleaning photos'), findsOneWidget);
+    await tester.tap(find.byType(NuqatiCleaningButton));
+    expect(pressed, 1);
+    await show(done: true);
+    expect(find.text('Cleaned today ✓ · 3 photos'), findsOneWidget);
+    await tester.tap(find.byType(NuqatiCleaningButton), warnIfMissed: false);
+    expect(pressed, 1);
+    await show(done: false, busy: true);
+    await tester.tap(find.byType(NuqatiCleaningButton), warnIfMissed: false);
+    expect(pressed, 1);
+  });
+
   // ---- Passenger accounts: the passenger home's pieces (December 2026) ----
 
   test('passenger account: the bus code is read from the sticker or from typing, and nothing else is a code', () {

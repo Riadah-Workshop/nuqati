@@ -1,0 +1,60 @@
+"""December 2026, the driver's side: Settings > My documents, and the daily cleaning photos button. Read from the source; the pieces
+are tested on screens in driver_app/test/driving_board_test.dart and the server in test_fleet_documents_logic.py."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MAIN = (ROOT / "driver_app" / "main.dart").read_text(encoding="utf-8")
+ADAPTIVE = (ROOT / "driver_app" / "nuqati_adaptive.dart").read_text(encoding="utf-8")
+
+
+def piece(start: str, end: str) -> str:
+    return MAIN[MAIN.index(start):MAIN.index(end, MAIN.index(start) + len(start))]
+
+
+def test_cleaning_photos_come_from_the_camera_only_never_from_saved_photos():
+    cleaning = piece(" Future<void> startCleaning() async {", "\n // ---- Passenger accounts (December 2026)")
+    assert "ImagePicker().pickImage(source:ImageSource.camera," in cleaning
+    assert "ImageSource.gallery" not in cleaning and "pickMultiImage" not in cleaning, "a saved or studio photo cannot be chosen"
+    assert "if(taken.length<4)" in cleaning, "at most four"
+    assert "onPressed:taken.isEmpty?null:()=>Navigator.pop(ctx,true)," in cleaning, "at least one"
+    assert "'/api/v1/mobile/cleaning/photo'" in cleaning
+    assert "if(cleaningBusy||cleaningDone)return;" in cleaning, "once a day"
+    assert "File(file.path).delete()" in cleaning, "the camera's temporary file is not left on the phone"
+
+
+def test_the_cleaning_button_is_under_the_workshop_button_and_blue():
+    assert ("action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),\n"
+            "  // Daily cleaning photos: under the workshop button, the same shape, in blue (nuqati_adaptive.dart, NuqatiCleaningButton).\n"
+            "  Padding(key:const Key('cleaning-button'),") in MAIN
+    button = ADAPTIVE[ADAPTIVE.index("class NuqatiCleaningButton"):ADAPTIVE.index("class NuqatiMarkPainter")]
+    assert "static const Color blue = Color(0xff0ea5e9);" in button
+    assert "constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 50)," in button and "BorderRadius.circular(12)" in button
+    assert "onPressed: done || busy ? null : onPressed," in button
+    home = piece(" Widget passengerHome(BoxConstraints box){", "\n }\n")
+    assert "NuqatiCleaningButton" not in home, "a passenger account has no vehicle to clean"
+    assert "if(token.isEmpty||isPassenger)return;" in piece(" Future<void> refreshCleaning() async {", "\n }\n")
+
+
+def test_my_documents_is_in_settings_and_saves_a_photo_or_a_date():
+    settings = MAIN[MAIN.index(" Widget settingsTab(){"):]
+    assert "NuqatiActionTile(key:const Key('my-documents')," in settings and "onTap:()=>unawaited(openDocuments())" in settings
+    save = piece(" Future<void> docSave(", "\n }\n")
+    assert "call('/api/v1/mobile/documents/${item.kind}',method:'PUT',body:body)" in save
+    photo = piece(" Future<void> docPickPhoto(", "\n }\n")
+    assert "ImageSource.camera" in photo and "ImageSource.gallery" in photo, "a document may be photographed or chosen"
+    assert "if(bytes.length>940000)" in photo
+    date = piece(" Future<void> docPickDate(", "\n }\n")
+    assert "showDatePicker(" in date and "'expires_on':day" in date
+    view = piece(" Future<void> docView(", "\n }\n")
+    assert "/api/v1/mobile/documents/${item.kind}/photo" in view and "'Authorization':'Bearer" in view
+
+
+def test_the_page_says_that_vehicle_documents_stay_with_the_vehicle():
+    page = ADAPTIVE[ADAPTIVE.index("class NuqatiDocumentsPage"):ADAPTIVE.index("class NuqatiCleaningButton")]
+    assert "These stay with the vehicle: the next driver sees them too." in page
+    assert "No vehicle is linked to you." in page
+
+
+def test_the_iphone_permission_texts_name_the_new_uses():
+    plist = (ROOT / "ops" / "ios" / "prepare_ios_project.py").read_text(encoding="utf-8")
+    assert "vehicle cleaning and your documents" in plist and "photos of your documents" in plist
