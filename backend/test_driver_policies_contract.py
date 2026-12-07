@@ -48,4 +48,4 @@ def test_the_policies_promise_only_what_is_true_today():
 
 def test_the_sentence_under_the_ring_stands_clear_and_the_workshop_button_has_room_below():
     assert "Padding(key:const Key('score-sentence'),padding:const EdgeInsets.only(top:14),child:Text(alert," in MAIN
-    assert "action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),\n  SizedBox(height:NuqatiScreen.of(context).fit(14)),\n  coachingCard()," in MAIN
+    assert "SizedBox(height:NuqatiScreen.of(context).fit(14)),\n  coachingCard()," in MAIN

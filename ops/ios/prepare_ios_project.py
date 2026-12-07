@@ -46,8 +46,8 @@ DRIVER_INFO = {
         "Tracking can be paused only with approved Privacy Mode."
     ),
     "NSLocationAlwaysUsageDescription": "Nuqati requires Always location access for automatic fleet trip monitoring.",
-    "NSCameraUsageDescription": "Capture vehicle inspection evidence for online handover and return, and scan the boarding code of a bus.",
-    "NSPhotoLibraryUsageDescription": "Attach vehicle inspection photos during an online handover.",
+    "NSCameraUsageDescription": "Photograph vehicle inspections, vehicle cleaning and your documents, and scan the boarding code of a bus.",
+    "NSPhotoLibraryUsageDescription": "Attach vehicle inspection photos and photos of your documents.",
     "NSFaceIDUsageDescription": "Unlock Nuqati and sign in again with Face ID instead of your password.",
     # The recorder reads the accelerometer (CMMotionManager) when the company turns on "confirm harsh events with the motion sensors".
     "NSMotionUsageDescription": "Nuqati uses the phone's motion sensors to confirm harsh braking, acceleration and cornering during a trip.",

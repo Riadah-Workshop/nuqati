@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: My documents and daily cleaning photos (driver app)
+
+- **Settings > My documents.** The driver adds his driving licence and Iqama, and the periodic inspection (MVPI), insurance and
+  registration of the vehicle he is linked to: a photo (taken now or chosen) and the expiry date, each on its own and none
+  mandatory. He sees the state of each (valid, expires in N days, expired) and can view a photo. A vehicle's documents stay with
+  the vehicle, so the next driver sees them.
+- **Home: "Vehicle cleaning photos"**, a blue button under "Request workshop help". 1 to 4 photos, taken with the camera at that
+  moment (saved photos cannot be chosen), sent together, once a day; then the button reads "Cleaned today ✓".
+- The iPhone permission texts for the camera and photos now name these uses.
+- Needs the server change "documents and cleaning" (revision 0020) to be deployed first. Not tested on a phone.
+- Tests: `driver_app/test/driving_board_test.dart`, `backend/test_driver_documents_cleaning_contract.py`.
+
 ### Changed: home page spacing; the points rule moved to Settings; three policies added (driver app)
 
 Asked for, with a screenshot of the home page:
