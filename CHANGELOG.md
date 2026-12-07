@@ -5,6 +5,11 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: the app tour's buttons stay in view (driver app)
+
+- With long text (a small phone, a large font) the whole tour card scrolled, and Next, Back and Skip could go below the edge.
+  Now only the text scrolls. Found by the tour's own widget test the first time CI ran it (#148 was merged before its checks ran).
+
 ### Changed: the tours take people around, and cover what was added (dashboard and driver app)
 
 Asked for: update the tour of the dashboard and of the apps for the many features added; in the app, take the person around

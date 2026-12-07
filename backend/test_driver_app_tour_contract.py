@@ -58,3 +58,13 @@ def test_replayed_from_settings_and_built_everywhere():
 def test_arabic_and_urdu_read_right_to_left_and_skip_is_always_there():
     assert "textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl" in TOUR
     assert "['Skip', 'تخطي', 'چھوڑیں']" in TOUR and "barrierDismissible: false" in TOUR
+
+
+def test_the_buttons_of_the_tour_never_scroll_out_of_view():
+    # found by the widget test on the first run of CI: with long text the whole card scrolled and Next went below the edge
+    card = TOUR[TOUR.index("  Widget build(BuildContext context) {"):]
+    text, buttons = card.index("child: SingleChildScrollView("), card.index("_pick(const ['Next', 'التالي', 'اگلا'], lang)")
+    assert card.index("Flexible(") < text < buttons
+    assert card.count("SingleChildScrollView(") == 1 and "key: const Key('tour-text')" in card
+    scrolled = card[text:card.index("const SizedBox(height: 12),", text)]
+    assert "FilledButton" not in scrolled and "['Skip'" not in scrolled, "only the text scrolls"
