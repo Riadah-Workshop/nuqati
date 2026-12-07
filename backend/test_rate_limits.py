@@ -257,6 +257,12 @@ EXPECTED = {
     ('POST', '/api/v1/recognition/{month}/announce'): 'announce',
     ('GET', '/api/v1/mobile/recognition'): 'report',
     ('GET', '/api/v1/mobile/recognition/{month}'): 'report',
+    # challenges, leaderboard and badges (December 2026)
+    ('GET', '/api/v1/recognition/challenges/list'): 'report',
+    ('GET', '/api/v1/recognition/challenges/{challenge_id}/board'): 'report',
+    ('GET', '/api/v1/recognition/challenges/clean-award'): 'report',
+    ('POST', '/api/v1/recognition/challenges/{challenge_id}/close'): 'announce',
+    ('GET', '/api/v1/mobile/recognition-progress'): 'report',
     ('GET', '/api/v1/mobile/service-history'): 'report',
     # documents and cleaning photos (December 2026): reading as a report, sending a picture as an upload
     ('GET', '/api/v1/mobile/documents'): 'report',
