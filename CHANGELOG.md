@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: badges, challenges and the driver's own place on "My awards" (driver app)
+
+Asked for: drivers see their rank and badges in the app. Step 3 of 3, part 2. Needs a new app release to reach phones.
+
+- **My badges:** monthly medals, most improved, challenges won, kilometres without a driving event, clean vehicle; and how far
+  the next kilometre badge is.
+- **Challenges:** for each challenge of the company: its rule, the days left, the reward, the top three and the driver's own
+  place ("Your place: 5 of 14"), or what is missing to be ranked. The rest of the list is never sent to the phone.
+- **Cleanest vehicle** of last month.
+- A driver who hid his name is shown to the others as "A driver (name hidden)".
+- English, Arabic and Urdu. An older server, or a failure, leaves the page as it was.
+- Tests: `driver_app/test/driver_awards_test.dart` (run in CI), `backend/test_driver_awards_contract.py`.
+- **Not verified:** no phone has run it; the Dart is compiled and tested only in CI.
+
 ### Added: driver challenges with a live leaderboard, badges and the cleanest vehicle of the month (server and dashboard)
 
 Asked for: Driver Recognition like the leading products. Step 3 of 3, part 1 (part 2 is the driver app).

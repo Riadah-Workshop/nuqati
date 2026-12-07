@@ -151,3 +151,30 @@ def test_the_tests_cover_what_could_go_wrong_for_a_driver():
         "arabic and urdu pages are right to left",
     ):
         assert scenario in TEST, scenario
+
+
+# ---- badges and challenges (December 2026) -----------------------------------------------------------------------------------------
+
+def test_badges_and_challenges_come_from_the_route_the_server_has_and_fail_quietly():
+    feature = (ROOT / "backend" / "app" / "features" / "recognition_challenges.py").read_text(encoding="utf-8")
+    rules = (ROOT / "backend" / "app" / "recognition_challenges_logic.py").read_text(encoding="utf-8")
+    assert "@app.get('/api/v1/mobile/recognition-progress'," in feature
+    assert "nuqatiHttpGet(Uri.parse('$api/api/v1/mobile/recognition-progress')" in AWARDS
+    driver_side = feature.split("# ---- the driver's side")[1]
+    for key in ("badges", "safe_km", "safe_km_next", "challenges", "clean_award"):
+        assert f"'{key}'" in driver_side, key
+        assert f"data['{key}']" in AWARDS, key
+    for key in ("top", "me", "ranked", "rule", "state", "reward", "days_left", "least_km", "name", "id"):
+        assert f"challenge['{key}']" in AWARDS, key
+        assert f"'{key}'" in feature + rules, key
+    for badge in ("gold", "silver", "bronze", "most_improved", "challenge_winner", "safe_km", "clean_vehicle"):
+        assert f"key == '{badge}'" in AWARDS and f"'{badge}'" in rules, badge
+    for rule in ("safest_score", "fewest_speeding", "fewest_harsh", "cleanest_vehicle"):
+        assert f"rule == '{rule}'" in AWARDS and f"'{rule}'" in rules, rule
+    # an older server, or a failure, leaves the awards page as it was
+    assert "extra = await widget.api.progress();\n      } catch (_) {\n        extra = null;" in AWARDS
+    assert "if (progress != null) badgesSection(progress!)," in AWARDS and "if (progress != null) challengesSection(progress!)," in AWARDS
+    # still only one thing the page writes
+    assert AWARDS.count("nuqatiHttpPut(") == 1 and "nuqatiHttpPost(" not in AWARDS
+    for name in ("badges and challenges", "never names a hidden driver", "the page is as it was", "fit a small phone with large text"):
+        assert name in TEST, name

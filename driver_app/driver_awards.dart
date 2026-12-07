@@ -138,6 +138,85 @@ int? _intOrNull(Object? value) => value is num ? value.toInt() : null;
 
 double? _doubleOrNull(Object? value) => value is num ? value.toDouble() : null;
 
+// ---- badges and challenges (December 2026; backend/app/features/recognition_challenges.py, "the driver's side") ----
+// The server sends a driver's badges and, for each challenge of the company, the top three, the driver's own place and how many
+// take part. It never sends the whole list, so nothing here can show it.
+
+/// What a badge is called. [count] is how many times it was earned; for 'safe_km' it is the level in kilometres and for
+/// 'clean_vehicle' the days cleaned of the last 30.
+String badgeTitle(String language, String key, int count) {
+  String t(String en, String ar, [String? ur]) => awardsText(language, en, ar, ur);
+  final times = count > 1 ? ' ×$count' : '';
+  if (key == 'gold') return t('Best Driver', 'أفضل سائق', 'بہترین ڈرائیور') + times;
+  if (key == 'silver') return t('Second place', 'المركز الثاني', 'دوسری پوزیشن') + times;
+  if (key == 'bronze') return t('Third place', 'المركز الثالث', 'تیسری پوزیشن') + times;
+  if (key == 'most_improved') return t('Most improved', 'الأكثر تحسناً', 'سب سے زیادہ بہتری') + times;
+  if (key == 'challenge_winner') return t('Challenge winner', 'فائز بتحدٍّ', 'چیلنج کا فاتح') + times;
+  if (key == 'safe_km') return t('$count km without an event', '$count كم بلا مخالفة', '$count کلومیٹر بغیر واقعہ');
+  if (key == 'clean_vehicle') return t('Clean vehicle: $count of 30 days', 'مركبة نظيفة: $count من 30 يوماً', 'صاف گاڑی: 30 میں سے $count دن');
+  return key;
+}
+
+Color badgeColor(String key) {
+  if (key == 'gold') return _gold;
+  if (key == 'silver') return _silver;
+  if (key == 'bronze') return _bronze;
+  if (key == 'most_improved' || key == 'clean_vehicle') return _teal;
+  return _lime;
+}
+
+IconData badgeIcon(String key) {
+  if (key == 'safe_km') return Icons.shield_rounded;
+  if (key == 'clean_vehicle') return Icons.cleaning_services_rounded;
+  if (key == 'challenge_winner') return Icons.flag_rounded;
+  if (key == 'most_improved') return Icons.trending_up_rounded;
+  return Icons.emoji_events_rounded;
+}
+
+String challengeRuleTitle(String language, String rule) {
+  String t(String en, String ar, [String? ur]) => awardsText(language, en, ar, ur);
+  if (rule == 'safest_score') return t('Best safety score', 'أفضل نقاط سلامة', 'بہترین سیفٹی اسکور');
+  if (rule == 'fewest_speeding') return t('Fewest speeding events', 'أقل تجاوز للسرعة', 'سب سے کم تیز رفتاری');
+  if (rule == 'fewest_harsh') return t('Smoothest driving', 'أسلس قيادة', 'سب سے ہموار ڈرائیونگ');
+  if (rule == 'cleanest_vehicle') return t('Cleanest vehicle', 'أنظف مركبة', 'سب سے صاف گاڑی');
+  return rule;
+}
+
+/// The figure a driver is ranked by, with its unit.
+String challengeValueText(String language, String rule, double? value) {
+  if (value == null) return '—';
+  if (rule == 'cleanest_vehicle') {
+    final days = value.round();
+    return awardsText(language, days == 1 ? '1 day' : '$days days', '$days يوم', '$days دن');
+  }
+  if (rule == 'safest_score') return awardsScoreNumber(value);
+  return awardsText(language, '${value.toStringAsFixed(2)} per 100 km', '${value.toStringAsFixed(2)} لكل 100 كم', '${value.toStringAsFixed(2)} فی 100 کلومیٹر');
+}
+
+/// One sentence on where the driver stands: his place, or what is missing to be ranked.
+String challengePlaceLine(String language, Map<String, dynamic>? me, int ranked, double minKm) {
+  String t(String en, String ar, [String? ur]) => awardsText(language, en, ar, ur);
+  if (me == null) {
+    return t('You have not taken part in this challenge yet.', 'لم تشارك في هذا التحدي بعد.', 'آپ نے ابھی اس چیلنج میں حصہ نہیں لیا۔');
+  }
+  final rank = _intOrNull(me['rank']);
+  if (rank != null) return t('Your place: $rank of $ranked', 'مركزك: $rank من $ranked', 'آپ کی پوزیشن: $ranked میں سے $rank');
+  if (me['reason'] == 'distance') {
+    final km = minKm.round();
+    return t('Drive $km km in the challenge to be ranked.', 'قُد $km كم في التحدي لتدخل الترتيب.', 'درجہ بندی کے لیے چیلنج میں $km کلومیٹر چلائیں۔');
+  }
+  return t('Nothing to rank yet.', 'لا شيء للترتيب بعد.', 'ابھی درجہ بندی کے لیے کچھ نہیں۔');
+}
+
+/// "6 days left", "Last day", "Ended", "Final result".
+String challengeTimeLine(String language, String state, int daysLeft) {
+  String t(String en, String ar, [String? ur]) => awardsText(language, en, ar, ur);
+  if (state == 'closed') return t('Final result', 'النتيجة النهائية', 'حتمی نتیجہ');
+  if (state == 'ended') return t('Ended: result coming', 'انتهى: النتيجة قريباً', 'ختم: نتیجہ جلد');
+  if (daysLeft <= 1) return t('Last day', 'اليوم الأخير', 'آخری دن');
+  return t('$daysLeft days left', 'بقي $daysLeft يوماً', '$daysLeft دن باقی');
+}
+
 class AwardsApiError implements Exception {
   const AwardsApiError(this.message, {this.status});
   final String message;
@@ -165,6 +244,9 @@ abstract class DriverAwardsApi {
 
   /// PUT /api/v1/mobile/recognition/preferences: returns the value the server stored.
   Future<bool> setHideName(bool hide);
+
+  /// GET /api/v1/mobile/recognition-progress: badges, challenges (top three and the driver's own place) and the cleanest vehicle.
+  Future<Map<String, dynamic>> progress();
 }
 
 class HttpDriverAwardsApi implements DriverAwardsApi {
@@ -221,6 +303,13 @@ class HttpDriverAwardsApi implements DriverAwardsApi {
         headers: headers, body: jsonEncode(<String, dynamic>{'hide_name': hide}), timeout: const Duration(seconds: 15));
     return _decode(response)['hide_name'] == true;
   }
+
+  @override
+  Future<Map<String, dynamic>> progress() async {
+    final headers = await _headers();
+    final response = await nuqatiHttpGet(Uri.parse('$api/api/v1/mobile/recognition-progress'), headers: headers, timeout: const Duration(seconds: 20));
+    return _decode(response);
+  }
 }
 
 String awardsProblemText(String language, Object error) {
@@ -253,6 +342,7 @@ class DriverAwardsPage extends StatefulWidget {
 
 class _DriverAwardsPageState extends State<DriverAwardsPage> {
   AwardsSummary? summary;
+  Map<String, dynamic>? progress;
   Map<String, dynamic>? roll;
   String rollMonth = '';
   bool hideName = false;
@@ -277,10 +367,18 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
     });
     try {
       final result = await widget.api.summary();
+      // Badges and challenges are an addition: a server that does not have them yet, or a failure here, leaves the rest of the page as it was.
+      Map<String, dynamic>? extra;
+      try {
+        extra = await widget.api.progress();
+      } catch (_) {
+        extra = null;
+      }
       if (!mounted) return;
       final latest = result.latest;
       setState(() {
         summary = result;
+        progress = extra;
         roll = latest;
         rollMonth = latest == null ? '' : '${latest['month'] ?? ''}';
         hideName = result.hideName;
@@ -572,6 +670,144 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
     );
   }
 
+  /// The driver's badges as chips, and how far the next "kilometres without an event" level is. Nothing when there is nothing to show.
+  Widget badgesSection(Map<String, dynamic> data) {
+    final badges = _maps(data['badges']);
+    final next = _intOrNull(data['safe_km_next']);
+    final safeKm = _doubleOrNull(data['safe_km']) ?? 0;
+    if (badges.isEmpty && next == null) return const SizedBox.shrink();
+    return Column(key: const Key('awards-badges'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      heading(t('My badges', 'شاراتي', 'میرے بیجز'), icon: Icons.verified_rounded),
+      panel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (badges.isNotEmpty)
+            Wrap(spacing: 7, runSpacing: 7, children: [
+              for (final badge in badges)
+                KeyedSubtree(
+                  key: Key('badge-${badge['key']}'),
+                  child: chip(badgeTitle(widget.language, '${badge['key']}', _intOrNull(badge['count']) ?? 1), badgeColor('${badge['key']}'), icon: badgeIcon('${badge['key']}')),
+                ),
+            ])
+          else
+            Text(t('No badges yet. Drive safely and they will appear here.', 'لا شارات بعد. قُد بأمان وستظهر هنا.', 'ابھی کوئی بیج نہیں۔ محفوظ ڈرائیونگ کریں، وہ یہاں نظر آئیں گے۔'),
+                style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          if (next != null) ...[
+            const SizedBox(height: 10),
+            Text(
+                t('${safeKm.round()} km since your last driving event. Next badge at $next km.', '${safeKm.round()} كم منذ آخر مخالفة قيادة. الشارة التالية عند $next كم.',
+                    'آخری ڈرائیونگ واقعے کے بعد ${safeKm.round()} کلومیٹر۔ اگلا بیج $next کلومیٹر پر۔'),
+                key: const Key('badge-next'),
+                style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(value: (safeKm / next).clamp(0.0, 1.0).toDouble(), minHeight: 6, color: _lime, backgroundColor: Colors.white12),
+            ),
+          ],
+        ]),
+      ),
+    ]);
+  }
+
+  /// One challenge: its name and rule, the time left, the reward, the top three, and the driver's own place.
+  Widget challengeCard(Map<String, dynamic> challenge) {
+    final rule = '${challenge['rule'] ?? ''}';
+    final state = '${challenge['state'] ?? ''}';
+    final top = _maps(challenge['top']);
+    final mine = challenge['me'];
+    final me = mine is Map ? Map<String, dynamic>.from(mine) : null;
+    final reward = '${challenge['reward'] ?? ''}';
+    final myRank = me == null ? null : _intOrNull(me['rank']);
+    return panel(
+      key: Key('challenge-${challenge['id']}'),
+      border: state == 'active' ? _lime : null,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${challenge['name'] ?? ''}', style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          chip(challengeRuleTitle(widget.language, rule), _lime),
+          chip(challengeTimeLine(widget.language, state, _intOrNull(challenge['days_left']) ?? 0), state == 'active' ? _gold : _silver, icon: Icons.schedule_rounded),
+        ]),
+        if (reward.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.card_giftcard_rounded, color: _gold, size: 16),
+            const SizedBox(width: 6),
+            Expanded(child: Text(reward, style: const TextStyle(color: Colors.white70, fontSize: 13))),
+          ]),
+        ],
+        const SizedBox(height: 10),
+        for (var i = 0; i < top.length; i++)
+          Padding(
+            key: Key('challenge-${challenge['id']}-top-$i'),
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(children: [
+              SizedBox(width: 26, child: Text('${top[i]['rank'] ?? ''}', style: TextStyle(color: top[i]['is_me'] == true ? _lime : Colors.white70, fontSize: 14, fontWeight: FontWeight.w800))),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(
+                      top[i]['is_me'] == true
+                          ? t('You', 'أنت', 'آپ')
+                          : (top[i]['name'] is String ? '${top[i]['name']}' : t('A driver (name hidden)', 'سائق (الاسم مخفي)', 'ایک ڈرائیور (نام پوشیدہ)')),
+                      style: TextStyle(color: top[i]['is_me'] == true ? _lime : Colors.white, fontSize: 13.5, fontWeight: top[i]['is_me'] == true ? FontWeight.w800 : FontWeight.w500)),
+                  Text(challengeValueText(widget.language, rule, _doubleOrNull(top[i]['value'])), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                ]),
+              ),
+            ]),
+          ),
+        if (top.isEmpty)
+          Text(t('Nobody is ranked yet.', 'لا أحد في الترتيب بعد.', 'ابھی کوئی درجہ بندی میں نہیں۔'), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+        const SizedBox(height: 4),
+        Container(
+          key: Key('challenge-${challenge['id']}-me'),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(color: Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(10)),
+          child: Text(
+              challengePlaceLine(widget.language, me, _intOrNull(challenge['ranked']) ?? 0, _doubleOrNull(challenge['least_km']) ?? 0) +
+                  (myRank != null && me != null ? ' · ${challengeValueText(widget.language, rule, _doubleOrNull(me['value']))}' : ''),
+              style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
+        ),
+      ]),
+    );
+  }
+
+  /// The company's challenges and last month's cleanest vehicle. Nothing when the company has none.
+  Widget challengesSection(Map<String, dynamic> data) {
+    final challenges = _maps(data['challenges']);
+    final award = data['clean_award'];
+    final winners = award is Map ? _maps(award['winners']) : <Map<String, dynamic>>[];
+    final cleanMonth = awardsMonthTitle(widget.language, award is Map ? '${award['month'] ?? ''}' : '');
+    if (challenges.isEmpty && winners.isEmpty) return const SizedBox.shrink();
+    return Column(key: const Key('awards-challenges'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (challenges.isNotEmpty) heading(t('Challenges', 'التحديات', 'چیلنجز'), icon: Icons.flag_rounded),
+      for (final challenge in challenges) challengeCard(challenge),
+      if (winners.isNotEmpty) ...[
+        heading(
+            t('Cleanest vehicle of $cleanMonth', 'أنظف مركبة في $cleanMonth', '$cleanMonth کی سب سے صاف گاڑی'),
+            icon: Icons.cleaning_services_rounded),
+        panel(
+          key: const Key('awards-clean'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final winner in winners)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Row(children: [
+                  SizedBox(width: 26, child: Text('${winner['rank'] ?? ''}', style: const TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w800))),
+                  Expanded(
+                    child: Text(
+                        '${winner['is_me'] == true ? t('You', 'أنت', 'آپ') : (winner['name'] is String ? '${winner['name']}' : t('A driver (name hidden)', 'سائق (الاسم مخفي)', 'ایک ڈرائیور (نام پوشیدہ)'))}'
+                        ' · ${challengeValueText(widget.language, 'cleanest_vehicle', _doubleOrNull(winner['days']))}',
+                        style: TextStyle(color: winner['is_me'] == true ? _lime : Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  ),
+                ]),
+              ),
+          ]),
+        ),
+      ],
+    ]);
+  }
+
   /// A quiet picture and one sentence, for a list that is still empty.
   Widget emptyState(IconData icon, String text) => Row(children: [
         Container(
@@ -620,6 +856,8 @@ class _DriverAwardsPageState extends State<DriverAwardsPage> {
               ),
             if (data != null) ...[
               trophyHeader(data),
+              if (progress != null) badgesSection(progress!),
+              if (progress != null) challengesSection(progress!),
               heading(t('My awards', 'جوائزي', 'میرے اعزازات'), icon: Icons.emoji_events_rounded),
               if (data.mine.isEmpty)
                 panel(
