@@ -6,7 +6,9 @@ import './guided-tour.css';
 // First-login tour: a spotlight on the part of the page a step talks about, plus a card with the text.
 // It never changes anything in the app; it only reads element positions. Remembered per user and per browser.
 
-const KEY = (userId: number) => `nuqati.tour.v1.${userId}`;
+// v2 (December 2026): the tour was rewritten for the pages added since and now opens each page it talks about, so it is shown
+// once more to people who saw the first one.
+const KEY = (userId: number) => `nuqati.tour.v2.${userId}`;
 
 export function tourSeen(userId: number): boolean {
   try { return localStorage.getItem(KEY(userId)) !== null; } catch { return false; }
@@ -21,13 +23,23 @@ type Props = {
   lang: 'en' | 'ar';
   onClose: () => void;
   onSwitchLang: (next: 'en' | 'ar') => void;
+  /** Told the page of the step being shown (steps without one tell nothing), so the dashboard can open it behind the card. */
+  onPage?: (page: string) => void;
 };
+
+// The element a step points at: the menu button of the page it opened when that button is on screen, else its named target.
+function targetOf(step: { target?: string; page?: string } | undefined): HTMLElement | null {
+  if (!step) return null;
+  const button = step.page ? document.querySelector<HTMLElement>(`[data-nav="${step.page}"]`) : null;
+  if (button && button.getBoundingClientRect().width > 0) return button;
+  return step.target ? document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`) : null;
+}
 
 const PAD = 8;       // space between the spotlight edge and the element
 const CARD_W = 380;  // card width next to a spotlight
 const GAP = 16;
 
-export default function GuidedTour({ open, role, lang, onClose, onSwitchLang }: Props) {
+export default function GuidedTour({ open, role, lang, onClose, onSwitchLang, onPage }: Props) {
   const ar = lang === 'ar';
   const t = (en: string, arabic: string) => (ar ? arabic : en);
   const steps = useMemo(() => tourStepsFor(role), [role]);
@@ -39,10 +51,12 @@ export default function GuidedTour({ open, role, lang, onClose, onSwitchLang }: 
   const last = index >= steps.length - 1;
 
   useEffect(() => { if (open) setIndex(0); }, [open]);
+  // the tour takes the person around: the page a step talks about is opened while the step is shown
+  const pageOpener = useRef(onPage); pageOpener.current = onPage;
 
   const measure = useCallback(() => {
     setViewport({ w: window.innerWidth, h: window.innerHeight });
-    const element = step?.target ? document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`) : null;
+    const element = targetOf(step);
     if (!element) { setRect(null); return; }
     const box = element.getBoundingClientRect();
     setRect(box.width > 0 && box.height > 0 ? box : null);
@@ -50,10 +64,18 @@ export default function GuidedTour({ open, role, lang, onClose, onSwitchLang }: 
 
   useLayoutEffect(() => {
     if (!open || !step) return;
-    const element = step.target ? document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`) : null;
+    const element = targetOf(step);
     element?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     measure();
   }, [open, step, measure, lang]);
+
+  useEffect(() => {
+    if (!open || !step?.page) return;
+    pageOpener.current?.(step.page);
+    const soon = window.setTimeout(measure, 60);
+    const settled = window.setTimeout(measure, 380);
+    return () => { window.clearTimeout(soon); window.clearTimeout(settled); };
+  }, [open, step, measure]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,7 +133,7 @@ export default function GuidedTour({ open, role, lang, onClose, onSwitchLang }: 
 
   return (
     <div className="nq-tour-overlay" data-testid="guided-tour">
-      {hole ? <div className="nq-tour-hole" style={{ top: hole.top, left: hole.left, width: hole.width, height: hole.height }} /> : <div className="nq-tour-dim" />}
+      {hole ? <div className={`nq-tour-hole${step.page ? ' is-page' : ''}`} style={{ top: hole.top, left: hole.left, width: hole.width, height: hole.height }} /> : <div className="nq-tour-dim" />}
       <div
         ref={cardRef}
         className={`nq-tour-card nq-tour-card--${mode}`}

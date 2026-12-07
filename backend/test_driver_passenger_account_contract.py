@@ -33,9 +33,11 @@ def test_a_passenger_gets_none_of_a_drivers_duties_at_sign_in_or_when_the_app_op
     saved = piece(" Future<void> enterSavedSession(String saved,{required bool offline}) async {", "\n }\n")
     assert saved.index("await loadAccountKind();") < saved.index("if(isPassenger){startInboxPolling();return;}") < saved.index("await restoreActiveTrip();")
     for gate in ("if(!mounted||token.isEmpty||privacyMode||permissionWarningOpen||isPassenger)return;",   # "Always" location is never asked of a passenger
-                 "if(permissionPromptInProgress||!mounted||isPassenger)return;",
-                 "if(owner==null||!mounted||token.isEmpty||isPassenger)return;"):                              # nor the driver's tour
+                 "if(permissionPromptInProgress||!mounted||isPassenger)return;"):
         assert gate in MAIN, gate
+    # the tour: a passenger gets his own short one, of the passenger home, and it never moves the app to a driver's page
+    assert MAIN.count("if(isPassenger)unawaited(showTourIfNew());") == 2 and "onPage:tourGoTo,passenger:isPassenger" in MAIN
+    assert "if(!mounted||token.isEmpty||isPassenger)return;" in MAIN.split(" void tourGoTo(NuqatiTourPage page){")[1].split(" Future<void> showTourIfNew()")[0]
 
 
 def test_the_passenger_home_replaces_the_drivers_pages_and_tabs():

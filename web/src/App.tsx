@@ -234,7 +234,14 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     const timer=window.setTimeout(()=>setTourOpen(true),800);
     return()=>window.clearTimeout(timer);
   },[me?.id]);
-  function closeTour(){if(me)markTourSeen(me.id);setTourOpen(false);}
+  // The tour opens the page each step talks about, but only a page this person has in the menu (role, custom role, plan); when
+  // it ends, the page the person was on comes back.
+  const tourStartTab=useRef<string|null>(null);
+  function tourOpenPage(page:string){
+    if(tourStartTab.current===null)tourStartTab.current=tab;
+    if(document.querySelector(`[data-nav="${page}"]`))setTab(page as typeof tab);
+  }
+  function closeTour(){if(me)markTourSeen(me.id);setTourOpen(false);if(tourStartTab.current!==null){setTab(tourStartTab.current as typeof tab);tourStartTab.current=null;}}
   const [email,setEmail]=useState(''); const [password,setPassword]=useState('');
   const [loginError,setLoginError]=useState('');
   // Two-step sign-in: set after a right password when the account (or its role) needs a code or must set it up first.
@@ -1353,14 +1360,14 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   // A Super Admin with no company chosen sees only the platform's own pages; every company page waits for a choice.
   const needsCompany=me.role==='super_admin'&&!activeCompany&&!['companies','users','billing','settings','change-log','my-account'].includes(tab);
   return <div className={`app-shell nuqati-design-2026 nq-reference-layout nq-shell${navFolded?' nq-nav-folded':''}`} data-page={tab} dir={lang==='ar'?'rtl':'ltr'}>
-    <GuidedTour open={tourOpen} role={me.role} lang={lang} onClose={closeTour} onSwitchLang={switchLang}/>
+    <GuidedTour open={tourOpen} role={me.role} lang={lang} onClose={closeTour} onSwitchLang={switchLang} onPage={tourOpenPage}/>
     <aside className="sidebar" data-tour="sidebar"><div className="brand"><img className="brand-logo" src={logo} alt="Solutions Workshop"/><div><strong>{lang==='en'?'Nuqati':'نقاطي | Nuqati'}</strong><small>Al-Riadah Workshop</small></div></div>
       <nav className="nuqati-nav" aria-label={lang==='en'?'Main navigation':'القائمة الرئيسية'}>
       {([['overview'],['companies','vehicles','drivers','passengers','messages','handover','live-tracking','historical-tracking','passenger-trips','attendance','sos-alerts'],['safety','configuration','privacy-audit','recognition'],['maintenance','mobile-diagnostics','assistance'],['reports'],['users','roles','billing','settings','change-log','my-account']] as const).map((ids,index)=>{
         const groupNames=[lang==='en'?'Home':'الرئيسية',lang==='en'?'Fleet':'الأسطول',lang==='en'?'Safety':'السلامة',lang==='en'?'Maintenance':'الصيانة',lang==='en'?'Reports':'التقارير',lang==='en'?'Administration':'الإدارة'];
         const allowed=nav.filter(n=>ids.some(id=>id===n.id)&&can(me.permissions,n.id)&&(n.id!=='roles'||((me.role==='super_admin'||me.role==='company_admin')&&can(me.permissions,'users','manage')))&&(n.id!=='companies'||me.role==='super_admin')&&(n.id!=='users'||canCreateUsers)&&(n.id!=='settings'||canCreateUsers)&&(n.id!=='billing'||canSeeBilling)&&(n.id!=='change-log'||canSeeChanges)&&((n.id!=='messages'&&n.id!=='recognition')||['super_admin','company_admin','fleet_manager'].includes(me.role)));
         if(!allowed.length)return null;
-        const items=allowed.map(n=>{return <button type="button" key={n.id} aria-current={tab===n.id?'page':undefined} title={navFolded?n.label:undefined} aria-label={navFolded?n.label:undefined} className={`nav-item ${tab===n.id?'active':''}`} onClick={()=>setTab(n.id)}><span className="nq-nav-emoji" aria-hidden="true">{n.emoji}</span><span className="nq-nav-label">{n.label}</span></button>;});
+        const items=allowed.map(n=>{return <button type="button" key={n.id} aria-current={tab===n.id?'page':undefined} title={navFolded?n.label:undefined} aria-label={navFolded?n.label:undefined} className={`nav-item ${tab===n.id?'active':''}`} data-nav={n.id} onClick={()=>setTab(n.id)}><span className="nq-nav-emoji" aria-hidden="true">{n.emoji}</span><span className="nq-nav-label">{n.label}</span></button>;});
         // Folded: every page as one icon, the groups as thin dividers. Open: the six groups, as before.
         if(navFolded)return <div key={index} className="nuqati-nav-group nq-nav-strip" role="group" aria-label={groupNames[index]} data-tour={TOUR_NAV_GROUPS[index]}>{items}</div>;
         return <details key={index} open={ids.some(id=>id===tab)} className="nuqati-nav-group" data-tour={TOUR_NAV_GROUPS[index]}><summary><span className="nuqati-nav-group-label">{groupNames[index]}</span><ChevronDown size={15} className="nuqati-nav-chevron" aria-hidden="true"/></summary>{items}</details>;
