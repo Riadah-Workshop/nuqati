@@ -83,7 +83,8 @@ def test_the_section_is_in_maintenance_for_the_three_dashboard_roles_only():
     assert "import ServiceRecords from './ServiceRecords'" in APP
     assert "'service-records'|" in compact, "the section belongs to the maintenance section union"
     assert "canService=['super_admin','company_admin','fleet_manager'].includes(me.role)" in compact
-    assert "...(canService?[{id:'service-records'," in compact, "the menu entry is hidden from other roles"
+    # December 2026: it is a page under the "Service history" tab
+    assert "...(canService?[['service-records'," in compact, "the menu entry is hidden from other roles"
     assert "maintenanceSection==='service-records'&&canService&&<ServiceRecords" in compact, "it must also be refused when rendering"
     assert re.search(r"<ServiceRecords key=\{`\$\{activeCompanyId\}-\$\{maintenanceVehicle\}`\}[^>]*companyId=\{activeCompanyId\}", APP), \
         "it must remount when the company or the vehicle changes"

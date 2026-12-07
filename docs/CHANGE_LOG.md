@@ -39,7 +39,7 @@ record, and what was it before".
 
 ## 3. What is recorded
 
-41 tables:
+43 tables:
 
 - **Accounts and companies:** `companies`, `users`, `account_invitations`, `company_subscriptions`, `billing_config`, `billing_invoices`
 - **Drivers:** `drivers`, `driver_metadata`, `driver_accounts`, `driver_photos`, `driver_privacy_requests`, `driver_recognition_prefs`,
@@ -51,6 +51,7 @@ record, and what was it before".
   `company_class_thresholds`, `company_event_conditions`, `report_email_subscriptions`
 - **Messages and recognition:** `announcements`, `recognition_periods`, `recognition_awards`, `recognition_exclusions`
 - **Workshop:** `workshop_assistance_requests`
+- **Service programs:** `service_programs`, `service_program_items` (a reminder itself is a row of `maintenance_schedules`)
 - **Event rules:** `vehicle_groups` (a group of vehicles), `event_rule_overrides` (the event values and switches of one group or one
   vehicle; which group a vehicle is in is on `vehicles`)
 - **Custom roles:** `company_roles` (a role's name and its level for each page; who holds a role is on `users`)

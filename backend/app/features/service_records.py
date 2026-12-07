@@ -25,7 +25,7 @@ from ..rate_limits import limit
 from ..service_records_logic import (DRIVER_KINDS, SCHEDULE_KINDS, Attachment, RecordError, check_attachment_count,
                                      check_odometer, check_serviced_on, clean_detail, clean_kind, clean_reason,
                                      decode_attachment, warranty_end, warranty_status)
-from .maintenance import _driver_vehicle, ensure_vehicle_tyre_schedules, maintenance_view
+from .maintenance import SERVICE_TYPES, _driver_vehicle, ensure_vehicle_tyre_schedules, maintenance_view
 
 MANAGER_ROLES = ('super_admin', 'company_admin', 'fleet_manager')
 _EXTENSION = {'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf'}
@@ -254,7 +254,8 @@ def driver_service_history(db: Session = Depends(get_db), user: User = Depends(c
     ensure_vehicle_tyre_schedules(db, vehicle.company_id)
     db.commit()
     schedules = db.scalars(select(MaintenanceSchedule).where(MaintenanceSchedule.company_id == vehicle.company_id,
-                                                              MaintenanceSchedule.vehicle_id == vehicle.id)
+                                                              MaintenanceSchedule.vehicle_id == vehicle.id,
+                                                              MaintenanceSchedule.service_type.in_(SERVICE_TYPES))  # the services the app knows
                            .order_by(MaintenanceSchedule.service_type)).all()
     records = [_record_json(r, viewer_id=user.id, manager=False)
                for r in _fetch(db, company_id=vehicle.company_id, vehicle_id=vehicle.id)]

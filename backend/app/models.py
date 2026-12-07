@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
-from sqlalchemy import Boolean, CheckConstraint, Index, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
+from datetime import date, datetime, timezone
+from sqlalchemy import Boolean, CheckConstraint, Date, Index, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -92,6 +92,12 @@ class MaintenanceSchedule(Base):
     last_service_km: Mapped[float] = mapped_column(Float, nullable=False)
     warning_before_km: Mapped[float] = mapped_column(Float, default=500)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+    # service reminders by time as well, for any service (migration 0023, app/service_reminders_logic.py). interval_km 0 = not by distance.
+    interval_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_service_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    warning_before_days: Mapped[int] = mapped_column(Integer, default=14, server_default=sql_text('14'), nullable=False)
+    custom_name: Mapped[str] = mapped_column(String(60), default='', server_default='', nullable=False)
+    program_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 class User(Base):
     __tablename__ = "users"
