@@ -877,9 +877,29 @@ Future<void> pruneAcknowledgedLocalMetadata(Database db) async {
 // Local driver-coaching scores do not use or modify backend RAG.
 // Normal warnings cost 2 points, excessive warnings cost 3 points.
 int nuqatiLocalPenalty(String kind)=>kind.endsWith('_session')?0:(kind.startsWith('excessive_')?3:2);
+// Phone use while driving costs points too (the owner, 2026-12-08: "from the points 100, two points"): each phone call, phone text
+// or camera observation takes 2 points off the trip's 100, like any other warning. They are kept in a table of their own, because
+// safety_live_events is what is uploaded as driving events and the server knows phone use by another route.
+const String nuqatiPhoneUsePointsKey='phone_use';
+const String _nuqatiPhoneUseTable='CREATE TABLE IF NOT EXISTS phone_use_events (event_id TEXT PRIMARY KEY, trip_id INTEGER NOT NULL, kind TEXT NOT NULL, recorded_at TEXT NOT NULL)';
+Future<void> nuqatiRecordPhoneUsePoints(Database db,int tripId,String kind,DateTime at) async {
+ await db.execute(_nuqatiPhoneUseTable);
+ final stamp=at.toUtc();
+ await db.insert('phone_use_events',{'event_id':'pu_${tripId}_${stamp.microsecondsSinceEpoch}','trip_id':tripId,'kind':kind,'recorded_at':stamp.toIso8601String()},conflictAlgorithm:ConflictAlgorithm.ignore);
+ // old trips' rows are not needed once their points are final
+ await db.delete('phone_use_events',where:'recorded_at < ?',whereArgs:[stamp.subtract(const Duration(days:30)).toIso8601String()]);
+}
+Future<int> nuqatiCountPhoneUse(Database db,int tripId) async {
+ await db.execute(_nuqatiPhoneUseTable);
+ final rows=await db.rawQuery('SELECT COUNT(*) AS n FROM phone_use_events WHERE trip_id = ?',[tripId]);
+ return rows.isEmpty?0:((rows.first['n'] as num?)?.toInt()??0);
+}
 Future<Map<String,int>> nuqatiCountLocalEvents(Database db,int tripId) async {
  final rows=await db.rawQuery('SELECT event_type, COUNT(*) AS n FROM safety_live_events WHERE trip_id = ? GROUP BY event_type',[tripId]);
- return {for(final row in rows) (row['event_type'] as String):((row['n'] as num?)?.toInt()??0)};
+ final counts={for(final row in rows) (row['event_type'] as String):((row['n'] as num?)?.toInt()??0)};
+ final phone=await nuqatiCountPhoneUse(db,tripId);
+ if(phone>0)counts[nuqatiPhoneUsePointsKey]=phone;   // 2 points each (nuqatiLocalPenalty)
+ return counts;
 }
 int nuqatiPointsFromCounts(Map<String,int> counts)=>
  (100-counts.entries.fold<int>(0,(sum,e)=>sum+e.value*nuqatiLocalPenalty(e.key))).clamp(0,100).toInt();
@@ -2470,7 +2490,7 @@ Future<void> checkTrackingRequirements() async {
   if(lastCameraObservation!=null&&now.difference(lastCameraObservation!).inMinutes<5)return;
   lastCameraObservation=now;
   if(mounted){setState((){phoneUseCount++;});}else{phoneUseCount++;}
-  unawaited(_persistLocalTripScore());
+  unawaited(takePhoneUsePoints('possible_camera_use_driving'));
   // Android: another app opened a camera. iPhone: a call is in progress (iOS does not tell apps about the camera).
   final warning=Platform.isIOS
    ?say('Do not use calls or video calls while driving. It is dangerous.','لا تستخدم المكالمات أو مكالمات الفيديو أثناء القيادة، فهي خطيرة.','گاڑی چلاتے ہوئے کال یا ویڈیو کال نہ کریں۔ یہ خطرناک ہے۔')
@@ -2536,7 +2556,7 @@ Future<void> checkTrackingRequirements() async {
  }
  void recordPhoneUse(String kind,double speed){
   if(mounted){setState((){phoneUseCount++;});}else{phoneUseCount++;}
-  unawaited(_persistLocalTripScore());
+  unawaited(takePhoneUsePoints(kind));
   final words=nuqatiPhoneUseWarning(language,kind);
   notifyDriver(words[1],severe:true);
   unawaited(initializeViolationAlerts(requestPermission:false).then((_)=>nuqatiAlerts.show(kind==nuqatiPhoneCallEvent?73430:73431,words[0],words[1],
@@ -2556,6 +2576,18 @@ Future<void> checkTrackingRequirements() async {
    await nuqatiLog('PHONE_USE_WHILE_DRIVING kind=$kind speed_kmh=${speed.toStringAsFixed(0)}');
   }catch(e){await nuqatiLog('PHONE_USE_QUEUE_FAILED',e);}
   await flushCameraObservations();
+ }
+ // Two points off the trip's 100 for a phone use, like any other warning: written to the phone's table (so the trip's final points
+ // count it, whoever works them out), and shown at once.
+ Future<void> takePhoneUsePoints(String kind) async {
+  final id=tripId;if(id==null)return;
+  try{
+   final db=await openTrackingDatabase();
+   await nuqatiRecordPhoneUsePoints(db,id,kind,DateTime.now());
+   final points=nuqatiPointsFromCounts(await nuqatiCountLocalEvents(db,id)).toDouble();
+   if(tripId==id){if(mounted){setState(()=>score=points);}else{score=points;}}
+  }catch(e){await nuqatiLog('PHONE_USE_POINTS_FAILED',e);}
+  await _persistLocalTripScore();
  }
  // Android: whether the driver allowed "Usage access" (asked when the app opens and when it comes back from Settings).
  Future<void> refreshUsageAccess() async {
@@ -2628,6 +2660,7 @@ Future<void> checkTrackingRequirements() async {
    }else{
     rows=await db.rawQuery('SELECT event_type, COUNT(*) AS total FROM safety_live_events WHERE trip_id=? GROUP BY event_type',[id]);
    }
+   final phoneUses=await nuqatiCountPhoneUse(db,id);   // phone use costs 2 points each, with the driving events
    if(!mounted||tripId!=id)return;
    int sp=0,br=0,ac=0,co=0;
    for(final row in rows){final total=(row['total'] as num?)?.toInt()??0;switch(row['event_type']){
@@ -2637,8 +2670,9 @@ Future<void> checkTrackingRequirements() async {
     case 'harsh_cornering':co=total;break;
    }}
    final severe=rows.where((r)=>(r['event_type'] as String).startsWith('excessive_')).fold<int>(0,(sum,r)=>sum+((r['total'] as num?)?.toInt()??0));
-   if(sp!=speedingCount||br!=brakingCount||ac!=accelerationCount||co!=corneringCount||severe!=severeCount){
-    setState((){speedingCount=sp;brakingCount=br;accelerationCount=ac;corneringCount=co;severeCount=severe;score=nuqatiPointsFromCounts({for(final row in rows) row['event_type'] as String:(row['total'] as num).toInt()}).toDouble();});
+   final points=nuqatiPointsFromCounts({for(final row in rows) row['event_type'] as String:(row['total'] as num).toInt(),if(phoneUses>0)nuqatiPhoneUsePointsKey:phoneUses}).toDouble();
+   if(sp!=speedingCount||br!=brakingCount||ac!=accelerationCount||co!=corneringCount||severe!=severeCount||points!=score){
+    setState((){speedingCount=sp;brakingCount=br;accelerationCount=ac;corneringCount=co;severeCount=severe;score=points;});
     await _persistLocalTripScore();
     await nuqatiLog('LIVE_COACHING_COUNTS_SYNCED speed=$sp braking=$br acceleration=$ac cornering=$co');
    }
