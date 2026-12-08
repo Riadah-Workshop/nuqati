@@ -2152,7 +2152,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  static const EventChannel cameraActivityEvents=EventChannel('nuqati/camera_activity');
  StreamSubscription<dynamic>? cameraActivitySubscription;
  // Always on (December 2026): no switch. The speed comes from the company's settings (phase4 camera_use_speed_kmh).
- bool cameraActivityMonitoring=true, otherCameraBusy=false; double cameraWarningSpeedKmh=30;
+ bool cameraActivityMonitoring=true, otherCameraBusy=false; double cameraWarningSpeedKmh=20;
  DateTime? cameraBusySince, lastCameraObservation;
  bool changePasswordExpanded=false; bool notificationsEnabled=true; bool notificationReminderShowing=false;
  Timer? scoreRefreshTimer; bool safetyCountsLoading=false; bool scoreRefreshing=false; bool officialScoreReady=false; Map<String,dynamic>? officialScoreBreakdown;
@@ -2275,6 +2275,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  void startPowerSaveWatch(){powerSaveTimer?.cancel();powerSaveTimer=Timer.periodic(const Duration(seconds:8),(_){unawaited(refreshPowerSave());});unawaited(refreshPowerSave());}
  Future<void> refreshPowerSave() async {
   if(!mounted)return;
+  unawaited(refreshUsageAccess());   // asked at the same moments: when the app opens and when it comes back to the front
   bool on;
   try{on=await nuqatiNative.invokeMethod<bool>('isPowerSaveMode')??false;}catch(e){await nuqatiLog('POWER_SAVE_CHECK_FAILED',e);return;}
   if(!mounted)return;
@@ -2461,6 +2462,8 @@ Future<void> checkTrackingRequirements() async {
   },onError:(Object error){unawaited(nuqatiLog('CAMERA_ACTIVITY_OBSERVER_UNAVAILABLE',error));});
  }
  void evaluateCameraActivity(double speed){
+  unawaited(evaluatePhoneUse(speed));   // the two phone-use events (a phone call, phone text); see below
+  if(Platform.isIOS)return;   // on iPhone a call is one of those two events; what follows is Android's "another app has the camera"
   if(privacyMode||tripId==null||!otherCameraBusy||speed<=cameraWarningSpeedKmh)return;
   final now=DateTime.now();
   if(cameraBusySince==null||now.difference(cameraBusySince!).inSeconds<5)return;
@@ -2510,6 +2513,66 @@ Future<void> checkTrackingRequirements() async {
    }
   }catch(e){await nuqatiLog('CAMERA_OBSERVATION_UPLOAD_DEFERRED',e);}
  }
+ // Phone use while driving (December 2026): two events, both from the native state asked here. A phone call: any call in
+ // progress. Phone text: typing or using an app that is not a map (how that is known differs by phone; see the native side). Asked
+ // about every two seconds, only during a trip above the company's speed; the rules are NuqatiPhoneUseWatch (nuqati_driver_help.dart).
+ final NuqatiPhoneUseWatch phoneUseWatch=NuqatiPhoneUseWatch();
+ DateTime? lastPhoneUsePoll; bool phoneUsePolling=false, phoneUseStateFailed=false;
+ bool? usageAccess; bool usageAccessLater=false;
+ Future<void> evaluatePhoneUse(double speed) async {
+  if(privacyMode||tripId==null||speed<=cameraWarningSpeedKmh){phoneUseWatch.reset();return;}
+  final now=DateTime.now();
+  if(phoneUsePolling||(lastPhoneUsePoll!=null&&now.difference(lastPhoneUsePoll!).inMilliseconds<1500))return;
+  phoneUsePolling=true;lastPhoneUsePoll=now;
+  try{
+   final state=await nuqatiNative.invokeMethod<Map<dynamic,dynamic>>('phoneUseState');
+   if(state==null)return;
+   if(Platform.isAndroid){final allowed=state['usage_access']==true;if(allowed!=usageAccess){if(mounted){setState(()=>usageAccess=allowed);}else{usageAccess=allowed;}}}
+   final kinds=phoneUseWatch.observe(call:nuqatiPhoneCall(state),text:nuqatiPhoneText(state,ios:Platform.isIOS),now:now);
+   for(final kind in kinds){recordPhoneUse(kind,speed);}
+  }catch(e){
+   if(!phoneUseStateFailed){phoneUseStateFailed=true;unawaited(nuqatiLog('PHONE_USE_STATE_UNAVAILABLE',e));}
+  }finally{phoneUsePolling=false;}
+ }
+ void recordPhoneUse(String kind,double speed){
+  if(mounted){setState((){phoneUseCount++;});}else{phoneUseCount++;}
+  unawaited(_persistLocalTripScore());
+  final words=nuqatiPhoneUseWarning(language,kind);
+  notifyDriver(words[1],severe:true);
+  unawaited(initializeViolationAlerts(requestPermission:false).then((_)=>nuqatiAlerts.show(kind==nuqatiPhoneCallEvent?73430:73431,words[0],words[1],
+      const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',importance:Importance.high,priority:Priority.high),
+        iOS:DarwinNotificationDetails(presentAlert:true,presentSound:true,interruptionLevel:InterruptionLevel.timeSensitive))))
+    .catchError((Object e){unawaited(nuqatiLog('PHONE_USE_ALERT_FAILED',e));}));
+  unawaited(sendPhoneUseObservation(speed,kind));
+ }
+ // The same queue as the camera observation: kept on the phone until the server has it.
+ Future<void> sendPhoneUseObservation(double speed,String kind) async {
+  final now=DateTime.now().toUtc();
+  final id='phone_${now.microsecondsSinceEpoch}';
+  try{
+   final db=await openTrackingDatabase();
+   await db.execute('CREATE TABLE IF NOT EXISTS camera_observation_queue (event_id TEXT PRIMARY KEY, payload TEXT NOT NULL)');
+   await db.insert('camera_observation_queue',{'event_id':id,'payload':jsonEncode({'event_id':id,'event_type':kind,'speed_kmh':speed,'observed_at':now.toIso8601String()})},conflictAlgorithm:ConflictAlgorithm.ignore);
+   await nuqatiLog('PHONE_USE_WHILE_DRIVING kind=$kind speed_kmh=${speed.toStringAsFixed(0)}');
+  }catch(e){await nuqatiLog('PHONE_USE_QUEUE_FAILED',e);}
+  await flushCameraObservations();
+ }
+ // Android: whether the driver allowed "Usage access" (asked when the app opens and when it comes back from Settings).
+ Future<void> refreshUsageAccess() async {
+  if(!Platform.isAndroid)return;
+  try{
+   final state=await nuqatiNative.invokeMethod<Map<dynamic,dynamic>>('phoneUseState');
+   final allowed=state?['usage_access']==true;
+   if(mounted&&allowed!=usageAccess)setState(()=>usageAccess=allowed);
+  }catch(e){unawaited(nuqatiLog('USAGE_ACCESS_CHECK_FAILED',e));}
+ }
+ Future<void> openUsageAccess() async {
+  try{await nuqatiNative.invokeMethod('openUsageAccess');}catch(e){unawaited(nuqatiLog('USAGE_ACCESS_SETTINGS_FAILED',e));}
+ }
+ // Home's strip for Android's Usage access: nothing on iPhone, nothing once allowed or after "Later".
+ Widget usageAccessStrip()=>Platform.isAndroid&&usageAccess==false&&!usageAccessLater
+   ?NuqatiUsageAccessStrip(language:language,onOpenSettings:()=>unawaited(openUsageAccess()),onLater:()=>setState(()=>usageAccessLater=true))
+   :const SizedBox.shrink();
  void notifyDriver(String message,{bool severe=false}){
    final now=DateTime.now();
    if(lastAlertAt!=null&&now.difference(lastAlertAt!).inSeconds<8)return;
@@ -3736,6 +3799,8 @@ Future<void> checkTrackingRequirements() async {
   if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · independent of backend RAG','أحداث القيادة المحلية · منفصلة عن تقييم الخادم'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
   // The passenger button: a plain button of the same shape and size as "Request workshop help", directly above it, with no card.
   // It is on Home only (it was also at the top of the Driving page until December 2026).
+  // Android, until allowed (or "Later" for this session): why Nuqati asks for Usage access, and the way to the setting.
+  usageAccessStrip(),
   // December 2026: "Your driving coach" comes first, above the three buttons (it was under them, at the very end of Home).
   SizedBox(height:NuqatiScreen.of(context).fit(14)),
   coachingCard(),

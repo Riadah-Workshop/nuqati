@@ -20,7 +20,10 @@ def test_it_counts_each_warning_once_and_only_those():
     assert warn.count("phoneUseCount++") == 2, "one increment, written for the mounted and the unmounted case"
     # after every reason not to warn (privacy mode, no trip, slow, shorter than 5 s, warned in the last 5 minutes)
     assert warn.index("inMinutes<5)return;") < warn.index("lastCameraObservation=now;") < warn.index("phoneUseCount++")
-    assert MAIN.count("phoneUseCount++") == 2
+    # since December 2026 the two phone-use events (a phone call, phone text) count here too: one more increment, written twice
+    assert MAIN.count("phoneUseCount++") == 4
+    record = MAIN[MAIN.index(" void recordPhoneUse(String kind,double speed){"):MAIN.index(" Future<void> sendPhoneUseObservation(")]
+    assert record.count("phoneUseCount++") == 2 and "score-=" not in record
 
 
 def test_it_is_kept_with_the_other_counts_and_starts_again_with_each_trip():

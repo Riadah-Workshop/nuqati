@@ -293,6 +293,168 @@ NuqatiPowerSaveWords nuqatiPowerSaveWords(String language, {bool android = false
   );
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Phone use while driving (December 2026): two events, a phone call and phone text
+// ---------------------------------------------------------------------------------------------------------------------
+// The native side answers "phoneUseState" (MainActivity.kt, NuqatiIOSNativeTracking.swift). What it means is decided here, so it
+// is tested (test/driver_help_test.dart).
+
+const String nuqatiPhoneCallEvent = 'phone_call_driving';
+const String nuqatiPhoneTextEvent = 'phone_text_driving';
+
+/// A call is in progress (the phone's own, or an app's such as WhatsApp).
+bool nuqatiPhoneCall(Map<dynamic, dynamic> state) => state['call'] == true;
+
+/// The phone is in use for something that is not a call or a map.
+/// Android: the screen is unlocked and an app other than a map, Nuqati, the home screen or the dialer is in front (known only
+/// after the driver allowed Usage access). iPhone: the screen is unlocked and the phone is being held and moved; iOS tells an app
+/// nothing about other apps or the keyboard, and a phone in a holder showing a map is not "handled".
+bool nuqatiPhoneText(Map<dynamic, dynamic> state, {required bool ios}) {
+  if (state['unlocked'] != true) return false;
+  if (ios) return state['handled'] == true;
+  return state['usage_access'] == true && state['app'] == 'other';
+}
+
+/// Turns what is seen every couple of seconds into events: something must last [holdSeconds] before it counts, and the same kind
+/// counts again only after [quietMinutes]. A call and phone text are judged separately; while a call lasts, phone text is not
+/// counted too (the call screen itself is "the phone in use").
+class NuqatiPhoneUseWatch {
+  NuqatiPhoneUseWatch({this.holdSeconds = 5, this.quietMinutes = 5});
+
+  final int holdSeconds;
+  final int quietMinutes;
+  final Map<String, DateTime> _since = <String, DateTime>{};
+  final Map<String, DateTime> _counted = <String, DateTime>{};
+
+  /// The kinds that have just become events (usually none).
+  List<String> observe({required bool call, required bool text, required DateTime now}) {
+    final seen = <String, bool>{nuqatiPhoneCallEvent: call, nuqatiPhoneTextEvent: text && !call};
+    final out = <String>[];
+    seen.forEach((kind, on) {
+      if (!on) {
+        _since.remove(kind);
+        return;
+      }
+      final since = _since.putIfAbsent(kind, () => now);
+      if (now.difference(since).inSeconds < holdSeconds) return;
+      final last = _counted[kind];
+      if (last != null && now.difference(last).inMinutes < quietMinutes) return;
+      _counted[kind] = now;
+      out.add(kind);
+    });
+    return out;
+  }
+
+  /// The trip is under the speed, or there is no trip: what was being timed starts again. What was counted stays counted.
+  void reset() => _since.clear();
+}
+
+/// What the driver is told, as a notification title and a sentence.
+List<String> nuqatiPhoneUseWarning(String language, String kind) {
+  if (kind == nuqatiPhoneCallEvent) {
+    return <String>[
+      nuqatiPick(language, 'Phone call while driving', 'مكالمة أثناء القيادة', 'ڈرائیونگ کے دوران کال'),
+      nuqatiPick(language, 'Please do not use calls while driving. It is dangerous.', 'من فضلك لا تستخدم المكالمات أثناء القيادة، فهي خطيرة.',
+          'براہ کرم گاڑی چلاتے ہوئے کال نہ کریں۔ یہ خطرناک ہے۔'),
+    ];
+  }
+  return <String>[
+    nuqatiPick(language, 'Phone use while driving', 'استخدام الهاتف أثناء القيادة', 'ڈرائیونگ کے دوران فون کا استعمال'),
+    nuqatiPick(language, 'Please do not type or use apps while driving. Stop safely first.', 'من فضلك لا تكتب ولا تستخدم التطبيقات أثناء القيادة. توقف بأمان أولاً.',
+        'براہ کرم گاڑی چلاتے ہوئے ٹائپ نہ کریں اور ایپس استعمال نہ کریں۔ پہلے محفوظ جگہ رکیں۔'),
+  ];
+}
+
+/// Android only, on Home, until the driver allows "Usage access" (or taps Later for this session): a small strip that says why
+/// and opens the right page of Settings. Without it the app cannot tell a map from another app, so phone text is not recorded.
+class NuqatiUsageAccessStrip extends StatelessWidget {
+  const NuqatiUsageAccessStrip({super.key, required this.language, required this.onOpenSettings, required this.onLater});
+
+  final String language;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onLater;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: nuqatiDirection(language),
+      child: Container(
+        key: const ValueKey('nuqati-usage-access-strip'),
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+        decoration: BoxDecoration(
+          color: const Color(0x332563eb),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xff4da3ff)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.phonelink_lock_outlined, color: Color(0xff4da3ff), size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(nuqatiPick(language, 'Allow "Usage access" for Nuqati', 'اسمح لنقاطي بـ«الوصول إلى الاستخدام»', 'نقاطی کو «استعمال تک رسائی» کی اجازت دیں'),
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                      const SizedBox(height: 1),
+                      Text(
+                          nuqatiPick(
+                              language,
+                              'So that maps are not counted as phone use while driving. Nuqati sees only which kind of app is open, never what is in it.',
+                              'حتى لا تُحتسب الخرائط استخداماً للهاتف أثناء القيادة. يرى نقاطي نوع التطبيق المفتوح فقط، لا محتواه.',
+                              'تاکہ ڈرائیونگ کے دوران نقشے فون کے استعمال میں شمار نہ ہوں۔ نقاطی صرف یہ دیکھتی ہے کہ کس قسم کی ایپ کھلی ہے، اس کا مواد نہیں۔'),
+                          style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 2,
+              children: [
+                ElevatedButton(
+                  key: const ValueKey('nuqati-usage-access-open'),
+                  onPressed: onOpenSettings,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _lime,
+                    foregroundColor: _navy,
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text(nuqatiPick(language, 'Open Settings', 'فتح الإعدادات', 'سیٹنگز کھولیں'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                ),
+                TextButton(
+                  key: const ValueKey('nuqati-usage-access-later'),
+                  onPressed: onLater,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: Text(nuqatiPick(language, 'Later', 'لاحقاً', 'بعد میں'), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Shown at the top of every screen while Low Power Mode (iPhone) or Battery Saver ([android]) is on. It cannot be dismissed: it goes
 /// away when the mode is turned off.
 class NuqatiPowerSaveBanner extends StatelessWidget {

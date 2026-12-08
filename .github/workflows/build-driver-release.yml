@@ -112,6 +112,12 @@ jobs:
                       f'<uses-permission android:name="{perm}"/>\n    <application',
                       1
                   )
+          # Phone use while driving (December 2026): this line lists the app under Settings > Usage access, where the driver
+          # allows it once. It is a special permission (granted in Settings, not by a dialog), hence tools:ignore.
+          if 'android.permission.PACKAGE_USAGE_STATS' not in s:
+              if 'xmlns:tools' not in s:
+                  s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+              s = s.replace('<application', '<uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions"/>\n    <application', 1)
           # Android 14 requires the foreground service type and matching permission.
           s=s.replace('<application', '<application android:usesCleartextTraffic="false"',1) if 'usesCleartextTraffic' not in s else s
           # Backups would copy app data off the device; the session lives in secure storage and must not be backed up.

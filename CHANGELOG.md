@@ -5,6 +5,30 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the app records a phone call and phone text while driving (driver app, Android and iPhone)
+
+Asked for (2026-12-08). Needs a new app release. Merge after the server part.
+
+- **Two events**, both counted under "Phone use" in the app and sent to the dashboard by their own names, only during a trip
+  above the company's speed (20 km/h unless changed), never in privacy mode:
+  - **Phone call:** any call in progress, the phone's own or an app's (WhatsApp and the like).
+  - **Phone text:** the phone in use for something that is not a call or a map.
+- **How phone text is known**
+  - *Android:* the screen is unlocked and an app other than a map, Nuqati, the home screen or the dialer is in front. The driver
+    allows "Usage access" once (a small strip on Home explains why and opens the setting). Only the kind of app is used; its
+    name and its content never leave the phone. Android does not let an app see another app's keyboard.
+  - *iPhone:* the screen is unlocked and the phone is being held and moved. iOS tells an app nothing about other apps or the
+    keyboard. A phone in a holder showing a map does not count: the vehicle turning is taken out, only tipping counts.
+- It must last 5 seconds, and the same kind counts again only after 5 minutes. The driver gets a polite warning for each.
+- The score is not changed (shown for coaching, as chosen).
+- **Limits:** it cannot tell the driver from a passenger holding the driver's phone; a second phone is not seen; on iPhone
+  holding the phone still enough is not seen, and a phone with no passcode always reads as unlocked; a route shown inside an
+  app that is not a map app (a delivery app, for example) counts as phone text on Android; if the app has been closed
+  completely, nothing is recorded.
+- **Not verified:** no phone has run this. The iPhone threshold (tipping faster than 0.3 rad/s in three of ten readings over
+  five seconds) is a first value and needs real drives to tune.
+- Tests: `driver_app/test/driver_help_test.dart` (CI), `backend/test_driver_phone_call_text_contract.py`.
+
 ### Added: two phone-use events, a phone call and phone text while driving (server and dashboard)
 
 Asked for (2026-12-08): know when a driver uses the phone above 20 km/h (or the company's own speed): a phone call is one event,

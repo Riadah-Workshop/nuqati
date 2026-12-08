@@ -22,6 +22,67 @@ import android.Manifest
 class MainActivity: FlutterFragmentActivity() {
   private var availability: CameraManager.AvailabilityCallback? = null
   private var screenReceiver: BroadcastReceiver? = null
+
+  // ---- Phone use while driving (December 2026) ------------------------------------------------------------------------------
+  // The app asks about every two seconds while a trip is above the company's speed. Answered here:
+  //   call          a call is in progress: the phone's own (MODE_IN_CALL) or an app's, such as WhatsApp (MODE_IN_COMMUNICATION)
+  //   unlocked      the screen is on and not on the lock screen
+  //   usage_access  the driver allowed "Usage access" in Settings (asked once, on Home)
+  //   app           what is in front, as a kind only (the package name never leaves this function):
+  //                 maps (a map or navigation app), nuqati, home (the launcher), call (the dialer), system, other, unknown
+  // "Phone text" is unlocked + other. Android does not let an app see another app's keyboard; knowing that an app other than a map
+  // is in front is what Usage access gives. Nothing is read from the other app.
+  private val mapPackages=setOf(
+    "com.google.android.apps.maps","com.google.android.apps.mapslite","com.waze","com.google.android.projection.gearhead",
+    "com.here.app.maps","com.sygic.aura","net.osmand","net.osmand.plus","app.organicmaps","com.mapswithme.maps.pro",
+    "com.tomtom.gplay.navapp","com.huawei.maps.app","ru.yandex.yandexnavi","ru.yandex.yandexmaps","com.petalmaps.app")
+  private var homePackages: Set<String>? = null
+  private var frontPackage: String? = null
+  private var usageReadUntilMs=0L
+
+  private fun usageAccessGranted(): Boolean {
+    val ops=getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+    @Suppress("DEPRECATION")
+    val mode=if(Build.VERSION.SDK_INT>=29) ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),packageName)
+             else ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),packageName)
+    return mode==android.app.AppOpsManager.MODE_ALLOWED
+  }
+  // The app that came to the front last. Read in steps: the first time the last two hours, afterwards only what is new.
+  private fun frontApp(): String? {
+    val usage=getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+    val now=System.currentTimeMillis()
+    val from=if(usageReadUntilMs==0L) now-2*60*60*1000L else usageReadUntilMs-1000L
+    val events=usage.queryEvents(from,now)
+    val event=android.app.usage.UsageEvents.Event()
+    while(events.hasNextEvent()) {
+      events.getNextEvent(event)
+      if(event.eventType==1) frontPackage=event.packageName   // 1 = an app's screen came to the front (ACTIVITY_RESUMED)
+    }
+    usageReadUntilMs=now
+    return frontPackage
+  }
+  private fun appKind(pkg: String?): String {
+    if(pkg==null) return "unknown"
+    if(pkg==packageName) return "nuqati"
+    if(pkg in mapPackages) return "maps"
+    val homes=homePackages ?: runCatching {
+      packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),0).map { it.activityInfo.packageName }.toSet()
+    }.getOrDefault(emptySet()).also { homePackages=it }
+    if(pkg in homes||pkg.contains("launcher")) return "home"
+    if(pkg.contains("dialer")||pkg.contains("incallui")||pkg=="com.android.phone"||pkg=="com.android.server.telecom") return "call"
+    if(pkg=="com.android.systemui"||pkg=="android") return "system"
+    return "other"
+  }
+  private fun phoneUseState(): Map<String, Any?> {
+    val audio=getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+    val call=audio.mode==android.media.AudioManager.MODE_IN_CALL||audio.mode==android.media.AudioManager.MODE_IN_COMMUNICATION
+    val power=getSystemService(Context.POWER_SERVICE) as PowerManager
+    val guard=getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+    val unlocked=power.isInteractive&&!guard.isKeyguardLocked
+    val access=runCatching { usageAccessGranted() }.getOrDefault(false)
+    val app=if(access&&unlocked) runCatching { appKind(frontApp()) }.getOrDefault("unknown") else "unknown"
+    return mapOf("call" to call,"unlocked" to unlocked,"usage_access" to access,"app" to app)
+  }
   private fun saveScreenState(locked: Boolean) {
     try {
       val file=getDatabasePath("nuqati_screen_state.json")
@@ -112,6 +173,9 @@ class MainActivity: FlutterFragmentActivity() {
                 result.success(mapOf("token" to null,"error" to "not_configured"))
               }
             }
+            // Phone use while driving (December 2026): see phoneUseState below.
+            "phoneUseState" -> result.success(phoneUseState())
+            "openUsageAccess" -> { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); result.success(true) }
             "isPowerSaveMode" -> { val power=getSystemService(Context.POWER_SERVICE) as PowerManager; result.success(power.isPowerSaveMode) }
             "openPowerSaveSettings" -> { startActivity(Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS)); result.success(true) }
             "clearPolicy" -> { prefs.edit().remove("policy").commit(); result.success(true) }
