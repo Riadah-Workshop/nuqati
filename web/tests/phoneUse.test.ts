@@ -23,8 +23,8 @@ test('the counts always show call and text, and the camera only when there is on
   assert.deepEqual(phoneUseCounts([{event_type:'possible_camera_use_driving'}]).map(r=>r.kind), ['call','text','camera']);
 });
 
-test('the explanation says what cannot be seen on iPhone and that the score is not changed', () => {
+test('the explanation says what cannot be seen on iPhone and what each event costs', () => {
   assert.match(phoneUseHelp('en'), /iPhone does not tell an app which other app is open/);
-  assert.match(phoneUseHelp('en'), /do not change the score/);
+  assert.match(phoneUseHelp('en'), /takes 2 points off the 100-point safety score/);
   assert.notEqual(phoneUseHelp('ar'), phoneUseHelp('en'));
 });

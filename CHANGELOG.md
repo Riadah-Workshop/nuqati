@@ -5,6 +5,19 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: each phone use takes two points off the safety score (server, dashboard, reports)
+
+Asked for (2026-12-08): "add it to the dashboard score too", after the same change in the driver app.
+
+- Each phone call, phone text and camera observation reported **during one of the scored trips** takes **2 flat points** off the
+  100-point safety score (`calculate_safety_score`). It appears in the breakdown as `phone_use` (count and points).
+- Everything that uses the score follows: the risk list, monthly and scheduled reports, the Overview, driver recognition and
+  challenges, and the official trip score shown in the app.
+- Past periods change too when they are worked out again: phone use already recorded during past trips now counts.
+- **Not changed:** the Flexible RAG model (lower is better; there is no 100 to take points from).
+- A phone use counts once, only inside a trip of the same driver (two minutes allowed for the phone's clock).
+- No database change. Tests: `backend/test_phone_use_score_postgres.py` (live), `backend/test_phone_use_score_contract.py`.
+
 ### Added: the app records a phone call and phone text while driving (driver app, Android and iPhone)
 
 Asked for (2026-12-08). Needs a new app release. Merge after the server part.

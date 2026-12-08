@@ -28,7 +28,8 @@ export function attentionText(item:Pick<AttentionItem,'key'|'count'>,lang:Lang){
 
 const BEHAVIOUR_WORDS:Record<string,[string,string]> = {speeding:['Speeding','تجاوز السرعة'],excessive_speeding:['Aggressive speeding','تجاوز السرعة الشديد'],
   harsh_braking:['Harsh braking','الفرملة العنيفة'],excessive_harsh_braking:['Aggressive braking','الفرملة الشديدة جداً'],harsh_acceleration:['Harsh acceleration','التسارع العنيف'],
-  excessive_harsh_acceleration:['Aggressive acceleration','التسارع الشديد جداً'],harsh_cornering:['Harsh cornering','الانعطاف الحاد']};
+  excessive_harsh_acceleration:['Aggressive acceleration','التسارع الشديد جداً'],harsh_cornering:['Harsh cornering','الانعطاف الحاد'],
+  phone_use:['Phone use','استخدام الهاتف']};
 export const behaviourText = (kind:string,lang:Lang)=>BEHAVIOUR_WORDS[kind]?.[lang==='en'?0:1]||kind;
 
 // "+4 against the 28 days before", "-6.5 …", "the same as …"; '' when it cannot be said.
