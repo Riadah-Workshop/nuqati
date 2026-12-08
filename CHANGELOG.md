@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: each phone use takes two points off the safety score (server, dashboard, reports)
+
+Asked for (2026-12-08): "add it to the dashboard score too", after the same change in the driver app.
+
+- Each phone call, phone text and camera observation reported **during one of the scored trips** takes **2 flat points** off the
+  100-point safety score (`calculate_safety_score`). It appears in the breakdown as `phone_use` (count and points).
+- Everything that uses the score follows: the risk list, monthly and scheduled reports, the Overview, driver recognition and
+  challenges, and the official trip score shown in the app.
+- Past periods change too when they are worked out again: phone use already recorded during past trips now counts.
+- **Not changed:** the Flexible RAG model (lower is better; there is no 100 to take points from).
+- A phone use counts once, only inside a trip of the same driver (two minutes allowed for the phone's clock).
+- No database change. Tests: `backend/test_phone_use_score_postgres.py` (live), `backend/test_phone_use_score_contract.py`.
 ### Changed: each phone use takes two points off the trip's 100 (driver app)
 
 Asked for (2026-12-08): "the phone use should deduct from the points 100, two points". Until now phone use was shown only.
@@ -12,8 +24,7 @@ Asked for (2026-12-08): "the phone use should deduct from the points 100, two po
 - Each phone call, each phone text and each camera observation while driving takes **2 points** off the trip's 100 in the app
   ("My points"), the same as any other warning. The points drop at once and the trip's final points count it.
 - The "Phone use" tile still shows how many.
-- **Not changed:** the safety score on the dashboard and in the reports. That score is worked out on the server from driving
-  events for each 100 km, and phone use is not part of it yet.
+- The safety score on the dashboard and in the reports takes the same 2 points (the entry above).
 - Needs a new app release. Not tried on a phone; compiled in CI.
 - Tests: `backend/test_driver_phone_use_count_contract.py`.
 

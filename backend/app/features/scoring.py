@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import bindparam, select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
@@ -176,10 +176,50 @@ def flexible_rag_score(events,distance_km,policy,speed_threshold_kmh,db=None,tri
             'aggregation':policy['aggregation'],'minimum_distance_km':policy['minimum_distance_km'],
             'overall_amber_min':policy['overall_amber_min'],'overall_amber_max':policy['overall_amber_max']}
 
-def calculate_safety_score(events, distance_km, policy, speed_threshold_kmh, db=None, trips=None, flexible_policy=None):
+# Phone use while driving (the owner, 2026-12-08: "from the points 100, two points", then "add it to the dashboard score too"):
+# each phone call, phone text or camera observation the driver's phone reported during one of the scored trips takes 2 flat points
+# off the 100, the same as in the driver app. It is not weighted per 100 km like the driving events, and it is not part of the
+# Flexible RAG model (lower is better, no "100" to take points from).
+PHONE_USE_POINTS = 2
+PHONE_USE_SCORE_KINDS = ('phone_call_driving','phone_text_driving','possible_camera_use_driving','call_active_driving')
+PHONE_USE_GRACE = timedelta(minutes=2)   # the phone's clock against the server's
+_PHONE_USE_ROWS = text(
+    "SELECT driver_id, observed_at FROM mobile_safety_observation "
+    "WHERE driver_id IN :drivers AND event_type IN :kinds AND observed_at >= :start AND observed_at <= :finish"
+).bindparams(bindparam('drivers',expanding=True),bindparam('kinds',expanding=True))
+
+def _aware(moment):
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
+
+def phone_use_in_trips(rows, trips, now=None):
+    """How many of the phone-use rows (driver_id, observed_at) fall inside one of the trips of the same driver. Each row counts once."""
+    now=now or datetime.now(timezone.utc)
+    windows={}
+    for trip in trips or ():
+        if trip.started_at is None:continue
+        windows.setdefault(trip.driver_id,[]).append((_aware(trip.started_at)-PHONE_USE_GRACE,_aware(trip.ended_at or now)+PHONE_USE_GRACE))
+    total=0
+    for driver_id,observed_at in rows:
+        if observed_at is None:continue
+        at=_aware(observed_at)
+        if any(start<=at<=finish for start,finish in windows.get(driver_id,())):total+=1
+    return total
+
+def count_phone_use(db, trips):
+    """Phone-use observations during the given trips (one query for all of them)."""
+    trips=[t for t in (trips or ()) if t.started_at is not None and t.driver_id is not None]
+    if db is None or not trips:return 0
+    now=datetime.now(timezone.utc)
+    rows=db.execute(_PHONE_USE_ROWS,{'drivers':sorted({t.driver_id for t in trips}),'kinds':list(PHONE_USE_SCORE_KINDS),
+                                     'start':min(_aware(t.started_at) for t in trips)-PHONE_USE_GRACE,
+                                     'finish':max(_aware(t.ended_at or now) for t in trips)+PHONE_USE_GRACE}).all()
+    return phone_use_in_trips(rows,trips,now)
+
+def calculate_safety_score(events, distance_km, policy, speed_threshold_kmh, db=None, trips=None, flexible_policy=None, phone_uses=None):
     if flexible_policy is not None and flexible_policy.get('enabled'):
         return flexible_rag_score(events,distance_km,flexible_policy,speed_threshold_kmh,db=db,trips=trips)
     counts={k:0 for k in SCORE_CATEGORIES}
+    counts['phone_use']=count_phone_use(db,trips) if phone_uses is None else max(0,int(phone_uses))
     for event in events:
         kind=event.event_type
         if kind=='speeding':
@@ -189,7 +229,8 @@ def calculate_safety_score(events, distance_km, policy, speed_threshold_kmh, db=
         if kind in counts:counts[kind]+=1
     if distance_km<policy['minimum_distance_km']:
         return {'score':None,'risk':'insufficient_data','distance_km':round(distance_km,2),'categories':counts,'deductions':{},'reason':'insufficient_distance'}
-    deductions={k:round(policy['weights'][k]*min(1.0,(count*100/distance_km)/policy['events_per_100km_full_penalty']),2) for k,count in counts.items()}
+    deductions={k:round(policy['weights'][k]*min(1.0,(counts[k]*100/distance_km)/policy['events_per_100km_full_penalty']),2) for k in SCORE_CATEGORIES}
+    deductions['phone_use']=float(PHONE_USE_POINTS*counts['phone_use'])
     score=max(0,round(100-sum(deductions.values())))
     risk='low' if score>=90 else 'mild' if score>=75 else 'medium' if score>=60 else 'high'
     return {'score':score,'risk':risk,'distance_km':round(distance_km,2),'categories':counts,'deductions':deductions}
