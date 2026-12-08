@@ -304,6 +304,9 @@ async function main() {
   check('adding: the hint says it is saved when the driver is added', /saved when you add the driver/.test(g.text()), g.text());
   await choose(g, BIG);
   await waitFor(() => g.pending.value);
+  // the page is handed the picture a moment before the block redraws with it: wait for the block too (this check failed once in CI
+  // on a slow machine, with "Preparing the photo…" still on the screen)
+  await waitFor(() => Boolean(shown(g)) && /will be saved when you add the driver/.test(statusOf(g)));
   check('adding: the prepared picture is handed up, a JPEG under 450 KB', g.pending.value && g.pending.value.type === 'image/jpeg' && g.pending.value.size <= 450_000 && g.pending.value.size > 1000, g.pending.value && `${g.pending.value.size} bytes`);
   check('adding: nothing was sent to the server', requests.length === requestsBefore);
   check('adding: it is shown and says it will be saved with the driver', Boolean(shown(g)) && /will be saved when you add the driver/.test(statusOf(g)), statusOf(g));
