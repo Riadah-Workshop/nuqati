@@ -13,5 +13,5 @@ psycopg2-binary>=2.9,<3
 openpyxl>=3.1,<4
 reportlab>=5.1.2,<6
 pillow>=11,<14  # handover photos and invoice pictures are made smaller before they are stored (app/image_shrink.py)
-cryptography>=43,<52  # AES-GCM for the two-step sign-in secrets (app/mfa.py)
+cryptography>=51.0.1,<52  # AES-GCM for the two-step sign-in secrets (app/mfa.py)
 httpx[http2]>=0.29,<1  # Apple push notifications (APNs) are only served over HTTP/2 (app/push_apns.py)
