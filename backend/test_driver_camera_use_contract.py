@@ -21,11 +21,11 @@ def test_there_is_no_switch_and_an_old_opt_out_is_ignored():
 
 
 def test_the_speed_is_the_company_setting():
-    assert 'camera_use_speed_kmh: float = Field(default=30,ge=5,le=120)' in ZONES
+    assert 'camera_use_speed_kmh: float = Field(default=20,ge=5,le=120)' in ZONES, '20 km/h since December 2026 (it was 30)'
     assert "phase4['camera_use_speed_kmh']" in MAIN and 'cameraWarningSpeedKmh=cameraSpeed.toDouble();' in MAIN
     assert 'speed<=cameraWarningSpeedKmh)return;' in MAIN and 'speed<=30' not in MAIN
     assert 'not 5<=payload.speed_kmh<=250' in AUDIT
-    assert "'camera_use_speed_kmh'" in WEB and 'Camera use (video call) warning above (km/h)' in WEB
+    assert "'camera_use_speed_kmh'" in WEB and 'Phone use while driving (call, typing, apps) counts above (km/h)' in WEB
 
 
 def test_the_driver_is_told_not_to_use_video_calls():
@@ -65,6 +65,9 @@ def test_iphone_reports_an_active_call_on_the_same_channel():
     assert 'FlutterEventChannel(name: "nuqati/camera_activity", binaryMessenger: messenger).setStreamHandler(NuqatiCallObserver.shared)' in SWIFT
     assert 'observer.calls.contains { $0.hasConnected && !$0.hasEnded }' in SWIFT
     assert "Platform.isIOS?'call_active_driving':'possible_camera_use_driving'" in MAIN
-    assert "('possible_camera_use_driving','call_active_driving')" in AUDIT
+    assert "PHONE_USE_KINDS=('phone_call_driving','phone_text_driving','possible_camera_use_driving','call_active_driving')" in AUDIT
+    assert "if payload.event_type not in PHONE_USE_KINDS:" in AUDIT, 'two events since December 2026; the older names stay for phones that have not updated'
     assert 'Do not use calls or video calls while driving. It is dangerous.' in MAIN
-    assert 'Call while driving (iPhone)' in WEB
+    assert '<td>{phoneUseText(r.event_type,lang)}</td>' in WEB
+    ui = (ROOT / 'web' / 'src' / 'phoneUseUi.ts').read_text(encoding='utf-8')
+    assert "'Phone call while driving'" in ui and "'Phone text while driving (typing or using an app)'" in ui

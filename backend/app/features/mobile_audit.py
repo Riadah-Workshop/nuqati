@@ -250,6 +250,8 @@ def list_notification_audit(limit:int=500,db:Session=Depends(get_db),user:User=D
 
 # Camera activity: metadata only, never audio, photographs or video.
 
+PHONE_USE_KINDS=('phone_call_driving','phone_text_driving','possible_camera_use_driving','call_active_driving')
+
 class SafetyObservation(BaseModel):
     event_id: str = Field(min_length=8,max_length=90,pattern=r'^[a-zA-Z0-9_-]+$')
     event_type: str
@@ -259,9 +261,15 @@ class SafetyObservation(BaseModel):
 @app.post('/api/v1/mobile/safety-observation')
 def record_safety_observation(payload:SafetyObservation,db:Session=Depends(get_db),user:User=Depends(current_user)):
     driver=own_driver(db,user)
-    # This only reports camera-in-use observations, NOT confirmed video calls.
-    # Android: another app opened a camera. iPhone: a call is in progress (iOS reports calls, never camera use by other apps).
-    if payload.event_type not in ('possible_camera_use_driving','call_active_driving'):
+    # Phone use while driving (December 2026), two events:
+    #   phone_call_driving  a call is in progress (the phone's own, or an app's such as WhatsApp)
+    #   phone_text_driving  the phone is in use for something other than a call or a map: on Android an app other than a map or
+    #                       Nuqati is in front with the screen unlocked; on iPhone the screen is unlocked and the phone is being
+    #                       held and moved (iOS tells an app nothing about other apps or the keyboard)
+    # The two older names stay accepted for phones that have not updated: possible_camera_use_driving (Android: another app
+    # opened a camera) and call_active_driving (iPhone: a call; the same thing as phone_call_driving).
+    # Metadata only: never the other party, the app's content, audio, photographs or video.
+    if payload.event_type not in PHONE_USE_KINDS:
         raise HTTPException(422,'Unsupported observation type')
     # The speed is the company's own setting (phase4 camera_use_speed_kmh, 5 to 120 km/h); anything a phone can drive is accepted.
     if payload.speed_kmh is None or not math.isfinite(payload.speed_kmh) or not 5<=payload.speed_kmh<=250:

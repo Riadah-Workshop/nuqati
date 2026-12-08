@@ -93,7 +93,9 @@ class Phase4SettingsIn(BaseModel):
     # less than half of the limit. Off until a company has tried it on the road.
     motion_sensor_check: bool = False
     # Another app uses the phone's camera (a video call) above this speed during a trip: recorded and the driver is warned.
-    camera_use_speed_kmh: float = Field(default=30,ge=5,le=120)
+    # The speed above which phone use while driving is recorded (calls, typing or using an app, a camera in use). 20 since December
+    # 2026 (it was 30); the name is kept because phones and saved settings use it.
+    camera_use_speed_kmh: float = Field(default=20,ge=5,le=120)
     risk_medium_below: int = Field(default=85,ge=1,le=100)
     risk_high_below: int = Field(default=70,ge=1,le=99)
     risk_critical_below: int = Field(default=50,ge=0,le=98)
