@@ -6,7 +6,7 @@ with and without trips, the target is kept, roles and the other company. Uses th
 
 Skipped when the variable is not set."""
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 

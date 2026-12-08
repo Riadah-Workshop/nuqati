@@ -7,7 +7,7 @@ drivers and vehicles of test_class_thresholds_postgres.py.
 
 Skipped when the variable is not set."""
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 
