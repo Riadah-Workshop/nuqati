@@ -281,7 +281,8 @@ void main() {
       addTearDown(tester.view.reset);
       for (final android in [false, true]) {
         await tester.pumpWidget(MaterialApp(
-          home: Scaffold(body: Align(alignment: Alignment.topCenter, child: NuqatiPowerSaveBanner(language: 'en', android: android, onOpenSettings: () {}, onCheck: () {}))),
+          // in a scrolling page, as in the app: the strip is as high as its content
+          home: Scaffold(body: SingleChildScrollView(child: NuqatiPowerSaveBanner(language: 'en', android: android, onOpenSettings: () {}, onCheck: () {}))),
         ));
         final words = nuqatiPowerSaveWords('en', android: android);
         expect(find.text(words.short), findsOneWidget);
