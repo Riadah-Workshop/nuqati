@@ -5,6 +5,24 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: two phone-use events, a phone call and phone text while driving (server and dashboard)
+
+Asked for (2026-12-08): know when a driver uses the phone above 20 km/h (or the company's own speed): a phone call is one event,
+typing or using an app that is not a map is another; both count as "Phone use" in the app and are two events in the system.
+
+- **Two events:** `phone_call_driving` (a call in progress) and `phone_text_driving` (the phone in use for something that is not
+  a call or a map). The server accepts both from the app; the two older names stay accepted for phones that have not updated.
+- **Speed:** the company setting is now worded "Phone use while driving (call, typing, apps) counts above (km/h)" and starts at
+  20 (it was 30). A company that saved its own value keeps it.
+- **Dashboard:** the section is now "Phone use while driving": each event by its own name, with a count of calls and of phone
+  text, the speed and the time.
+- **Shown for coaching:** these events do not change the safety score (the owner's choice, until their accuracy is known).
+- **What a phone cannot tell:** on iPhone an app is not told which other app is open or whether the keyboard is used, so phone
+  text there means "unlocked and being held and moved". On Android the driver must allow "Usage access" once. Neither can tell
+  the driver from a passenger holding the driver's phone.
+- **Not done here:** the app sends the two events in its own pull request.
+- Tests: `web/tests/phoneUse.test.ts`, `backend/test_driver_camera_use_contract.py`.
+
 ### Changed: the driving coach comes before the three buttons; the Low Power Mode notice is a small strip (driver app)
 
 Asked for (2026-12-08, from the phone): on "My points", "Your driving coach" before Passenger Mode, Request workshop help and
