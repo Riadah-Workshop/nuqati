@@ -85,12 +85,19 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var motionSamples: [(t: Double, x: Double, y: Double, z: Double)] = []
     private var motionVetoes = 0
     private var lastMotionFelt = -1.0
+    // Phone use while driving (December 2026). iOS tells an app nothing about other apps or the keyboard, so "phone text" is judged
+    // from what can be known: the screen is unlocked and the phone is being held and moved. A phone in a holder turns with the
+    // vehicle (about the vertical) but hardly tips; a phone in a hand tips all the time. tiltSamples keeps how fast the phone tips
+    // (rad/s, the rotation that is NOT about the vertical). The sensors run for this only while the app asks (phoneUseState).
+    private var tiltSamples: [(t: Double, r: Double)] = []
+    private var phoneUseWantedUntil = 0.0
 
-    private func setMotionWitness(_ wanted: Bool) {
+    private func setMotionWitness(_ asked: Bool) {
+        let wanted = asked || Date().timeIntervalSince1970 < phoneUseWantedUntil
         if wanted == motionManager.isDeviceMotionActive { return }
         if !wanted {
             motionManager.stopDeviceMotionUpdates()
-            motionLock.lock(); motionSamples.removeAll(); motionLock.unlock()
+            motionLock.lock(); motionSamples.removeAll(); tiltSamples.removeAll(); motionLock.unlock()
             return
         }
         guard motionManager.isDeviceMotionAvailable else { return }
@@ -102,11 +109,27 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             let a = motion.userAcceleration, g = motion.gravity
             let along = a.x * g.x + a.y * g.y + a.z * g.z
             let sample = (t: Date().timeIntervalSince1970, x: (a.x - along * g.x) * 9.81, y: (a.y - along * g.y) * 9.81, z: (a.z - along * g.z) * 9.81)
+            // how fast the phone tips: its rotation without the part about the vertical (which is the vehicle turning)
+            let w = motion.rotationRate
+            let about = w.x * g.x + w.y * g.y + w.z * g.z
+            let tx = w.x - about * g.x, ty = w.y - about * g.y, tz = w.z - about * g.z
+            let tilt = (t: sample.t, r: (tx * tx + ty * ty + tz * tz).squareRoot())
             self.motionLock.lock()
             self.motionSamples.append(sample)
             if self.motionSamples.count > 80 { self.motionSamples.removeFirst(self.motionSamples.count - 80) }
+            self.tiltSamples.append(tilt)
+            if self.tiltSamples.count > 80 { self.tiltSamples.removeFirst(self.tiltSamples.count - 80) }
             self.motionLock.unlock()
         }
+    }
+
+    /// true when the phone was being held and moved in the five seconds before `at`: at least 25 readings, and in three of every
+    /// ten of them the phone tipped faster than 0.3 rad/s (about 17 degrees a second). Road vibration in a holder stays well under.
+    static func phoneHandled(_ samples: [(t: Double, r: Double)], at: Double) -> Bool {
+        let recent = samples.filter { $0.t > at - 5 && $0.t <= at }
+        if recent.count < 25 { return false }
+        let moving = recent.filter { $0.r > 0.3 }.count
+        return Double(moving) >= Double(recent.count) * 0.3
     }
 
     /// What the sensors felt (m/s2) in the four seconds before `at`: the largest of the one-second averages of the horizontal
@@ -417,6 +440,16 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         case "setAlertsEnabled": prefs.set(args["enabled"] as? Bool ?? true, forKey: "nuqati_alerts"); reply(true)
         case "setLanguage": prefs.set(args["language"] as? String ?? "en", forKey: "nuqati_language"); reply(true)
         case "isPowerSaveMode": reply(ProcessInfo.processInfo.isLowPowerModeEnabled)
+        case "phoneUseState":
+            // Asked by the app about every two seconds while a trip is above the company's speed. Keeps the motion sensors on for
+            // twenty more seconds, so they stop by themselves when the app stops asking.
+            let now = Date().timeIntervalSince1970
+            phoneUseWantedUntil = now + 20
+            setMotionWitness((policy()["phase4"] as? [String: Any])?["motion_sensor_check"] as? Bool == true)
+            motionLock.lock(); let tilt = tiltSamples; motionLock.unlock()
+            reply(["call": NuqatiCallObserver.shared.isCallActive,
+                   "unlocked": UIApplication.shared.isProtectedDataAvailable,
+                   "handled": NuqatiIOSNativeTracking.phoneHandled(tilt, at: now)])
         case "pushToken":
             // The address Apple gave this phone for notifications (hexadecimal), or nothing yet: iOS delivers it a moment after launch.
             // Asking again here is harmless, and gives a phone that failed once (no network at launch) another try.
@@ -741,6 +774,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 [Int(time.timeIntervalSince1970 * 1000),distance,id])
         prefs.removeObject(forKey: "nuqati_active_trip_id")
         stationarySince = nil; lastMovingAt = nil; lastValid = nil; resetMovementCandidate()
+        phoneUseWantedUntil = 0   // the trip is over: the sensors are not kept on for phone use
         speedingStarted = false; aggressiveStarted = false; resetEventWindow(); setMotionWitness(false)
         clearStoppedNotice()
         notifyTripCompleted(endedAt: time)
@@ -1235,6 +1269,7 @@ final class NuqatiCallObserver: NSObject, CXCallObserverDelegate, FlutterStreamH
     }
 
     private var callActive: Bool { observer.calls.contains { $0.hasConnected && !$0.hasEnded } }
+    var isCallActive: Bool { callActive }
 
     func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) { sink?(callActive) }
 

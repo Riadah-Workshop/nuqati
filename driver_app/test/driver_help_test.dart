@@ -295,6 +295,86 @@ void main() {
       }
     });
 
+    test('phone use: a call is a call; phone text is unlocked and not a map (Android) or unlocked and handled (iPhone)', () {
+      expect(nuqatiPhoneCall({'call': true}), isTrue);
+      expect(nuqatiPhoneCall({'call': false}), isFalse);
+      // Android
+      expect(nuqatiPhoneText({'unlocked': true, 'usage_access': true, 'app': 'other'}, ios: false), isTrue);
+      for (final app in ['maps', 'nuqati', 'home', 'call', 'system', 'unknown']) {
+        expect(nuqatiPhoneText({'unlocked': true, 'usage_access': true, 'app': app}, ios: false), isFalse, reason: app);
+      }
+      expect(nuqatiPhoneText({'unlocked': false, 'usage_access': true, 'app': 'other'}, ios: false), isFalse, reason: 'a locked screen is not in use');
+      expect(nuqatiPhoneText({'unlocked': true, 'usage_access': false, 'app': 'other'}, ios: false), isFalse, reason: 'without Usage access nothing is known');
+      // iPhone
+      expect(nuqatiPhoneText({'unlocked': true, 'handled': true}, ios: true), isTrue);
+      expect(nuqatiPhoneText({'unlocked': true, 'handled': false}, ios: true), isFalse, reason: 'a phone in a holder showing a map');
+      expect(nuqatiPhoneText({'unlocked': false, 'handled': true}, ios: true), isFalse, reason: 'a locked phone moved in a pocket');
+    });
+
+    test('phone use: it must last five seconds, counts once in five minutes, and a call and phone text are two events', () {
+      final watch = NuqatiPhoneUseWatch();
+      final start = DateTime(2026, 12, 8, 10, 0, 0);
+      DateTime at(int seconds) => start.add(Duration(seconds: seconds));
+      expect(watch.observe(call: false, text: true, now: at(0)), isEmpty);
+      expect(watch.observe(call: false, text: true, now: at(4)), isEmpty, reason: 'a glance of four seconds is not counted');
+      expect(watch.observe(call: false, text: true, now: at(5)), [nuqatiPhoneTextEvent]);
+      expect(watch.observe(call: false, text: true, now: at(60)), isEmpty, reason: 'the same use is one event');
+      expect(watch.observe(call: false, text: false, now: at(62)), isEmpty);
+      expect(watch.observe(call: false, text: true, now: at(70)), isEmpty);
+      expect(watch.observe(call: false, text: true, now: at(80)), isEmpty, reason: 'again within five minutes: not counted twice');
+      expect(watch.observe(call: false, text: false, now: at(90)), isEmpty);
+      expect(watch.observe(call: false, text: true, now: at(400)), isEmpty);
+      expect(watch.observe(call: false, text: true, now: at(406)), [nuqatiPhoneTextEvent], reason: 'after five minutes it counts again');
+      // a call is its own event, and while it lasts the phone in the hand is not also "phone text"
+      final other = NuqatiPhoneUseWatch();
+      expect(other.observe(call: true, text: true, now: at(0)), isEmpty);
+      expect(other.observe(call: true, text: true, now: at(6)), [nuqatiPhoneCallEvent]);
+      expect(other.observe(call: false, text: true, now: at(10)), isEmpty);
+      expect(other.observe(call: false, text: true, now: at(16)), [nuqatiPhoneTextEvent], reason: 'typing after the call is the second event');
+      // dropping under the speed starts the five seconds again
+      final third = NuqatiPhoneUseWatch();
+      third.observe(call: false, text: true, now: at(0));
+      third.reset();
+      expect(third.observe(call: false, text: true, now: at(5)), isEmpty);
+      expect(third.observe(call: false, text: true, now: at(10)), [nuqatiPhoneTextEvent]);
+    });
+
+    test('phone use: the two events have different words, in three languages', () {
+      for (final language in ['en', 'ar', 'ur']) {
+        final call = nuqatiPhoneUseWarning(language, nuqatiPhoneCallEvent), text = nuqatiPhoneUseWarning(language, nuqatiPhoneTextEvent);
+        expect(call.length, 2);
+        expect(call[0], isNot(text[0]), reason: language);
+        expect(call[1], isNot(text[1]), reason: language);
+      }
+      expect(nuqatiPhoneUseWarning('en', nuqatiPhoneCallEvent)[0], 'Phone call while driving');
+      expect(nuqatiPhoneUseWarning('en', nuqatiPhoneTextEvent)[1], contains('do not type or use apps'));
+      expect(nuqatiPhoneCallEvent, 'phone_call_driving');
+      expect(nuqatiPhoneTextEvent, 'phone_text_driving');
+    });
+
+    testWidgets('the Usage access strip says why, opens Settings and can wait', (tester) async {
+      var opened = 0, later = 0;
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      for (final language in ['en', 'ar', 'ur']) {
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: NuqatiUsageAccessStrip(language: language, onOpenSettings: () => opened++, onLater: () => later++))),
+        ));
+        expect(tester.takeException(), isNull, reason: language);
+        final rect = tester.getRect(find.byKey(const ValueKey('nuqati-usage-access-strip')));
+        expect(rect.right, lessThanOrEqualTo(320), reason: language);
+      }
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: NuqatiUsageAccessStrip(language: 'en', onOpenSettings: () => opened++, onLater: () => later++))),
+      ));
+      expect(find.textContaining('never what is in it'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('nuqati-usage-access-open')));
+      await tester.tap(find.byKey(const ValueKey('nuqati-usage-access-later')));
+      expect(opened, 1);
+      expect(later, 1);
+    });
+
     testWidgets('the banner reads right to left in Arabic and Urdu', (tester) async {
       for (final entry in {'en': TextDirection.ltr, 'ar': TextDirection.rtl, 'ur': TextDirection.rtl}.entries) {
         await tester.pumpWidget(MaterialApp(
