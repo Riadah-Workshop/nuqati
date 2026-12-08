@@ -3736,14 +3736,16 @@ Future<void> checkTrackingRequirements() async {
   if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · independent of backend RAG','أحداث القيادة المحلية · منفصلة عن تقييم الخادم'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
   // The passenger button: a plain button of the same shape and size as "Request workshop help", directly above it, with no card.
   // It is on Home only (it was also at the top of the Driving page until December 2026).
+  // December 2026: "Your driving coach" comes first, above the three buttons (it was under them, at the very end of Home).
+  SizedBox(height:NuqatiScreen.of(context).fit(14)),
+  coachingCard(),
   // A document expired or about to expire (his own, or his vehicle's): one line on Home that opens My documents.
   if(nuqatiDocsDue(docsOwn,docsVehicle).isNotEmpty)Padding(key:const Key('document-reminder'),padding:const EdgeInsets.only(bottom:10),child:NuqatiDocumentReminder(language:language,items:nuqatiDocsDue(docsOwn,docsVehicle),onTap:()=>unawaited(openDocuments()))),
   Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
   action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
   // Daily cleaning photos: under the workshop button, the same shape, in blue (nuqati_adaptive.dart, NuqatiCleaningButton).
   Padding(key:const Key('cleaning-button'),padding:const EdgeInsets.only(top:10),child:NuqatiCleaningButton(language:language,done:cleaningDone,photos:cleaningPhotos,busy:cleaningBusy,onPressed:()=>unawaited(startCleaning()))),
-  SizedBox(height:NuqatiScreen.of(context).fit(14)),
-  coachingCard(),
+  const SizedBox(height:10),
  ]);
  Future<void> getAssistanceContacts() async {
   try {final contacts=await call('/api/v1/mobile/assistance/contacts');await _secureStore.write(key:'nuqati_assistance_contacts',value:jsonEncode(contacts));if(mounted)setState(()=>assistContacts=contacts);}
