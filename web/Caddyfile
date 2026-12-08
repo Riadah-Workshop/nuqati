@@ -13,7 +13,13 @@
     }
 
     handle /api/* {
-        reverse_proxy api:8000
+        # Idle connections to the API are closed here after 30 s, before the API closes them itself (75 s, backend/Dockerfile).
+        # The other way round, a request could be sent on a connection the API had just closed and fail.
+        reverse_proxy api:8000 {
+            transport http {
+                keepalive 30s
+            }
+        }
     }
 
     @privacyArabic path /privacy-policy/ar /privacy-policy/ar/

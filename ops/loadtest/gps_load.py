@@ -39,6 +39,7 @@ class Client:
     def __init__(self, base_url: str):
         parts = urlsplit(base_url)
         self.host, self.port, self.conn = parts.hostname, parts.port or 80, None
+        self.reconnects = 0   # times an idle keep-alive connection had been closed by the server and was opened again
 
     def close(self):
         if self.conn is not None:
@@ -50,7 +51,10 @@ class Client:
     def request(self, method: str, path: str, token: str, body=None, timeout: float = 60.0, attempts: int = 2):
         started = time.perf_counter()
         payload = json.dumps(body) if body is not None else None
-        for attempt in range(1, attempts + 1):
+        attempt = 0
+        while True:
+            attempt += 1
+            reused = self.conn is not None
             try:
                 if self.conn is None:
                     self.conn = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
@@ -60,11 +64,20 @@ class Client:
                 data = response.read()
                 headers = {k.lower(): v for k, v in response.getheaders()}
                 return response.status, headers, data, time.perf_counter() - started
+            except (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError):
+                # A server closes a connection that has been idle too long. Every real HTTP client then opens a new one and sends
+                # again, and so does this one, once, without counting it as an attempt. A failure on a NEW connection is real.
+                self.close()
+                if reused:
+                    self.reconnects += 1
+                    attempt -= 1
+                    continue
+                if attempt >= attempts:
+                    return 0, {}, b'', time.perf_counter() - started
             except (http.client.HTTPException, OSError):
                 self.close()
-                if attempt == attempts:
+                if attempt >= attempts:
                     return 0, {}, b'', time.perf_counter() - started
-        return 0, {}, b'', time.perf_counter() - started
 
 
 def sample_body(tag: str, n: int, captured: datetime) -> dict:
@@ -280,7 +293,7 @@ def scenario_burst(args, seed):
     drivers = seed['drivers'][args.offset:args.offset + args.clients]
     barrier = threading.Barrier(len(drivers))
     results, lock = [], threading.Lock()
-    rounds_started = []
+    rounds_started, reconnects = [], []
 
     def worker(driver, index):
         client, mine = Client(args.base_url), []
@@ -299,6 +312,7 @@ def scenario_burst(args, seed):
         client.close()
         with lock:
             results.extend(mine)
+            reconnects.append(client.reconnects)
 
     started = time.monotonic()
     threads = [threading.Thread(target=worker, args=(d, i)) for i, d in enumerate(drivers)]
@@ -307,7 +321,8 @@ def scenario_burst(args, seed):
     for t in threads:
         t.join()
     elapsed = time.monotonic() - started
-    result = {'scenario': 'burst', 'drivers': len(drivers), 'rounds': args.rounds, 'seconds': round(elapsed, 1), **summarize(results, elapsed)}
+    result = {'scenario': 'burst', 'drivers': len(drivers), 'rounds': args.rounds, 'seconds': round(elapsed, 1), 'reconnects': sum(reconnects),
+              **summarize(results, elapsed)}
     failures = []
     if args.gate:
         expected = len(drivers) * args.rounds

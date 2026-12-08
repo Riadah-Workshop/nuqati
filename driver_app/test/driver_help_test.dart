@@ -275,6 +275,26 @@ void main() {
       expect(checked, 1);
     });
 
+    testWidgets('the banner is a small strip: one short line, not the whole explanation', (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      for (final android in [false, true]) {
+        await tester.pumpWidget(MaterialApp(
+          // in a scrolling page, as in the app: the strip is as high as its content
+          home: Scaffold(body: SingleChildScrollView(child: NuqatiPowerSaveBanner(language: 'en', android: android, onOpenSettings: () {}, onCheck: () {}))),
+        ));
+        final words = nuqatiPowerSaveWords('en', android: android);
+        expect(find.text(words.short), findsOneWidget);
+        expect(find.text(words.message), findsNothing, reason: 'the long explanation is in the dialog only');
+        expect(tester.getSize(find.byKey(const ValueKey('nuqati-power-save-banner'))).height, lessThan(140),
+            reason: 'a small strip (128 in the test font, whose wide letters put the two buttons on two rows; less on a phone)');
+      }
+      for (final language in ['en', 'ar', 'ur']) {
+        expect(nuqatiPowerSaveWords(language).short.length, lessThan(60), reason: language);
+      }
+    });
+
     testWidgets('the banner reads right to left in Arabic and Urdu', (tester) async {
       for (final entry in {'en': TextDirection.ltr, 'ar': TextDirection.rtl, 'ur': TextDirection.rtl}.entries) {
         await tester.pumpWidget(MaterialApp(

@@ -10,4 +10,7 @@ EXPOSE 8000
 # Pending database migrations (python -m app.migrate) are applied before the API starts; a failed migration stops the
 # container instead of starting the API on a half-changed schema. NUQATI_RUN_MIGRATIONS=0 skips this (the database is then
 # managed by hand): since Phase 3.4 the application no longer creates tables itself.
-CMD ["sh", "-c", "if [ \"${NUQATI_RUN_MIGRATIONS:-1}\" = 1 ]; then python -m app.migrate || exit 1; fi; exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# --timeout-keep-alive 75: the API keeps an idle connection longer than the proxy in front of it does (web/Caddyfile: 30 s), so the
+# proxy never sends a request on a connection the API has just closed (uvicorn's own default is 5 s; that race answered a few
+# requests with an error under load, December 2026).
+CMD ["sh", "-c", "if [ \"${NUQATI_RUN_MIGRATIONS:-1}\" = 1 ]; then python -m app.migrate || exit 1; fi; exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 75"]
