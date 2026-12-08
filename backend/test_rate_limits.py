@@ -252,6 +252,7 @@ EXPECTED = {
     ('GET', '/api/v1/mobile/inbox'): 'report',
     ('POST', '/api/v1/mobile/push/register'): 'report',
     ('POST', '/api/v1/mobile/push/test'): 'push_test',
+    ('POST', '/api/v1/mobile/app-errors'): 'error_report',
     ('GET', '/api/v1/recognition/preview'): 'report',
     ('GET', '/api/v1/recognition/periods'): 'report',
     ('POST', '/api/v1/recognition/{month}/announce'): 'announce',

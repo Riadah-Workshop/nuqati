@@ -159,6 +159,14 @@ def _sheet_rows(filename,raw):
         except UnicodeDecodeError: raise HTTPException(422,'Save the CSV file as UTF-8')
         return [row for row in csv.reader(io.StringIO(text_value))][:zone_rules.MAX_IMPORT_ROWS+50]
     if not filename.lower().endswith('.xlsx'): raise HTTPException(422,'Choose an Excel (.xlsx) or CSV file')
+    # An .xlsx is a zip: a small file can unpack to gigabytes. Refuse one that unpacks to more than 20 MB or holds too many parts.
+    try:
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(raw)) as packed:
+            parts=packed.infolist()
+            if len(parts)>200 or sum(part.file_size for part in parts)>zone_rules.MAX_IMPORT_UNPACKED_BYTES: raise HTTPException(422,'This Excel file is too large when opened')
+    except HTTPException: raise
+    except Exception: raise HTTPException(422,'This Excel file could not be read')
     try:
         from openpyxl import load_workbook
         book=load_workbook(io.BytesIO(raw),read_only=True,data_only=True)

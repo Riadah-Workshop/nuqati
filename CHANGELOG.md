@@ -5,6 +5,25 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the apps' errors reach support; two security fixes (server and dashboard)
+
+Asked for: handle errors in the apps, send them to the system and to support; check for vulnerabilities.
+
+- **App error reports:** a signed-in phone (driver app or manager app) sends what went wrong and where in the code. The same
+  error from the same account is one line that counts. Each report has a short reference (E-7KQ2M9) that the person sees.
+- **For support:** the App Diagnostics page shows the reports to a Super Admin only: find one by its reference, see the app,
+  the app version, the phone's system, how often and since when, and mark it resolved with a note.
+- **No personal data in a report:** long numbers, e-mail addresses, tokens, the query of an address and anything that looks
+  like a coordinate are replaced on the phone and again on the server. Reports are kept 90 days.
+- **Fixed (security):** an imported geofence sheet that is small on the wire but unpacks to more than 20 MB is refused before
+  it is opened (it could have used up the server's memory).
+- **Fixed (security):** in the monthly report exports (CSV and Excel) and the e-mailed report, a name that begins with =, +, -
+  or @ is written as text, so a spreadsheet program does not run it as a formula.
+- Database: revision 0026 adds `app_error_reports`. Nothing existing changes.
+- **Not done here:** the apps start sending in their own pull request; until then the list stays empty.
+- Tests: `backend/test_app_errors_logic.py`, `backend/test_app_errors_postgres.py` (real database, in CI),
+  `web/tests/appErrors.test.ts`.
+
 ### Added: badges, challenges and the driver's own place on "My awards" (driver app)
 
 Asked for: drivers see their rank and badges in the app. Step 3 of 3, part 2. Needs a new app release to reach phones.
