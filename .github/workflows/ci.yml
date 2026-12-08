@@ -630,7 +630,7 @@ jobs:
           # request held (docs/OPERATIONS.md section 8). Now not one request may fail.
           failed=0
           BASE=http://127.0.0.1:18001 API_CONTAINER=nq-lburst measure burst 6 burst --clients 300 --offset 900 --rounds 3 --timeout 30 --gate || failed=1
-          tail -n 1 results.jsonl | jq -c '{label, requests, statuses, p50_ms, p95_ms, max_ms, db_connections}'
+          tail -n 1 results.jsonl | jq -c '{label, requests, statuses, reconnects, p50_ms, p95_ms, max_ms, db_connections}'
           exit "$failed"
 
       - name: Results, and checks on the whole run

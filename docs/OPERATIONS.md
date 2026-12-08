@@ -173,6 +173,14 @@ reached: the next step is a second API process, which also needs the per-user li
 lines to the developer. Slow answers under load with no such lines mean the requests are queuing for a slot: the database
 or the server is the limit, not the setting.
 
+### Idle connections between the proxy and the API (December 2026)
+
+The API keeps an idle connection open for 75 seconds (`--timeout-keep-alive 75` in `backend/Dockerfile`); the proxy in front of it
+(`web/Caddyfile`) closes its idle connections to the API after 30 seconds. The proxy must always be the first to close. With the
+API's own default of 5 seconds it was the other way round: a request could be sent on a connection the API had just closed and
+fail without any line in the API's log. In the CI load test this showed as 10 to 20 of 900 burst requests without an answer.
+If another proxy is ever put directly in front of the API, give it an idle time under 75 seconds.
+
 ## 9. Two-step sign-in (authenticator app) for dashboard accounts
 
 Since Phase 4.3 a dashboard account (not a driver) can be protected with a 6-digit code from an authenticator app (Google or Microsoft

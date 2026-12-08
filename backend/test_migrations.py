@@ -138,6 +138,10 @@ def test_container_migrates_by_default_and_stops_on_failure():
     assert "python -m app.migrate || exit 1" in cmd, "a failed migration must stop the container"
     assert cmd.index("python -m app.migrate") < cmd.index("exec uvicorn"), "migrate before the API starts"
     assert "exec uvicorn app.main:app --host 0.0.0.0 --port 8000" in cmd, "exec keeps uvicorn as PID 1 so it receives the stop signal"
+    # the API keeps an idle connection longer than the proxy does, so the proxy never sends on a connection the API just closed
+    assert "--timeout-keep-alive 75" in cmd
+    caddy = (ROOT / "web" / "Caddyfile").read_text(encoding="utf-8")
+    assert "keepalive 30s" in caddy and "reverse_proxy api:8000 {" in caddy
     compose = (ROOT / "compose.yml").read_text(encoding="utf-8")
     api = compose.split("\n  api:", 1)[1].split("\n  teltonika", 1)[0]
     assert "NUQATI_RUN_MIGRATIONS: ${NUQATI_RUN_MIGRATIONS:-1}" in api
