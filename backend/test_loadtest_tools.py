@@ -429,3 +429,45 @@ def test_summary_counts_bursts_and_reports_scenarios_that_did_not_finish():
     table = summary_tool.markdown(run_)
     assert 'ramp-200 (did not finish)' in table
     assert any('did not finish' in f for f in summary_tool.problems(run_, total, 1, 0))
+
+
+def test_a_connection_the_server_closed_while_idle_is_opened_again_but_a_new_one_that_fails_is_a_failure():
+    """uvicorn closes a connection idle for longer than its keep-alive time. A real client opens a new one and sends again; so
+    does the load test (it once counted these as lost requests, which made the burst scenario fail at random)."""
+    import socket
+    import threading
+    server = socket.socket()
+    server.bind(('127.0.0.1', 0))
+    server.listen(8)
+    port = server.getsockname()[1]
+    served = []
+
+    def serve():
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            conn.recv(65536)
+            body = b'{"accepted":true,"stored":true}'
+            conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ' + str(len(body)).encode() + b'\r\n\r\n' + body)
+            served.append(1)
+            conn.close()   # the server hangs up after every answer, as after an idle timeout
+
+    threading.Thread(target=serve, daemon=True).start()
+    client = gps_load.Client(f'http://127.0.0.1:{port}')
+    try:
+        first = client.request('POST', '/x', 't', {'n': 1}, timeout=5, attempts=1)
+        second = client.request('POST', '/x', 't', {'n': 2}, timeout=5, attempts=1)
+        assert (first[0], second[0]) == (200, 200), 'the second request found the connection closed and went again on a new one'
+        assert client.reconnects == 1 and len(served) == 2
+    finally:
+        client.close()
+        server.close()
+    unused = socket.socket()
+    unused.bind(('127.0.0.1', 0))
+    free_port = unused.getsockname()[1]
+    unused.close()
+    dead = gps_load.Client(f'http://127.0.0.1:{free_port}')
+    assert dead.request('POST', '/x', 't', {'n': 3}, timeout=2, attempts=1)[0] == 0, 'nothing listens any more: that is a real failure'
+    assert dead.reconnects == 0

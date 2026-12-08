@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: requests lost on idle connections under load (server, proxy and the load test)
+
+Found in the review of 2026-12-08: the load test failed on the first run of most pull requests (10 to 20 of 900 burst requests
+without an answer, nothing in the server's log).
+
+- **Cause:** the API closed a connection after 5 idle seconds (uvicorn's default) while whoever was in front of it still meant to
+  use it. A request sent at that moment failed.
+- **Server:** the API now keeps idle connections for 75 seconds, and the proxy (Caddy) closes its own after 30 seconds, so the
+  proxy is always first to close.
+- **Load test:** like every real HTTP client, it now opens a new connection when the server has closed an idle one, and reports
+  how often (`reconnects`). A failure on a new connection still counts as a lost request.
+- Tests: `backend/test_loadtest_tools.py`, `backend/test_migrations.py`; docs/OPERATIONS.md section 8.
+- **Not verified on production:** whether real phones ever met this depends on the proxies in front (Traefik and Caddy), which I
+  cannot see.
 ### Changed: no debug in the apps; errors are reported to support and said politely (driver app and manager app)
 
 Asked for: remove the debug from the apps; handle errors, send them to the system and show polite messages. Needs a new release
