@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -143,14 +144,202 @@ const lime = Color(0xFFB5E54A);
 const dim = Color(0xFFB1C5D4);
 const white = Color(0xFFEDF7FB);
 
-void main() { WidgetsFlutterBinding.ensureInitialized(); runApp(const ManagerRoot()); }
+// ---------------------------------------------------------------------------------------------------------------------
+// Errors: reported to the server for support, and said politely to the person (December 2026)
+// ---------------------------------------------------------------------------------------------------------------------
+// The same rules as in the driver app (driver_app/nuqati_network.dart): an error that is not the network is sent to
+// POST /api/v1/mobile/app-errors with what went wrong and where in the code, cleaned of numbers, e-mail addresses, tokens and
+// coordinates, and the person sees a polite sentence with a short reference. Nothing is written to the phone's storage.
+
+/// A sentence written for the person (the server's own answer, or the app's): shown as it is, never reported as an error.
+class ManagerNotice implements Exception {
+  const ManagerNotice(this.text);
+  final String text;
+  @override
+  String toString() => text;
+}
+
+final RegExp _managerAddressQuery = RegExp(r'(https?://[^\s?#"]+)[?#][^\s"]*');
+final List<RegExp> _managerScrubPatterns = <RegExp>[
+  RegExp(r'bearer\s+[A-Za-z0-9._\-]+', caseSensitive: false),
+  RegExp(r'eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}'),
+  RegExp(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}'),
+  RegExp(r'-?\d{1,3}\.\d{4,}'),
+  RegExp(r'\d{6,}'),
+];
+const List<String> _managerScrubWords = <String>['<token>', '<token>', '<email>', '<coordinate>', '<number>'];
+
+String managerScrubErrorText(String text, {int max = 400}) {
+  var out = text.replaceAllMapped(_managerAddressQuery, (match) => match.group(1) ?? '');
+  for (var i = 0; i < _managerScrubPatterns.length; i++) {
+    out = out.replaceAll(_managerScrubPatterns[i], _managerScrubWords[i]);
+  }
+  out = out.trim();
+  return out.length > max ? out.substring(0, max) : out;
+}
+
+bool managerIsNetworkError(Object error) =>
+    error is SocketException || error is TimeoutException || error is HandshakeException || error is http.ClientException || error is HttpException;
+
+const String _managerReferenceLetters = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+String managerNewErrorReference() {
+  final rng = math.Random.secure();
+  final buffer = StringBuffer('E-');
+  for (var i = 0; i < 6; i++) {
+    buffer.write(_managerReferenceLetters[rng.nextInt(_managerReferenceLetters.length)]);
+  }
+  return buffer.toString();
+}
+
+/// The signed-in manager's token, kept in memory only so a report can be sent; empty when signed out.
+String managerErrorToken = '';
+final List<Map<String, dynamic>> _managerErrorQueue = <Map<String, dynamic>>[];
+final Map<String, String> _managerRecentReference = <String, String>{};
+final Map<String, DateTime> _managerRecentTime = <String, DateTime>{};
+bool _managerSendingErrors = false;
+
+/// Records an error and returns its reference, or null for an ordinary network failure. The same error within ten minutes is
+/// counted on the report already waiting and keeps its reference.
+String? managerCaptureError(Object error, StackTrace? stack, {String kind = 'handled'}) {
+  if (managerIsNetworkError(error) || error is ManagerNotice) return null;
+  final lines = managerScrubErrorText((stack ?? StackTrace.empty).toString(), max: 6000).split('\n');
+  final key = '$kind|${error.runtimeType}|${lines.take(3).join('|')}';
+  final now = DateTime.now();
+  final last = _managerRecentTime[key];
+  if (last != null && now.difference(last) < const Duration(minutes: 10)) {
+    final reference = _managerRecentReference[key]!;
+    for (final waiting in _managerErrorQueue) {
+      if (waiting['reference'] == reference) waiting['count'] = (waiting['count'] as int) + 1;
+    }
+    return reference;
+  }
+  final reference = managerNewErrorReference();
+  if (_managerRecentTime.length > 50) {
+    _managerRecentTime.clear();
+    _managerRecentReference.clear();
+  }
+  _managerRecentTime[key] = now;
+  _managerRecentReference[key] = reference;
+  if (_managerErrorQueue.length >= 20) _managerErrorQueue.removeAt(0);
+  _managerErrorQueue.add(<String, dynamic>{
+    'app': 'manager', 'kind': kind, 'message': managerScrubErrorText('${error.runtimeType}: $error'), 'stack': lines.take(40).join('\n'), 'screen': '',
+    'reference': reference, 'platform': Platform.isIOS ? 'ios' : (Platform.isAndroid ? 'android' : Platform.operatingSystem),
+    'app_version': const String.fromEnvironment('NUQATI_BUILD'), 'os_version': managerScrubErrorText(Platform.operatingSystemVersion, max: 48), 'count': 1,
+  });
+  unawaited(Future<void>.microtask(managerSendErrors));
+  return reference;
+}
+
+/// Sends what is waiting (at most ten at a time) when a manager is signed in. What cannot be sent stays for the next try.
+Future<void> managerSendErrors() async {
+  if (_managerSendingErrors || _managerErrorQueue.isEmpty || managerErrorToken.isEmpty || !api.startsWith('https://')) return;
+  _managerSendingErrors = true;
+  try {
+    final batch = _managerErrorQueue.take(10).map((r) => Map<String, dynamic>.from(r)).toList();
+    final response = await http
+        .post(Uri.parse('$api/api/v1/mobile/app-errors'),
+            headers: <String, String>{'Authorization': 'Bearer $managerErrorToken', 'Content-Type': 'application/json'}, body: jsonEncode(<String, dynamic>{'reports': batch}))
+        .timeout(const Duration(seconds: 15));
+    // 422 means the server will never take this batch: drop it rather than send it for ever.
+    if ((response.statusCode >= 200 && response.statusCode < 300) || response.statusCode == 422) {
+      final sent = batch.map((r) => r['reference']).toSet();
+      _managerErrorQueue.removeWhere((r) => sent.contains(r['reference']));
+    }
+  } catch (_) {
+    // Offline or the server is away: the reports wait in memory.
+  } finally {
+    _managerSendingErrors = false;
+  }
+}
+
+String managerPoliteErrorText(String? reference) {
+  final arabic = managerArabic.value;
+  final tail = reference == null ? '' : (arabic ? ' المرجع: $reference' : ' Reference: $reference');
+  return (arabic
+          ? 'عذراً، حدث خطأ. أبلغنا فريق الدعم وسيعملون على حله. حاول مرة أخرى من فضلك.'
+          : 'Sorry, something went wrong. We have told our support team and they will look into it. Please try again.') +
+      tail;
+}
+
+/// What to say for [error]: the app's or the server's own sentence, the network sentence, or the polite sentence with the error
+/// reported to support.
+String managerUserMessage(Object error, [StackTrace? stack]) {
+  if (error is ManagerNotice) return error.text;
+  if (error is TimeoutException) {
+    return managerArabic.value ? 'الخادم يستغرق وقتاً طويلاً للرد. حاول بعد لحظات من فضلك.' : 'The server is taking too long to answer. Please try again in a moment.';
+  }
+  if (managerIsNetworkError(error)) {
+    return managerArabic.value ? 'لا يوجد اتصال بالإنترنت. تحقق منه وحاول مرة أخرى من فضلك.' : 'No internet connection. Please check it and try again.';
+  }
+  return managerPoliteErrorText(managerCaptureError(error, stack));
+}
+
+final GlobalKey<ScaffoldMessengerState> managerMessengerKey = GlobalKey<ScaffoldMessengerState>();
+DateTime? _managerLastPoliteNotice;
+
+/// One sentence at the bottom of the screen for an error nobody caught, at most once in 30 seconds.
+void managerShowPoliteNotice(String? reference) {
+  if (reference == null) return;
+  final now = DateTime.now();
+  final last = _managerLastPoliteNotice;
+  if (last != null && now.difference(last) < const Duration(seconds: 30)) return;
+  _managerLastPoliteNotice = now;
+  try {
+    managerMessengerKey.currentState?.showSnackBar(SnackBar(duration: const Duration(seconds: 7), content: Text(managerPoliteErrorText(reference))));
+  } catch (_) {
+    // no screen to show it on: the report is sent all the same
+  }
+}
+
+/// Shown in place of a part of a screen that failed to draw, instead of Flutter's grey or red box.
+class ManagerPoliteErrorBox extends StatelessWidget {
+  const ManagerPoliteErrorBox({super.key, this.reference});
+  final String? reference;
+  static const TextStyle _style = TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35, fontWeight: FontWeight.w600, decoration: TextDecoration.none);
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Container(
+          color: const Color(0xFF091C30),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.all(14),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.build_circle_outlined, color: Color(0xFFB5E54A), size: 30),
+              const SizedBox(height: 8),
+              const Text('Sorry, this part could not be shown. Our support team has been told.', textAlign: TextAlign.center, style: _style),
+              const SizedBox(height: 4),
+              const Text('عذراً، تعذر عرض هذا الجزء. تم إبلاغ فريق الدعم.', textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: _style),
+              if (reference != null) ...[
+                const SizedBox(height: 6),
+                Text('Reference · المرجع: $reference', textAlign: TextAlign.center, style: _style.copyWith(color: const Color(0xFFB5E54A))),
+              ],
+            ]),
+          ),
+        ),
+      );
+}
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    managerCaptureError(details.exception, details.stack, kind: 'flutter');
+  };
+  WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+    managerShowPoliteNotice(managerCaptureError(error, stack, kind: 'unhandled'));
+    return true;
+  };
+  ErrorWidget.builder = (details) => ManagerPoliteErrorBox(reference: managerCaptureError(details.exception, details.stack, kind: 'flutter'));
+  runApp(const ManagerRoot());
+}
 
 class ManagerRoot extends StatelessWidget {
   const ManagerRoot({super.key});
   @override Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: managerArabic,
     builder: (context, isArabic, _) => MaterialApp(
-      title: 'Nuqati Manager', debugShowCheckedModeBanner: false,
+      title: 'Nuqati Manager', debugShowCheckedModeBanner: false, scaffoldMessengerKey: managerMessengerKey,
       locale: Locale(isArabic ? 'ar' : 'en'),
       supportedLocales: const [Locale('en'), Locale('ar')],
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
@@ -272,19 +461,20 @@ class _ManagerHomeState extends State<ManagerHome> {
   @override void dispose() { trackingTimer?.cancel(); alertsTimer?.cancel(); playbackTimer?.cancel(); email.dispose(); password.dispose(); super.dispose(); }
   Future<dynamic> request(String endpoint, {String method = 'GET', Object? body, String? auth}) async {
     final uri = Uri.parse('$api$endpoint');
-    if (uri.scheme != 'https') throw Exception('HTTPS required');
+    if (uri.scheme != 'https') throw ManagerNotice('HTTPS required');
+    managerErrorToken = token;   // in memory only, so an error report can be sent while signed in (empty after signing out)
     final headers = <String,String>{'Accept':'application/json','Content-Type':'application/json',if ((auth ?? token).isNotEmpty) 'Authorization': 'Bearer ${auth ?? token}'};
     final http.Response response;
     try {
       response = await (method == 'POST' ? http.post(uri, headers: headers, body: jsonEncode(body ?? {})) : http.get(uri, headers: headers)).timeout(const Duration(seconds: 18));
-    } on TimeoutException { throw Exception('Connection timed out. Please check internet access.'); }
+    } on TimeoutException { throw ManagerNotice(managerUserMessage(TimeoutException('timeout'))); }
     on Exception { rethrow; }
     dynamic decoded;
-    try { decoded = jsonDecode(response.body); } catch (_) { throw Exception('Server returned an unexpected response (${response.statusCode}).'); }
-    if (response.statusCode == 401) throw Exception('Session expired. Please sign in again.');
+    try { decoded = jsonDecode(response.body); } catch (_) { throw ManagerNotice('Server returned an unexpected response (${response.statusCode}).'); }
+    if (response.statusCode == 401) throw ManagerNotice('Session expired. Please sign in again.');
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final detail = decoded is Map ? asText(decoded['detail']) : '';
-      throw Exception(detail.isNotEmpty ? detail : 'Request failed (${response.statusCode}).');
+      throw ManagerNotice(detail.isNotEmpty ? detail : 'Request failed (${response.statusCode}).');
     }
     return decoded;
   }
@@ -299,7 +489,7 @@ class _ManagerHomeState extends State<ManagerHome> {
     if (!mounted) return;
     setState(() { token = existing; busy = true; });
     try { await _initialize(); }
-    catch (e) { await storage.delete(key:'nuqati_manager_token'); if (mounted) setState(() { token = ''; message = '$e'; }); }
+    catch (e) { await storage.delete(key:'nuqati_manager_token'); if (mounted) setState(() { token = ''; message = managerUserMessage(e); }); }
     finally { if(mounted) setState(() => busy = false); }
   }
   Future<void> login() async {
@@ -307,16 +497,16 @@ class _ManagerHomeState extends State<ManagerHome> {
     setState(() { busy = true; message = ''; });
     try {
       final auth = jsonMap(await request('/api/v1/auth/login',method:'POST',body:{'email':email.text.trim().toLowerCase(),'password':password.text}));
-      if (auth['mfa_setup_required'] == true) throw Exception('Your role requires two-step sign-in. Set it up once in the Nuqati web dashboard (My account), then sign in here.');
+      if (auth['mfa_setup_required'] == true) throw ManagerNotice('Your role requires two-step sign-in. Set it up once in the Nuqati web dashboard (My account), then sign in here.');
       if (auth['mfa_required'] == true) {
         final challenge = asText(auth['mfa_token']);
-        if (challenge.isEmpty) throw Exception('No sign-in token received.');
+        if (challenge.isEmpty) throw ManagerNotice('No sign-in token received.');
         if (mounted) setState(() { mfaToken = challenge; message = ''; });
         password.clear();
         return;
       }
       await _finishLogin(auth);
-    } catch (e) { if(mounted) setState(() { token = ''; message = '$e'; }); }
+    } catch (e) { if(mounted) setState(() { token = ''; message = managerUserMessage(e); }); }
     finally { if(mounted) setState(() => busy = false); }
   }
   Future<void> completeMfa() async {
@@ -327,15 +517,15 @@ class _ManagerHomeState extends State<ManagerHome> {
       await _finishLogin(auth);
       if(mounted) setState(() { mfaToken = ''; });
       mfaCode.clear();
-    } catch (e) { if(mounted) setState(() { token = ''; message = '$e'; }); }
+    } catch (e) { if(mounted) setState(() { token = ''; message = managerUserMessage(e); }); }
     finally { if(mounted) setState(() => busy = false); }
   }
   Future<void> _finishLogin(Map<String,dynamic> auth) async {
     final user = jsonMap(auth['user']);
-    if (user['role'] != 'company_admin') throw Exception('Only Company Admin accounts can access Nuqati Manager.');
-    if (user['company_id'] == null) throw Exception('This account has no assigned company.');
+    if (user['role'] != 'company_admin') throw ManagerNotice('Only Company Admin accounts can access Nuqati Manager.');
+    if (user['company_id'] == null) throw ManagerNotice('This account has no assigned company.');
     final access = asText(auth['access_token']);
-    if (access.isEmpty) throw Exception('No access token received.');
+    if (access.isEmpty) throw ManagerNotice('No access token received.');
     token = access;
     await _initialize();
     await storage.write(key:'nuqati_manager_remember',value:rememberMe?'true':'false');
@@ -345,7 +535,7 @@ class _ManagerHomeState extends State<ManagerHome> {
   }
   Future<void> _initialize() async {
     final me = jsonMap(await request('/api/v1/auth/me'));
-    if (me['role'] != 'company_admin' || me['company_id'] == null) throw Exception('Company Admin permission required.');
+    if (me['role'] != 'company_admin' || me['company_id'] == null) throw ManagerNotice('Company Admin permission required.');
     final id = (me['company_id'] as num).toInt();
     final companies = jsonList(await request('/api/v1/companies'));
     if(mounted) setState(() { companyId = id; userName = asText(me['full_name']); companyName = companies.where((c)=> c['id']==id).map((c)=>asText(c['name'])).firstOrNull ?? 'Company #$id'; });
@@ -372,7 +562,7 @@ class _ManagerHomeState extends State<ManagerHome> {
         maintenance = jsonList(data[3]).where((m)=> m['company_id'] == companyId).toList();
         report = jsonMap(data[4]);
       });
-    } catch(e) { if(mounted) setState(() => message = '$e'); }
+    } catch(e) { if(mounted) setState(() => message = managerUserMessage(e)); }
     finally { if(mounted) setState(() => busy = false); }
   }
   void _startTrackingRefresh(){
@@ -383,23 +573,23 @@ class _ManagerHomeState extends State<ManagerHome> {
     if(token.isEmpty||companyId==0)return;
     try{final fresh=jsonMap(await request('/api/v1/fleet/report?period=daily'));
       if(mounted)setState(()=>report=fresh);
-    }catch(e){if(mounted)setState(()=>message='Tracking refresh: $e');}
+    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
   }
   Future<void> chooseTrip(int tripId) async {
     if(loadingRoute)return;
     setState((){selectedTripId=tripId;loadingRoute=true;selectedRoute={};message='';});
     try{final route=jsonMap(await request('/api/v1/fleet/trips/$tripId/route'));
       if(mounted)setState(()=>selectedRoute=route);
-    }catch(e){if(mounted)setState(()=>message='Route loading failed: $e');}
+    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
     finally{if(mounted)setState(()=>loadingRoute=false);}
   }
   Future<void> changeTrackingPeriod(String v) async {
     setState(()=>trackingPeriod=v);
     try{final data=jsonMap(await request('/api/v1/fleet/report?period=$v'));
       if(mounted)setState(()=>report=data);
-    }catch(e){if(mounted)setState(()=>message='$e');}
+    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
   }
-  Future<void> logout() async { alertsTimer?.cancel(); playbackTimer?.cancel(); await storage.delete(key:'nuqati_manager_token'); if(mounted) setState(() { token=''; companyId=0; userName=''; companyName=''; vehicles=[]; drivers=[]; maintenance=[]; report={}; summary={}; page=0; search=''; message=''; }); }
+  Future<void> logout() async { managerErrorToken = ''; alertsTimer?.cancel(); playbackTimer?.cancel(); await storage.delete(key:'nuqati_manager_token'); if(mounted) setState(() { token=''; companyId=0; userName=''; companyName=''; vehicles=[]; drivers=[]; maintenance=[]; report={}; summary={}; page=0; search=''; message=''; }); }
   String driverName(dynamic id) { if(id==null) return 'Unassigned'; for (final d in drivers) {if(d['id']==id) return asText(d['full_name']);} return 'Unassigned'; }
   String plate(dynamic id) { for(final v in vehicles) {if(v['id']==id) return asText(v['plate_number']);} return '#$id'; }
   Widget title(String text, {double size=17,Color color=white}) => LText(text, style:TextStyle(fontSize:size,fontWeight:FontWeight.w800,color:color));
@@ -510,7 +700,7 @@ class _ManagerHomeState extends State<ManagerHome> {
       final data=jsonMap(await request('/api/v1/fleet/trips/search?start_at=$start&end_at=$end$filter&limit=1000'));
       if(mounted)setState(()=>searchedTrips=jsonList(data['trips']));
       if(data['truncated']==true && mounted)setState(()=>message='Showing first 1000 trips. Narrow date range.');
-    }catch(e){if(mounted)setState(()=>message='Search failed: $e');}
+    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
     finally{if(mounted)setState(()=>searchingTrips=false);}
   }
   Future<void> forceEndTrip(int id) async {
@@ -526,7 +716,7 @@ class _ManagerHomeState extends State<ManagerHome> {
     try {
       await request('/api/v1/fleet/trips/$id/force-end',method:'POST',body:{'reason':reason.text.trim()});
       if(mounted){setState(()=>message='Trip #$id was ended by an administrator');await loadData();}
-    }catch(e){if(mounted)setState(()=>message='Unable to end trip: $e');}
+    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
     reason.dispose();
   }
   Future<void> playRangeTrips() async {

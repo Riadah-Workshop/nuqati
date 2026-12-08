@@ -555,10 +555,27 @@ Future<void> nuqatiUploadDiagnostics() async {
 
 const api = String.fromEnvironment('NUQATI_API', defaultValue:'https://nuqati.al-riadah.sa');
 const navy=Color(0xff0b1c30), lime=Color(0xffa8d941), blue=Color(0xff17334d);
+// One sentence at the bottom of the screen for an error nobody caught, at most once in 30 seconds. English and Arabic together: the
+// driver's language is not known outside the app's own screens.
+final GlobalKey<ScaffoldMessengerState> nuqatiMessengerKey=GlobalKey<ScaffoldMessengerState>();
+DateTime? _nuqatiLastPoliteNotice;
+void nuqatiShowPoliteNotice(String? reference){
+ if(reference==null)return;
+ final now=DateTime.now();
+ final last=_nuqatiLastPoliteNotice;
+ if(last!=null&&now.difference(last)<const Duration(seconds:30))return;
+ _nuqatiLastPoliteNotice=now;
+ try{nuqatiMessengerKey.currentState?.showSnackBar(SnackBar(duration:const Duration(seconds:7),content:Text('${nuqatiPoliteErrorText('en',null)}\n${nuqatiPoliteErrorText('ar',reference)}')));}catch(_){/* no screen to show it on: the report is sent all the same */}
+}
 Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
- FlutterError.onError=(details){FlutterError.presentError(details);nuqatiLog('FLUTTER_ERROR',details.exception,details.stack);};
- PlatformDispatcher.instance.onError=(error,stack){nuqatiLog('UNHANDLED_PLATFORM_ERROR',error,stack);return false;};
+ // Errors (December 2026): each is written to the local log as before, reported to the server for support with a short reference
+ // (nuqati_network.dart), and said politely to the driver: a calm box in place of a part of a screen that failed to draw, and one
+ // sentence at the bottom of the screen for an error nobody caught. Network failures are ordinary and are not reported.
+ nuqatiErrors.configure(app:'driver',api:api,accessToken:()=>nuqatiValidDriverToken(api),version:const String.fromEnvironment('NUQATI_BUILD'));
+ FlutterError.onError=(details){FlutterError.presentError(details);nuqatiLog('FLUTTER_ERROR',details.exception,details.stack);nuqatiErrors.capture(details.exception,details.stack,kind:'flutter');};
+ PlatformDispatcher.instance.onError=(error,stack){nuqatiLog('UNHANDLED_PLATFORM_ERROR',error,stack);nuqatiShowPoliteNotice(nuqatiErrors.capture(error,stack,kind:'unhandled'));return true;};
+ ErrorWidget.builder=(details)=>NuqatiPoliteErrorBox(reference:nuqatiErrors.capture(details.exception,details.stack,kind:'flutter'));
  await nuqatiMoveKeychainToFirstUnlock();
  await nuqatiForgetSignInAfterReinstall();
  try {
@@ -570,7 +587,7 @@ Future<void> main() async {
   await nuqatiLog('UI service configured');
  }
  catch(e,s){await nuqatiLog('SERVICE_CONFIG_FAILED',e,s);}
- runApp(const MaterialApp(debugShowCheckedModeBanner:false,builder:nuqatiClampTextScale,home:DriverApp()));
+ runApp(MaterialApp(debugShowCheckedModeBanner:false,scaffoldMessengerKey:nuqatiMessengerKey,builder:nuqatiClampTextScale,home:const DriverApp()));
 }
 
 // Shape-aware geofence lookup (polygon points are [latitude,longitude]).
@@ -3279,7 +3296,7 @@ Future<void> checkTrackingRequirements() async {
          // The parent refresh happens only after the dialog has fully disappeared.
          if(ctx.mounted)Navigator.of(ctx).pop(true);
          return;
-        }catch(e){if(ctx.mounted){update((){sending=false;errorText=e.toString();});}}
+        }catch(e){if(ctx.mounted){update((){sending=false;errorText=friendlyError(e);});}}
        },child:Text(tr('Save details','حفظ المعلومات')))
      ],
     );
@@ -3309,7 +3326,7 @@ Future<void> checkTrackingRequirements() async {
    await call('/api/v1/mobile/vehicle-care/odometer',method:'POST',body:{'reading_km':reading});
    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Odometer saved on server','تم حفظ العداد على الخادم'))));
    await refreshVehicleCare(askMonthly:false);
-  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('${tr('Could not save odometer','تعذر حفظ العداد')}: $e')));}
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('${tr('Could not save odometer','تعذر حفظ العداد')}: ${friendlyError(e)}')));}
   finally{ctrl.dispose();}
  }
  Future<void> confirmServiceCompletion(Map<String,dynamic> service)async{
@@ -3325,7 +3342,7 @@ Future<void> checkTrackingRequirements() async {
    await call('/api/v1/mobile/vehicle-care/maintenance/$id/complete',method:'POST',body:{'confirmed':true,'reading_km':km});
    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Service saved. Next maintenance interval started.','تم حفظ الصيانة وبدء دورة الصيانة التالية.'))));
    await refreshVehicleCare(askMonthly:false);
-  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('${tr('Could not confirm maintenance','تعذر تأكيد الصيانة')}: $e')));}
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('${tr('Could not confirm maintenance','تعذر تأكيد الصيانة')}: ${friendlyError(e)}')));}
   finally{ctrl.dispose();}
  }
  Widget maintenanceDriverCard()=>panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -3525,7 +3542,8 @@ Future<void> checkTrackingRequirements() async {
    return e.detail;
   }
   if(e is StateError)return e.message.toString();
-  return say('Something went wrong. Please try again.','حدث خطأ ما. حاول مرة أخرى.','کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔');
+  // not explained above: reported to support, and said politely with the reference support can look up
+  return nuqatiPoliteErrorText(language,nuqatiErrors.capture(e,null));
  }
  Future<void> showNotice({required IconData icon,required String title,required String message}) async {
   if(!mounted)return;
@@ -3762,7 +3780,7 @@ Future<void> checkTrackingRequirements() async {
      ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
        content: Text(
-        "${tr('Request NOT delivered. Connect to internet or call the workshop.', 'لم يتم إرسال الطلب. اتصل بالإنترنت أو اتصل بالورشة.')} ${e.toString()}",
+        "${tr('Request NOT delivered. Connect to internet or call the workshop.', 'لم يتم إرسال الطلب. اتصل بالإنترنت أو اتصل بالورشة.')} ${friendlyError(e)}",
         maxLines: 4,
        ),
       ),
@@ -4495,19 +4513,11 @@ Future<void> checkTrackingRequirements() async {
     ),
   );
 }
- Future<void> showDiagnostics() async {
-  final log=await nuqatiReadDiagnostics();
-  if(!mounted)return;
-  await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
-   title:const Text('Nuqati diagnostics'),
-   content:SizedBox(width:450,child:SingleChildScrollView(child:SelectableText(log,style:const TextStyle(fontSize:11)))),
-   actions:[TextButton(onPressed:(){Clipboard.setData(ClipboardData(text:log));ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Diagnostics copied')));},child:const Text('Copy log')),
-   TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close'))],
-  ));
- }
+ // December 2026: the diagnostics window (a bug icon in the title bar that showed the app's internal log) is gone from the app.
+ // The log is still sent to the server for support (nuqatiUploadDiagnostics), and errors are reported with a reference.
  @override Widget build(BuildContext context)=>Scaffold(
  backgroundColor:navy,
- appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(token.isNotEmpty&&isPassenger?say('NUQATI · Passenger','نقاطي · الراكب','نقاطی · مسافر'):tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[IconButton(tooltip:'Diagnostics',onPressed:showDiagnostics,icon:const Icon(Icons.bug_report_outlined)),if(token.isNotEmpty)IconButton(tooltip:tr('Log out','خروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
+ appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(token.isNotEmpty&&isPassenger?say('NUQATI · Passenger','نقاطي · الراكب','نقاطی · مسافر'):tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[if(token.isNotEmpty)IconButton(tooltip:tr('Log out','خروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
  bottomNavigationBar:token.isEmpty||isPassenger?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
  body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&!isPassenger&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime)))),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login)]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
 

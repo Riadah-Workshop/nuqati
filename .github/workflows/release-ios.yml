@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           api="${PRODUCTION_API:-https://nuqati.al-riadah.sa}"
-          defines=(--dart-define=NUQATI_API="$api")
+          defines=(--dart-define=NUQATI_API="$api" --dart-define=NUQATI_BUILD="$VERSION+${{ github.run_number }}")
           if [ "$APP" = driver ]; then defines+=(--dart-define=NUQATI_FALLBACK_API="${FALLBACK_API:-}"); fi
           if [ "$APP" = manager ]; then defines+=(--dart-define=MAPTILER_API_KEY="$MAPTILER_API_KEY"); fi
           # --no-codesign: only prepares the Xcode workspace and compiles Dart; Xcode signs and archives below.

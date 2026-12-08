@@ -181,6 +181,7 @@ jobs:
           fi
           echo "Building Nuqati Manager v${VERSION_NAME} (Google Play version code ${VERSION_CODE})."
           flutter build appbundle --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE" \
+            --dart-define=NUQATI_BUILD="$VERSION_NAME+$VERSION_CODE" \
             --dart-define=NUQATI_API=https://nuqati.al-riadah.sa \
             --dart-define=MAPTILER_API_KEY="$MAPTILER_API_KEY"
           test -s build/app/outputs/bundle/release/app-release.aab

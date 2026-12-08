@@ -323,7 +323,8 @@ String awardsProblemText(String language, Object error) {
         'سرور نے وقت پر جواب نہیں دیا۔ دوبارہ کوشش کریں۔');
   }
   if (error is AwardsApiError) return error.message;
-  return error.toString();
+  // anything else is reported to support and said politely, with a reference (nuqati_network.dart)
+  return nuqatiUserMessage(language, error);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

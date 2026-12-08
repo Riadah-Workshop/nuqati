@@ -5,6 +5,27 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: no debug in the apps; errors are reported to support and said politely (driver app and manager app)
+
+Asked for: remove the debug from the apps; handle errors, send them to the system and show polite messages. Needs a new release
+of both apps to reach phones.
+
+- **Removed:** the bug icon in the driver app's title bar and its "Nuqati diagnostics" window. The app's log still reaches
+  support on the server, as before.
+- **Test builds are release builds:** the test APKs of both apps are no longer built in debug mode (they were about 174 MB and
+  154 MB; a release build is about a third of that). They are signed with a test key and are still not for Google Play.
+- **Errors are reported:** an error that is not the network is sent to the server with what went wrong and where in the code,
+  the app version and the phone's system. Long numbers, e-mail addresses, tokens and coordinates are replaced first. Nothing is
+  written to the phone's storage; a report waits in memory until the phone is signed in and online.
+- **Polite messages:** instead of raw text such as "Exception: ..." or "FormatException", the person reads "Sorry, something
+  went wrong. We have told our support team and they will look into it. Please try again. Reference: E-7KQ2M9". The server's
+  own sentences (for example "The odometer is lower") and the network sentences are shown as before.
+- **A part of a screen that fails to draw** shows a calm box with the same words and the reference, instead of a grey or red box.
+- **Not caught:** a crash in the phone's own code (not Flutter) closes the app before it can report; those are in the Google
+  Play and App Store crash pages.
+- **Not verified:** no phone has run this; the Dart is compiled and tested only in CI.
+- Tests: `driver_app/test/driving_board_test.dart` (CI), `backend/test_apps_polite_errors_contract.py`.
+
 ### Added: the apps' errors reach support; two security fixes (server and dashboard)
 
 Asked for: handle errors in the apps, send them to the system and to support; check for vulnerabilities.

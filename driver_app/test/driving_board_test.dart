@@ -5,10 +5,14 @@
 //
 // The test font in flutter_test (Ahem) draws every character as a full-size square, which is wider than any real font, so passing here
 // is a conservative result.
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuqati_driver/nuqati_adaptive.dart';
 import 'package:nuqati_driver/nuqati_tour.dart';
+import 'package:nuqati_driver/nuqati_network.dart';
 
 const navy = Color(0xff0b1c30);
 
@@ -755,5 +759,92 @@ void main() {
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
     }
+  });
+
+  // ---- errors: reported for support, said politely (nuqati_network.dart, NuqatiPoliteErrorBox) ----
+  group('errors are reported and said politely', () {
+    test('what could name a person or a place is replaced before a report leaves the phone', () {
+      final clean = nuqatiScrubErrorText(
+          'Exception: driver 2345678901 at 24.713612, 46.675301 mail sara@example.com GET https://nuqati.al-riadah.sa/api/v1/mobile/me?token=abc Bearer abc.def-123 line 4510');
+      for (final secret in ['2345678901', '24.713612', '46.675301', 'sara@example.com', 'token=abc', 'abc.def-123']) {
+        expect(clean.contains(secret), isFalse, reason: secret);
+      }
+      expect(clean, contains('<number>'));
+      expect(clean, contains('<email>'));
+      expect(clean, contains('https://nuqati.al-riadah.sa/api/v1/mobile/me'));
+      expect(clean, contains('line 4510'), reason: 'a line number is what support needs');
+      expect(nuqatiScrubErrorText('x' * 900).length, 400);
+    });
+
+    test('a reference is E- and six characters that cannot be mistaken', () {
+      final reference = nuqatiNewErrorReference(math.Random(7));
+      expect(RegExp(r'^E-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$').hasMatch(reference), isTrue, reason: reference);
+    });
+
+    test('an error is queued once, counted when it repeats, and a network failure is not reported', () async {
+      final reporter = NuqatiErrorReporter();
+      final sent = <List<Map<String, dynamic>>>[];
+      var accept = false;
+      reporter.sender = (batch) async {
+        sent.add(batch);
+        return accept;
+      };
+      expect(reporter.capture(const SocketException('offline'), StackTrace.current), isNull);
+      expect(reporter.capture(TimeoutException('slow'), StackTrace.current), isNull);
+      expect(reporter.queue, isEmpty);
+      final trace = StackTrace.current;
+      final first = reporter.capture(StateError('boom 2345678901'), trace, kind: 'flutter');
+      final again = reporter.capture(StateError('boom 2345678901'), trace, kind: 'flutter');
+      expect(first, isNotNull);
+      expect(again, first, reason: 'the same error keeps its reference');
+      expect(reporter.queue.length, 1);
+      expect(reporter.queue.single['count'], 2);
+      expect('${reporter.queue.single['message']}'.contains('2345678901'), isFalse);
+      expect(reporter.queue.single['app'], 'driver');
+      final other = reporter.capture(ArgumentError('other'), trace);
+      expect(other, isNot(first));
+      await reporter.flush();
+      expect(reporter.queue.length, 2, reason: 'the server did not take them: they wait');
+      accept = true;
+      await reporter.flush();
+      expect(reporter.queue, isEmpty);
+      expect(sent.last.map((r) => r['reference']).toSet(), {first, other});
+      await reporter.flush();
+      expect(sent.length, greaterThanOrEqualTo(2));
+    });
+
+    test('the person is told politely, in three languages, with the reference', () {
+      expect(nuqatiUserMessage('en', const SocketException('x')), contains('No internet'));
+      expect(nuqatiUserMessage('ar', const SocketException('x')), contains('الإنترنت'));
+      expect(nuqatiUserMessage('en', TimeoutException('x')), contains('too long'));
+      expect(nuqatiUserMessage('en', StateError('The odometer is lower')), 'The odometer is lower');
+      final said = nuqatiUserMessage('en', ArgumentError('index 5'), StackTrace.current);
+      expect(said, contains('Sorry, something went wrong'));
+      expect(said, contains('support team'));
+      expect(RegExp(r'Reference: E-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$').hasMatch(said), isTrue, reason: said);
+      expect(said.contains('ArgumentError'), isFalse, reason: 'the raw error is for support, not for the driver');
+      expect({for (final language in ['en', 'ar', 'ur']) nuqatiPoliteErrorText(language, 'E-7KQ2M9')}.length, 3);
+      expect(nuqatiPoliteErrorText('en', null).contains('Reference'), isFalse);
+    });
+
+    testWidgets('the polite box replaces a failed part of a screen and fits a small space with large text', (tester) async {
+      for (final size in [const Size(280, 220), const Size(400, 700)]) {
+        for (final scale in [1.0, 2.0]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(MediaQuery(
+            data: MediaQueryData(size: size, textScaler: TextScaler.linear(scale)),
+            child: const NuqatiPoliteErrorBox(reference: 'E-7KQ2M9'),
+          ));
+          expect(tester.takeException(), isNull, reason: '$size x$scale');
+          expect(find.byKey(const Key('polite-error-box')), findsOneWidget);
+          expect(find.textContaining('E-7KQ2M9'), findsOneWidget);
+          expect(find.textContaining('support team'), findsOneWidget);
+        }
+      }
+      await tester.pumpWidget(const NuqatiPoliteErrorBox());
+      expect(find.byKey(const Key('polite-error-reference')), findsNothing);
+    });
   });
 }
