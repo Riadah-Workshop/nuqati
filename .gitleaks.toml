@@ -1,9 +1,10 @@
 # gitleaks configuration (used by .github/workflows/security.yml).
-# Keeps the built-in rules and silences only three known false positives:
+# Keeps the built-in rules and silences only four known false positives:
 #   1. Flutter secure-storage KEY NAMES (_secureStore.read(key:'...') / .write(key:'...')), which are labels, not secrets.
 #   2. The SECRET_A / SECRET_B / SECRET_C constants in the unit test for the secret-rotation window.
 #   3. _TEMPORARY_PASSWORD_ALPHABET in backend/app/features/auth_accounts.py: the letters and digits a temporary password is
 #      drawn from (characters that are easy to tell apart). It is a character set, not a credential; the passwords are random.
+#   4. The made-up password the driver form's tests type in (web/scripts/driver-form-harness.jsx, web/tests/driver_form.test.ts).
 # Anything else still fails the (advisory) scan.
 title = "Nuqati gitleaks configuration"
 
@@ -24,3 +25,12 @@ condition = "AND"
 regexTarget = "line"
 regexes = ['''_TEMPORARY_PASSWORD_ALPHABET\s*=''']
 paths = ['''backend/app/features/auth_accounts\.py''']
+
+# The made-up password typed into the driver form by its tests ('a-long-private-1': letters and a digit, as the form asks since
+# December 2026). It opens nothing. Both the line and the file must match.
+[[allowlists]]
+description = "Made-up password in the driver form's tests (not a credential)"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''a-long-private-1''']
+paths = ['''web/scripts/driver-form-harness\.jsx''', '''web/tests/driver_form\.test\.ts''']

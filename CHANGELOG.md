@@ -5,6 +5,13 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: two checks that failed for reasons of their own (CI only)
+
+- **Secret scan:** it reported the made-up password that the driver form's tests type in (`a-long-private-1`, added when driver
+  passwords began to need a digit). It opens nothing. The scan now knows it, in those two test files only.
+- **Photo check in Chrome:** one check looked at the screen a moment before the block had redrawn; it now waits for it.
+- No change to the product.
+
 ### Fixed: requests lost on idle connections under load (server, proxy and the load test)
 
 Found in the review of 2026-12-08: the load test failed on the first run of most pull requests (10 to 20 of 900 burst requests
