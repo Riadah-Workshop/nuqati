@@ -23,7 +23,7 @@ def test_it_counts_each_warning_once_and_only_those():
     # since December 2026 the two phone-use events (a phone call, phone text) count here too: one more increment, written twice
     assert MAIN.count("phoneUseCount++") == 4
     record = MAIN[MAIN.index(" void recordPhoneUse(String kind,double speed){"):MAIN.index(" Future<void> sendPhoneUseObservation(")]
-    assert record.count("phoneUseCount++") == 2 and "score-=" not in record
+    assert record.count("phoneUseCount++") == 2 and "unawaited(takePhoneUsePoints(kind));" in record
 
 
 def test_it_is_kept_with_the_other_counts_and_starts_again_with_each_trip():
@@ -32,11 +32,25 @@ def test_it_is_kept_with_the_other_counts_and_starts_again_with_each_trip():
     assert MAIN.count("corneringCount=0;severeCount=0;") == MAIN.count("corneringCount=0;severeCount=0;phoneUseCount=0;") >= 3
 
 
-def test_it_does_not_change_the_trip_points():
-    points = MAIN[MAIN.index("nuqatiPointsFromCounts("):]
-    assert "phoneUseCount" not in MAIN[MAIN.index("double nuqatiPointsFromCounts"):MAIN.index("double nuqatiPointsFromCounts") + 900] if "double nuqatiPointsFromCounts" in MAIN else True
-    assert "score-=" not in MAIN[MAIN.index(" void evaluateCameraActivity(double speed){"):MAIN.index(" Future<void> sendCameraActivityObservation(double speed)")]
-    assert points
+def test_each_phone_use_takes_two_points_off_the_trips_hundred():
+    """The owner, 2026-12-08: "the phone use should deduct from the points 100, two points". It was shown only until then."""
+    assert "int nuqatiLocalPenalty(String kind)=>kind.endsWith('_session')?0:(kind.startsWith('excessive_')?3:2);" in MAIN
+    assert "const String nuqatiPhoneUsePointsKey='phone_use';" in MAIN, "an ordinary kind: 2 points, not 3 and not 0"
+    count = MAIN[MAIN.index("Future<Map<String,int>> nuqatiCountLocalEvents(Database db,int tripId) async {"):MAIN.index("int nuqatiPointsFromCounts(")]
+    assert "final phone=await nuqatiCountPhoneUse(db,tripId);" in count and "if(phone>0)counts[nuqatiPhoneUsePointsKey]=phone;" in count
+    # so the trip's final points count it wherever they are worked out (the app, the background service)
+    assert "final counts=await nuqatiCountLocalEvents(db,id);\n final points=nuqatiPointsFromCounts(counts);" in MAIN
+    # every kind of phone use: a phone call, phone text, and Android's camera observation
+    take = MAIN[MAIN.index(" Future<void> takePhoneUsePoints(String kind) async {"):MAIN.index(" // Android: whether the driver allowed")]
+    assert "await nuqatiRecordPhoneUsePoints(db,id,kind,DateTime.now());" in take
+    assert "nuqatiPointsFromCounts(await nuqatiCountLocalEvents(db,id))" in take, "the points shown at once are worked out the same way"
+    assert MAIN.count("unawaited(takePhoneUsePoints(") == 2
+    assert "unawaited(takePhoneUsePoints(kind));" in MAIN and "unawaited(takePhoneUsePoints('possible_camera_use_driving'));" in MAIN
+    # the live refresh does not put the two points back
+    assert "if(phoneUses>0)nuqatiPhoneUsePointsKey:phoneUses}).toDouble();" in MAIN and "||points!=score){" in MAIN
+    # kept apart from the driving events that are uploaded: the server knows phone use by its own route
+    record = MAIN[MAIN.index("Future<void> nuqatiRecordPhoneUsePoints("):MAIN.index("Future<int> nuqatiCountPhoneUse(")]
+    assert "db.insert('phone_use_events'" in record and "safety_live_events" not in record
 
 
 def test_the_layout_tests_cover_six_tiles():
