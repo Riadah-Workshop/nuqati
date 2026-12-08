@@ -450,8 +450,8 @@ def test_a_connection_the_server_closed_while_idle_is_opened_again_but_a_new_one
                 return
             conn.recv(65536)
             body = b'{"accepted":true,"stored":true}'
+            served.append(1)   # counted before the answer goes out, so the test never reads the count too early
             conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ' + str(len(body)).encode() + b'\r\n\r\n' + body)
-            served.append(1)
             conn.close()   # the server hangs up after every answer, as after an idle timeout
 
     threading.Thread(target=serve, daemon=True).start()

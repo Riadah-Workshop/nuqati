@@ -231,6 +231,7 @@ class NuqatiShortcutsPanel extends StatelessWidget {
 class NuqatiPowerSaveWords {
   const NuqatiPowerSaveWords({
     required this.title,
+    required this.short,
     required this.message,
     required this.tip,
     required this.openSettings,
@@ -239,6 +240,9 @@ class NuqatiPowerSaveWords {
   });
 
   final String title;
+
+  /// One short line for the banner (December 2026: the banner was a third of the screen). The whole [message] is in the dialog.
+  final String short;
   final String message;
   final String tip;
   final String openSettings;
@@ -250,6 +254,7 @@ NuqatiPowerSaveWords nuqatiPowerSaveWords(String language, {bool android = false
   if (android) {
     return NuqatiPowerSaveWords(
       title: nuqatiPick(language, 'Battery Saver is on', 'وضع توفير الطاقة مفعّل', 'بیٹری سیور آن ہے'),
+      short: nuqatiPick(language, 'Nuqati can miss trips. Please turn it off.', 'قد تفوت نقاطي رحلات. أوقفه من فضلك.', 'نقاطی سفر سے محروم ہو سکتی ہے۔ براہ کرم اسے بند کریں۔'),
       message: nuqatiPick(
         language,
         'Battery Saver makes the phone pause background work, so Nuqati can miss trips and messages. Turn it off: Settings > Battery > Battery Saver, or from the quick settings.',
@@ -269,6 +274,7 @@ NuqatiPowerSaveWords nuqatiPowerSaveWords(String language, {bool android = false
   }
   return NuqatiPowerSaveWords(
     title: nuqatiPick(language, 'Low Power Mode is on', 'وضع الطاقة المنخفضة مفعّل', 'لو پاور موڈ آن ہے'),
+    short: nuqatiPick(language, 'Nuqati can miss trips. Please turn it off.', 'قد تفوت نقاطي رحلات. أوقفه من فضلك.', 'نقاطی سفر سے محروم ہو سکتی ہے۔ براہ کرم اسے بند کریں۔'),
     message: nuqatiPick(
       language,
       'Low Power Mode makes iPhone pause background work, so Nuqati can miss trips and messages. Turn it off: Settings > Battery > Low Power Mode, or from Control Centre.',
@@ -311,11 +317,13 @@ class NuqatiPowerSaveBanner extends StatelessWidget {
       child: Container(
         key: const ValueKey('nuqati-power-save-banner'),
         width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(14),
+        // December 2026: a small strip (it was a third of the screen and pushed the page down): one bold line, one short line,
+        // two small buttons. The whole explanation is in the dialog that opens once when the mode is found on.
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
         decoration: BoxDecoration(
           color: const Color(0x33ff9800),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: Colors.orangeAccent),
         ),
         child: Column(
@@ -324,24 +332,24 @@ class NuqatiPowerSaveBanner extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.battery_alert, color: Colors.orangeAccent),
-                const SizedBox(width: 10),
+                const Icon(Icons.battery_alert, color: Colors.orangeAccent, size: 18),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(words.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                      const SizedBox(height: 4),
-                      Text(words.message, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      Text(words.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                      const SizedBox(height: 1),
+                      Text(words.short, key: const ValueKey('nuqati-power-save-short'), style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 4),
             Wrap(
-              spacing: 8,
-              runSpacing: 4,
+              spacing: 6,
+              runSpacing: 2,
               children: [
                 ElevatedButton(
                   key: const ValueKey('nuqati-power-save-open-settings'),
@@ -349,14 +357,24 @@ class NuqatiPowerSaveBanner extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _lime,
                     foregroundColor: _navy,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
-                  child: Text(words.openSettings, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  child: Text(words.openSettings, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                 ),
                 TextButton(
                   key: const ValueKey('nuqati-power-save-check'),
                   onPressed: onCheck,
-                  child: Text(words.check, style: const TextStyle(color: Colors.white)),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: Text(words.check, style: const TextStyle(color: Colors.white, fontSize: 12)),
                 ),
               ],
             ),

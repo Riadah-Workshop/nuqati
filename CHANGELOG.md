@@ -5,6 +5,19 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the driving coach comes before the three buttons; the Low Power Mode notice is a small strip (driver app)
+
+Asked for (2026-12-08, from the phone): on "My points", "Your driving coach" before Passenger Mode, Request workshop help and
+Vehicle cleaning photos; and a smaller Low Power Mode message, because the big one took the top of every page.
+
+- **Home:** "Your driving coach" is now directly under the score, above the three buttons. Nothing else moved.
+- **Low Power Mode / Battery Saver notice:** one bold line, one short line ("Nuqati can miss trips. Please turn it off.") and two
+  small buttons: about a third of its former height. The full explanation is still in the window that opens once when the mode
+  is found on. It still cannot be dismissed while the mode is on.
+- Needs a new app release. Not tried on a phone; compiled and tested in CI.
+- Also: one of the load-test tool's own tests read a count a moment too early and could fail at random; fixed.
+- Tests: `driver_app/test/driver_help_test.dart`, `backend/test_driver_home_coach_first_contract.py`.
+
 ### Fixed: two checks that failed for reasons of their own (CI only)
 
 - **Secret scan:** it reported the made-up password that the driver form's tests type in (`a-long-private-1`, added when driver
