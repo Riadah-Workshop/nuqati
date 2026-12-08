@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: each phone use takes two points off the trip's 100 (driver app)
+
+Asked for (2026-12-08): "the phone use should deduct from the points 100, two points". Until now phone use was shown only.
+
+- Each phone call, each phone text and each camera observation while driving takes **2 points** off the trip's 100 in the app
+  ("My points"), the same as any other warning. The points drop at once and the trip's final points count it.
+- The "Phone use" tile still shows how many.
+- **Not changed:** the safety score on the dashboard and in the reports. That score is worked out on the server from driving
+  events for each 100 km, and phone use is not part of it yet.
+- Needs a new app release. Not tried on a phone; compiled in CI.
+- Tests: `backend/test_driver_phone_use_count_contract.py`.
+
 ### Added: the app records a phone call and phone text while driving (driver app, Android and iPhone)
 
 Asked for (2026-12-08). Needs a new app release. Merge after the server part.
