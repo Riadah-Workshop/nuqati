@@ -39,6 +39,7 @@ import WorkshopTickets from './WorkshopTickets';
 import OverviewInsights from './OverviewInsights';
 import GeofenceImport from './GeofenceImport';
 import RecognitionChallenges from './RecognitionChallenges';
+import AppErrors from './AppErrors';
 import { ZONE_KINDS, filterZones, kindColour, kindCounts, kindIcon, kindText, limitProblem, limitText, zoneColour, zoneKind, zoneKindText } from './geofenceZonesUi';
 import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs } from './eventRulesUi';
 import { ROLE_PAGES, can, viewOnly, type Permissions } from './accessUi';
@@ -2013,6 +2014,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
               {id:'kind',icon:<Users size={15}/>,label:d.kind==='passenger'?(lang==='en'?'Make driver':'تحويل إلى سائق'):(lang==='en'?'Make passenger':'تحويل إلى راكب'),onSelect:()=>{void switchDriverKind(d);}},
               ...(me.role==='super_admin'?[{id:'delete',danger:true,icon:<Trash2 size={15}/>,label:lang==='en'?'Delete':'حذف',onSelect:()=>{void adminDelete('drivers',d.id);}}]:[]),
             ]}/></td>}</tr>)}</tbody></table>{!visibleDriverRows.length&&<div className="nq-selection-empty">{lang==='en'?'No matching drivers.':'لا يوجد سائقون مطابقون.'}</div>}</div>:<div className="nq-selection-empty">{lang==='en'?'Choose a company or search for a driver to display records.':'اختر الشركة أو ابحث عن سائق لعرض السجلات.'}</div>}</section>)}
+      {/* December 2026: errors the two apps report, for support only */}
+      {tab==='mobile-diagnostics'&&me.role==='super_admin'&&<AppErrors lang={lang} load={request}/>}
       {tab==='mobile-diagnostics' && <MobileDiagnostics token={token} lang={lang}/>}
       {tab==='maintenance' && <>
         <OrganizedPageHeader lang={lang}

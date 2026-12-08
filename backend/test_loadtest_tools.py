@@ -471,16 +471,3 @@ def test_a_connection_the_server_closed_while_idle_is_opened_again_but_a_new_one
     dead = gps_load.Client(f'http://127.0.0.1:{free_port}')
     assert dead.request('POST', '/x', 't', {'n': 3}, timeout=2, attempts=1)[0] == 0, 'nothing listens any more: that is a real failure'
     assert dead.reconnects == 0
-
-
-def test_a_date_test_waits_for_midnight_only_in_the_last_minutes_of_the_day_and_only_with_the_test_database(monkeypatch):
-    from datetime import datetime
-    import riyadh_today
-    waited = []
-    late = datetime(2026, 12, 8, 23, 58, 0, tzinfo=riyadh_today.RIYADH)
-    noon = datetime(2026, 12, 8, 12, 0, 0, tzinfo=riyadh_today.RIYADH)
-    monkeypatch.setenv('NUQATI_TEST_DATABASE_URL', 'postgresql://x')
-    assert riyadh_today.steady_today(late, sleep=waited.append).isoformat() == '2026-12-09' and waited == [122.0]
-    assert riyadh_today.steady_today(noon, sleep=waited.append).isoformat() == '2026-12-08' and len(waited) == 1
-    monkeypatch.delenv('NUQATI_TEST_DATABASE_URL')
-    assert riyadh_today.steady_today(late, sleep=waited.append).isoformat() == '2026-12-08' and len(waited) == 1

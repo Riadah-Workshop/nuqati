@@ -19,6 +19,45 @@ without an answer, nothing in the server's log).
 - Tests: `backend/test_loadtest_tools.py`, `backend/test_migrations.py`; docs/OPERATIONS.md section 8.
 - **Not verified on production:** whether real phones ever met this depends on the proxies in front (Traefik and Caddy), which I
   cannot see.
+### Changed: no debug in the apps; errors are reported to support and said politely (driver app and manager app)
+
+Asked for: remove the debug from the apps; handle errors, send them to the system and show polite messages. Needs a new release
+of both apps to reach phones.
+
+- **Removed:** the bug icon in the driver app's title bar and its "Nuqati diagnostics" window. The app's log still reaches
+  support on the server, as before.
+- **Test builds are release builds:** the test APKs of both apps are no longer built in debug mode (they were about 174 MB and
+  154 MB; a release build is about a third of that). They are signed with a test key and are still not for Google Play.
+- **Errors are reported:** an error that is not the network is sent to the server with what went wrong and where in the code,
+  the app version and the phone's system. Long numbers, e-mail addresses, tokens and coordinates are replaced first. Nothing is
+  written to the phone's storage; a report waits in memory until the phone is signed in and online.
+- **Polite messages:** instead of raw text such as "Exception: ..." or "FormatException", the person reads "Sorry, something
+  went wrong. We have told our support team and they will look into it. Please try again. Reference: E-7KQ2M9". The server's
+  own sentences (for example "The odometer is lower") and the network sentences are shown as before.
+- **A part of a screen that fails to draw** shows a calm box with the same words and the reference, instead of a grey or red box.
+- **Not caught:** a crash in the phone's own code (not Flutter) closes the app before it can report; those are in the Google
+  Play and App Store crash pages.
+- **Not verified:** no phone has run this; the Dart is compiled and tested only in CI.
+- Tests: `driver_app/test/driving_board_test.dart` (CI), `backend/test_apps_polite_errors_contract.py`.
+
+### Added: the apps' errors reach support; two security fixes (server and dashboard)
+
+Asked for: handle errors in the apps, send them to the system and to support; check for vulnerabilities.
+
+- **App error reports:** a signed-in phone (driver app or manager app) sends what went wrong and where in the code. The same
+  error from the same account is one line that counts. Each report has a short reference (E-7KQ2M9) that the person sees.
+- **For support:** the App Diagnostics page shows the reports to a Super Admin only: find one by its reference, see the app,
+  the app version, the phone's system, how often and since when, and mark it resolved with a note.
+- **No personal data in a report:** long numbers, e-mail addresses, tokens, the query of an address and anything that looks
+  like a coordinate are replaced on the phone and again on the server. Reports are kept 90 days.
+- **Fixed (security):** an imported geofence sheet that is small on the wire but unpacks to more than 20 MB is refused before
+  it is opened (it could have used up the server's memory).
+- **Fixed (security):** in the monthly report exports (CSV and Excel) and the e-mailed report, a name that begins with =, +, -
+  or @ is written as text, so a spreadsheet program does not run it as a formula.
+- Database: revision 0026 adds `app_error_reports`. Nothing existing changes.
+- **Not done here:** the apps start sending in their own pull request; until then the list stays empty.
+- Tests: `backend/test_app_errors_logic.py`, `backend/test_app_errors_postgres.py` (real database, in CI),
+  `web/tests/appErrors.test.ts`.
 
 ### Added: badges, challenges and the driver's own place on "My awards" (driver app)
 

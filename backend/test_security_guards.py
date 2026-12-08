@@ -245,6 +245,7 @@ AUDITED_HANDLERS = {
     "challenge_create": "recognition.challenge_create",
     "challenge_cancel": "recognition.challenge_cancel",
     "challenge_close": "recognition.challenge_close",
+    "resolve_app_error": "app_error.resolve",
     "mobile_recognition_set_preferences": "recognition.name_preference",
     "void_service_record": "service_record.void",
     "billing_set_config": "billing.config_set",

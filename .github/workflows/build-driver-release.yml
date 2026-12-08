@@ -363,7 +363,7 @@ jobs:
           DRIVER_STORE_PASSWORD: ${{ secrets.DRIVER_STORE_PASSWORD }}
           DRIVER_KEY_PASSWORD: ${{ secrets.DRIVER_KEY_PASSWORD }}
           DRIVER_KEY_ALIAS: ${{ secrets.DRIVER_KEY_ALIAS }}
-        run: flutter build appbundle --release --build-name=1.0.0 --build-number=${{ github.run_number }} --dart-define=NUQATI_API="$NUQATI_PRODUCTION_API" --dart-define=NUQATI_FALLBACK_API="$NUQATI_FALLBACK_API"
+        run: flutter build appbundle --release --build-name=1.0.0 --build-number=${{ github.run_number }} --dart-define=NUQATI_BUILD=1.0.0+${{ github.run_number }} --dart-define=NUQATI_API="$NUQATI_PRODUCTION_API" --dart-define=NUQATI_FALLBACK_API="$NUQATI_FALLBACK_API"
 
       - name: Publish signed AAB to draft GitHub Release
         env:

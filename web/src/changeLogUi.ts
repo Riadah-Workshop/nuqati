@@ -26,6 +26,7 @@ export const TABLES: Record<string, [string, string]> = {
   workshop_assistance_requests: ['Workshop request', 'طلب ورشة'],
   company_roles: ['Custom role', 'دور مخصص'],
   workshop_ticket_events: ['Workshop ticket event', 'حدث في تذكرة الورشة'],
+  app_error_reports: ['App error report', 'بلاغ خطأ من التطبيق'],
   recognition_challenges: ['Driver challenge', 'تحدي السائقين'], recognition_challenge_results: ['Challenge result', 'نتيجة تحدٍّ'],
   service_programs: ['Service program', 'برنامج صيانة'], service_program_items: ['Program service', 'خدمة في برنامج'],
   vehicle_groups: ['Vehicle group', 'مجموعة مركبات'], event_rule_overrides: ['Event rule', 'قاعدة أحداث'],

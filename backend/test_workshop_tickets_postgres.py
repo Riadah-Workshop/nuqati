@@ -18,10 +18,10 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from test_class_thresholds_postgres import SessionLocal, app, driver_login, fresh_throttle, staff, world as class_world  # noqa: E402,F401
-from riyadh_today import steady_today  # noqa: E402
+from test_riyadh_today import steady_today  # noqa: E402
 
 BASE = '/api/v1/workshop/assistance/requests'
-TODAY = steady_today()   # waits for midnight first when the day is about to change (riyadh_today.py)
+TODAY = steady_today()   # waits for midnight first when the day is about to change (test_riyadh_today.py)
 
 
 @pytest.fixture

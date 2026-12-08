@@ -8,7 +8,7 @@ on:
     paths:
       - 'driver_app/**'
       - '.github/workflows/build-android.yml'
-  # A pull request builds the same debug APK, so a Kotlin, Gradle or manifest mistake fails here and not after the merge. Nothing is
+  # A pull request builds the same test APK, so a Kotlin, Gradle or manifest mistake fails here and not after the merge. Nothing is
   # published for a pull request (the publish step below is skipped).
   pull_request:
     paths:
@@ -287,10 +287,12 @@ jobs:
         run: rm -f test/widget_test.dart
 
       - name: Build Android APK
-        run: flutter build apk --debug --dart-define=NUQATI_API=https://nuqati.al-riadah.sa --dart-define=NUQATI_FALLBACK_API="${{ vars.NUQATI_FALLBACK_API }}"
+        # December 2026: a release build, as drivers get from Google Play (no debug mode: about a third of the size, and faster). It is
+        # signed with the build machine's own test key, so it is for testing by hand only and cannot replace the Google Play app.
+        run: flutter build apk --release --dart-define=NUQATI_BUILD=test-${{ github.run_number }} --dart-define=NUQATI_API=https://nuqati.al-riadah.sa --dart-define=NUQATI_FALLBACK_API="${{ vars.NUQATI_FALLBACK_API }}"
 
-      # Publish the debug APK as a prerelease asset, bypassing Actions artifact storage.
-      # This is a debug/test APK, not a signed Google Play release.
+      # Publish the test APK as a prerelease asset, bypassing Actions artifact storage.
+      # This is a test APK (release mode, test key), not a signed Google Play release.
       - name: Publish APK to GitHub Releases
         if: github.event_name != 'pull_request'
         env:
@@ -301,14 +303,14 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          APK="build/app/outputs/flutter-apk/app-debug.apk"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK" || { echo "Missing APK: $APK"; exit 1; }
           TAG="nuqati-driver-test-${RUN_ID}-${RUN_ATTEMPT}"
           cp "$APK" "nuqati-driver-${TAG}.apk"
           gh release create "$TAG" "nuqati-driver-${TAG}.apk" \
             --repo "$GH_REPO" \
             --title "Nuqati Driver Test APK ($TAG)" \
-            --notes "Debug APK for internal testing only. Commit: $COMMIT_SHA. Do not distribute as production." \
+            --notes "Test APK (release mode, test key) for internal testing only. Commit: $COMMIT_SHA. Do not distribute as production." \
             --prerelease \
             --target "$COMMIT_SHA"
           echo "APK published at: https://github.com/${GH_REPO}/releases/tag/${TAG}"

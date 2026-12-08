@@ -82,7 +82,7 @@ jobs:
         env:
           MAPTILER_API_KEY: ${{ secrets.MAPTILER_API_KEY }}
         run: |
-          flutter build apk --debug \
+          flutter build apk --release --dart-define=NUQATI_BUILD=test-${{ github.run_number }} \
             --dart-define=NUQATI_API=https://nuqati.al-riadah.sa \
             --dart-define=MAPTILER_API_KEY="$MAPTILER_API_KEY"
       # Draft GitHub Release assets do not consume Actions artifact storage quota.
@@ -93,12 +93,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          apk="build/app/outputs/flutter-apk/app-debug.apk"
+          apk="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$apk"
-          tag="nuqati-manager-debug-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" "$apk#nuqati-manager-debug.apk" \
-            --title "Nuqati Manager Debug APK - Run ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
-            --notes "Internal testing APK, not for Google Play upload. Commit: ${GITHUB_SHA}." \
+          tag="nuqati-manager-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" "$apk#nuqati-manager-test.apk" \
+            --title "Nuqati Manager Test APK - Run ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes "Internal testing APK (release mode, test key), not for Google Play upload. Commit: ${GITHUB_SHA}." \
             --target "$GITHUB_SHA" \
             --draft \
             --prerelease

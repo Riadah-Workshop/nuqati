@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from .db import engine, get_db, SessionLocal
 from .auth import current_user, allow, limited, tenant, chosen_company
+from .export_safety import safe_row
 from . import heartbeat
 from .models import User, Company, Driver, DriverMetadata, Vehicle, Trip, DrivingEvent
 from .passenger_trips import REAL_TRIP
@@ -187,7 +188,7 @@ def generate_csv(db,p,send_at):
             if p['kind']=='driver_violations':rows.append(common+[*[sum(e.event_type==k for e in events) for k in ('speeding','harsh_braking','harsh_acceleration','harsh_cornering')],len(events),start.isoformat(),end.isoformat()])
             elif p['kind']=='driver_scores':rows.append(common+[round(km,2),score,model,rag,round(sum(result['deductions'].values()),2) if model=='legacy_100' else '',start.isoformat(),end.isoformat()])
             else:rows.append(common+[score,model,rag,round(km,2),len(ts),start.isoformat(),end.isoformat()])
-    output=io.StringIO();writer=csv.writer(output);writer.writerow(headers);writer.writerows(rows)
+    output=io.StringIO();writer=csv.writer(output);writer.writerow(headers);writer.writerows(safe_row(row) for row in rows)
     return ('\ufeff'+output.getvalue()).encode('utf-8-sig'), start,end
 
 def deliver(p,payload,start,end):
