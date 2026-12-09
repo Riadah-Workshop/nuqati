@@ -2,6 +2,7 @@
 // most urgent first; add, change, mark done, delete; and programs that put a set of services on all vehicles, a class or a group.
 // The server computes every state (backend/app/features/service_reminders.py); what is shown is decided in serviceRemindersUi.ts.
 import { useEffect, useRef, useState } from 'react';
+import { VEHICLE_CLASSES, classLabel } from './vehicleClasses';
 import { SUGGESTED, everyText, filterReminders, intervalProblem, lastText, leftText, numberOrNull, serviceText, stateText, targetText,
   type Filter, type Lang, type Program, type Reminder, type Service, type State } from './serviceRemindersUi';
 
@@ -177,7 +178,7 @@ export default function ServiceReminders({lang,companyId,vehicles,load}:Props){
       <div className="nq-sr-fields">
         <label>{en?'Program name':'اسم البرنامج'}<input value={programDraft.name} maxLength={60} placeholder={en?'Bus service':'صيانة الحافلات'} onChange={e=>setProgramDraft({...programDraft,name:e.target.value})}/></label>
         <label>{en?'Applies to':'يُطبَّق على'}<select value={programDraft.target} onChange={e=>setProgramDraft({...programDraft,target:e.target.value})}>
-          <option value="all:">{en?'All vehicles':'كل المركبات'}</option><option value="class:LV">{en?'Class LV (light)':'الفئة LV (خفيفة)'}</option><option value="class:HV">{en?'Class HV (heavy)':'الفئة HV (ثقيلة)'}</option>
+          <option value="all:">{en?'All vehicles':'كل المركبات'}</option>{VEHICLE_CLASSES.map(cls=><option key={cls} value={'class:'+cls}>{en?`Class ${classLabel(cls,'en')}`:`الفئة ${classLabel(cls,'ar')}`}</option>)}
           {programs.groups.map(group=><option key={group.id} value={`group:${group.id}`}>{en?`Group: ${group.name}`:`المجموعة: ${group.name}`}</option>)}</select></label>
       </div>
       {programs.groups.length===0&&<small className="nq-sr-help">{en?'Vehicle groups are made in Configuration > Event rules.':'تُنشأ مجموعات المركبات في الإعدادات > قواعد الأحداث.'}</small>}

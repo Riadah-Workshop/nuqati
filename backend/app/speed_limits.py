@@ -1,6 +1,6 @@
 """The speeding limit that applies to each trip.
 
-A light vehicle (LV) and a heavy vehicle (HV) can have different limits, so a report that scores many trips needs the limit of each trip,
+Each vehicle class (motorcycle, light vehicle, medium truck, heavy truck, bus) can have its own limit, so a report that scores many trips needs the limit of each trip,
 not one number. Nothing here touches the database or the web framework, so the scoring, the reports and the unit tests can all use it.
 """
 

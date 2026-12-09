@@ -14,6 +14,8 @@ The four first services (CORE) are the ones the driver's app knows and confirms;
 A service program is a list of services with their intervals, applied to all vehicles, a class, or a group of vehicles."""
 from datetime import date, timedelta
 
+from .vehicle_classes import VEHICLE_CLASSES
+
 CORE = ('ENGINE_OIL', 'SPARK_PLUGS', 'TRANSMISSION_OIL', 'TYRES')
 # code: (English, Arabic). The order is the order of the screen's list.
 CATALOG = {
@@ -144,7 +146,7 @@ def urgency(item: dict) -> tuple:
 def target_problem(kind, target_class, group_id) -> str:
     if kind not in TARGETS:
         return 'Choose what the program applies to'
-    if kind == 'class' and target_class not in ('LV', 'HV'):
+    if kind == 'class' and target_class not in VEHICLE_CLASSES:
         return 'Choose the vehicle class'
     if kind == 'group' and not group_id:
         return 'Choose the vehicle group'

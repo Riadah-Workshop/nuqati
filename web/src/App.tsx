@@ -42,7 +42,8 @@ import RecognitionChallenges from './RecognitionChallenges';
 import AppErrors from './AppErrors';
 import { phoneUseCounts, phoneUseHelp, phoneUseKindText, phoneUseText } from './phoneUseUi';
 import { ZONE_KINDS, filterZones, kindColour, kindCounts, kindIcon, kindText, limitProblem, limitText, zoneColour, zoneKind, zoneKindText } from './geofenceZonesUi';
-import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs } from './eventRulesUi';
+import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs, typeOfClass, typeText } from './eventRulesUi';
+import { VEHICLE_CLASSES, classCovers, classLabel, className as vehicleClassName, type VehicleClass } from './vehicleClasses';
 import { ROLE_PAGES, can, viewOnly, type Permissions } from './accessUi';
 import VehicleCleaning from './VehicleCleaning';
 import SosAlerts from './SosAlerts';
@@ -63,7 +64,7 @@ import ChangeLog from './ChangeLog';
 import { scopeForUser, setCompanyScope, storedCompany } from './companyScope';
 
 const API = import.meta.env.VITE_API_BASE_URL ?? '';
-type Vehicle = {id:number; company_id:number; plate_number:string; make_model:string; year:number|null; door_number:string|null; odometer_km:number|null; assigned_driver_id?:number|null; vehicle_class:'LV'|'HV'};
+type Vehicle = {id:number; company_id:number; plate_number:string; make_model:string; year:number|null; door_number:string|null; odometer_km:number|null; assigned_driver_id?:number|null; vehicle_class:VehicleClass};
 type Driver = {id:number; company_id:number; full_name:string; phone:string; status:string; kind?:string};
 type Company = {id:number; name:string; account_type?:AccountType};
 // data-tour names of the six menu groups, in menu order; tourSteps.ts points at them.
@@ -82,7 +83,7 @@ function liveAgeText(seconds:number|null,lang:'en'|'ar'){
   if(seconds<86400)return `${Math.round(seconds/3600)} ${en?'h':'س'}`;
   return `${Math.round(seconds/86400)} ${en?'d':'ي'}`;
 }
-type LivePosition = {vehicle_id:number;plate:string;vehicle_class?:"LV"|"HV";driver_name:string|null;driver_id:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:{id:string;name:string;status:string;speed_limit_kmh?:number|null}[];latitude:number|null;longitude:number|null;accuracy_m:number|null};
+type LivePosition = {vehicle_id:number;plate:string;vehicle_class?:VehicleClass;driver_name:string|null;driver_id:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:{id:string;name:string;status:string;speed_limit_kmh?:number|null}[];latitude:number|null;longitude:number|null;accuracy_m:number|null};
 
 type OverviewSeries={key:string;label:string;color:string};
 function OverviewBars({title,rows,series}:{title:string;rows:any[];series:OverviewSeries[]}){
@@ -720,13 +721,13 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [aggressiveAccel,setAggressiveAccel]=useState('16.2');
   const [aggressiveBrake,setAggressiveBrake]=useState('16.2');
   const [brakeThreshold,setBrakeThreshold]=useState('3');
-  // Which vehicles the event values are for: all, only light vehicles (LV) or only heavy vehicles (HV).
-  const [thresholdScope,setThresholdScope]=useState<'all'|'LV'|'HV'>('all');
+  // Which vehicles the event values are for: all, or one class (motorcycle, light vehicle, medium truck, heavy truck, bus).
+  const [thresholdScope,setThresholdScope]=useState<'all'|VehicleClass>('all');
   const [thresholdSettings,setThresholdSettings]=useState<any>(null);
   const [eventRulesRefresh,setEventRulesRefresh]=useState(0);
   // Vehicle Handover holds two views since December 2026: the handover records, and the daily cleaning photos
   const [handoverView,setHandoverView]=useState<'handover'|'cleaning'>('handover');
-  function fillThresholds(s:any,scope:'all'|'LV'|'HV'){
+  function fillThresholds(s:any,scope:'all'|VehicleClass){
     const v=scope==='all'?s:(s?.classes?.[scope]||s);if(!v)return;
     setSpeedThreshold(String(v.speeding_kmh));
     setAccelThreshold(String(Number((Number(v.harsh_accel_ms2)*3.6).toFixed(2))));
@@ -743,7 +744,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   type RiskDriver = {driver_id:number;driver_name:string;distance_km:number;score:number|null;risk:string;event_count:number};
   const [phase4Zones,setPhase4Zones]=useState<GeoZone[]>([]);
   const [phase4Risk,setPhase4Risk]=useState<RiskDriver[]>([]);
-  const [policyAcks,setPolicyAcks]=useState<{driver_id:number;driver_name:string;vehicle_class?:'LV'|'HV'|null;status:string;received_at:string|null}[]>([]);
+  const [policyAcks,setPolicyAcks]=useState<{driver_id:number;driver_name:string;vehicle_class?:VehicleClass|null;status:string;received_at:string|null}[]>([]);
   const [scorePolicy,setScorePolicy]=useState<any>(null);
   const [scorePolicyCompany,setScorePolicyCompany]=useState('');
   const [phase4Settings,setPhase4Settings]=useState({cornering_ms2:4,min_cornering_speed_kmh:25,camera_use_speed_kmh:20,risk_medium_below:85,risk_high_below:70,risk_critical_below:50,motion_sensor_check:false});
@@ -1452,7 +1453,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         <div className="nq-selection-controls">
         <label>{lang==='en'?'Plate / vehicle / driver':'اللوحة / المركبة / السائق'}<input type="search" value={vehicleViewSearch} onChange={e=>setVehicleViewSearch(e.target.value)} placeholder={lang==='en'?'Search by plate number':'ابحث برقم اللوحة'}/></label>
         <label>{lang==='en'?'Assignment':'التعيين'}<select value={vehicleViewStatus} onChange={e=>setVehicleViewStatus(e.target.value)}><option value="all">{lang==='en'?'All assignments':'كل التعيينات'}</option><option value="assigned">{lang==='en'?'Assigned':'معيّنة'}</option><option value="unassigned">{lang==='en'?'Unassigned':'غير معيّنة'}</option></select></label>
-        <label>{lang==='en'?'Class':'الفئة'}<select value={vehicleViewClass} onChange={e=>setVehicleViewClass(e.target.value)}><option value="all">{lang==='en'?'All classes':'كل الفئات'}</option><option value="LV">{lang==='en'?'LV — light':'LV — خفيفة'}</option><option value="HV">{lang==='en'?'HV — heavy':'HV — ثقيلة'}</option></select></label>
+        <label>{lang==='en'?'Class':'الفئة'}<select value={vehicleViewClass} onChange={e=>setVehicleViewClass(e.target.value)}><option value="all">{lang==='en'?'All classes':'كل الفئات'}</option>{VEHICLE_CLASSES.map(cls=><option key={cls} value={cls}>{classLabel(cls,lang)}</option>)}</select></label>
         <button type="button" className="refresh" onClick={()=>{setVehicleViewSearch('');setVehicleViewStatus('all');setVehicleViewClass('all');}}>{lang==='en'?'Clear':'مسح'}</button></div></section>}
       {(tab==='drivers'||tab==='passengers')&&editingDriver===null&&!creatingDriver&&<section className="nq-selection-toolbar" aria-label={lang==='en'?'Driver search':'البحث عن السائقين'}>
         <div className="nq-selection-heading"><strong>{lang==='en'?'Find drivers':'البحث عن السائقين'}</strong></div>
@@ -1626,12 +1627,12 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         <h4 className="nq-er-level"><b>1</b>{lang==='en'?'Company default and vehicle classes':'قيم الشركة وفئات المركبات'}</h4>
         <div className="nq-class-scope" role="group" aria-label={lang==='en'?'Apply the values to':'تطبيق القيم على'}>
           <strong>{lang==='en'?'Apply these values to':'تطبيق هذه القيم على'}</strong>
-          <div>{([['all',lang==='en'?'All vehicles':'كل المركبات'],['LV',lang==='en'?'LV · light vehicles':'LV · المركبات الخفيفة'],['HV',lang==='en'?'HV · heavy vehicles':'HV · المركبات الثقيلة']] as const).map(([key,text])=><button key={key} type="button" className={thresholdScope===key?'is-active':''} aria-pressed={thresholdScope===key} onClick={()=>{setThresholdScope(key);if(thresholdSettings)fillThresholds(thresholdSettings,key);}}>{text}</button>)}</div>
-          <small>{thresholdScope==='all'?(lang==='en'?'Saving sets the company-wide values and makes both LV and HV follow them again.':'الحفظ يضبط قيم الشركة ويجعل المركبات الخفيفة والثقيلة تتبعها من جديد.'):(lang==='en'?`Saving changes ${thresholdScope==='LV'?'light':'heavy'} vehicles only; the other class keeps its values.`:`الحفظ يغيّر المركبات ${thresholdScope==='LV'?'الخفيفة':'الثقيلة'} فقط، وتحتفظ الفئة الأخرى بقيمها.`)}</small>
-          {thresholdSettings?.classes&&<table className="nq-class-values"><thead><tr><th>{lang==='en'?'In use':'القيم المعمول بها'}</th><th>{lang==='en'?'Speed limit':'حد السرعة'}</th><th>{lang==='en'?'Harsh acc.':'تسارع عنيف'}</th><th>{lang==='en'?'Harsh braking':'فرملة عنيفة'}</th><th>{lang==='en'?'Source':'المصدر'}</th></tr></thead><tbody>{(['LV','HV'] as const).map(cls=>{const v=thresholdSettings.classes[cls];return <tr key={cls}><td><span className={'nq-vclass nq-vclass-'+cls.toLowerCase()}>{cls}</span></td><td>{v.speeding_kmh} {lang==='en'?'km/h':'كم/س'}</td><td>{(v.harsh_accel_ms2*3.6).toFixed(1)}</td><td>{(v.harsh_brake_ms2*3.6).toFixed(1)}</td><td>{v.own?(lang==='en'?'Own values':'قيم خاصة'):(lang==='en'?'Company-wide':'قيم الشركة')}</td></tr>;})}</tbody></table>}
+          <div>{([['all',lang==='en'?'All vehicles':'كل المركبات'],...VEHICLE_CLASSES.map(cls=>[cls,classLabel(cls,lang)] as const)] as const).map(([key,text])=><button key={key} type="button" className={thresholdScope===key?'is-active':''} aria-pressed={thresholdScope===key} title={key==='all'?undefined:classCovers(key,lang)} onClick={()=>{setThresholdScope(key);if(thresholdSettings)fillThresholds(thresholdSettings,key);}}>{text}</button>)}</div>
+          <small>{thresholdScope==='all'?(lang==='en'?'Saving sets the company-wide values and makes every class follow them again.':'الحفظ يضبط قيم الشركة ويجعل كل الفئات تتبعها من جديد.'):(lang==='en'?`Saving changes the class "${vehicleClassName(thresholdScope,lang)}" only (${classCovers(thresholdScope,lang)}); the other classes keep their values.`:`الحفظ يغيّر فئة «${vehicleClassName(thresholdScope,lang)}» فقط (${classCovers(thresholdScope,lang)})، وتحتفظ الفئات الأخرى بقيمها.`)}</small>
+          {thresholdSettings?.classes&&<table className="nq-class-values"><thead><tr><th>{lang==='en'?'In use':'القيم المعمول بها'}</th><th>{lang==='en'?'Speed limit':'حد السرعة'}</th><th>{lang==='en'?'Harsh acc.':'تسارع عنيف'}</th><th>{lang==='en'?'Harsh braking':'فرملة عنيفة'}</th><th>{lang==='en'?'Source':'المصدر'}</th></tr></thead><tbody>{VEHICLE_CLASSES.filter(cls=>thresholdSettings.classes[cls]).map(cls=>{const v=thresholdSettings.classes[cls];return <tr key={cls}><td><span className={'nq-vclass nq-vclass-'+cls.toLowerCase()}>{cls}</span> {vehicleClassName(cls,lang)}</td><td>{v.speeding_kmh} {lang==='en'?'km/h':'كم/س'}</td><td>{(v.harsh_accel_ms2*3.6).toFixed(1)}</td><td>{(v.harsh_brake_ms2*3.6).toFixed(1)}</td><td>{v.own?(lang==='en'?'Own values':'قيم خاصة'):(lang==='en'?'Company-wide':'قيم الشركة')}</td></tr>;})}</tbody></table>}
         </div>
-        <div className="nq-er-presets nq-er-company-presets" role="group" aria-label={lang==='en'?'Sensitivity':'الحساسية'}><span>{lang==='en'?`Sensitivity (${thresholdScope==='HV'?'heavy':'light'} vehicles)`:`الحساسية (المركبات ${thresholdScope==='HV'?'الثقيلة':'الخفيفة'})`}</span>
-          {SENSITIVITIES.map(level=>{const type=thresholdScope==='HV'?'heavy':'light';const now=matchPreset(type,{harsh_accel_ms2:Number(accelThreshold)/3.6,harsh_brake_ms2:Number(brakeThreshold)/3.6,aggressive_accel_ms2:Number(aggressiveAccel)/3.6,aggressive_brake_ms2:Number(aggressiveBrake)/3.6});
+        <div className="nq-er-presets nq-er-company-presets" role="group" aria-label={lang==='en'?'Sensitivity':'الحساسية'}><span>{lang==='en'?`Sensitivity (${typeText(thresholdScope==='all'?'light':typeOfClass(thresholdScope),lang)})`:`الحساسية (${typeText(thresholdScope==='all'?'light':typeOfClass(thresholdScope),lang)})`}</span>
+          {SENSITIVITIES.map(level=>{const type=thresholdScope==='all'?'light':typeOfClass(thresholdScope);const now=matchPreset(type,{harsh_accel_ms2:Number(accelThreshold)/3.6,harsh_brake_ms2:Number(brakeThreshold)/3.6,aggressive_accel_ms2:Number(aggressiveAccel)/3.6,aggressive_brake_ms2:Number(aggressiveBrake)/3.6});
             return <button key={level} type="button" className={now===level?'is-active':''} aria-pressed={now===level} onClick={()=>{const p=presetValues(type,level);setAccelThreshold(String(toKmhs(p.harsh_accel_ms2)));setBrakeThreshold(String(toKmhs(p.harsh_brake_ms2)));setAggressiveAccel(String(toKmhs(p.aggressive_accel_ms2)));setAggressiveBrake(String(toKmhs(p.aggressive_brake_ms2)));}}>{sensitivityText(level,lang)}</button>;})}
           <em>{lang==='en'?'or type your own values below':'أو اكتب قيمك في الأسفل'}</em></div>
         <div className="nq-threshold-grid">{([
@@ -2006,7 +2007,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         : <section className="panel"><div className="panel-heading"><div><h3>{lang==='en'?'Vehicle Management':'إدارة السيارات'}</h3></div></div>
           {(me.role==='super_admin'||me.role==='company_admin')&&<button type="button" className="primary" style={{marginBottom:20}} onClick={beginVehicleCreate}><Plus size={16}/> {lang==='en'?'Add a new vehicle':'إضافة مركبة جديدة'}</button>}
           {(vehicleViewCompany||vehicleViewSearch.trim())&&<div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Plate / Open details':'اللوحة / فتح التفاصيل'}</th><th>{lang==='en'?'Vehicle':'المركبة'}</th><th>{lang==='en'?'Class':'الفئة'}</th><th>{lang==='en'?'Door number':'رقم الباب'}</th><th>{lang==='en'?'Odometer':'قراءة العداد'}</th><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Company':'الشركة'}</th>{(me.role==='super_admin'||me.role==='company_admin')&&<th>{lang==='en'?'Actions':'الإجراءات'}</th>}</tr></thead>
-          <tbody>{visibleVehicleRows.map(v=><tr key={v.id} className="nq-ve-row-clickable" onClick={()=>beginVehicleEdit(v)}><td><button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();beginVehicleEdit(v);}}>{v.plate_number}</button></td><td>{v.make_model||'—'}{v.year?` (${v.year})`:''}</td><td><span className={'nq-vclass nq-vclass-'+(v.vehicle_class||'LV').toLowerCase()} title={v.vehicle_class==='HV'?(lang==='en'?'Heavy vehicle':'مركبة ثقيلة'):(lang==='en'?'Light vehicle':'مركبة خفيفة')}>{v.vehicle_class||'LV'}</span></td><td>{v.door_number||'—'}</td><td>{v.odometer_km==null?(lang==='en'?'Not recorded':'غير مسجل'):`${v.odometer_km.toLocaleString('en-US')} ${lang==='en'?'km':'كم'}`}</td><td>{drivers.find(d=>d.id===v.assigned_driver_id)?.full_name||(lang==='en'?'Unassigned':'غير معيّن')}</td><td>{companies.find(c=>c.id===v.company_id)?.name||`#${v.company_id}`}</td>{(me.role==='super_admin'||me.role==='company_admin')&&<td><RowMenu lang={lang} label={lang==='en'?`Actions for ${v.plate_number}`:`إجراءات ${v.plate_number}`} items={[
+          <tbody>{visibleVehicleRows.map(v=><tr key={v.id} className="nq-ve-row-clickable" onClick={()=>beginVehicleEdit(v)}><td><button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();beginVehicleEdit(v);}}>{v.plate_number}</button></td><td>{v.make_model||'—'}{v.year?` (${v.year})`:''}</td><td><span className={'nq-vclass nq-vclass-'+(v.vehicle_class||'LV').toLowerCase()} title={vehicleClassName(v.vehicle_class,lang)}>{v.vehicle_class||'LV'}</span></td><td>{v.door_number||'—'}</td><td>{v.odometer_km==null?(lang==='en'?'Not recorded':'غير مسجل'):`${v.odometer_km.toLocaleString('en-US')} ${lang==='en'?'km':'كم'}`}</td><td>{drivers.find(d=>d.id===v.assigned_driver_id)?.full_name||(lang==='en'?'Unassigned':'غير معيّن')}</td><td>{companies.find(c=>c.id===v.company_id)?.name||`#${v.company_id}`}</td>{(me.role==='super_admin'||me.role==='company_admin')&&<td><RowMenu lang={lang} label={lang==='en'?`Actions for ${v.plate_number}`:`إجراءات ${v.plate_number}`} items={[
               {id:'edit',icon:<Pencil size={15}/>,label:lang==='en'?'Edit all fields':'تعديل جميع الحقول',onSelect:()=>beginVehicleEdit(v)},
               ...(me.role==='super_admin'?[{id:'delete',danger:true,icon:<Trash2 size={15}/>,label:lang==='en'?'Delete':'حذف',onSelect:()=>{void adminDelete('vehicles',v.id);}}]:[]),
             ]}/></td>}</tr>)}</tbody>

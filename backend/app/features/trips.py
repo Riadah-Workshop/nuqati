@@ -274,7 +274,7 @@ def submit_sample(trip_id:int,data:Sample,db:Session=Depends(get_db),user:User=D
     if counted.new_anchor:
         db.flush()
         trip.distance_anchor_id=row.id
-    # the rule of this trip's vehicle: its own exception, else its group's, else its class (LV light / HV heavy), else the company's
+    # the rule of this trip's vehicle: its own exception, else its group's, else its class (motorcycle, light, medium truck, heavy truck, bus), else the company's
     cfg=event_values_for_vehicle(db,d.company_id,trip.vehicle_id); policy=event_policy_for_vehicle(db,d.company_id,trip.vehicle_id); kinds=[]
     if policy['enabled']['speeding'] and data.speed_kmh>cfg.speeding_kmh:
         severe_speed=cfg.speeding_kmh+score_policy(db,d.company_id)['excessive_speed_margin_kmh']

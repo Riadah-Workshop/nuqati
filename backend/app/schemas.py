@@ -2,8 +2,9 @@ from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict
 
-# LV = light vehicle, HV = heavy vehicle.
-VehicleClass = Literal["LV", "HV"]
+# MC = motorcycle, LV = light vehicle (up to 3.5 t), MT = medium truck (3.5 to 12 t), HV = heavy truck (above 12 t), BU = bus.
+# The one list is VEHICLE_CLASSES in vehicle_classes.py.
+VehicleClass = Literal["MC", "LV", "MT", "HV", "BU"]
 
 # A business, or a person with their own vehicles and drivers.
 AccountType = Literal["company", "individual"]

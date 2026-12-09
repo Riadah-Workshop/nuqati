@@ -3,7 +3,15 @@
 // file only reads them. The one import has a .ts ending on purpose: web/tests/vehicle_catalog.test.ts runs it with plain Node.
 import { VEHICLE_CATALOG, type CatalogSide } from './vehicleCatalogData.ts';
 
-export type CatalogClass = 'LV' | 'HV';
+import type { VehicleClass } from './vehicleClasses.ts';
+
+export type CatalogClass = VehicleClass;
+
+// Motorcycles are not in the generated lists (they come from car and truck data). The makes seen in delivery fleets, written by hand;
+// the model is typed ("Other"), since bike model names change by market.
+const MOTORCYCLE_MAKES = ['Bajaj', 'Benelli', 'BMW', 'CFMoto', 'Ducati', 'Haojue', 'Harley-Davidson', 'Hero', 'Honda', 'Kawasaki', 'KTM', 'Kymco',
+  'Lifan', 'Piaggio', 'Royal Enfield', 'Suzuki', 'SYM', 'TVS', 'Vespa', 'Yamaha'];
+const MOTORCYCLES: CatalogSide = Object.fromEntries(MOTORCYCLE_MAKES.map(make => [make, [] as string[]]));
 
 /** The value of the "Other (not in the list)" choice of the make and model drop lists. Never a real make or model. */
 export const OTHER = '__other__';
@@ -20,10 +28,12 @@ export const MAX_MODEL_OTHER = 69; // 50 + 1 space + 69 = 120
 export type MakeModelParts = { make: string; makeOther: string; model: string; modelOther: string };
 
 export function sideOf(vehicleClass: CatalogClass): CatalogSide {
-  return vehicleClass === 'HV' ? VEHICLE_CATALOG.heavy : VEHICLE_CATALOG.light;
+  // medium trucks, heavy trucks and buses share the list of heavy makes; a make or model that is missing is typed ("Other")
+  if (vehicleClass === 'MC') return MOTORCYCLES;
+  return vehicleClass === 'LV' ? VEHICLE_CATALOG.light : VEHICLE_CATALOG.heavy;
 }
 
-/** The makes of a light (LV) or heavy (HV) vehicle, A to Z. */
+/** The makes listed for a class, A to Z. */
 export function makesFor(vehicleClass: CatalogClass): string[] {
   return Object.keys(sideOf(vehicleClass));
 }

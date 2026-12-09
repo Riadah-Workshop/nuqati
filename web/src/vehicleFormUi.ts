@@ -8,7 +8,8 @@
 import { MAX_MAKE_MODEL, OTHER, joinMakeModel, reclass, splitMakeModel, tidy, type MakeModelParts } from './vehicleCatalog.ts';
 
 export type Lang = 'en' | 'ar';
-export type VehicleClass = 'LV' | 'HV';
+import { classOf, type VehicleClass } from './vehicleClasses.ts';
+export { classOf, type VehicleClass };
 export type FormMode = 'create' | 'edit';
 
 /** What the editor knows about an existing vehicle. */
@@ -66,9 +67,6 @@ export const MIN_YEAR = 1900;
 export const MAX_YEAR = 2100;
 export const MIN_REASON_LENGTH = 5;
 
-export function classOf(value: unknown): VehicleClass {
-  return value === 'HV' ? 'HV' : 'LV';
-}
 
 /** The form for an existing vehicle, or a blank one for a new vehicle (class LV, nothing else filled in). */
 export function formFromVehicle(vehicle: VehicleRecord | null): VehicleForm {

@@ -34,8 +34,8 @@ class DriverMetadata(Base):
 
 class Vehicle(Base):
     __tablename__ = "vehicles"
-    # LV = light vehicle, HV = heavy vehicle. Decides which event values (speeding, harsh braking ...) apply to the vehicle.
-    __table_args__ = (CheckConstraint("vehicle_class IN ('LV','HV')", name="vehicles_vehicle_class_check"),)
+    # MC motorcycle, LV light vehicle, MT medium truck, HV heavy truck, BU bus (vehicle_classes.py). Decides which event values (speeding, harsh braking ...) apply to the vehicle.
+    __table_args__ = (CheckConstraint("vehicle_class IN ('MC','LV','MT','HV','BU')", name="vehicles_vehicle_class_check"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     plate_number: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
@@ -169,11 +169,11 @@ class CompanyDrivingSettings(Base):
 
 
 class CompanyClassThresholds(Base):
-    """Event values of one vehicle class (LV light, HV heavy) when they differ from the company-wide ones in CompanyDrivingSettings.
+    """Event values of one vehicle class (MC, LV, MT, HV, BU) when they differ from the company-wide ones in CompanyDrivingSettings.
 
     A class without a row follows the company-wide values. Removed together with the company (ON DELETE CASCADE)."""
     __tablename__ = "company_class_thresholds"
-    __table_args__ = (CheckConstraint("vehicle_class IN ('LV','HV')", name="company_class_thresholds_class_check"),)
+    __table_args__ = (CheckConstraint("vehicle_class IN ('MC','LV','MT','HV','BU')", name="company_class_thresholds_class_check"),)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True)
     vehicle_class: Mapped[str] = mapped_column(String(2), primary_key=True)
     speeding_kmh: Mapped[float] = mapped_column(Float, nullable=False)

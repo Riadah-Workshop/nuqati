@@ -94,7 +94,7 @@ def driver_mobile_policy_payload(db: Session, driver: Driver):
     Company speed zones can differ by assigned vehicle, so there is no reliable
     single company-wide expected hash to compare every driver's receipt against.
     """
-    # The event values are those of the class (LV light / HV heavy) of the vehicle the driver holds now; a driver without a vehicle,
+    # The event values are those of the class (motorcycle, light, medium truck, heavy truck, bus) of the vehicle the driver holds now; a driver without a vehicle,
     # or a class without values of its own, gets the company-wide values. A hand-over to a vehicle of the other class changes the
     # values and so the policy version, and the phone picks it up at its next policy check.
     # (December 2026) the rule is the held vehicle's: its own exception, else its group's, else its class, else the company's

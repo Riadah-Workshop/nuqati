@@ -151,3 +151,37 @@ def test_the_database_refuses_a_rule_of_nothing_or_of_both(world, sql):
         with pytest.raises(IntegrityError):
             db.execute(text(sql), {'c': world['company_a'], 'g': group, 'v': world['veh_hv']} if ':g' in sql else {'c': world['company_a']})
         db.rollback()
+
+
+def test_each_of_the_five_classes_can_have_its_own_values(world):
+    """Motorcycle, light vehicle, medium truck, heavy truck, bus (revision 0027)."""
+    spare = world['veh_spare']
+    with TestClient(app) as client:
+        admin = staff(client, world['admin_a'])
+        body, _ = rules(client, admin)
+        assert list(body['classes']) == ['MC', 'LV', 'MT', 'HV', 'BU'] and not any(c['own'] for c in body['classes'].values())
+        try:
+            # one vehicle through the three new classes: saved, listed, and judged by the values of its class
+            for cls, speed in (('MC', 60), ('MT', 90), ('BU', 85)):
+                changed = client.patch(f'/api/v1/vehicles/{spare}', json={'vehicle_class': cls}, headers=admin)
+                assert changed.status_code == 200 and changed.json()['vehicle_class'] == cls, changed.text
+                assert rules(client, admin)[1][spare]['source'] == 'company', 'a class without values of its own follows the company'
+                saved = client.put('/api/v1/fleet/settings', json=values(speed, apply_to=cls), headers=admin)
+                assert saved.status_code == 200 and saved.json()['classes'][cls] == {**saved.json()['classes'][cls], 'speeding_kmh': speed, 'own': True}
+                body, vehicles = rules(client, admin)
+                assert (vehicles[spare]['vehicle_class'], vehicles[spare]['source'], vehicles[spare]['values']['speeding_kmh']) == (cls, 'class', speed)
+                assert body['classes'][cls]['own'] is True
+            # the first two classes and the company are as they were
+            assert (vehicles[world['veh_lv']]['source'], vehicles[world['veh_hv']]['source'], body['company']['speeding_kmh']) == ('company', 'company', 100)
+            assert [c for c, v in body['classes'].items() if v['own']] == ['MC', 'MT', 'BU']
+            # "all vehicles" makes every class follow the company again
+            assert client.put('/api/v1/fleet/settings', json=values(100), headers=admin).status_code == 200
+            assert not any(c['own'] for c in rules(client, admin)[0]['classes'].values())
+            # a code that is not a class is refused, by the API and by the database itself
+            assert client.patch(f'/api/v1/vehicles/{spare}', json={'vehicle_class': 'TR'}, headers=admin).status_code == 422
+            assert client.put('/api/v1/fleet/settings', json=values(80, apply_to='TR'), headers=admin).status_code == 422
+        finally:
+            with SessionLocal() as db:
+                db.execute(text("UPDATE vehicles SET vehicle_class='HV' WHERE id=:v"), {'v': spare})
+                db.execute(text('DELETE FROM company_class_thresholds WHERE company_id=:c'), {'c': world['company_a']})
+                db.commit()

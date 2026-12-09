@@ -4,7 +4,7 @@ Which values judge a vehicle is decided in this order, the first that exists win
 
     1. the vehicle's own exception
     2. the rule of the group the vehicle is in (a group the company made: "Buses", "Tankers")
-    3. the values of the vehicle's class (LV light, HV heavy), when the class has its own
+    3. the values of the vehicle's class (motorcycle, light vehicle, medium truck, heavy truck or bus), when the class has its own
     4. the company's default
 
 The rule goes with the vehicle, not with the driver: a driver is judged by the vehicle he is driving on that trip.

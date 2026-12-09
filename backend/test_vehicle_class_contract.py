@@ -13,6 +13,7 @@ EDIT = (APP / "features" / "admin_records.py").read_text(encoding="utf-8")
 DIRECTORY = (APP / "features" / "directory.py").read_text(encoding="utf-8")
 LIVE = (APP / "features" / "live_tracking.py").read_text(encoding="utf-8")
 MIGRATION = (APP / "migrations" / "versions" / "0006_vehicle_class.py").read_text(encoding="utf-8")
+FIVE = (APP / "migrations" / "versions" / "0027_five_vehicle_classes.py").read_text(encoding="utf-8")
 WEB = ROOT / "web" / "src"
 APP_TSX = (WEB / "App.tsx").read_text(encoding="utf-8")
 EDITOR = (WEB / "VehicleEditPage.tsx").read_text(encoding="utf-8")
@@ -22,7 +23,8 @@ FORM_UI = (WEB / "vehicleFormUi.ts").read_text(encoding="utf-8")
 def test_the_model_and_the_migration_describe_the_same_column_and_rule():
     assert re.search(r'vehicle_class: Mapped\[str\] = mapped_column\(String\(2\), nullable=False, default="LV"', MODELS)
     assert "vehicles_vehicle_class_check" in MODELS and "vehicles_vehicle_class_check" in MIGRATION
-    assert "IN ('LV','HV')" in MODELS and "IN ('LV','HV')" in MIGRATION
+    assert "IN ('LV','HV')" in MIGRATION, "the first rule, as revision 0006 made it"
+    assert "IN ('MC','LV','MT','HV','BU')" in MODELS and FIVE.count("IN ('MC','LV','MT','HV','BU')") == 2, "revision 0027 allows the five classes in both tables"
     assert "vehicle_class character varying(2) DEFAULT 'LV' NOT NULL" in MIGRATION, "existing vehicles become LV"
     assert 'revision = "0006"' in MIGRATION and 'down_revision = "0005"' in MIGRATION
 
@@ -32,10 +34,10 @@ def test_the_migration_removes_the_stored_live_share_rows():
 
 
 def test_the_api_accepts_only_lv_or_hv_and_never_an_empty_class_on_edit():
-    assert 'VehicleClass = Literal["LV", "HV"]' in SCHEMAS
+    assert 'VehicleClass = Literal["MC", "LV", "MT", "HV", "BU"]' in SCHEMAS
     assert 'vehicle_class: VehicleClass = "LV"' in SCHEMAS, "create defaults to LV"
     assert re.search(r"class VehicleOut.*?vehicle_class: VehicleClass", SCHEMAS, re.S)
-    assert "vehicle_class: Literal['LV','HV'] | None = None" in EDIT
+    assert "vehicle_class: Literal['MC','LV','MT','HV','BU'] | None = None" in EDIT
     assert "changes['vehicle_class'] is None" in EDIT and "422" in EDIT.split("changes['vehicle_class'] is None")[1][:120]
 
 

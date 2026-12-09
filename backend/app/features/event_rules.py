@@ -1,7 +1,7 @@
 """Event rules at three levels (the rules: app/event_rules_logic.py; the lookups: features/fleet_settings.py).
 
 * `GET    /api/v1/fleet/event-rules`                          everything the "Event rules" screen shows: the company's default,
-                                                              the two classes, the groups, and for every vehicle which rule judges it
+                                                              the five classes, the groups, and for every vehicle which rule judges it
 * `POST   /api/v1/fleet/event-rules/groups`                   make a group (a name and its vehicles)
 * `PUT    /api/v1/fleet/event-rules/groups/{group_id}`        rename it and set which vehicles are in it
 * `DELETE /api/v1/fleet/event-rules/groups/{group_id}`        remove it; its vehicles go back to their class or the company's default

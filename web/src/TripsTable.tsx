@@ -1,6 +1,7 @@
 import { ArrowUpDown, Play, Route, Search, Trash2, UserRound, X } from 'lucide-react';
 import RowMenu from './RowMenu';
 import { eventCountOf, formatDuration, minutesBetween, nextSort, riyadhDate, type Lang, type SortDir, type SortKey, type TripLike } from './tripDialogUi';
+import { isLargeClass } from './vehicleClasses';
 import './trip-dialog.css';
 
 // The list of trips in Historical tracking: one table (a card per trip on a phone). A click, Enter on the trip number or the
@@ -90,7 +91,7 @@ export default function TripsTable(props: Props) {
                     <td data-label={t('Driver', 'السائق')} dir="auto">{trip.driver_name || '—'}</td>
                     <td data-label={t('Vehicle', 'المركبة')} dir="auto">
                       <span className="nq-trips-plate">
-                        <span>{vehicle?.plate_number || '—'}{vehicle?.vehicle_class && <span className={'nq-trips-class' + (vehicle.vehicle_class === 'HV' ? ' is-heavy' : '')}>{vehicle.vehicle_class}</span>}</span>
+                        <span>{vehicle?.plate_number || '—'}{vehicle?.vehicle_class && <span className={'nq-trips-class' + (isLargeClass(vehicle.vehicle_class) ? ' is-heavy' : '')}>{vehicle.vehicle_class}</span>}</span>
                         {vehicle?.make_model && <small>{vehicle.make_model}</small>}
                       </span>
                     </td>

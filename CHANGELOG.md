@@ -5,6 +5,34 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: five vehicle classes (motorcycle, light vehicle, medium truck, heavy truck, bus)
+
+Asked for (2026-12-09): more classes than light and heavy; after a look at the leading products and the Saudi inspection bands
+the owner chose "all five, include the bus".
+
+| Code | Class | Covers |
+|---|---|---|
+| MC | Motorcycle | delivery bikes and scooters |
+| LV | Light vehicle | cars, SUVs, pickups and vans up to 3.5 t |
+| MT | Medium truck | 3.5 to 12 t: box trucks, small tippers |
+| HV | Heavy truck | above 12 t: tractor heads, trailers, tankers |
+| BU | Bus | minibuses and coaches |
+
+- **Nothing changes for existing vehicles.** Each keeps its class; HV is now named "Heavy truck". A vehicle between 3.5 and 12 t,
+  a bus or a motorcycle is moved to its class by hand on the vehicle page.
+- **Event rules:** each class can have its own values (speed limit, harsh and aggressive acceleration and braking), as LV and HV
+  could. A class without its own values follows the company default. Order unchanged: vehicle, group, class, company.
+- **Ready-made sensitivity** for each class (harsh acceleration and braking, m/s2; low / normal / high): motorcycle 4.0 / 3.4 / 2.8,
+  light 3.6 / 3.0 / 2.5, medium truck 3.2 / 2.7 / 2.2, heavy truck 2.9 / 2.4 / 2.0, bus 2.5 / 2.1 / 1.8. Light and heavy are as
+  they were; the three new rows are Nuqati's own starting points, to tune after real trips.
+- **Vehicle page:** the type list has the five, each with what it covers. Trucks and buses list the heavy makes; a motorcycle lists
+  20 bike makes and its model is typed.
+- **Also:** the class filter of the vehicle list, the badges (lists, live tracking, trips), service programs "for a class".
+- **Database (revision 0027):** only the two rules that say which codes are allowed are replaced; no row is changed.
+- **Apps:** no change needed; the phone already receives the values of the vehicle its driver holds.
+- **Not done:** cornering is still one company-wide value (not per class); phone-use points apply to every class alike.
+- Tests: `backend/test_five_vehicle_classes_contract.py`, `backend/test_event_rules_postgres.py` (live), `web/tests/vehicleClasses.test.ts`.
+
 ### Changed: each phone use takes two points off the safety score (server, dashboard, reports)
 
 Asked for (2026-12-08): "add it to the dashboard score too", after the same change in the driver app.
