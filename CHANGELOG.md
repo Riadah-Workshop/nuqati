@@ -5,6 +5,23 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: company features of the driver app (server and dashboard)
+
+Asked for (2026-12-09): the Super Admin controls, for each company, which features its drivers have in the app (for example no
+vehicle cleaning, no passenger mode, no workshop help), chosen when the company is created and changeable later.
+
+- **Nine switches**, all on until turned off: Passenger Mode, Request workshop help, Vehicle cleaning photos, Vehicle handover,
+  Periodic maintenance, My documents, Messages, My awards, Driving coach.
+- **Dashboard, Companies:** "+ Add company" has a "Driver app features" list; the company editor has a "Driver app features" panel
+  with its own Save button. Super Admin only.
+- **App only:** a feature turned off disappears from the driver app. The dashboard keeps its pages and everything recorded; turning
+  it on again brings it back. Driving itself (trips, events, score) cannot be turned off here.
+- **Server:** `GET` / `PUT /api/v1/companies/{id}/app-features` (change: Super Admin; read: the company's own staff), audited
+  `company.app_features_update`. The app receives `features` in `/api/v1/mobile/me`. Kept in `app_settings`; no database change.
+- The app side (hiding the buttons) is the next pull request; until that app release, phones show everything as today.
+- The server does not refuse a turned-off feature: an older app that still shows the button keeps working.
+- Tests: `backend/test_company_features_logic.py`, `backend/test_company_features_postgres.py` (live), `web/tests/companyFeatures.test.ts`.
+
 ### Added: cleaning photos taken with no internet are sent later (server side)
 
 Asked for (2026-12-09): the driver takes the cleaning photos and submits even with no internet; once the internet is back they

@@ -220,6 +220,7 @@ AUDITED_HANDLERS = {
     "create_driver_account": "driver_account.create",
     "link_existing_driver": "driver_account.link",
     "put_company_driver_logo": "company.driver_logo_update",
+    "put_company_app_features": "company.app_features_update",
     "invite_user": "invitation.send",
     "resend_invitation": "invitation.resend",
     "accept_invitation": "invitation.accept",

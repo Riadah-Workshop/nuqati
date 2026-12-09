@@ -43,6 +43,8 @@ import AppErrors from './AppErrors';
 import { phoneUseCounts, phoneUseHelp, phoneUseKindText, phoneUseText } from './phoneUseUi';
 import { ZONE_KINDS, filterZones, kindColour, kindCounts, kindIcon, kindText, limitProblem, limitText, zoneColour, zoneKind, zoneKindText } from './geofenceZonesUi';
 import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs, typeOfClass, typeText } from './eventRulesUi';
+import CompanyAppFeatures, { FeatureSwitches } from './CompanyAppFeatures';
+import { allOn as allFeaturesOn, featuresBody, featuresSummary, offKeys as featuresOff, type Features } from './companyFeaturesUi';
 import { VEHICLE_CLASSES, classCovers, classLabel, className as vehicleClassName, type VehicleClass } from './vehicleClasses';
 import { ROLE_PAGES, can, viewOnly, type Permissions } from './accessUi';
 import VehicleCleaning from './VehicleCleaning';
@@ -1258,7 +1260,17 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     await load();await loadUsers();setMessage('Company permanently deleted. Audit entry recorded.');
   }catch(err){setMessage(String(err));}}
 
-  async function addCompany(e:React.FormEvent) { e.preventDefault(); try { await request('/api/v1/companies',{method:'POST',body:JSON.stringify(createBody(companyName,companyType))}); await load(); setMessage(accountAddedMessage(companyType,lang)); } catch(err) {setMessage(String(err));} }
+  // The driver-app features chosen while adding a company: sent right after the company is made, only when something is off.
+  const [newCompanyFeatures,setNewCompanyFeatures]=useState<Features>(allFeaturesOn());
+  async function addCompany(e:React.FormEvent) { e.preventDefault(); try {
+    const made=await request('/api/v1/companies',{method:'POST',body:JSON.stringify(createBody(companyName,companyType))});
+    let featuresNote='';
+    if(featuresOff(newCompanyFeatures).length){
+      try{await request(`/api/v1/companies/${made.id}/app-features`,{method:'PUT',body:JSON.stringify(featuresBody(newCompanyFeatures))});}
+      catch(err){featuresNote=(lang==='en'?' The app features were not saved; set them in the company editor. ':' لم تُحفظ ميزات التطبيق؛ اضبطها من صفحة تعديل الشركة. ')+String(err);}
+    }
+    setNewCompanyFeatures(allFeaturesOn());
+    await load(); setMessage(accountAddedMessage(companyType,lang)+featuresNote); } catch(err) {setMessage(String(err));} }
   useEffect(()=>{if((tab==='drivers'||tab==='passengers')&&me)void loadDriverExtras();},[tab,me?.id]);
   async function addReading(e:React.FormEvent) { e.preventDefault(); if(!readingVehicle || !vehicles.length) {setMessage(lang==='en'?'Add a vehicle first.':'أضف سيارة أولًا.'); return;} const v=vehicles.find(x=>x.id===Number(readingVehicle)); if(!v) return; try { await request('/api/v1/odometer-readings',{method:'POST',body:JSON.stringify({company_id:v.company_id,vehicle_id:v.id,reading_km:Number(reading),source,note:'Entered from Nuqati dashboard'})}); await load(); clearOdometerSearch(); setMessage(lang==='en'?'Odometer reading saved.':'تم حفظ قراءة العداد.'); setReading(''); } catch(err) {setMessage(String(err));} }
   async function saveSchedule(e:React.FormEvent) { e.preventDefault(); const v=vehicles.find(x=>x.id===Number(maintenanceVehicle)); if(!v) {setMessage(lang==='en'?'Choose a vehicle first.':'اختر سيارة أولًا.');return;} try {await request('/api/v1/maintenance-schedules',{method:'PUT',body:JSON.stringify({company_id:v.company_id,vehicle_id:v.id,service_type:serviceType,interval_km:Number(interval),last_service_km:Number(lastService),warning_before_km:Number(warningBefore)})});await load();setMessage(lang==='en'?'Maintenance schedule saved.':'تم حفظ جدول الصيانة.');}catch(err){setMessage(String(err));}}
@@ -1467,15 +1479,15 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
       {tab==='companies' && me.role==='super_admin' && (editingCompany!==null
         ? (()=>{const c=companies.find(item=>item.id===editingCompany);
             return companyEditorLoading?<section className="panel"><p>{lang==='en'?'Loading company details…':'جارٍ تحميل بيانات الشركة…'}</p></section>
-              : c?<CompanyEditPage key={c.id} company={c} initialLogo={companyEditLogo} lang={lang}
+              : c?<><CompanyEditPage key={c.id} company={c} initialLogo={companyEditLogo} lang={lang}
                 driverCount={drivers.filter(d=>d.company_id===c.id).length}
                 vehicleCount={vehicles.filter(v=>v.company_id===c.id).length}
                 userCount={users.filter(u=>u.company_id===c.id).length}
-                onClose={()=>setEditingCompany(null)} onSave={saveCompanyEdit}/>
+                onClose={()=>setEditingCompany(null)} onSave={saveCompanyEdit}/><CompanyAppFeatures key={'features-'+c.id} companyId={c.id} lang={lang} request={request}/></>
               :<section className="panel"><p>{lang==='en'?'Company not found.':'تعذر العثور على الشركة.'}</p><button type="button" onClick={()=>setEditingCompany(null)} className="refresh">{lang==='en'?'Back to companies':'العودة للشركات'}</button></section>;
           })()
         :<section className="panel"><div className="panel-heading"><div><h3>{lang==='en'?'Client Companies and Individuals':'الشركات والأفراد العملاء'}</h3><p>{countsText(countByType(companies),lang)} — {lang==='en'?'Click any account to open its complete editor and save all changes once.':'اضغط على الحساب لفتح صفحة تعديل جميع الحقول وحفظها مرة واحدة.'}</p></div></div>
-          <details className="nq-ve-add-form" style={{marginBottom:20}}><summary>{lang==='en'?'+ Add company':'+ إضافة شركة'}</summary><form onSubmit={addCompany} className="entry-form"><fieldset className="nq-account-type"><legend>{lang==='en'?'Account type':'نوع الحساب'}</legend>{(['company','individual'] as AccountType[]).map(type=><label key={type} className={companyType===type?'is-on':''}><input type="radio" name="account-type" value={type} checked={companyType===type} onChange={()=>setCompanyType(type)}/><strong>{accountTypeLabel(type,lang)}</strong></label>)}<small>{accountTypeHint(companyType,lang)}</small></fieldset><label>{accountNameLabel(companyType,lang)}<input required value={companyName} onChange={e=>setCompanyName(e.target.value)}/></label><button className="primary">{addAccountLabel(companyType,lang)}</button></form></details>
+          <details className="nq-ve-add-form" style={{marginBottom:20}}><summary>{lang==='en'?'+ Add company':'+ إضافة شركة'}</summary><form onSubmit={addCompany} className="entry-form"><fieldset className="nq-account-type"><legend>{lang==='en'?'Account type':'نوع الحساب'}</legend>{(['company','individual'] as AccountType[]).map(type=><label key={type} className={companyType===type?'is-on':''}><input type="radio" name="account-type" value={type} checked={companyType===type} onChange={()=>setCompanyType(type)}/><strong>{accountTypeLabel(type,lang)}</strong></label>)}<small>{accountTypeHint(companyType,lang)}</small></fieldset><label>{accountNameLabel(companyType,lang)}<input required value={companyName} onChange={e=>setCompanyName(e.target.value)}/></label><details className="nq-cf-add"><summary>{lang==='en'?'Driver app features':'ميزات تطبيق السائق'} · {featuresSummary(newCompanyFeatures,lang)}</summary><FeatureSwitches lang={lang} value={newCompanyFeatures} onChange={setNewCompanyFeatures}/></details><button className="primary">{addAccountLabel(companyType,lang)}</button></form></details>
           <div className="nq-selection-toolbar"><div className="nq-selection-heading"><strong>{lang==='en'?'Choose a company to manage':'اختر الشركة لإدارة بياناتها'}</strong></div><div className="nq-selection-controls"><button className="refresh" type="button" onClick={()=>setExpandedCompany(null)}>{lang==='en'?'Clear':'مسح'}</button></div></div>
           {companyViewId?<div className="table-wrap"><table><thead><tr><th>ID</th><th>{lang==='en'?'Account':'الحساب'}</th><th>{lang==='en'?'Type':'النوع'}</th><th>{lang==='en'?'Drivers':'السائقون'}</th><th>{lang==='en'?'Vehicles':'السيارات'}</th><th>{lang==='en'?'Users':'المستخدمون'}</th><th>{lang==='en'?'Actions':'الإجراءات'}</th></tr></thead><tbody>
           {companies.filter(c=>String(c.id)===companyViewId).map(c=><Fragment key={c.id}><tr className="nq-ve-row-clickable" onClick={()=>void openCompanyEdit(c)}><td>{c.id}</td><td><button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();void openCompanyEdit(c);}}>{c.name}</button></td><td><span className={`nq-account-badge is-${accountTypeOf(c)}`}>{accountTypeLabel(accountTypeOf(c),lang)}</span></td><td>{drivers.filter(d=>d.company_id===c.id).length}</td><td>{vehicles.filter(v=>v.company_id===c.id).length}</td><td>{users.filter(u=>u.company_id===c.id).length}</td><td><RowMenu lang={lang} label={lang==='en'?`Actions for ${c.name}`:`إجراءات ${c.name}`} items={[

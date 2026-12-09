@@ -1,0 +1,40 @@
+// Company features of the driver app: the list, the words and what is sent.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FEATURE_KEYS, allOn, featureHides, featureName, featuresBody, featuresHelp, featuresSummary, offKeys, readFeatures, sameFeatures, withFeature } from '../src/companyFeaturesUi.ts';
+
+test('nine features, each named and explained in both languages', () => {
+  assert.deepEqual(FEATURE_KEYS, ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach']);
+  for (const key of FEATURE_KEYS) {
+    assert.notEqual(featureName(key, 'ar'), featureName(key, 'en'));
+    assert.notEqual(featureHides(key, 'ar'), featureHides(key, 'en'));
+    assert.ok(featureHides(key, 'en').endsWith('.'));
+  }
+  assert.equal(featureName('vehicle_cleaning', 'en'), 'Vehicle cleaning photos');
+  assert.match(featuresHelp('en'), /driver app only/);
+});
+
+test('everything is on until it is turned off; only a real false is off', () => {
+  assert.ok(FEATURE_KEYS.every(key => allOn()[key]));
+  assert.deepEqual(readFeatures(undefined), allOn());
+  assert.deepEqual(readFeatures({}), allOn());
+  assert.deepEqual(readFeatures({ messages: 0, awards: 'false', documents: null }), allOn());
+  const some = readFeatures({ vehicle_cleaning: false, passenger_mode: false, a_new_feature: false });
+  assert.deepEqual(offKeys(some), ['passenger_mode', 'vehicle_cleaning']);
+  assert.ok(!('a_new_feature' in some));
+});
+
+test('a switch changes one feature and nothing else', () => {
+  const start = allOn(), next = withFeature(start, 'workshop_help', false);
+  assert.ok(start.workshop_help, 'the first list is not changed');
+  assert.deepEqual(offKeys(next), ['workshop_help']);
+  assert.ok(!sameFeatures(start, next) && sameFeatures(start, withFeature(next, 'workshop_help', true)));
+  assert.deepEqual(featuresBody(next), { features: { ...allOn(), workshop_help: false } });
+});
+
+test('the summary says what is off', () => {
+  assert.equal(featuresSummary(allOn(), 'en'), 'All 9 features on');
+  const two = withFeature(withFeature(allOn(), 'messages', false), 'awards', false);
+  assert.equal(featuresSummary(two, 'en'), '7 of 9 on · off: Messages, My awards');
+  assert.match(featuresSummary(two, 'ar'), /7 من 9/);
+});

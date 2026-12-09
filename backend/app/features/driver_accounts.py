@@ -14,6 +14,7 @@ from ..auth import allow, current_user, hash_password, scope, limited, tenant, c
 from ..db import get_db
 from ..models import AppSetting, Company, Driver, DriverAccount, Trip, User, Vehicle
 from .admin_records import _validate_company_driver_logo
+from .company_features import company_app_features
 from .shared import _company_logo_setting, own_driver
 
 class DriverCredentials(BaseModel):
@@ -86,7 +87,9 @@ def mobile_me(db:Session=Depends(get_db),user:User=Depends(current_user)):
     d=own_driver(db,user)
     v=db.scalar(select(Vehicle).where(Vehicle.assigned_driver_id==d.id,Vehicle.company_id==d.company_id)) if d.kind=='driver' else None
     # kind: 'driver' or 'passenger'; the app shows the passenger's home (no vehicle, no trips) for the second
-    return {'driver_id':d.id,'full_name':d.full_name,'kind':d.kind,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number} if v else None}
+    return {'driver_id':d.id,'full_name':d.full_name,'kind':d.kind,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number} if v else None,
+            # which parts of the app this company uses (company_features.py); an app that does not know the list shows everything
+            'features':company_app_features(db,d.company_id)}
 
 # Company driver-app logos: keep one setting per company without altering fleet data.
 # Dashboard and mobile clients already depend on these routes.
