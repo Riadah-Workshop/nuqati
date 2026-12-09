@@ -25,7 +25,7 @@ def test_cleaning_photos_come_from_the_camera_only_never_from_saved_photos():
 def test_the_cleaning_button_is_under_the_workshop_button_and_blue():
     assert ("action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),\n"
             "  // Daily cleaning photos: under the workshop button, the same shape, in blue (nuqati_adaptive.dart, NuqatiCleaningButton).\n"
-            "  Padding(key:const Key('cleaning-button'),") in MAIN
+            "  if(featureOn('vehicle_cleaning'))Padding(key:const Key('cleaning-button'),") in MAIN, "drawn while the company has it on"
     button = ADAPTIVE[ADAPTIVE.index("class NuqatiCleaningButton"):ADAPTIVE.index("class NuqatiMarkPainter")]
     assert "static const Color blue = Color(0xff0ea5e9);" in button
     assert "constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 50)," in button and "BorderRadius.circular(12)" in button

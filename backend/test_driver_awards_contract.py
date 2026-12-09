@@ -107,7 +107,7 @@ def test_the_score_model_and_the_wording_agree_with_the_server_and_the_dashboard
 def test_the_home_screen_has_the_button_in_three_languages_and_it_opens_the_page_online_only():
     assert "import 'driver_awards.dart';" in MAIN
     # Since December 2026 the button is a method (awardsAction) shown inside the pull-down panel (iPhone and Android); choosing it closes the panel.
-    assert "Widget awardsAction()=>action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),()=>openAndCollapse(openAwards),secondary:true);" in MAIN
+    assert "Widget awardsAction()=>!featureOn('awards')?const SizedBox.shrink():action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),()=>openAndCollapse(openAwards),secondary:true);" in MAIN
     assert MAIN.count("awardsAction()") == 2, "defined once and shown once, in the pull-down panel that both phones have"
     opener = MAIN[MAIN.index("Future<void> openAwards() async {"): MAIN.index("Future<void> openVehicleMaintenance() async {")]
     assert "if(token.isEmpty)return;" in opener

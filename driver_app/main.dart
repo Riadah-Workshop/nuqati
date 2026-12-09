@@ -790,7 +790,7 @@ Future<void> nuqatiForgetSignInAfterReinstall() async {
   final dbPath=path.join(await getDatabasesPath(),'nuqati_gps_queue_v1.db');
   if(await File(dbPath).exists())return;
   const keys=['nuqati_driver_access_token','nuqati_driver_refresh_token','nuqati_remember_me','nuqati_offline_profile',
-   'nuqati_driver_company_id','nuqati_driver_id','nuqati_driver_vehicle_id','nuqati_driving_policy','nuqati_vehicle_care_cache',
+   'nuqati_driver_company_id','nuqati_driver_id','nuqati_driver_vehicle_id','nuqati_app_features','nuqati_driving_policy','nuqati_vehicle_care_cache',
    'nuqati_pending_odometer_floor','nuqati_privacy_disable_pending',nuqatiUploadPassesKey,'nuqati_last_iqama',
    NuqatiBiometric.enabledKey,NuqatiBiometric.askedKey,NuqatiBiometric.iqamaKey,NuqatiBiometric.passwordKey];
   var had=false;
@@ -3110,6 +3110,7 @@ Future<void> checkTrackingRequirements() async {
    unawaited(showTourIfNew());   // signed in: the app opens straight away (Face ID is only for signing in)
    try {
     final me=await call('/api/v1/mobile/me');
+    await applyAppFeatures(me['features']);
     Map<String,dynamic> branding={};try{branding=await call('/api/v1/mobile/branding');}catch(_){}
     if(!mounted)return;
     setState((){name=(me['full_name']??name).toString();plate=(me['vehicle']?['plate_number']??plate).toString();
@@ -3815,6 +3816,8 @@ Future<void> checkTrackingRequirements() async {
    action(tr('Restart to update','إعادة التشغيل للتحديث'),restartForUpdate),
   ])),
   // iPhone and Android: hidden until the driver pulls the list down (nuqati_driver_help.dart); the handle shows the number of unread messages.
+  // the company's switches (applyAppFeatures): the panel goes when none of its four is on
+  if(nuqatiAnyFeatureOn(appFeatures,const['messages','awards','vehicle_handover','maintenance']))
   NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:inboxUnread,onToggle:()=>setState(()=>shortcutsOpen=!shortcutsOpen),children:[messagesAction(),awardsAction(),vehicleActions()]),
   panel(child:Column(children:[
    NuqatiDriverCard(name:name,gpsReady:gpsReady,gpsLabel:'GPS',onGpsTap:showGpsExplanation,facts:[
@@ -3843,9 +3846,9 @@ Future<void> checkTrackingRequirements() async {
    // 14 below the ring: the sentence used to touch it
    if(alert.isNotEmpty)Padding(key:const Key('score-sentence'),padding:const EdgeInsets.only(top:14),child:Text(alert,textAlign:TextAlign.center,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11))),
   ])),
-  if(careReminders.isNotEmpty)...[maintenanceDriverCard(),action(tr('Correct odometer reading','تصحيح قراءة العداد'),()=>showOdometerDialog())],
-  if(monthlyOdometerDue)action(tr('Enter first odometer reading','أدخل قراءة العداد لأول مرة'),()=>showOdometerDialog()),
-  if(shouldShowSmartOil)smartOilWarning(),
+  if(featureOn('maintenance')&&careReminders.isNotEmpty)...[maintenanceDriverCard(),action(tr('Correct odometer reading','تصحيح قراءة العداد'),()=>showOdometerDialog())],
+  if(featureOn('maintenance')&&monthlyOdometerDue)action(tr('Enter first odometer reading','أدخل قراءة العداد لأول مرة'),()=>showOdometerDialog()),
+  if(featureOn('maintenance')&&shouldShowSmartOil)smartOilWarning(),
   if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · independent of backend RAG','أحداث القيادة المحلية · منفصلة عن تقييم الخادم'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
   // The passenger button: a plain button of the same shape and size as "Request workshop help", directly above it, with no card.
   // It is on Home only (it was also at the top of the Driving page until December 2026).
@@ -3855,11 +3858,12 @@ Future<void> checkTrackingRequirements() async {
   SizedBox(height:NuqatiScreen.of(context).fit(14)),
   coachingCard(),
   // A document expired or about to expire (his own, or his vehicle's): one line on Home that opens My documents.
+  if(featureOn('documents'))
   if(nuqatiDocsDue(docsOwn,docsVehicle).isNotEmpty)Padding(key:const Key('document-reminder'),padding:const EdgeInsets.only(bottom:10),child:NuqatiDocumentReminder(language:language,items:nuqatiDocsDue(docsOwn,docsVehicle),onTap:()=>unawaited(openDocuments()))),
-  Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
-  action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
+  if(featureOn('passenger_mode'))Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
+  if(featureOn('workshop_help'))action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
   // Daily cleaning photos: under the workshop button, the same shape, in blue (nuqati_adaptive.dart, NuqatiCleaningButton).
-  Padding(key:const Key('cleaning-button'),padding:const EdgeInsets.only(top:10),child:NuqatiCleaningButton(language:language,done:cleaningDone,photos:cleaningPhotos,busy:cleaningBusy,waiting:cleaningWaitingToday?cleaningWaiting:0,onPressed:()=>unawaited(startCleaning()))),
+  if(featureOn('vehicle_cleaning'))Padding(key:const Key('cleaning-button'),padding:const EdgeInsets.only(top:10),child:NuqatiCleaningButton(language:language,done:cleaningDone,photos:cleaningPhotos,busy:cleaningBusy,waiting:cleaningWaitingToday?cleaningWaiting:0,onPressed:()=>unawaited(startCleaning()))),
   const SizedBox(height:10),
  ]);
  Future<void> getAssistanceContacts() async {
@@ -3965,7 +3969,7 @@ Future<void> checkTrackingRequirements() async {
      style:OutlinedButton.styleFrom(foregroundColor:Colors.white,side:const BorderSide(color:Colors.white30),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))))),
    ]))))));
  }
- Widget coachingCard()=>panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Widget coachingCard()=>!featureOn('driving_coach')?const SizedBox.shrink():panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
   InkWell(onTap:()=>setState(()=>coachExpanded=!coachExpanded),child:Row(children:[const Icon(Icons.eco_outlined,color:lime),const SizedBox(width:10),Expanded(child:Text(tr('YOUR DRIVING COACH','مدرب قيادتك'),style:const TextStyle(color:lime,fontSize:15,fontWeight:FontWeight.w800))),Icon(coachExpanded?Icons.expand_less:Icons.expand_more,color:lime)])),
   if(coachExpanded)...[
   const SizedBox(height:10),
@@ -4251,7 +4255,20 @@ Future<void> checkTrackingRequirements() async {
  bool riderBusy=false; String riderMessage=''; bool riderMessageBad=false; NuqatiSosState sosState=NuqatiSosState.idle;
  List<NuqatiRiderLine> riderLines=const <NuqatiRiderLine>[]; int riderDays=0; bool riderLinesLoading=false; String riderLinesProblem='';
  Timer? riderTimer; Timer? kindTimer;
+ // Which parts of the app this driver's company uses: the Super Admin's switches on the dashboard, sent in /mobile/me as 'features'
+ // (the owner, 2026-12-09). Everything is on until the server says otherwise, and the last answer is kept for a start with no internet.
+ Map<String,bool> appFeatures=nuqatiAppFeatures(null);
+ bool featureOn(String key)=>appFeatures[key]!=false;
+ Future<void> applyAppFeatures(dynamic value,{bool store=true}) async {
+  if(value is! Map)return;   // a server not yet updated says nothing: keep what is shown
+  final next=nuqatiAppFeatures(value);
+  if(store){try{await _secureStore.write(key:'nuqati_app_features',value:jsonEncode(next));}catch(_){}}
+  if(nuqatiSameFeatures(next,appFeatures))return;
+  await nuqatiLog('APP_FEATURES off=${nuqatiFeaturesOff(next).join(",")}');
+  if(mounted){setState(()=>appFeatures=next);}else{appFeatures=next;}
+ }
  Future<void> loadAccountKind() async {
+  try{final kept=await _secureStore.read(key:'nuqati_app_features');if(kept!=null)await applyAppFeatures(jsonDecode(kept),store:false);}catch(_){}
   final stored=await _secureStore.read(key:'nuqati_account_kind');
   final next=stored=='passenger'?'passenger':'driver';
   if(mounted){setState(()=>accountKind=next);}else{accountKind=next;}
@@ -4281,6 +4298,7 @@ Future<void> checkTrackingRequirements() async {
   if(token.isEmpty||tripId!=null||!online)return;
   try{
    final me=await call('/api/v1/mobile/me');
+   await applyAppFeatures(me['features']);   // the company's switches follow within two minutes, like the account type
    final next=(me['kind']??'driver').toString()=='passenger'?'passenger':'driver';
    if(next==accountKind)return;
    await nuqatiLog('ACCOUNT_KIND_CHANGED to=$next');
@@ -4521,13 +4539,15 @@ Future<void> checkTrackingRequirements() async {
 // The home screen entries. Choosing one closes the iPhone shortcuts panel, so the home screen is clean when the driver comes back.
  void collapseShortcuts(){if(shortcutsOpen)setState(()=>shortcutsOpen=false);}
  Future<void> openAndCollapse(Future<void> Function() open){collapseShortcuts();return open();}
- Widget messagesAction()=>action(inboxUnread>0?localizedAlert(language,'Messages ($inboxUnread new)','الرسائل ($inboxUnread جديدة)','پیغامات ($inboxUnread نئے)'):localizedAlert(language,'Messages','الرسائل','پیغامات'),()=>openAndCollapse(openInbox),secondary:inboxUnread==0);
- Widget awardsAction()=>action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),()=>openAndCollapse(openAwards),secondary:true);
+ // Messages and My awards draw nothing when the company has turned them off (applyAppFeatures).
+ Widget messagesAction()=>!featureOn('messages')?const SizedBox.shrink():action(inboxUnread>0?localizedAlert(language,'Messages ($inboxUnread new)','الرسائل ($inboxUnread جديدة)','پیغامات ($inboxUnread نئے)'):localizedAlert(language,'Messages','الرسائل','پیغامات'),()=>openAndCollapse(openInbox),secondary:inboxUnread==0);
+ Widget awardsAction()=>!featureOn('awards')?const SizedBox.shrink():action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),()=>openAndCollapse(openAwards),secondary:true);
 // Messages from the fleet manager (driver_inbox.dart): checked every minute while the app is open and whenever it comes back to the front.
  Future<void> refreshInbox() async {
   if(token.isEmpty)return;
   final unread=await nuqatiCheckInbox(api);
-  if(unread!=null&&mounted&&unread!=inboxUnread)setState(()=>inboxUnread=unread);
+  final shown=featureOn('messages')?unread:0;   // no "new" mark for messages the company has turned off
+  if(shown!=null&&mounted&&shown!=inboxUnread)setState(()=>inboxUnread=shown);
   if(Platform.isIOS||Platform.isAndroid)unawaited(pushRegistrar.ensure(language));
   // Android: the app is in front, so the server's generic "new message" notice has done its work.
   unawaited(nuqatiClearGenericMessageNotice());
@@ -4570,6 +4590,10 @@ Future<void> checkTrackingRequirements() async {
  Widget vehicleActions()=>LayoutBuilder(builder:(context,box){
   final handover=action(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),()=>openAndCollapse(openVehicleHandover),secondary:true);
   final maintenance=action(tr('Periodic maintenance','الصيانة الدورية'),()=>openAndCollapse(openVehicleMaintenance),secondary:true);
+  // the company's switches: one of the two alone takes the full width, neither leaves nothing
+  if(!featureOn('vehicle_handover')&&!featureOn('maintenance'))return const SizedBox.shrink();
+  if(!featureOn('vehicle_handover'))return maintenance;
+  if(!featureOn('maintenance'))return handover;
   if(box.maxWidth<340)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[handover,const SizedBox(height:8),maintenance]);
   // Side by side the labels may wrap to two or three lines, so the buttons are built here (action() forces an infinite minimum width,
   // which IntrinsicHeight cannot measure) and both take the height of the taller one.
@@ -4589,7 +4613,7 @@ Future<void> checkTrackingRequirements() async {
   Widget group(List<Widget> children)=>Container(width:double.infinity,margin:EdgeInsets.only(bottom:screen.fit(12)),padding:EdgeInsets.symmetric(horizontal:screen.fit(16),vertical:screen.fit(6)),decoration:BoxDecoration(color:blue.withOpacity(.9),borderRadius:BorderRadius.circular(22),border:Border.all(color:Colors.white12)),child:Material(type:MaterialType.transparency,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children)));
   const hairline=Divider(height:1,thickness:1,color:Colors.white10);
   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-   NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:0,handleLabel:localizedAlert(language,'My vehicle','مركبتي','میری گاڑی'),onToggle:()=>setState(()=>shortcutsOpen=!shortcutsOpen),children:[vehicleActions()]),
+   if(nuqatiAnyFeatureOn(appFeatures,const['vehicle_handover','maintenance']))NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:0,handleLabel:localizedAlert(language,'My vehicle','مركبتي','میری گاڑی'),onToggle:()=>setState(()=>shortcutsOpen=!shortcutsOpen),children:[vehicleActions()]),
    NuqatiProfileCard(name:name,title:localizedAlert(language,'Driver','سائق','ڈرائیور'),rows:[
     NuqatiProfileRow(icon:Icons.badge_outlined,label:tr('Iqama / Saudi ID','الإقامة / الهوية'),value:'••••$lastDigits',ltr:true),
     NuqatiProfileRow(icon:Icons.phone_outlined,label:tr('Phone','الهاتف'),value:phone.isEmpty?tr('Not provided','غير متوفر'):phone,ltr:phone.isNotEmpty),
@@ -4629,7 +4653,7 @@ Future<void> checkTrackingRequirements() async {
     hairline,
     NuqatiActionTile(icon:Icons.tour_outlined,title:say('App tour','جولة في التطبيق','ایپ کا تعارف'),onTap:()=>unawaited(nuqatiShowTour(context,language,onPage:tourGoTo,passenger:isPassenger))),
     hairline,
-    NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:say('My documents','مستنداتي','میری دستاویزات'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
+    if(featureOn('documents'))NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:say('My documents','مستنداتي','میری دستاویزات'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
     hairline,
     // The three policies (nuqati_adaptive.dart, NuqatiPolicyPage): how points are counted, what data is kept, and the driver's choices.
     for(final kind in NuqatiPolicyKind.values)...[

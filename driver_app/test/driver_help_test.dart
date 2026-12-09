@@ -339,6 +339,24 @@ void main() {
       expect(third.observe(call: false, text: true, now: at(10)), [nuqatiPhoneTextEvent]);
     });
 
+    test('company features: everything is on until the server says a real false', () {
+      expect(nuqatiFeatureKeys.length, 9);
+      for (final nothing in [null, 'x', 5, <String, dynamic>{}, <dynamic>[]]) {
+        expect(nuqatiFeaturesOff(nuqatiAppFeatures(nothing)), isEmpty, reason: '$nothing');
+      }
+      final some = nuqatiAppFeatures({'vehicle_cleaning': false, 'passenger_mode': false, 'messages': 0, 'awards': 'false', 'documents': null, 'a_new_feature': false});
+      expect(nuqatiFeaturesOff(some), ['passenger_mode', 'vehicle_cleaning']);
+      expect(some.containsKey('a_new_feature'), isFalse);
+      expect(some.length, 9);
+      // what is kept on the phone (JSON) reads back the same
+      expect(nuqatiSameFeatures(nuqatiAppFeatures(Map<String, dynamic>.from(some)), some), isTrue);
+      expect(nuqatiSameFeatures(some, nuqatiAppFeatures(null)), isFalse);
+      // the shortcuts panel is drawn while any of its four is on
+      const four = ['messages', 'awards', 'vehicle_handover', 'maintenance'];
+      expect(nuqatiAnyFeatureOn(some, four), isTrue);
+      expect(nuqatiAnyFeatureOn(nuqatiAppFeatures({for (final key in four) key: false}), four), isFalse);
+    });
+
     test('cleaning photos with no internet: the day is the day in Riyadh, and what is kept after a failed send', () {
       // 22:30 UTC is 01:30 the next day in Riyadh
       expect(nuqatiRiyadhDay(DateTime.utc(2026, 12, 8, 22, 30)), '2026-12-09');

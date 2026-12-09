@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the driver app follows its company's features
+
+The app side of "company features of the driver app" (the entry below).
+
+- The app reads its company's switches when it signs in and every two minutes, and keeps the last answer for a start with no
+  internet. A feature turned off is not drawn: Passenger Mode, Request workshop help, Vehicle cleaning photos, Vehicle handover,
+  Periodic maintenance (card, oil estimate, odometer prompts), My documents (tile and reminder), Messages, My awards, Driving coach.
+- The pull-down panel on Home goes when none of its four entries is on. With Messages off there is no "new" mark.
+- A server not yet updated, or a feature this app version does not know, hides nothing.
+- Needs a new app release; phones on an older release keep showing everything.
+- Tests: `backend/test_driver_company_features_contract.py`, `driver_app/test/driver_help_test.dart`. Not tried on a phone.
+
 ### Added: company features of the driver app (server and dashboard)
 
 Asked for (2026-12-09): the Super Admin controls, for each company, which features its drivers have in the app (for example no

@@ -350,6 +350,20 @@ class NuqatiPhoneUseWatch {
 }
 
 /// What the driver is told, as a notification title and a sentence.
+// ---- Company features (December 2026) ---------------------------------------------------------------------------------------
+// The Super Admin chooses on the dashboard which parts of the app a company's drivers have. The server sends the switches in
+// /mobile/me ('features'); the names are the server's (backend/app/company_features_logic.py). Everything is on until the server
+// says a real `false`, so a feature this app version does not know, or a server that sends nothing, hides nothing.
+const List<String> nuqatiFeatureKeys = ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach'];
+
+Map<String, bool> nuqatiAppFeatures(dynamic value) => {for (final key in nuqatiFeatureKeys) key: !(value is Map && value[key] == false)};
+
+bool nuqatiSameFeatures(Map<String, bool> a, Map<String, bool> b) => nuqatiFeatureKeys.every((key) => (a[key] != false) == (b[key] != false));
+
+List<String> nuqatiFeaturesOff(Map<String, bool> features) => [for (final key in nuqatiFeatureKeys) if (features[key] == false) key];
+
+bool nuqatiAnyFeatureOn(Map<String, bool> features, List<String> keys) => keys.any((key) => features[key] != false);
+
 // ---- Cleaning photos taken with no internet (December 2026) ----------------------------------------------------------------
 // The photos are saved on the phone and sent when the internet is back (main.dart: sendWaitingCleaningPhotos). The server keeps a
 // cleaning photo for 72 hours from when it was taken, so the phone does not keep one longer.
