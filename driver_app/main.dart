@@ -894,6 +894,22 @@ Future<int> nuqatiCountPhoneUse(Database db,int tripId) async {
  final rows=await db.rawQuery('SELECT COUNT(*) AS n FROM phone_use_events WHERE trip_id = ?',[tripId]);
  return rows.isEmpty?0:((rows.first['n'] as num?)?.toInt()??0);
 }
+// Cleaning photos wait here when there is no internet (the owner, 2026-12-09: "the driver can take photo and submit even no
+// internet and once the internet available then will push to the dashboard"). Every photo is written here first and removed once the
+// server has it, so closing the app or losing the signal half way loses nothing. Each row belongs to the driver who took it.
+const String _nuqatiCleaningOutboxTable='CREATE TABLE IF NOT EXISTS cleaning_photo_outbox (photo_id TEXT PRIMARY KEY, driver_id INTEGER NOT NULL, taken_at TEXT NOT NULL, data BLOB NOT NULL)';
+Future<void> nuqatiSaveCleaningPhoto(Database db,int driverId,Uint8List bytes,DateTime takenAt) async {
+ await db.execute(_nuqatiCleaningOutboxTable);
+ final stamp=takenAt.toUtc();
+ await db.insert('cleaning_photo_outbox',{'photo_id':'cl_${driverId}_${stamp.microsecondsSinceEpoch}','driver_id':driverId,'taken_at':stamp.toIso8601String(),'data':bytes},conflictAlgorithm:ConflictAlgorithm.ignore);
+}
+// The waiting photos of one driver, oldest first, without the pictures themselves (each is read alone when it is sent). Photos too old
+// to be kept by the server (72 hours) are removed here, whoever took them.
+Future<List<Map<String,Object?>>> nuqatiWaitingCleaningPhotos(Database db,int driverId,DateTime now) async {
+ await db.execute(_nuqatiCleaningOutboxTable);
+ await db.delete('cleaning_photo_outbox',where:'taken_at < ?',whereArgs:[now.toUtc().subtract(nuqatiCleaningKeepFor).toIso8601String()]);
+ return db.query('cleaning_photo_outbox',columns:['photo_id','taken_at'],where:'driver_id = ?',whereArgs:[driverId],orderBy:'taken_at ASC');
+}
 Future<Map<String,int>> nuqatiCountLocalEvents(Database db,int tripId) async {
  final rows=await db.rawQuery('SELECT event_type, COUNT(*) AS n FROM safety_live_events WHERE trip_id = ? GROUP BY event_type',[tripId]);
  final counts={for(final row in rows) (row['event_type'] as String):((row['n'] as num?)?.toInt()??0)};
@@ -2878,7 +2894,7 @@ Future<void> checkTrackingRequirements() async {
   }
  }
  @override void didChangeAppLifecycleState(AppLifecycleState state){
-   if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
+   if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());unawaited(sendWaitingCleaningPhotos());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
  @override void dispose(){WidgetsBinding.instance.removeObserver(this);passengerTimer?.cancel();riderTimer?.cancel();kindTimer?.cancel();cleaningTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  // Tap on the GPS sign (iPhone and Android): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
@@ -3621,7 +3637,7 @@ Future<void> checkTrackingRequirements() async {
   if(online)return;
   onlineProbe?.cancel();onlineProbe=null;
   if(mounted)setState(()=>online=true);else{online=true;}
-  if(token.isNotEmpty)unawaited(syncPendingTripsOnce());
+  if(token.isNotEmpty){unawaited(syncPendingTripsOnce());unawaited(sendWaitingCleaningPhotos());}
  }
  Future<void> checkConnection() async {
   try{
@@ -3843,7 +3859,7 @@ Future<void> checkTrackingRequirements() async {
   Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
   action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
   // Daily cleaning photos: under the workshop button, the same shape, in blue (nuqati_adaptive.dart, NuqatiCleaningButton).
-  Padding(key:const Key('cleaning-button'),padding:const EdgeInsets.only(top:10),child:NuqatiCleaningButton(language:language,done:cleaningDone,photos:cleaningPhotos,busy:cleaningBusy,onPressed:()=>unawaited(startCleaning()))),
+  Padding(key:const Key('cleaning-button'),padding:const EdgeInsets.only(top:10),child:NuqatiCleaningButton(language:language,done:cleaningDone,photos:cleaningPhotos,busy:cleaningBusy,waiting:cleaningWaitingToday?cleaningWaiting:0,onPressed:()=>unawaited(startCleaning()))),
   const SizedBox(height:10),
  ]);
  Future<void> getAssistanceContacts() async {
@@ -4025,6 +4041,8 @@ Future<void> checkTrackingRequirements() async {
  bool docsLoading=false; String docsBusy=''; String docsMessage=''; bool docsProblem=false;
  final ValueNotifier<int> docsTick=ValueNotifier<int>(0);
  bool cleaningDone=false; int cleaningPhotos=0; bool cleaningBusy=false; Timer? cleaningTimer;
+ // photos saved on the phone and not yet with the server: how many, and whether some are today's (then today is not asked again)
+ int cleaningWaiting=0; bool cleaningWaitingToday=false; bool cleaningSending=false;
  void docsChanged(VoidCallback change){if(mounted){setState(change);}else{change();}docsTick.value++;}
  String docsProblemText(Object e){
   if(nuqatiIsNetworkFailure(e)||e is TimeoutException)return say('No internet connection. Try again.','لا يوجد اتصال بالإنترنت. حاول مرة أخرى.','انٹرنیٹ کنکشن نہیں۔ دوبارہ کوشش کریں۔');
@@ -4104,6 +4122,7 @@ Future<void> checkTrackingRequirements() async {
  }
  Future<void> refreshCleaning() async {
   if(token.isEmpty||isPassenger)return;
+  await sendWaitingCleaningPhotos();
   try{
    final data=await call('/api/v1/mobile/cleaning/today');
    if(mounted)setState((){cleaningDone=data['done']==true;cleaningPhotos=(data['photos'] as num?)?.toInt()??0;});
@@ -4112,7 +4131,17 @@ Future<void> checkTrackingRequirements() async {
  // 1 to 4 photos, each taken now with the camera (ImageSource.camera only: the gallery is never offered), then sent together.
  Future<void> startCleaning() async {
   if(cleaningBusy||cleaningDone)return;
+  if(cleaningWaitingToday){
+   // today's photos are saved on the phone: try to send them now, and say where they are
+   setState(()=>cleaningBusy=true);
+   final problem=await sendWaitingCleaningPhotos();
+   if(!mounted)return;
+   setState(()=>cleaningBusy=false);
+   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(cleaningResultText(problem))));
+   return;
+  }
   final taken=<Uint8List>[];
+  final takenAt=<DateTime>[];
   String note='';
   final send=await showDialog<bool>(context:context,barrierDismissible:false,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>Dialog(
    backgroundColor:navy,insetPadding:const EdgeInsets.symmetric(horizontal:18,vertical:24),
@@ -4130,7 +4159,7 @@ Future<void> checkTrackingRequirements() async {
     if(taken.isNotEmpty)GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,mainAxisSpacing:8,crossAxisSpacing:8,childAspectRatio:4/3,children:[
      for(var i=0;i<taken.length;i++)Stack(fit:StackFit.expand,children:[
       ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.memory(taken[i],fit:BoxFit.cover)),
-      Positioned(top:4,right:4,child:Material(color:Colors.black54,shape:const CircleBorder(),child:InkWell(customBorder:const CircleBorder(),onTap:()=>refresh(()=>taken.removeAt(i)),child:const Padding(padding:EdgeInsets.all(5),child:Icon(Icons.close,color:Colors.white,size:18))))),
+      Positioned(top:4,right:4,child:Material(color:Colors.black54,shape:const CircleBorder(),child:InkWell(customBorder:const CircleBorder(),onTap:()=>refresh((){taken.removeAt(i);takenAt.removeAt(i);}),child:const Padding(padding:EdgeInsets.all(5),child:Icon(Icons.close,color:Colors.white,size:18))))),
      ]),
     ]),
     if(note.isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(note,style:const TextStyle(color:Color(0xffffb4ab),fontSize:13))),
@@ -4143,7 +4172,7 @@ Future<void> checkTrackingRequirements() async {
        final bytes=await file.readAsBytes();
        try{await File(file.path).delete();}catch(_){ }
        if(bytes.length>940000){refresh(()=>note=say('That photo is too large. Take it again.','تلك الصورة كبيرة جداً. التقطها مرة أخرى.','وہ تصویر بہت بڑی ہے۔ دوبارہ لیں۔'));return;}
-       refresh((){taken.add(bytes);note='';});
+       refresh((){taken.add(bytes);takenAt.add(DateTime.now());note='';});
       }catch(e){refresh(()=>note=say('The camera could not be opened. Allow the camera for Nuqati in the phone settings.','تعذر فتح الكاميرا. اسمح بالكاميرا لنقاطي من إعدادات الهاتف.','کیمرہ نہیں کھل سکا۔ فون کی سیٹنگز میں نقاطی کے لیے کیمرے کی اجازت دیں۔'));}
      },
      icon:const Icon(Icons.photo_camera_outlined,size:20),
@@ -4158,20 +4187,59 @@ Future<void> checkTrackingRequirements() async {
    ]))))));
   if(send!=true||taken.isEmpty||!mounted)return;
   setState(()=>cleaningBusy=true);
-  var sent=0;String problem='';
-  for(final bytes in taken){
-   try{
-    final data=await call('/api/v1/mobile/cleaning/photo',method:'POST',body:<String,dynamic>{'mime_type':'image/jpeg','data_base64':base64Encode(bytes)});
-    sent++;
-    if(mounted)setState((){cleaningDone=data['done']==true;cleaningPhotos=(data['photos'] as num?)?.toInt()??sent;});
-   }catch(e){problem=docsProblemText(e);break;}
-  }
-  await nuqatiLog('CLEANING_PHOTOS sent=$sent of=${taken.length}');
+  // Saved on the phone first, then sent: with no internet they stay saved and go by themselves when it is back.
+  String problem='';
+  try{
+   final owner=int.tryParse(await _secureStore.read(key:'nuqati_driver_id')??'');
+   if(owner==null)throw StateError('no driver');
+   final db=await openTrackingDatabase();
+   for(var i=0;i<taken.length;i++){await nuqatiSaveCleaningPhoto(db,owner,taken[i],takenAt[i]);}
+   problem=await sendWaitingCleaningPhotos();
+  }catch(e){await nuqatiLog('CLEANING_PHOTOS_SAVE_FAILED',e);problem=docsProblemText(e);}
+  await nuqatiLog('CLEANING_PHOTOS taken=${taken.length} waiting=$cleaningWaiting');
   if(!mounted)return;
   setState(()=>cleaningBusy=false);
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(problem.isEmpty
-   ?say('Cleaning photos sent. Thank you.','تم إرسال صور التنظيف. شكراً لك.','صفائی کی تصاویر بھیج دی گئیں۔ شکریہ۔')
-   :(sent>0?say('$sent photos were sent, the rest were not: $problem','أُرسلت $sent صور ولم يُرسل الباقي: $problem','$sent تصاویر بھیجی گئیں، باقی نہیں: $problem'):problem))));
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(cleaningResultText(problem))));
+ }
+ String cleaningResultText(String problem){
+  if(problem.isNotEmpty)return problem;
+  if(cleaningWaiting>0)return say('Saved on your phone. The photos will be sent when the internet is back.','حُفظت على هاتفك. ستُرسل الصور عند عودة الإنترنت.','آپ کے فون میں محفوظ ہو گئیں۔ انٹرنیٹ واپس آنے پر تصاویر بھیج دی جائیں گی۔');
+  return say('Cleaning photos sent. Thank you.','تم إرسال صور التنظيف. شكراً لك.','صفائی کی تصاویر بھیج دی گئیں۔ شکریہ۔');
+ }
+ // Sends the photos that wait on the phone, oldest first. Called after photos are taken, when the app opens or comes back, when the
+ // connection returns, and every ten minutes. A photo leaves the phone only when the server has it or refuses it for good; with no
+ // internet (or a busy server) everything stays for the next try. Returns what the server refused, or '' .
+ Future<String> sendWaitingCleaningPhotos() async {
+  if(token.isEmpty||isPassenger||cleaningSending)return '';
+  cleaningSending=true;
+  String problem='';
+  try{
+   final owner=int.tryParse(await _secureStore.read(key:'nuqati_driver_id')??'');
+   if(owner==null)return '';
+   final db=await openTrackingDatabase();
+   final waiting=await nuqatiWaitingCleaningPhotos(db,owner,DateTime.now());
+   for(final row in waiting){
+    final id=row['photo_id'] as String;
+    final data=await db.query('cleaning_photo_outbox',columns:['data'],where:'photo_id = ?',whereArgs:[id],limit:1);
+    if(data.isEmpty)continue;
+    try{
+     final reply=await call('/api/v1/mobile/cleaning/photo',method:'POST',body:<String,dynamic>{'mime_type':'image/jpeg','data_base64':base64Encode(data.first['data'] as Uint8List),'taken_at':row['taken_at']});
+     await db.delete('cleaning_photo_outbox',where:'photo_id = ?',whereArgs:[id]);
+     if(nuqatiCleaningIsToday(DateTime.parse(row['taken_at'] as String),DateTime.now())&&mounted)setState((){cleaningDone=reply['done']==true;cleaningPhotos=(reply['photos'] as num?)?.toInt()??cleaningPhotos;});
+    }catch(e){
+     final keep=nuqatiCleaningKeepAfterFailure(network:nuqatiIsNetworkFailure(e)||e is TimeoutException,status:e is NuqatiApiException?e.statusCode:null);
+     if(keep)break;   // no internet or a busy server: this one and the rest wait
+     await db.delete('cleaning_photo_outbox',where:'photo_id = ?',whereArgs:[id]);
+     await nuqatiLog('CLEANING_PHOTO_REFUSED',e);
+     problem=docsProblemText(e);
+    }
+   }
+   final left=await nuqatiWaitingCleaningPhotos(db,owner,DateTime.now());
+   final today=left.any((row)=>nuqatiCleaningIsToday(DateTime.parse(row['taken_at'] as String),DateTime.now()));
+   if(mounted){setState((){cleaningWaiting=left.length;cleaningWaitingToday=today;});}else{cleaningWaiting=left.length;cleaningWaitingToday=today;}
+  }catch(e){await nuqatiLog('CLEANING_OUTBOX_FAILED',e);}
+  finally{cleaningSending=false;}
+  return problem;
  }
  // ---- Passenger accounts (December 2026) ------------------------------------------------------------------------------------
  // The server says what the account is (`kind` in /mobile/me, kept in secure storage with the identity). A passenger rides the
