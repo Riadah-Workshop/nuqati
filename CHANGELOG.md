@@ -21,6 +21,22 @@ vehicle cleaning, no passenger mode, no workshop help), chosen when the company 
 - The app side (hiding the buttons) is the next pull request; until that app release, phones show everything as today.
 - The server does not refuse a turned-off feature: an older app that still shows the button keeps working.
 - Tests: `backend/test_company_features_logic.py`, `backend/test_company_features_postgres.py` (live), `web/tests/companyFeatures.test.ts`.
+### Added: cleaning photos work with no internet (driver app)
+
+Asked for (2026-12-09): the driver takes the cleaning photos and submits even with no internet; once the internet is back they
+reach the dashboard.
+
+- The photos are **saved on the phone first**, then sent. With no internet the driver sees "Saved on your phone. The photos will be
+  sent when the internet is back." and the button reads "Saved · N photos send when online".
+- They are sent by themselves: when the connection returns, when the app is opened or comes back to the front, and every ten
+  minutes while it is open. A press on the button also tries.
+- Each photo carries the time it was taken, so the dashboard shows it on the day it was taken, even if it arrives the next day.
+- A photo leaves the phone only when the server has it, or refuses it for good (for example the day already has four photos).
+- The photos belong to the driver who took them: another driver signing in on the same phone does not send them.
+- A saved photo is dropped after 72 hours (the server would not keep it longer).
+- **Limit:** the app must be opened once with internet for the photos to go; they are not sent while the app is fully closed.
+- Needs the server side (the entry below) deployed first, and a new app release. Not tried on a phone; compiled and tested in CI.
+- Tests: `backend/test_driver_cleaning_offline_contract.py`, `driver_app/test/driver_help_test.dart`, `driver_app/test/driving_board_test.dart`.
 
 ### Added: cleaning photos taken with no internet are sent later (server side)
 
