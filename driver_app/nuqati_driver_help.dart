@@ -350,6 +350,41 @@ class NuqatiPhoneUseWatch {
 }
 
 /// What the driver is told, as a notification title and a sentence.
+// ---- Company features (December 2026) ---------------------------------------------------------------------------------------
+// The Super Admin chooses on the dashboard which parts of the app a company's drivers have. The server sends the switches in
+// /mobile/me ('features'); the names are the server's (backend/app/company_features_logic.py). Everything is on until the server
+// says a real `false`, so a feature this app version does not know, or a server that sends nothing, hides nothing.
+const List<String> nuqatiFeatureKeys = ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach'];
+
+Map<String, bool> nuqatiAppFeatures(dynamic value) => {for (final key in nuqatiFeatureKeys) key: !(value is Map && value[key] == false)};
+
+bool nuqatiSameFeatures(Map<String, bool> a, Map<String, bool> b) => nuqatiFeatureKeys.every((key) => (a[key] != false) == (b[key] != false));
+
+List<String> nuqatiFeaturesOff(Map<String, bool> features) => [for (final key in nuqatiFeatureKeys) if (features[key] == false) key];
+
+bool nuqatiAnyFeatureOn(Map<String, bool> features, List<String> keys) => keys.any((key) => features[key] != false);
+
+// ---- Cleaning photos taken with no internet (December 2026) ----------------------------------------------------------------
+// The photos are saved on the phone and sent when the internet is back (main.dart: sendWaitingCleaningPhotos). The server keeps a
+// cleaning photo for 72 hours from when it was taken, so the phone does not keep one longer.
+const Duration nuqatiCleaningKeepFor = Duration(hours: 72);
+
+/// The driver's day is the day in Riyadh (UTC+3), as on the server: "once a day".
+String nuqatiRiyadhDay(DateTime moment) {
+  final local = moment.toUtc().add(const Duration(hours: 3));
+  return '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+}
+
+bool nuqatiCleaningIsToday(DateTime takenAt, DateTime now) => nuqatiRiyadhDay(takenAt) == nuqatiRiyadhDay(now);
+
+/// After a failed send: keep the photo for the next try, or give it up? Kept when the phone could not reach the server, when the
+/// server was busy or broken (5xx, 408, 429), or when the session has to be renewed (401). Given up when the server understood and
+/// refused (the day already has four photos, no vehicle is linked, the picture is not accepted): sending it again changes nothing.
+bool nuqatiCleaningKeepAfterFailure({required bool network, int? status}) {
+  if (network || status == null) return true;
+  return status >= 500 || status == 408 || status == 429 || status == 401;
+}
+
 List<String> nuqatiPhoneUseWarning(String language, String kind) {
   if (kind == nuqatiPhoneCallEvent) {
     return <String>[

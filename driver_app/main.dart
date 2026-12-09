@@ -790,7 +790,7 @@ Future<void> nuqatiForgetSignInAfterReinstall() async {
   final dbPath=path.join(await getDatabasesPath(),'nuqati_gps_queue_v1.db');
   if(await File(dbPath).exists())return;
   const keys=['nuqati_driver_access_token','nuqati_driver_refresh_token','nuqati_remember_me','nuqati_offline_profile',
-   'nuqati_driver_company_id','nuqati_driver_id','nuqati_driver_vehicle_id','nuqati_driving_policy','nuqati_vehicle_care_cache',
+   'nuqati_driver_company_id','nuqati_driver_id','nuqati_driver_vehicle_id','nuqati_app_features','nuqati_driving_policy','nuqati_vehicle_care_cache',
    'nuqati_pending_odometer_floor','nuqati_privacy_disable_pending',nuqatiUploadPassesKey,'nuqati_last_iqama',
    NuqatiBiometric.enabledKey,NuqatiBiometric.askedKey,NuqatiBiometric.iqamaKey,NuqatiBiometric.passwordKey];
   var had=false;
@@ -893,6 +893,22 @@ Future<int> nuqatiCountPhoneUse(Database db,int tripId) async {
  await db.execute(_nuqatiPhoneUseTable);
  final rows=await db.rawQuery('SELECT COUNT(*) AS n FROM phone_use_events WHERE trip_id = ?',[tripId]);
  return rows.isEmpty?0:((rows.first['n'] as num?)?.toInt()??0);
+}
+// Cleaning photos wait here when there is no internet (the owner, 2026-12-09: "the driver can take photo and submit even no
+// internet and once the internet available then will push to the dashboard"). Every photo is written here first and removed once the
+// server has it, so closing the app or losing the signal half way loses nothing. Each row belongs to the driver who took it.
+const String _nuqatiCleaningOutboxTable='CREATE TABLE IF NOT EXISTS cleaning_photo_outbox (photo_id TEXT PRIMARY KEY, driver_id INTEGER NOT NULL, taken_at TEXT NOT NULL, data BLOB NOT NULL)';
+Future<void> nuqatiSaveCleaningPhoto(Database db,int driverId,Uint8List bytes,DateTime takenAt) async {
+ await db.execute(_nuqatiCleaningOutboxTable);
+ final stamp=takenAt.toUtc();
+ await db.insert('cleaning_photo_outbox',{'photo_id':'cl_${driverId}_${stamp.microsecondsSinceEpoch}','driver_id':driverId,'taken_at':stamp.toIso8601String(),'data':bytes},conflictAlgorithm:ConflictAlgorithm.ignore);
+}
+// The waiting photos of one driver, oldest first, without the pictures themselves (each is read alone when it is sent). Photos too old
+// to be kept by the server (72 hours) are removed here, whoever took them.
+Future<List<Map<String,Object?>>> nuqatiWaitingCleaningPhotos(Database db,int driverId,DateTime now) async {
+ await db.execute(_nuqatiCleaningOutboxTable);
+ await db.delete('cleaning_photo_outbox',where:'taken_at < ?',whereArgs:[now.toUtc().subtract(nuqatiCleaningKeepFor).toIso8601String()]);
+ return db.query('cleaning_photo_outbox',columns:['photo_id','taken_at'],where:'driver_id = ?',whereArgs:[driverId],orderBy:'taken_at ASC');
 }
 Future<Map<String,int>> nuqatiCountLocalEvents(Database db,int tripId) async {
  final rows=await db.rawQuery('SELECT event_type, COUNT(*) AS n FROM safety_live_events WHERE trip_id = ? GROUP BY event_type',[tripId]);
@@ -2878,7 +2894,7 @@ Future<void> checkTrackingRequirements() async {
   }
  }
  @override void didChangeAppLifecycleState(AppLifecycleState state){
-   if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
+   if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());unawaited(sendWaitingCleaningPhotos());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
  @override void dispose(){WidgetsBinding.instance.removeObserver(this);passengerTimer?.cancel();riderTimer?.cancel();kindTimer?.cancel();cleaningTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  // Tap on the GPS sign (iPhone and Android): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
@@ -3094,6 +3110,7 @@ Future<void> checkTrackingRequirements() async {
    unawaited(showTourIfNew());   // signed in: the app opens straight away (Face ID is only for signing in)
    try {
     final me=await call('/api/v1/mobile/me');
+    await applyAppFeatures(me['features']);
     Map<String,dynamic> branding={};try{branding=await call('/api/v1/mobile/branding');}catch(_){}
     if(!mounted)return;
     setState((){name=(me['full_name']??name).toString();plate=(me['vehicle']?['plate_number']??plate).toString();
@@ -3621,7 +3638,7 @@ Future<void> checkTrackingRequirements() async {
   if(online)return;
   onlineProbe?.cancel();onlineProbe=null;
   if(mounted)setState(()=>online=true);else{online=true;}
-  if(token.isNotEmpty)unawaited(syncPendingTripsOnce());
+  if(token.isNotEmpty){unawaited(syncPendingTripsOnce());unawaited(sendWaitingCleaningPhotos());}
  }
  Future<void> checkConnection() async {
   try{
@@ -3799,6 +3816,8 @@ Future<void> checkTrackingRequirements() async {
    action(tr('Restart to update','إعادة التشغيل للتحديث'),restartForUpdate),
   ])),
   // iPhone and Android: hidden until the driver pulls the list down (nuqati_driver_help.dart); the handle shows the number of unread messages.
+  // the company's switches (applyAppFeatures): the panel goes when none of its four is on
+  if(nuqatiAnyFeatureOn(appFeatures,const['messages','awards','vehicle_handover','maintenance']))
   NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:inboxUnread,onToggle:()=>setState(()=>shortcutsOpen=!shortcutsOpen),children:[messagesAction(),awardsAction(),vehicleActions()]),
   panel(child:Column(children:[
    NuqatiDriverCard(name:name,gpsReady:gpsReady,gpsLabel:'GPS',onGpsTap:showGpsExplanation,facts:[
@@ -3827,9 +3846,9 @@ Future<void> checkTrackingRequirements() async {
    // 14 below the ring: the sentence used to touch it
    if(alert.isNotEmpty)Padding(key:const Key('score-sentence'),padding:const EdgeInsets.only(top:14),child:Text(alert,textAlign:TextAlign.center,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11))),
   ])),
-  if(careReminders.isNotEmpty)...[maintenanceDriverCard(),action(tr('Correct odometer reading','تصحيح قراءة العداد'),()=>showOdometerDialog())],
-  if(monthlyOdometerDue)action(tr('Enter first odometer reading','أدخل قراءة العداد لأول مرة'),()=>showOdometerDialog()),
-  if(shouldShowSmartOil)smartOilWarning(),
+  if(featureOn('maintenance')&&careReminders.isNotEmpty)...[maintenanceDriverCard(),action(tr('Correct odometer reading','تصحيح قراءة العداد'),()=>showOdometerDialog())],
+  if(featureOn('maintenance')&&monthlyOdometerDue)action(tr('Enter first odometer reading','أدخل قراءة العداد لأول مرة'),()=>showOdometerDialog()),
+  if(featureOn('maintenance')&&shouldShowSmartOil)smartOilWarning(),
   if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · independent of backend RAG','أحداث القيادة المحلية · منفصلة عن تقييم الخادم'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
   // The passenger button: a plain button of the same shape and size as "Request workshop help", directly above it, with no card.
   // It is on Home only (it was also at the top of the Driving page until December 2026).
@@ -3839,11 +3858,12 @@ Future<void> checkTrackingRequirements() async {
   SizedBox(height:NuqatiScreen.of(context).fit(14)),
   coachingCard(),
   // A document expired or about to expire (his own, or his vehicle's): one line on Home that opens My documents.
+  if(featureOn('documents'))
   if(nuqatiDocsDue(docsOwn,docsVehicle).isNotEmpty)Padding(key:const Key('document-reminder'),padding:const EdgeInsets.only(bottom:10),child:NuqatiDocumentReminder(language:language,items:nuqatiDocsDue(docsOwn,docsVehicle),onTap:()=>unawaited(openDocuments()))),
-  Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
-  action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
+  if(featureOn('passenger_mode'))Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
+  if(featureOn('workshop_help'))action(tr('Request workshop help','طلب مساعدة الورشة'),showAssistance),
   // Daily cleaning photos: under the workshop button, the same shape, in blue (nuqati_adaptive.dart, NuqatiCleaningButton).
-  Padding(key:const Key('cleaning-button'),padding:const EdgeInsets.only(top:10),child:NuqatiCleaningButton(language:language,done:cleaningDone,photos:cleaningPhotos,busy:cleaningBusy,onPressed:()=>unawaited(startCleaning()))),
+  if(featureOn('vehicle_cleaning'))Padding(key:const Key('cleaning-button'),padding:const EdgeInsets.only(top:10),child:NuqatiCleaningButton(language:language,done:cleaningDone,photos:cleaningPhotos,busy:cleaningBusy,waiting:cleaningWaitingToday?cleaningWaiting:0,onPressed:()=>unawaited(startCleaning()))),
   const SizedBox(height:10),
  ]);
  Future<void> getAssistanceContacts() async {
@@ -3949,7 +3969,7 @@ Future<void> checkTrackingRequirements() async {
      style:OutlinedButton.styleFrom(foregroundColor:Colors.white,side:const BorderSide(color:Colors.white30),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))))),
    ]))))));
  }
- Widget coachingCard()=>panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Widget coachingCard()=>!featureOn('driving_coach')?const SizedBox.shrink():panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
   InkWell(onTap:()=>setState(()=>coachExpanded=!coachExpanded),child:Row(children:[const Icon(Icons.eco_outlined,color:lime),const SizedBox(width:10),Expanded(child:Text(tr('YOUR DRIVING COACH','مدرب قيادتك'),style:const TextStyle(color:lime,fontSize:15,fontWeight:FontWeight.w800))),Icon(coachExpanded?Icons.expand_less:Icons.expand_more,color:lime)])),
   if(coachExpanded)...[
   const SizedBox(height:10),
@@ -4025,6 +4045,8 @@ Future<void> checkTrackingRequirements() async {
  bool docsLoading=false; String docsBusy=''; String docsMessage=''; bool docsProblem=false;
  final ValueNotifier<int> docsTick=ValueNotifier<int>(0);
  bool cleaningDone=false; int cleaningPhotos=0; bool cleaningBusy=false; Timer? cleaningTimer;
+ // photos saved on the phone and not yet with the server: how many, and whether some are today's (then today is not asked again)
+ int cleaningWaiting=0; bool cleaningWaitingToday=false; bool cleaningSending=false;
  void docsChanged(VoidCallback change){if(mounted){setState(change);}else{change();}docsTick.value++;}
  String docsProblemText(Object e){
   if(nuqatiIsNetworkFailure(e)||e is TimeoutException)return say('No internet connection. Try again.','لا يوجد اتصال بالإنترنت. حاول مرة أخرى.','انٹرنیٹ کنکشن نہیں۔ دوبارہ کوشش کریں۔');
@@ -4104,6 +4126,7 @@ Future<void> checkTrackingRequirements() async {
  }
  Future<void> refreshCleaning() async {
   if(token.isEmpty||isPassenger)return;
+  await sendWaitingCleaningPhotos();
   try{
    final data=await call('/api/v1/mobile/cleaning/today');
    if(mounted)setState((){cleaningDone=data['done']==true;cleaningPhotos=(data['photos'] as num?)?.toInt()??0;});
@@ -4112,7 +4135,17 @@ Future<void> checkTrackingRequirements() async {
  // 1 to 4 photos, each taken now with the camera (ImageSource.camera only: the gallery is never offered), then sent together.
  Future<void> startCleaning() async {
   if(cleaningBusy||cleaningDone)return;
+  if(cleaningWaitingToday){
+   // today's photos are saved on the phone: try to send them now, and say where they are
+   setState(()=>cleaningBusy=true);
+   final problem=await sendWaitingCleaningPhotos();
+   if(!mounted)return;
+   setState(()=>cleaningBusy=false);
+   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(cleaningResultText(problem))));
+   return;
+  }
   final taken=<Uint8List>[];
+  final takenAt=<DateTime>[];
   String note='';
   final send=await showDialog<bool>(context:context,barrierDismissible:false,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>Dialog(
    backgroundColor:navy,insetPadding:const EdgeInsets.symmetric(horizontal:18,vertical:24),
@@ -4130,7 +4163,7 @@ Future<void> checkTrackingRequirements() async {
     if(taken.isNotEmpty)GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,mainAxisSpacing:8,crossAxisSpacing:8,childAspectRatio:4/3,children:[
      for(var i=0;i<taken.length;i++)Stack(fit:StackFit.expand,children:[
       ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.memory(taken[i],fit:BoxFit.cover)),
-      Positioned(top:4,right:4,child:Material(color:Colors.black54,shape:const CircleBorder(),child:InkWell(customBorder:const CircleBorder(),onTap:()=>refresh(()=>taken.removeAt(i)),child:const Padding(padding:EdgeInsets.all(5),child:Icon(Icons.close,color:Colors.white,size:18))))),
+      Positioned(top:4,right:4,child:Material(color:Colors.black54,shape:const CircleBorder(),child:InkWell(customBorder:const CircleBorder(),onTap:()=>refresh((){taken.removeAt(i);takenAt.removeAt(i);}),child:const Padding(padding:EdgeInsets.all(5),child:Icon(Icons.close,color:Colors.white,size:18))))),
      ]),
     ]),
     if(note.isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(note,style:const TextStyle(color:Color(0xffffb4ab),fontSize:13))),
@@ -4143,7 +4176,7 @@ Future<void> checkTrackingRequirements() async {
        final bytes=await file.readAsBytes();
        try{await File(file.path).delete();}catch(_){ }
        if(bytes.length>940000){refresh(()=>note=say('That photo is too large. Take it again.','تلك الصورة كبيرة جداً. التقطها مرة أخرى.','وہ تصویر بہت بڑی ہے۔ دوبارہ لیں۔'));return;}
-       refresh((){taken.add(bytes);note='';});
+       refresh((){taken.add(bytes);takenAt.add(DateTime.now());note='';});
       }catch(e){refresh(()=>note=say('The camera could not be opened. Allow the camera for Nuqati in the phone settings.','تعذر فتح الكاميرا. اسمح بالكاميرا لنقاطي من إعدادات الهاتف.','کیمرہ نہیں کھل سکا۔ فون کی سیٹنگز میں نقاطی کے لیے کیمرے کی اجازت دیں۔'));}
      },
      icon:const Icon(Icons.photo_camera_outlined,size:20),
@@ -4158,20 +4191,59 @@ Future<void> checkTrackingRequirements() async {
    ]))))));
   if(send!=true||taken.isEmpty||!mounted)return;
   setState(()=>cleaningBusy=true);
-  var sent=0;String problem='';
-  for(final bytes in taken){
-   try{
-    final data=await call('/api/v1/mobile/cleaning/photo',method:'POST',body:<String,dynamic>{'mime_type':'image/jpeg','data_base64':base64Encode(bytes)});
-    sent++;
-    if(mounted)setState((){cleaningDone=data['done']==true;cleaningPhotos=(data['photos'] as num?)?.toInt()??sent;});
-   }catch(e){problem=docsProblemText(e);break;}
-  }
-  await nuqatiLog('CLEANING_PHOTOS sent=$sent of=${taken.length}');
+  // Saved on the phone first, then sent: with no internet they stay saved and go by themselves when it is back.
+  String problem='';
+  try{
+   final owner=int.tryParse(await _secureStore.read(key:'nuqati_driver_id')??'');
+   if(owner==null)throw StateError('no driver');
+   final db=await openTrackingDatabase();
+   for(var i=0;i<taken.length;i++){await nuqatiSaveCleaningPhoto(db,owner,taken[i],takenAt[i]);}
+   problem=await sendWaitingCleaningPhotos();
+  }catch(e){await nuqatiLog('CLEANING_PHOTOS_SAVE_FAILED',e);problem=docsProblemText(e);}
+  await nuqatiLog('CLEANING_PHOTOS taken=${taken.length} waiting=$cleaningWaiting');
   if(!mounted)return;
   setState(()=>cleaningBusy=false);
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(problem.isEmpty
-   ?say('Cleaning photos sent. Thank you.','تم إرسال صور التنظيف. شكراً لك.','صفائی کی تصاویر بھیج دی گئیں۔ شکریہ۔')
-   :(sent>0?say('$sent photos were sent, the rest were not: $problem','أُرسلت $sent صور ولم يُرسل الباقي: $problem','$sent تصاویر بھیجی گئیں، باقی نہیں: $problem'):problem))));
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(cleaningResultText(problem))));
+ }
+ String cleaningResultText(String problem){
+  if(problem.isNotEmpty)return problem;
+  if(cleaningWaiting>0)return say('Saved on your phone. The photos will be sent when the internet is back.','حُفظت على هاتفك. ستُرسل الصور عند عودة الإنترنت.','آپ کے فون میں محفوظ ہو گئیں۔ انٹرنیٹ واپس آنے پر تصاویر بھیج دی جائیں گی۔');
+  return say('Cleaning photos sent. Thank you.','تم إرسال صور التنظيف. شكراً لك.','صفائی کی تصاویر بھیج دی گئیں۔ شکریہ۔');
+ }
+ // Sends the photos that wait on the phone, oldest first. Called after photos are taken, when the app opens or comes back, when the
+ // connection returns, and every ten minutes. A photo leaves the phone only when the server has it or refuses it for good; with no
+ // internet (or a busy server) everything stays for the next try. Returns what the server refused, or '' .
+ Future<String> sendWaitingCleaningPhotos() async {
+  if(token.isEmpty||isPassenger||cleaningSending)return '';
+  cleaningSending=true;
+  String problem='';
+  try{
+   final owner=int.tryParse(await _secureStore.read(key:'nuqati_driver_id')??'');
+   if(owner==null)return '';
+   final db=await openTrackingDatabase();
+   final waiting=await nuqatiWaitingCleaningPhotos(db,owner,DateTime.now());
+   for(final row in waiting){
+    final id=row['photo_id'] as String;
+    final data=await db.query('cleaning_photo_outbox',columns:['data'],where:'photo_id = ?',whereArgs:[id],limit:1);
+    if(data.isEmpty)continue;
+    try{
+     final reply=await call('/api/v1/mobile/cleaning/photo',method:'POST',body:<String,dynamic>{'mime_type':'image/jpeg','data_base64':base64Encode(data.first['data'] as Uint8List),'taken_at':row['taken_at']});
+     await db.delete('cleaning_photo_outbox',where:'photo_id = ?',whereArgs:[id]);
+     if(nuqatiCleaningIsToday(DateTime.parse(row['taken_at'] as String),DateTime.now())&&mounted)setState((){cleaningDone=reply['done']==true;cleaningPhotos=(reply['photos'] as num?)?.toInt()??cleaningPhotos;});
+    }catch(e){
+     final keep=nuqatiCleaningKeepAfterFailure(network:nuqatiIsNetworkFailure(e)||e is TimeoutException,status:e is NuqatiApiException?e.statusCode:null);
+     if(keep)break;   // no internet or a busy server: this one and the rest wait
+     await db.delete('cleaning_photo_outbox',where:'photo_id = ?',whereArgs:[id]);
+     await nuqatiLog('CLEANING_PHOTO_REFUSED',e);
+     problem=docsProblemText(e);
+    }
+   }
+   final left=await nuqatiWaitingCleaningPhotos(db,owner,DateTime.now());
+   final today=left.any((row)=>nuqatiCleaningIsToday(DateTime.parse(row['taken_at'] as String),DateTime.now()));
+   if(mounted){setState((){cleaningWaiting=left.length;cleaningWaitingToday=today;});}else{cleaningWaiting=left.length;cleaningWaitingToday=today;}
+  }catch(e){await nuqatiLog('CLEANING_OUTBOX_FAILED',e);}
+  finally{cleaningSending=false;}
+  return problem;
  }
  // ---- Passenger accounts (December 2026) ------------------------------------------------------------------------------------
  // The server says what the account is (`kind` in /mobile/me, kept in secure storage with the identity). A passenger rides the
@@ -4183,7 +4255,20 @@ Future<void> checkTrackingRequirements() async {
  bool riderBusy=false; String riderMessage=''; bool riderMessageBad=false; NuqatiSosState sosState=NuqatiSosState.idle;
  List<NuqatiRiderLine> riderLines=const <NuqatiRiderLine>[]; int riderDays=0; bool riderLinesLoading=false; String riderLinesProblem='';
  Timer? riderTimer; Timer? kindTimer;
+ // Which parts of the app this driver's company uses: the Super Admin's switches on the dashboard, sent in /mobile/me as 'features'
+ // (the owner, 2026-12-09). Everything is on until the server says otherwise, and the last answer is kept for a start with no internet.
+ Map<String,bool> appFeatures=nuqatiAppFeatures(null);
+ bool featureOn(String key)=>appFeatures[key]!=false;
+ Future<void> applyAppFeatures(dynamic value,{bool store=true}) async {
+  if(value is! Map)return;   // a server not yet updated says nothing: keep what is shown
+  final next=nuqatiAppFeatures(value);
+  if(store){try{await _secureStore.write(key:'nuqati_app_features',value:jsonEncode(next));}catch(_){}}
+  if(nuqatiSameFeatures(next,appFeatures))return;
+  await nuqatiLog('APP_FEATURES off=${nuqatiFeaturesOff(next).join(",")}');
+  if(mounted){setState(()=>appFeatures=next);}else{appFeatures=next;}
+ }
  Future<void> loadAccountKind() async {
+  try{final kept=await _secureStore.read(key:'nuqati_app_features');if(kept!=null)await applyAppFeatures(jsonDecode(kept),store:false);}catch(_){}
   final stored=await _secureStore.read(key:'nuqati_account_kind');
   final next=stored=='passenger'?'passenger':'driver';
   if(mounted){setState(()=>accountKind=next);}else{accountKind=next;}
@@ -4213,6 +4298,7 @@ Future<void> checkTrackingRequirements() async {
   if(token.isEmpty||tripId!=null||!online)return;
   try{
    final me=await call('/api/v1/mobile/me');
+   await applyAppFeatures(me['features']);   // the company's switches follow within two minutes, like the account type
    final next=(me['kind']??'driver').toString()=='passenger'?'passenger':'driver';
    if(next==accountKind)return;
    await nuqatiLog('ACCOUNT_KIND_CHANGED to=$next');
@@ -4453,13 +4539,15 @@ Future<void> checkTrackingRequirements() async {
 // The home screen entries. Choosing one closes the iPhone shortcuts panel, so the home screen is clean when the driver comes back.
  void collapseShortcuts(){if(shortcutsOpen)setState(()=>shortcutsOpen=false);}
  Future<void> openAndCollapse(Future<void> Function() open){collapseShortcuts();return open();}
- Widget messagesAction()=>action(inboxUnread>0?localizedAlert(language,'Messages ($inboxUnread new)','الرسائل ($inboxUnread جديدة)','پیغامات ($inboxUnread نئے)'):localizedAlert(language,'Messages','الرسائل','پیغامات'),()=>openAndCollapse(openInbox),secondary:inboxUnread==0);
- Widget awardsAction()=>action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),()=>openAndCollapse(openAwards),secondary:true);
+ // Messages and My awards draw nothing when the company has turned them off (applyAppFeatures).
+ Widget messagesAction()=>!featureOn('messages')?const SizedBox.shrink():action(inboxUnread>0?localizedAlert(language,'Messages ($inboxUnread new)','الرسائل ($inboxUnread جديدة)','پیغامات ($inboxUnread نئے)'):localizedAlert(language,'Messages','الرسائل','پیغامات'),()=>openAndCollapse(openInbox),secondary:inboxUnread==0);
+ Widget awardsAction()=>!featureOn('awards')?const SizedBox.shrink():action(localizedAlert(language,'My awards','جوائزي','میرے اعزازات'),()=>openAndCollapse(openAwards),secondary:true);
 // Messages from the fleet manager (driver_inbox.dart): checked every minute while the app is open and whenever it comes back to the front.
  Future<void> refreshInbox() async {
   if(token.isEmpty)return;
   final unread=await nuqatiCheckInbox(api);
-  if(unread!=null&&mounted&&unread!=inboxUnread)setState(()=>inboxUnread=unread);
+  final shown=featureOn('messages')?unread:0;   // no "new" mark for messages the company has turned off
+  if(shown!=null&&mounted&&shown!=inboxUnread)setState(()=>inboxUnread=shown);
   if(Platform.isIOS||Platform.isAndroid)unawaited(pushRegistrar.ensure(language));
   // Android: the app is in front, so the server's generic "new message" notice has done its work.
   unawaited(nuqatiClearGenericMessageNotice());
@@ -4502,6 +4590,10 @@ Future<void> checkTrackingRequirements() async {
  Widget vehicleActions()=>LayoutBuilder(builder:(context,box){
   final handover=action(tr('My Vehicle · Receive / Return','مركبتي · استلام / تسليم'),()=>openAndCollapse(openVehicleHandover),secondary:true);
   final maintenance=action(tr('Periodic maintenance','الصيانة الدورية'),()=>openAndCollapse(openVehicleMaintenance),secondary:true);
+  // the company's switches: one of the two alone takes the full width, neither leaves nothing
+  if(!featureOn('vehicle_handover')&&!featureOn('maintenance'))return const SizedBox.shrink();
+  if(!featureOn('vehicle_handover'))return maintenance;
+  if(!featureOn('maintenance'))return handover;
   if(box.maxWidth<340)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[handover,const SizedBox(height:8),maintenance]);
   // Side by side the labels may wrap to two or three lines, so the buttons are built here (action() forces an infinite minimum width,
   // which IntrinsicHeight cannot measure) and both take the height of the taller one.
@@ -4521,7 +4613,7 @@ Future<void> checkTrackingRequirements() async {
   Widget group(List<Widget> children)=>Container(width:double.infinity,margin:EdgeInsets.only(bottom:screen.fit(12)),padding:EdgeInsets.symmetric(horizontal:screen.fit(16),vertical:screen.fit(6)),decoration:BoxDecoration(color:blue.withOpacity(.9),borderRadius:BorderRadius.circular(22),border:Border.all(color:Colors.white12)),child:Material(type:MaterialType.transparency,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children)));
   const hairline=Divider(height:1,thickness:1,color:Colors.white10);
   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-   NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:0,handleLabel:localizedAlert(language,'My vehicle','مركبتي','میری گاڑی'),onToggle:()=>setState(()=>shortcutsOpen=!shortcutsOpen),children:[vehicleActions()]),
+   if(nuqatiAnyFeatureOn(appFeatures,const['vehicle_handover','maintenance']))NuqatiShortcutsPanel(open:shortcutsOpen,language:language,unread:0,handleLabel:localizedAlert(language,'My vehicle','مركبتي','میری گاڑی'),onToggle:()=>setState(()=>shortcutsOpen=!shortcutsOpen),children:[vehicleActions()]),
    NuqatiProfileCard(name:name,title:localizedAlert(language,'Driver','سائق','ڈرائیور'),rows:[
     NuqatiProfileRow(icon:Icons.badge_outlined,label:tr('Iqama / Saudi ID','الإقامة / الهوية'),value:'••••$lastDigits',ltr:true),
     NuqatiProfileRow(icon:Icons.phone_outlined,label:tr('Phone','الهاتف'),value:phone.isEmpty?tr('Not provided','غير متوفر'):phone,ltr:phone.isNotEmpty),
@@ -4561,7 +4653,7 @@ Future<void> checkTrackingRequirements() async {
     hairline,
     NuqatiActionTile(icon:Icons.tour_outlined,title:say('App tour','جولة في التطبيق','ایپ کا تعارف'),onTap:()=>unawaited(nuqatiShowTour(context,language,onPage:tourGoTo,passenger:isPassenger))),
     hairline,
-    NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:say('My documents','مستنداتي','میری دستاویزات'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
+    if(featureOn('documents'))NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:say('My documents','مستنداتي','میری دستاویزات'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
     hairline,
     // The three policies (nuqati_adaptive.dart, NuqatiPolicyPage): how points are counted, what data is kept, and the driver's choices.
     for(final kind in NuqatiPolicyKind.values)...[

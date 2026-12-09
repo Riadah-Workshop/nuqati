@@ -438,6 +438,29 @@ void main() {
     expect(pressed, 1);
   });
 
+  testWidgets('cleaning button: photos saved with no internet say so, and a press tries to send them', (tester) async {
+    var pressed = 0;
+    Future<void> show({required int waiting, bool done = false}) =>
+        tester.pumpWidget(MaterialApp(home: Scaffold(body: NuqatiCleaningButton(language: 'en', done: done, photos: 2, waiting: waiting, onPressed: () => pressed++))));
+    await show(waiting: 3);
+    expect(find.text('Saved · 3 photos send when online'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_upload_outlined), findsOneWidget);
+    await tester.tap(find.byType(NuqatiCleaningButton));
+    expect(pressed, 1);
+    // once the server has them, "cleaned today" wins
+    await show(waiting: 0, done: true);
+    expect(find.text('Cleaned today ✓ · 2 photos'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
+    // the waiting words fit a small phone with large text in the three languages
+    for (final language in ['en', 'ar', 'ur']) {
+      await tester.pumpWidget(MaterialApp(
+          home: MediaQuery(
+              data: const MediaQueryData(size: Size(320, 640), textScaler: TextScaler.linear(1.6)),
+              child: Directionality(textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl, child: Scaffold(body: Padding(padding: const EdgeInsets.all(14), child: NuqatiCleaningButton(language: language, done: false, photos: 0, waiting: 4, onPressed: () {})))))));
+      expect(tester.takeException(), isNull, reason: language);
+    }
+  });
+
   // ---- Passenger accounts: the passenger home's pieces (December 2026) ----
 
   test('passenger account: the bus code is read from the sticker or from typing, and nothing else is a code', () {

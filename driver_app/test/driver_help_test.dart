@@ -339,6 +339,43 @@ void main() {
       expect(third.observe(call: false, text: true, now: at(10)), [nuqatiPhoneTextEvent]);
     });
 
+    test('company features: everything is on until the server says a real false', () {
+      expect(nuqatiFeatureKeys.length, 9);
+      for (final nothing in [null, 'x', 5, <String, dynamic>{}, <dynamic>[]]) {
+        expect(nuqatiFeaturesOff(nuqatiAppFeatures(nothing)), isEmpty, reason: '$nothing');
+      }
+      final some = nuqatiAppFeatures({'vehicle_cleaning': false, 'passenger_mode': false, 'messages': 0, 'awards': 'false', 'documents': null, 'a_new_feature': false});
+      expect(nuqatiFeaturesOff(some), ['passenger_mode', 'vehicle_cleaning']);
+      expect(some.containsKey('a_new_feature'), isFalse);
+      expect(some.length, 9);
+      // what is kept on the phone (JSON) reads back the same
+      expect(nuqatiSameFeatures(nuqatiAppFeatures(Map<String, dynamic>.from(some)), some), isTrue);
+      expect(nuqatiSameFeatures(some, nuqatiAppFeatures(null)), isFalse);
+      // the shortcuts panel is drawn while any of its four is on
+      const four = ['messages', 'awards', 'vehicle_handover', 'maintenance'];
+      expect(nuqatiAnyFeatureOn(some, four), isTrue);
+      expect(nuqatiAnyFeatureOn(nuqatiAppFeatures({for (final key in four) key: false}), four), isFalse);
+    });
+
+    test('cleaning photos with no internet: the day is the day in Riyadh, and what is kept after a failed send', () {
+      // 22:30 UTC is 01:30 the next day in Riyadh
+      expect(nuqatiRiyadhDay(DateTime.utc(2026, 12, 8, 22, 30)), '2026-12-09');
+      expect(nuqatiRiyadhDay(DateTime.utc(2026, 12, 8, 20, 59)), '2026-12-08');
+      expect(nuqatiCleaningIsToday(DateTime.utc(2026, 12, 8, 21, 5), DateTime.utc(2026, 12, 9, 15, 0)), isTrue);
+      expect(nuqatiCleaningIsToday(DateTime.utc(2026, 12, 8, 20, 55), DateTime.utc(2026, 12, 9, 15, 0)), isFalse);
+      expect(nuqatiCleaningKeepFor, const Duration(hours: 72));
+      // no internet, a busy or broken server, a session to renew: the photo waits
+      expect(nuqatiCleaningKeepAfterFailure(network: true), isTrue);
+      expect(nuqatiCleaningKeepAfterFailure(network: false), isTrue, reason: 'an unknown failure never throws a photo away');
+      for (final status in [401, 408, 429, 500, 502, 503]) {
+        expect(nuqatiCleaningKeepAfterFailure(network: false, status: status), isTrue, reason: '$status');
+      }
+      // the server understood and refused: sending again changes nothing
+      for (final status in [403, 409, 413, 422]) {
+        expect(nuqatiCleaningKeepAfterFailure(network: false, status: status), isFalse, reason: '$status');
+      }
+    });
+
     test('phone use: the two events have different words, in three languages', () {
       for (final language in ['en', 'ar', 'ur']) {
         final call = nuqatiPhoneUseWarning(language, nuqatiPhoneCallEvent), text = nuqatiPhoneUseWarning(language, nuqatiPhoneTextEvent);

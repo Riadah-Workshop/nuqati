@@ -54,7 +54,8 @@ def test_the_server_is_told_at_once_when_it_knows_the_trip_and_a_refusal_is_show
 def test_the_button_is_on_the_driving_page_and_on_home_and_is_refreshed():
     # December 2026: on Home only (it was also on the Driving page), as a plain button directly above the workshop button, no card
     assert MAIN.count("passengerButton()") == 2, "defined once, shown on Home"
-    plain = "Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),\n  action(tr('Request workshop help'"
+    # each of the two is drawn only while the company has it on (company features, December 2026)
+    plain = "if(featureOn('passenger_mode'))Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),\n  if(featureOn('workshop_help'))action(tr('Request workshop help'"
     assert plain in MAIN and "panel(child:passengerButton())" not in MAIN
     driving = MAIN[MAIN.index(" Widget drivingPage(BoxConstraints box){"):MAIN.index("NuqatiDrivingBoard(")]
     assert "passengerButton()" not in driving
