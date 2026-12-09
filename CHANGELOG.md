@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: cleaning photos taken with no internet are sent later (server side)
+
+Asked for (2026-12-09): the driver takes the cleaning photos and submits even with no internet; once the internet is back they
+reach the dashboard.
+
+- `POST /api/v1/mobile/cleaning/photo` takes an optional `taken_at`: when the photo was taken on the phone. The photo then counts
+  for **that day** (the driver's day in Riyadh), not for the day it arrives, and it is kept 72 hours from when it was taken.
+- The moment is believed only inside those 72 hours and not in the future (five minutes allowed for the phone's clock); anything
+  else counts as now. An app that sends no moment works as before.
+- A saved photo that the phone sends twice (it never heard the first answer) is stored once.
+- The limit of four photos is for each day.
+- No database change. The app side (saving on the phone and sending when online) is the next pull request.
+- Tests: `backend/test_vehicle_cleaning_postgres.py` (live, the first for these routes), `backend/test_fleet_documents_logic.py`.
+
 ### Added: five vehicle classes (motorcycle, light vehicle, medium truck, heavy truck, bus)
 
 Asked for (2026-12-09): more classes than light and heavy; after a look at the leading products and the Saudi inspection bands

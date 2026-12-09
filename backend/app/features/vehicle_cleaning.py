@@ -3,7 +3,8 @@
 The driver's app, once a day, 1 to 4 photos taken with the camera at that moment:
 
 * `GET  /api/v1/mobile/cleaning/today`     done today or not, and how many photos
-* `POST /api/v1/mobile/cleaning/photo`     one photo; the first one makes today's line, at most four a day
+* `POST /api/v1/mobile/cleaning/photo`     one photo; the first one makes the day's line, at most four a day. `taken_at` (optional) is
+                                           when it was taken: photos taken with no internet are sent later and count for their day
 
 The dashboard (Vehicle Cleaning, beside Vehicle Handover):
 
@@ -37,10 +38,16 @@ MANAGER_ROLES = ('super_admin', 'company_admin', 'fleet_manager')
 class PhotoIn(BaseModel):
     mime_type: str = Field(max_length=24)
     data_base64: str = Field(max_length=1_300_000)
+    # when the photo was taken on the phone; sent later when the phone had no internet (rules.cleaning_taken_at)
+    taken_at: datetime | None = None
 
 
 def _now():
     return datetime.now(timezone.utc)
+
+
+def _same_photo(db: Session, line_id: int, taken: datetime) -> bool:
+    return db.execute(text('SELECT 1 FROM vehicle_cleaning_photos WHERE cleaning_id = :i AND created_at = :t LIMIT 1'), {'i': line_id, 't': taken}).first() is not None
 
 
 def _today_line(db: Session, driver_id: int, day):
@@ -75,7 +82,9 @@ def driver_cleaning_photo(payload: PhotoIn, db: Session = Depends(get_db), user:
         photo = decode_attachment('invoice', payload.mime_type, payload.data_base64)
     except RecordError as error:
         raise HTTPException(422, str(error))
-    day = rules.riyadh_day(_now())
+    # the day is the day the photo was taken: photos taken with no internet arrive later, sometimes the next day
+    taken = rules.cleaning_taken_at(payload.taken_at, _now())
+    day = rules.riyadh_day(taken)
     # one line per driver and day: serialize on the driver so that two photos sent together make one line
     db.scalar(select(Driver).where(Driver.id == d.id).with_for_update())
     line = _today_line(db, d.id, day)
@@ -89,10 +98,14 @@ def driver_cleaning_photo(payload: PhotoIn, db: Session = Depends(get_db), user:
         count = 0
     else:
         line_id, count = line['id'], line['photo_count']
+        # the phone sends a saved photo again when it never heard the first answer: the same photo is not stored twice
+        if payload.taken_at is not None and _same_photo(db, line_id, taken):
+            db.rollback()
+            return _state(db, d)
     if not rules.may_add_cleaning_photo(count):
-        raise HTTPException(409, f'Today already has {rules.CLEANING_MAX_PHOTOS} photos')
-    db.execute(text('INSERT INTO vehicle_cleaning_photos (cleaning_id, company_id, mime_type, size_bytes, data) VALUES (:i, :c, :m, :s, :b)'),
-               {'i': line_id, 'c': d.company_id, 'm': photo.mime_type, 's': photo.size, 'b': photo.data})
+        raise HTTPException(409, f'That day already has {rules.CLEANING_MAX_PHOTOS} photos')
+    db.execute(text('INSERT INTO vehicle_cleaning_photos (cleaning_id, company_id, mime_type, size_bytes, data, created_at) VALUES (:i, :c, :m, :s, :b, :t)'),
+               {'i': line_id, 'c': d.company_id, 'm': photo.mime_type, 's': photo.size, 'b': photo.data, 't': taken})
     db.execute(text('UPDATE vehicle_cleaning SET photo_count = photo_count + 1 WHERE id = :i'), {'i': line_id})
     db.commit()
     return _state(db, d)

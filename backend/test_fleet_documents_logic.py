@@ -128,3 +128,29 @@ def test_the_reminder_job_is_once_a_day_for_each_driver_and_reaches_the_holder_o
     assert "notify_drivers(told)" in job
     monitor = (APP / "connectivity_alerts.py").read_text(encoding="utf-8")
     assert "send_document_reminders(session)" in monitor and "NUQATI_DOCUMENT_REMINDERS_FAILED" in monitor
+
+
+def test_a_cleaning_photo_counts_for_the_moment_it_was_taken_while_it_would_still_be_kept():
+    """Photos taken with no internet are sent later (the owner, 2026-12-09)."""
+    now = datetime(2026, 12, 9, 6, 0, tzinfo=timezone.utc)   # 09:00 in Riyadh
+    evening = now - timedelta(hours=14)                       # 19:00 in Riyadh the day before
+    assert r.cleaning_taken_at(evening, now) == evening and r.riyadh_day(r.cleaning_taken_at(evening, now)) == date(2026, 12, 8)
+    assert r.cleaning_taken_at(evening.replace(tzinfo=None), now) == evening, "a time with no zone is read as UTC"
+    # no moment (an app not yet updated), or something that is not a moment: now
+    assert r.cleaning_taken_at(None, now) == now and r.cleaning_taken_at("yesterday", now) == now
+    # the phone's clock a little ahead is the present; far ahead is not believed
+    assert r.cleaning_taken_at(now + timedelta(minutes=4), now) == now
+    assert r.cleaning_taken_at(now + timedelta(hours=2), now) == now
+    # older than the 72 hours photos are kept: it would be removed at once, so it counts as now
+    assert r.cleaning_taken_at(now - timedelta(hours=71, minutes=59), now) == now - timedelta(hours=71, minutes=59)
+    assert r.cleaning_taken_at(now - timedelta(hours=72), now) == now
+    assert r.cleaning_taken_at(now - timedelta(days=30), now) == now
+
+
+def test_the_route_uses_the_taken_moment_for_the_day_the_photo_and_a_repeat():
+    route = (Path(__file__).resolve().parent / "app" / "features" / "vehicle_cleaning.py").read_text(encoding="utf-8")
+    body = route[route.index("def driver_cleaning_photo("):route.index("def purge_cleaning_photos(")]
+    assert "taken = rules.cleaning_taken_at(payload.taken_at, _now())" in body and "day = rules.riyadh_day(taken)" in body
+    assert "data, created_at) VALUES (:i, :c, :m, :s, :b, :t)" in body, "kept 72 hours from when it was taken"
+    assert body.index("_same_photo(db, line_id, taken)") < body.index("rules.may_add_cleaning_photo(count)"), "a repeat is answered before the limit of four"
+    assert "taken_at: datetime | None = None" in route, "an app that sends no moment works as before"

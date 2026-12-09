@@ -128,6 +128,23 @@ def may_add_cleaning_photo(photos_today: int) -> bool:
     return 0 <= photos_today < CLEANING_MAX_PHOTOS
 
 
+CLEANING_CLOCK_ALLOWANCE = timedelta(minutes=5)
+
+
+def cleaning_taken_at(taken_at, now: datetime) -> datetime:
+    """The moment a cleaning photo counts for. The app sends when the photo was taken, because a driver with no internet takes
+    the photos and the phone sends them later (the owner, 2026-12-09). That moment is believed only while the photo would still
+    be kept: not older than the 72 hours photos live, and not in the future (five minutes allowed for the phone's clock).
+    Anything else, or no moment at all (an app not yet updated), counts as now."""
+    if not isinstance(taken_at, datetime):
+        return now
+    if taken_at.tzinfo is None:
+        taken_at = taken_at.replace(tzinfo=timezone.utc)
+    if taken_at > now + CLEANING_CLOCK_ALLOWANCE or taken_at <= now - CLEANING_PHOTO_TTL:
+        return now
+    return min(taken_at, now)
+
+
 def photo_purge_before(now: datetime) -> datetime:
     """Cleaning photos taken before this moment are removed."""
     return now - CLEANING_PHOTO_TTL
