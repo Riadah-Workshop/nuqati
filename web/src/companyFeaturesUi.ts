@@ -1,0 +1,54 @@
+// Which parts of the driver app a company uses: the list, the words, and what is sent. The server's list is
+// backend/app/company_features_logic.py; a contract test keeps the two the same. No imports: web/tests run this with plain Node.
+type Lang = 'en' | 'ar';
+
+// key: [English, Arabic, what the driver no longer sees (English), (Arabic)]
+const WORDS = {
+  passenger_mode: ['Passenger Mode', 'وضع الراكب', 'The Passenger Mode button on Home.', 'زر وضع الراكب في الصفحة الرئيسية.'],
+  workshop_help: ['Request workshop help', 'طلب مساعدة الورشة', 'The "Request workshop help" button and the workshop phone numbers.', 'زر «طلب مساعدة الورشة» وأرقام الورشة.'],
+  vehicle_cleaning: ['Vehicle cleaning photos', 'صور تنظيف المركبة', 'The daily cleaning photos button.', 'زر صور التنظيف اليومية.'],
+  vehicle_handover: ['Vehicle handover', 'استلام وتسليم المركبة', 'Receiving and returning a vehicle from the app. A manager links the vehicle to the driver instead.', 'استلام المركبة وتسليمها من التطبيق. يربط المدير المركبة بالسائق بدلاً من ذلك.'],
+  maintenance: ['Periodic maintenance', 'الصيانة الدورية', 'Service reminders, the oil estimate and the odometer prompts.', 'تذكيرات الصيانة وتقدير الزيت وطلبات قراءة العداد.'],
+  documents: ['My documents', 'مستنداتي', "The driver's and the vehicle's documents and their reminders.", 'مستندات السائق والمركبة وتذكيراتها.'],
+  messages: ['Messages', 'الرسائل', 'The Messages button. Announcements are kept for when it is turned on again.', 'زر الرسائل. تبقى الإعلانات محفوظة إلى أن يُفعّل من جديد.'],
+  awards: ['My awards', 'جوائزي', 'Awards, challenges and the leaderboard.', 'الجوائز والتحديات ولوحة الصدارة.'],
+  driving_coach: ['Driving coach', 'مدرب القيادة', 'The "Your driving coach" card on Home.', 'بطاقة «مدرب قيادتك» في الصفحة الرئيسية.'],
+} as const;
+
+export type FeatureKey = keyof typeof WORDS;
+export type Features = Record<FeatureKey, boolean>;
+export const FEATURE_KEYS = Object.keys(WORDS) as FeatureKey[];
+
+export const featureName = (key: FeatureKey, lang: Lang): string => WORDS[key][lang === 'en' ? 0 : 1];
+export const featureHides = (key: FeatureKey, lang: Lang): string => WORDS[key][lang === 'en' ? 2 : 3];
+
+/** Every feature on: a new company, or one that was never set up. */
+export const allOn = (): Features => Object.fromEntries(FEATURE_KEYS.map(key => [key, true])) as Features;
+
+/** What the server sent, as a full list. Only a real `false` is off, so a feature this page does not know yet is not lost. */
+export function readFeatures(value: unknown): Features {
+  const result = allOn();
+  if (value && typeof value === 'object') for (const key of FEATURE_KEYS) if ((value as Record<string, unknown>)[key] === false) result[key] = false;
+  return result;
+}
+
+export const withFeature = (features: Features, key: FeatureKey, on: boolean): Features => ({ ...features, [key]: on });
+export const offKeys = (features: Features): FeatureKey[] => FEATURE_KEYS.filter(key => !features[key]);
+export const sameFeatures = (a: Features, b: Features): boolean => FEATURE_KEYS.every(key => a[key] === b[key]);
+
+/** "All 9 features on" / "7 of 9 on · off: Messages, My awards" */
+export function featuresSummary(features: Features, lang: Lang): string {
+  const off = offKeys(features), total = FEATURE_KEYS.length;
+  if (!off.length) return lang === 'en' ? `All ${total} features on` : `كل الميزات (${total}) مفعّلة`;
+  const names = off.map(key => featureName(key, lang)).join(lang === 'en' ? ', ' : '، ');
+  return lang === 'en' ? `${total - off.length} of ${total} on · off: ${names}` : `${total - off.length} من ${total} مفعّلة · المعطّلة: ${names}`;
+}
+
+/** The body of PUT /api/v1/companies/{id}/app-features. */
+export const featuresBody = (features: Features) => ({ features: { ...features } });
+
+export function featuresHelp(lang: Lang): string {
+  return lang === 'en'
+    ? 'Turn off what this company does not use. It disappears from the driver app only; the dashboard keeps its pages and everything recorded so far. Drivers see the change within a few minutes, without a new app.'
+    : 'عطّل ما لا تستخدمه هذه الشركة. يختفي من تطبيق السائق فقط؛ تبقى صفحات لوحة التحكم وكل ما سُجّل حتى الآن. يرى السائقون التغيير خلال دقائق دون تطبيق جديد.';
+}

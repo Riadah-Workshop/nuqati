@@ -1,0 +1,13 @@
+/* Company features of the driver app (CompanyAppFeatures.tsx). */
+.nq-cf-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin:12px 0}
+.nq-cf-item{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #2b3a55;border-radius:12px;background:#111b2e;cursor:pointer;opacity:.72}
+.nq-cf-item.is-on{opacity:1;border-color:#3f6b4a;background:#12241c}
+.nq-cf-item input{margin-top:3px;width:18px;height:18px;flex:none}
+.nq-cf-item span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.nq-cf-item small{color:#9fb0c8;line-height:1.35}
+.nq-cf-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.nq-cf-footer span{color:#c9d6ea}
+.nq-cf-note{color:#b9f0c6}
+.nq-cf-error{color:#ffb4b4}
+.nq-cf-add{border:1px solid #2b3a55;border-radius:12px;padding:10px 12px}
+.nq-cf-add summary{cursor:pointer;font-weight:600}

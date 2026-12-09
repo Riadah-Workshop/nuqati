@@ -1,0 +1,91 @@
+"""Company features of the driver app: the rules, the routes' guards, and the dashboard's list. No database needed."""
+import json
+import re
+from pathlib import Path
+
+from app import company_features_logic as r
+
+ROOT = Path(__file__).resolve().parents[1]
+ROUTES = (ROOT / "backend" / "app" / "features" / "company_features.py").read_text(encoding="utf-8")
+ME = (ROOT / "backend" / "app" / "features" / "driver_accounts.py").read_text(encoding="utf-8")
+WEB = (ROOT / "web" / "src" / "companyFeaturesUi.ts").read_text(encoding="utf-8")
+APP_TSX = (ROOT / "web" / "src" / "App.tsx").read_text(encoding="utf-8")
+
+NINE = ('passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach')
+
+
+def test_the_features_and_everything_is_on_until_turned_off():
+    assert r.FEATURE_KEYS == NINE
+    assert r.all_on() == {key: True for key in NINE}
+    assert r.from_stored('') == r.all_on() and r.from_stored(None) == r.all_on(), "a company never set up"
+    assert r.from_stored('not json') == r.all_on() and r.from_stored('[1, 2]') == r.all_on(), "a value that cannot be read hides nothing"
+    assert [item['key'] for item in r.catalogue()] == list(NINE)
+    assert all(item['name_en'] and item['name_ar'] and item['hides'] for item in r.catalogue())
+
+
+def test_only_a_real_false_turns_a_feature_off():
+    got = r.normalize({'messages': False, 'awards': 0, 'documents': None, 'maintenance': 'false', 'something_else': False})
+    assert [key for key, on in got.items() if not on] == ['messages']
+    assert set(got) == set(NINE), "unknown keys are dropped, missing ones are on"
+    assert r.normalize(None) == r.all_on() and r.normalize([]) == r.all_on()
+
+
+def test_what_is_stored_reads_back_the_same_and_a_feature_added_later_is_on():
+    chosen = {**r.all_on(), 'vehicle_cleaning': False, 'passenger_mode': False}
+    assert r.from_stored(r.to_stored(chosen)) == chosen
+    older = json.dumps({'vehicle_cleaning': False})   # stored before the other features existed
+    assert r.from_stored(older) == {**r.all_on(), 'vehicle_cleaning': False}
+    assert r.setting_key(7) == 'company_app_features:7'
+
+
+def test_what_the_dashboard_may_send():
+    assert r.problem({'messages': False}) == '' and r.problem({}) == '' and r.problem(r.all_on()) == ''
+    assert r.problem(['messages']) == 'Send the features as a list of on / off switches'
+    assert r.problem({'gps': False}) == 'Unknown feature: gps'
+    assert r.problem({'messages': 'off'}) == 'Each feature is either on (true) or off (false)'
+    assert r.problem({'messages': 0}) == 'Each feature is either on (true) or off (false)'
+
+
+def test_the_audit_record_says_only_what_moved():
+    before = r.all_on()
+    after = {**before, 'awards': False, 'messages': False}
+    assert r.changed(before, after) == {'messages': False, 'awards': False}
+    assert r.changed(after, {**after, 'awards': True}) == {'awards': True}
+    assert r.changed(before, before) == {}
+
+
+def test_only_the_super_admin_changes_them_and_the_company_reads_its_own():
+    put = ROUTES[ROUTES.index("def put_company_app_features("):]
+    assert put.index("allow(user, 'super_admin')") < put.index("db.add(AppSetting(") and "'company_admin'" not in put
+    assert "audit(db, 'company.app_features_update'" in put and "'changed': rules.changed(before, after)" in put
+    assert "rules.normalize({**before, **payload.features})" in put, "a switch that is not sent keeps its value"
+    get = ROUTES[ROUTES.index("def get_company_app_features("):ROUTES.index("@app.put(")]
+    assert "scope(user, company_id)" in get, "a company account reads its own company only"
+    # a custom role can read /api/v1/companies but never change it
+    access = (ROOT / "backend" / "app" / "access_control.py").read_text(encoding="utf-8")
+    assert "READ_ONLY = ('/api/v1/companies'," in access
+
+
+def test_the_app_is_told_its_companys_switches_when_it_asks_who_it_is():
+    me = ME[ME.index("@app.get('/api/v1/mobile/me')"):ME.index("# Company driver-app logos")]
+    assert "'features':company_app_features(db,d.company_id)" in me
+    assert "from .features import company_features" in (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+
+
+def test_the_dashboard_has_the_same_features_in_the_same_order():
+    keys = re.findall(r"^  (\w+): \['", WEB, re.M)
+    assert tuple(keys) == NINE
+    for key, (english, arabic, _hides) in r.FEATURES.items():
+        assert f"  {key}: ['{english}', '{arabic}'," in WEB, key
+
+
+def test_set_when_a_company_is_added_and_changed_later_in_its_editor():
+    add = APP_TSX[APP_TSX.index("async function addCompany("):APP_TSX.index("await load(); setMessage(accountAddedMessage(companyType,lang)+featuresNote);")]
+    assert add.index("request('/api/v1/companies',{method:'POST'") < add.index("request(`/api/v1/companies/${made.id}/app-features`,{method:'PUT'")
+    assert "if(featuresOff(newCompanyFeatures).length){" in add, "nothing is sent when everything is on"
+    assert "<FeatureSwitches lang={lang} value={newCompanyFeatures} onChange={setNewCompanyFeatures}/>" in APP_TSX
+    assert "<CompanyAppFeatures key={'features-'+c.id} companyId={c.id} lang={lang} request={request}/>" in APP_TSX
+    panel = (ROOT / "web" / "src" / "CompanyAppFeatures.tsx").read_text(encoding="utf-8")
+    assert "`/api/v1/companies/${companyId}/app-features`, { method: 'PUT', body: JSON.stringify(featuresBody(draft)) }" in panel
+    css = (ROOT / "web" / "src" / "company-features.css").read_text(encoding="utf-8")
+    assert all(line.startswith(".nq-cf") for line in css.splitlines() if line and not line.startswith("/*"))
