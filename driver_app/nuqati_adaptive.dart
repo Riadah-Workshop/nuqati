@@ -2953,14 +2953,17 @@ class NuqatiDocumentsPage extends StatelessWidget {
 }
 
 /// The "Vehicle cleaning" button on Home, under "Request workshop help": the same shape and size, in blue. Once today's photos
-/// are sent it says so and takes no more presses until tomorrow.
+/// are sent it says so and takes no more presses until tomorrow. While today's photos are saved on the phone and not yet sent (no
+/// internet), it says that instead; a press tries to send them.
 class NuqatiCleaningButton extends StatelessWidget {
-  const NuqatiCleaningButton({super.key, required this.language, required this.done, required this.photos, required this.onPressed, this.busy = false});
+  const NuqatiCleaningButton({super.key, required this.language, required this.done, required this.photos, required this.onPressed, this.busy = false, this.waiting = 0});
   final String language;
   final bool done;
   final int photos;
   final VoidCallback? onPressed;
   final bool busy;
+  /// How many of today's photos are saved on the phone, waiting for the internet.
+  final int waiting;
 
   static const Color blue = Color(0xff0ea5e9);
   static const Color doneBlue = Color(0xff164e63);
@@ -2969,15 +2972,17 @@ class NuqatiCleaningButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = done
         ? _pick(language, 'Cleaned today ✓ · $photos photos', 'نُظفت اليوم ✓ · $photos صور', 'آج صاف کی گئی ✓ · $photos تصاویر')
-        : _pick(language, 'Vehicle cleaning photos', 'صور تنظيف المركبة', 'گاڑی کی صفائی کی تصاویر');
-    final color = done ? doneBlue : blue;
+        : waiting > 0
+            ? _pick(language, 'Saved · $waiting photos send when online', 'محفوظة · $waiting صور تُرسل عند الاتصال', 'محفوظ · $waiting تصاویر آن لائن ہونے پر بھیجی جائیں گی')
+            : _pick(language, 'Vehicle cleaning photos', 'صور تنظيف المركبة', 'گاڑی کی صفائی کی تصاویر');
+    final color = done || waiting > 0 ? doneBlue : blue;
     return ConstrainedBox(
       constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 50),
       child: ElevatedButton.icon(
         onPressed: done || busy ? null : onPressed,
         icon: busy
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-            : Icon(done ? Icons.check_circle_outline : Icons.cleaning_services_outlined, size: 20),
+            : Icon(done ? Icons.check_circle_outline : (waiting > 0 ? Icons.cloud_upload_outlined : Icons.cleaning_services_outlined), size: 20),
         label: FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold))),
         style: ElevatedButton.styleFrom(
           backgroundColor: color,
