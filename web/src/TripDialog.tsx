@@ -5,6 +5,7 @@ import TripLiveMap, { type RouteData } from './TripLiveMap';
 import {
   MAX_COMPARE, averageSpeedKmh, buildTimeline, formatDuration, minutesBetween, riyadhClock, riyadhDay, riyadhHourMinute, type Lang, type TripLike,
 } from './tripDialogUi';
+import { classLabel, isLargeClass } from './vehicleClasses';
 import './trip-dialog.css';
 
 // One window for one trip: the facts of the trip (when, how far, how fast, what happened, in order) beside the map that replays it.
@@ -127,7 +128,7 @@ export default function TripDialog(props: Props) {
             <div className="nq-trip-chips">
               <span className={'nq-trip-chip ' + (running ? 'is-running' : 'is-done')}>{running ? t('Active', 'جارية') : t('Completed', 'مكتملة')}</span>
               <span className="nq-trip-chip">{t('Trip', 'رحلة')} #{trip.id}</span>
-              {vehicle?.vehicle_class && <span className={'nq-trip-chip' + (vehicle.vehicle_class === 'HV' ? ' is-heavy' : '')}>{vehicle.vehicle_class === 'HV' ? t('HV · Heavy', 'HV · ثقيلة') : t('LV · Light', 'LV · خفيفة')}</span>}
+              {vehicle?.vehicle_class && <span className={'nq-trip-chip' + (isLargeClass(vehicle.vehicle_class) ? ' is-heavy' : '')}>{t(classLabel(vehicle.vehicle_class, 'en'), classLabel(vehicle.vehicle_class, 'ar'))}</span>}
               {vehicle?.make_model && <span className="nq-trip-chip" dir="auto">{vehicle.make_model}</span>}
             </div>
           </div>

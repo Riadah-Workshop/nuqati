@@ -256,7 +256,7 @@ async function run() {
   const opener = rowOf(1).querySelector('.nq-trips-open');
   check('dialog: it is a modal dialog named after the vehicle', box.getAttribute('role') === 'dialog' && box.getAttribute('aria-modal') === 'true' && $('#' + CSS.escape(box.getAttribute('aria-labelledby'))).textContent.includes('1234 ABC'), box.getAttribute('aria-labelledby'));
   check('dialog: the title has the plate and the driver', titleText().includes('1234 ABC') && titleText().includes('Ali Hassan'), titleText());
-  check('dialog: the chips say completed, trip number, class and model', [L('Completed', 'مكتملة'), '#1', L('LV · Light', 'LV · خفيفة'), 'Toyota Hilux'].every((s) => text($('.nq-trip-chips')).includes(s)), text($('.nq-trip-chips')));
+  check('dialog: the chips say completed, trip number, class and model', [L('Completed', 'مكتملة'), '#1', L('LV · Light vehicle', 'LV · مركبة خفيفة'), 'Toyota Hilux'].every((s) => text($('.nq-trip-chips')).includes(s)), text($('.nq-trip-chips')));
   check('dialog: the language sets the direction', box.getAttribute('dir') === (LANG === 'ar' ? 'rtl' : 'ltr'), box.getAttribute('dir'));
   check('dialog: focus is on the Close button', document.activeElement && document.activeElement.getAttribute('aria-label') === L('Close', 'إغلاق'), document.activeElement && document.activeElement.outerHTML.slice(0, 60));
   check('dialog: the page behind cannot be reached or scrolled', $('#root').hasAttribute('inert') && document.body.style.overflow === 'hidden', `inert=${$('#root').hasAttribute('inert')} overflow=${document.body.style.overflow}`);
@@ -338,7 +338,7 @@ async function run() {
   check('trips: there is no trip before the first one', buttonByLabel(L('Previous trip', 'الرحلة السابقة')).disabled && !buttonByLabel(L('Next trip', 'الرحلة التالية')).disabled);
   buttonByLabel(L('Next trip', 'الرحلة التالية')).click();
   await waitFor(() => titleText().includes('5678 XYZ') && $('.nq-trip-map-frame'));
-  check('trips: Next shows trip 2 (a heavy vehicle) with its own facts', digits(countText()) === '2 / 11' && text($('.nq-trip-chips')).includes(L('HV · Heavy', 'HV · ثقيلة')) && tiles()[L('Distance', 'المسافة')] === `8.20 ${L('km', 'كم')}` && $$('.nq-trip-timeline .is-danger').length === 0, `${countText()} ${titleText()}`);
+  check('trips: Next shows trip 2 (a heavy vehicle) with its own facts', digits(countText()) === '2 / 11' && text($('.nq-trip-chips')).includes(L('HV · Heavy truck', 'HV · شاحنة ثقيلة')) && tiles()[L('Distance', 'المسافة')] === `8.20 ${L('km', 'كم')}` && $$('.nq-trip-timeline .is-danger').length === 0, `${countText()} ${titleText()}`);
   check('trips: a trip without events says so', text($('.nq-trip-block')).length > 0 && text(dialog()).includes(L('No safety events were recorded for this trip.', 'لم تُسجَّل أحداث سلامة لهذه الرحلة.')));
   buttonByLabel(L('Next trip', 'الرحلة التالية')).click();
   await waitFor(() => digits(countText()) === '3 / 11' && $('.nq-trip-map-frame'));

@@ -17,7 +17,7 @@ from ..models import AppSetting, Company, CompanyClassThresholds, CompanyDriving
 from ..speed_limits import SpeedLimits
 from .. import event_rules_logic as rules
 
-VEHICLE_CLASSES = ('LV', 'HV')  # light vehicle, heavy vehicle
+from ..vehicle_classes import VEHICLE_CLASSES  # noqa: E402  motorcycle, light vehicle, medium truck, heavy truck, bus
 
 class Thresholds(BaseModel):
     speeding_kmh: float = Field(ge=20,le=200)
@@ -25,9 +25,9 @@ class Thresholds(BaseModel):
     harsh_brake_ms2: float = Field(ge=1,le=10)
     aggressive_brake_ms2: float | None = Field(default=None,ge=1,le=20)
     aggressive_accel_ms2: float | None = Field(default=None,ge=1,le=20)
-    # Which vehicles the values are for: every vehicle (the company-wide values, and any LV/HV values are cleared),
-    # only light vehicles (LV) or only heavy vehicles (HV).
-    apply_to: Literal['all','LV','HV'] = 'all'
+    # Which vehicles the values are for: every vehicle (the company-wide values, and any class's own values are cleared),
+    # or only one class (motorcycle MC, light vehicle LV, medium truck MT, heavy truck HV, bus BU).
+    apply_to: Literal['all','MC','LV','MT','HV','BU'] = 'all'
 
 def thresholds(db,cid):
     t=db.get(CompanyDrivingSettings,cid)
@@ -160,7 +160,7 @@ def save_fleet_settings(data:Thresholds,company_id:int|None=None,db:Session=Depe
     severity={'aggressive_brake_ms2':data.aggressive_brake_ms2 or data.harsh_brake_ms2*1.5,'aggressive_accel_ms2':data.aggressive_accel_ms2 or data.harsh_accel_ms2*1.5}
     if severity['aggressive_brake_ms2']<=data.harsh_brake_ms2 or severity['aggressive_accel_ms2']<=data.harsh_accel_ms2:raise HTTPException(422,'Aggressive thresholds must exceed harsh thresholds')
     if data.apply_to=='all':
-        # the company-wide values, and both classes follow them again (an LV/HV row of their own is removed)
+        # the company-wide values, and every class follows them again (a class's own row is removed)
         t=db.get(CompanyDrivingSettings,cid)
         if not t: t=CompanyDrivingSettings(company_id=cid);db.add(t)
         for k in ('speeding_kmh','harsh_accel_ms2','harsh_brake_ms2'):setattr(t,k,getattr(data,k))
@@ -169,7 +169,7 @@ def save_fleet_settings(data:Thresholds,company_id:int|None=None,db:Session=Depe
         else:db.add(AppSetting(key=f'severity_policy:{cid}',value=json.dumps(severity)))
         db.execute(delete(CompanyClassThresholds).where(CompanyClassThresholds.company_id==cid))
     else:
-        # only this class gets the values; the company-wide values and the other class stay as they are
+        # only this class gets the values; the company-wide values and the other classes stay as they are
         row=db.get(CompanyClassThresholds,(cid,data.apply_to))
         if row is None:
             row=CompanyClassThresholds(company_id=cid,vehicle_class=data.apply_to);db.add(row)

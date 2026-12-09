@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { classOf, createBody, eligibleDrivers, formChanged, formFromVehicle, formProblem, makeModelText, modeText, readingChanged, updateBody, withVehicleClass, type VehicleCreateBody, type VehicleForm } from './vehicleFormUi';
+import { VEHICLE_CLASSES, classCovers, className as vehicleClassName, type VehicleClass } from './vehicleClasses';
 import { MAX_MAKE_OTHER, MAX_MODEL_OTHER, OTHER, makesFor, modelsFor, withMake, withModel, yearOptions } from './vehicleCatalog';
 import { ArrowLeft, ArrowRight, BadgeCheck, CarFront, ClipboardList, Gauge, Save, UserRound, Wrench } from 'lucide-react';
 import ProfilePhoto from './ProfilePhoto';
@@ -14,7 +15,7 @@ export type EditableVehicle = {
   door_number:string|null;
   odometer_km:number|null;
   assigned_driver_id?:number|null;
-  vehicle_class:'LV'|'HV';
+  vehicle_class:VehicleClass;
 };
 export type NewVehicle = VehicleCreateBody;
 export type VehicleDriverOption = {id:number;company_id:number;full_name:string};
@@ -24,7 +25,7 @@ export type VehicleUpdate = {
   year?:number|null;
   door_number?:string|null;
   assigned_driver_id?:number|null;
-  vehicle_class?:'LV'|'HV';
+  vehicle_class?:VehicleClass;
   odometer_correction_km?:number;
   odometer_correction_reason?:string;
 };
@@ -114,7 +115,7 @@ export default function VehicleEditPage({vehicle,companyId,companyName,drivers,v
             <div className="nq-ve-fields">
               <label>{t('Plate number','رقم اللوحة')} <span className="nq-ve-required">*</span><input required maxLength={40} value={form.plate} onChange={e=>set('plate',e.target.value)} disabled={!editable}/></label>
               <label>{t('Company / fleet','الشركة / الأسطول')}<input value={companyName} readOnly aria-readonly="true" title={t('Company cannot be changed here','لا يمكن تغيير الشركة هنا')}/></label>
-              <label>{t('Vehicle type','نوع المركبة')} <span className="nq-ve-required">*</span><select value={form.vehicleClass} onChange={e=>setClass(e.target.value)} disabled={!editable}><option value="LV">{t('Light vehicle (LV)','مركبة خفيفة (LV)')}</option><option value="HV">{t('Heavy vehicle (HV)','مركبة ثقيلة (HV)')}</option></select><small>{t('Choose this first: it decides which makes and models are listed, and which event values (speeding, harsh braking …) apply to this vehicle.','اختر هذا أولاً: يحدد الشركات والموديلات المعروضة، وقيم الأحداث (السرعة، الفرملة الشديدة …) التي تنطبق على هذه المركبة.')}</small></label>
+              <label>{t('Vehicle type','نوع المركبة')} <span className="nq-ve-required">*</span><select value={form.vehicleClass} onChange={e=>setClass(e.target.value)} disabled={!editable}>{VEHICLE_CLASSES.map(cls=><option key={cls} value={cls}>{t(`${vehicleClassName(cls,'en')} (${cls}): ${classCovers(cls,'en')}`,`${vehicleClassName(cls,'ar')} (${cls}): ${classCovers(cls,'ar')}`)}</option>)}</select><small>{t('Choose this first: it decides which makes and models are listed, and which event values (speeding, harsh braking …) apply to this vehicle.','اختر هذا أولاً: يحدد الشركات والموديلات المعروضة، وقيم الأحداث (السرعة، الفرملة الشديدة …) التي تنطبق على هذه المركبة.')}</small></label>
               <label>{t('Make','الشركة المصنعة')} <span className="nq-ve-required">*</span><select value={form.make} onChange={e=>setMake(e.target.value)} disabled={!editable}><option value="">{t('Select make','اختر الشركة المصنعة')}</option>{makes.map(make=><option key={make} value={make}>{make}</option>)}<option value={OTHER}>{other}</option></select></label>
               {form.make===OTHER&&<label>{t('Type the make','اكتب الشركة المصنعة')} <span className="nq-ve-required">*</span><input maxLength={MAX_MAKE_OTHER} value={form.makeOther} onChange={e=>set('makeOther',e.target.value)} disabled={!editable} placeholder="Toyota"/></label>}
               {form.make===OTHER

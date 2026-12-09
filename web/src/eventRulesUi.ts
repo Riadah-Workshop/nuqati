@@ -1,13 +1,15 @@
 // Event rules at three levels (December 2026): what the "Event rules" tab shows and checks. No React here (tests/eventRules.test.ts).
 // The server decides which rule judges a vehicle (backend/app/event_rules_logic.py): the vehicle's own exception, else its group's
-// rule, else its class (LV light, HV heavy), else the company's default.
+// rule, else its class (motorcycle, light vehicle, medium truck, heavy truck, bus), else the company's default.
+import type { VehicleClass } from './vehicleClasses.ts';
 export type Lang = 'en'|'ar';
 export type Source = 'vehicle'|'group'|'class'|'company';
 export type RuleValues = {speeding_kmh:number;harsh_accel_ms2:number;harsh_brake_ms2:number;aggressive_accel_ms2:number;aggressive_brake_ms2:number};
 export type Rule = RuleValues&{enabled:Record<string,boolean>|null};
 export type Group = {id:number;name:string;vehicles:number;rule:Rule|null};
-export type RuleVehicle = {id:number;plate:string;make_model:string;vehicle_class:'LV'|'HV';group_id:number|null;source:Source;values:RuleValues;enabled:Record<string,boolean>;rule:Rule|null};
-export type VehicleType = 'light'|'heavy';
+export type RuleVehicle = {id:number;plate:string;make_model:string;vehicle_class:VehicleClass;group_id:number|null;source:Source;values:RuleValues;enabled:Record<string,boolean>;rule:Rule|null};
+export type VehicleType = 'motorcycle'|'light'|'medium'|'heavy'|'bus';
+export const VEHICLE_TYPES:VehicleType[] = ['motorcycle','light','medium','heavy','bus'];
 export type Sensitivity = 'low'|'normal'|'high';
 
 export const DRIVING_KINDS = ['speeding','excessive_speeding','harsh_acceleration','excessive_harsh_acceleration','harsh_braking','excessive_harsh_braking','harsh_cornering'] as const;
@@ -23,7 +25,11 @@ export const kindText = (kind:string,lang:Lang)=>KIND_WORDS[kind]?.[lang==='en'?
 // does when none is given. A heavier vehicle is judged at a lower value: it needs longer to stop and rolls sooner. Normal for a
 // light vehicle is the value the company default started with (3.0 m/s2, about 0.31 g). Higher sensitivity = lower value = more events.
 // The speed limit is the company's policy, so a preset never changes it.
-const HARSH:Record<VehicleType,Record<Sensitivity,number>> = {light:{low:3.6,normal:3.0,high:2.5},heavy:{low:2.9,normal:2.4,high:2.0}};
+// A medium truck sits between light and heavy. A bus is judged gentlest (standing passengers). A motorcycle speeds up and stops
+// faster than a car in normal riding, so its values are higher. These are Nuqati's own starting points: tune them after a week or two
+// of real trips.
+const HARSH:Record<VehicleType,Record<Sensitivity,number>> = {motorcycle:{low:4.0,normal:3.4,high:2.8},light:{low:3.6,normal:3.0,high:2.5},
+  medium:{low:3.2,normal:2.7,high:2.2},heavy:{low:2.9,normal:2.4,high:2.0},bus:{low:2.5,normal:2.1,high:1.8}};
 export const SENSITIVITIES:Sensitivity[] = ['low','normal','high'];
 const round1 = (n:number)=>Math.round(n*10)/10;
 export function presetValues(type:VehicleType,level:Sensitivity){
@@ -40,7 +46,10 @@ export function matchPreset(type:VehicleType,v:Pick<RuleValues,'harsh_accel_ms2'
   return 'custom';
 }
 export const sensitivityText = (level:Sensitivity|'custom',lang:Lang)=>(({low:['Low','منخفضة'],normal:['Normal','عادية'],high:['High','عالية'],custom:['Custom','مخصصة']} as const)[level][lang==='en'?0:1]);
-export const typeOfClass = (cls:string):VehicleType=>cls==='HV'?'heavy':'light';
+export const typeOfClass = (cls:string):VehicleType=>(({MC:'motorcycle',LV:'light',MT:'medium',HV:'heavy',BU:'bus'} as Record<string,VehicleType>)[cls]||'light');
+export const typeText = (type:VehicleType,lang:Lang)=>(({motorcycle:['Motorcycle','دراجة نارية'],light:['Light','خفيفة'],medium:['Medium truck','شاحنة متوسطة'],heavy:['Heavy truck','شاحنة ثقيلة'],bus:['Bus','حافلة']} as const)[type][lang==='en'?0:1]);
+// Which type's preset these values are (for a group's rule, which has no class of its own); light when they are someone's own numbers.
+export const typeOfValues = (v:Pick<RuleValues,'harsh_accel_ms2'|'harsh_brake_ms2'|'aggressive_accel_ms2'|'aggressive_brake_ms2'>):VehicleType=>VEHICLE_TYPES.find(type=>matchPreset(type,v)!=='custom')||'light';
 
 // The screen shows acceleration in km/h per second; the server keeps m/s2.
 export const toKmhs = (ms2:number)=>round1(ms2*3.6);

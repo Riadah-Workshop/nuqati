@@ -1,11 +1,12 @@
 // Event rules, levels two and three (December 2026): groups of vehicles and single-vehicle exceptions. Level one, the company's
-// default with its LV/HV class values, is edited above this in App.tsx. The server decides which rule judges a vehicle
+// default with the values of its vehicle classes, is edited above this in App.tsx. The server decides which rule judges a vehicle
 // (backend/app/event_rules_logic.py); this screen shows that answer for every vehicle. What is shown is decided in eventRulesUi.ts.
 import { useEffect, useRef, useState } from 'react';
-import { DRIVING_KINDS, SENSITIVITIES, countBySource, fromKmhs, kindText, matchPreset, offLine, presetValues, ruleProblem, searchVehicles, sensitivityText, sourceText, toKmhs, typeOfClass, valuesLine,
-  type Group, type Lang, type Rule, type RuleValues, type RuleVehicle, type VehicleType } from './eventRulesUi';
+import { DRIVING_KINDS, SENSITIVITIES, countBySource, fromKmhs, kindText, matchPreset, offLine, presetValues, ruleProblem, searchVehicles, sensitivityText, sourceText, toKmhs, typeOfClass, typeOfValues, typeText, valuesLine,
+  type Group, type Lang, type Rule, type RuleValues, type RuleVehicle, type VehicleType, VEHICLE_TYPES } from './eventRulesUi';
+import type { VehicleClass } from './vehicleClasses';
 
-type Data = {company:RuleValues&{enabled:Record<string,boolean>};classes:Record<'LV'|'HV',RuleValues&{own:boolean}>;groups:Group[];vehicles:RuleVehicle[]};
+type Data = {company:RuleValues&{enabled:Record<string,boolean>};classes:Record<VehicleClass,RuleValues&{own:boolean}>;groups:Group[];vehicles:RuleVehicle[]};
 type Props = {lang:Lang;companyId:string;refreshKey:number;load:(path:string,options?:RequestInit)=>Promise<unknown>};
 type RuleDraft = {target:{kind:'group'|'vehicle';id:number;label:string};type:VehicleType;speed:string;accel:string;brake:string;aggressiveAccel:string;aggressiveBrake:string;ownSwitches:boolean;enabled:Record<string,boolean>};
 type GroupDraft = {id:number|null;name:string;members:Set<number>;search:string};
@@ -86,7 +87,7 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
       <h4>{rule.target.kind==='group'?(en?`Rule of the group: ${rule.target.label}`:`قاعدة المجموعة: ${rule.target.label}`):(en?`Exception for vehicle ${rule.target.label}`:`استثناء للمركبة ${rule.target.label}`)}</h4>
       <div className="nq-er-presets">
         <span>{en?'Vehicle type':'نوع المركبة'}</span>
-        {(['light','heavy'] as const).map(type=><button key={type} type="button" className={rule.type===type?'is-active':''} aria-pressed={rule.type===type} onClick={()=>setRule({...rule,type})}>{type==='light'?(en?'Light':'خفيفة'):(en?'Heavy':'ثقيلة')}</button>)}
+        {VEHICLE_TYPES.map(type=><button key={type} type="button" className={rule.type===type?'is-active':''} aria-pressed={rule.type===type} onClick={()=>setRule({...rule,type})}>{typeText(type,lang)}</button>)}
         <span>{en?'Sensitivity':'الحساسية'}</span>
         {SENSITIVITIES.map(level=><button key={level} type="button" className={preset===level?'is-active':''} aria-pressed={preset===level} onClick={()=>usePreset(level,rule.type)}>{sensitivityText(level,lang)}</button>)}
         <em>{preset==='custom'?sensitivityText('custom',lang):''}</em>
@@ -122,13 +123,13 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
         <header><strong dir="auto">{group.name}</strong><span>{group.vehicles} {en?'vehicles':'مركبة'}</span></header>
         {group.rule?<p>{valuesLine(group.rule,lang)}<small>{offLine(group.rule.enabled,lang)}</small></p>:<p className="is-follow">{en?'No rule of its own: its vehicles follow their class or the company default.':'بلا قاعدة خاصة: مركباتها تتبع فئتها أو قيم الشركة.'}</p>}
         <footer>
-          <button type="button" className="refresh" onClick={()=>openRule({kind:'group',id:group.id,label:group.name},group.rule||data.company,group.rule,group.rule?(matchPreset('heavy',group.rule)!=='custom'?'heavy':'light'):'light')}>{group.rule?(en?'Edit rule':'تعديل القاعدة'):(en?'Set a rule':'ضبط قاعدة')}</button>
+          <button type="button" className="refresh" onClick={()=>openRule({kind:'group',id:group.id,label:group.name},group.rule||data.company,group.rule,group.rule?typeOfValues(group.rule):'light')}>{group.rule?(en?'Edit rule':'تعديل القاعدة'):(en?'Set a rule':'ضبط قاعدة')}</button>
           <button type="button" className="refresh" onClick={()=>{setGroupDraft({id:group.id,name:group.name,members:new Set(data.vehicles.filter(v=>v.group_id===group.id).map(v=>v.id)),search:''});setRule(null);setMessage('');}}>{en?'Name & vehicles':'الاسم والمركبات'}</button>
           {group.rule&&<button type="button" className="refresh" onClick={()=>clearRule('group',group.id,group.name)}>{en?'Remove rule':'إزالة القاعدة'}</button>}
           <button type="button" className="refresh nq-er-danger" onClick={()=>deleteGroup(group)}>{en?'Delete':'حذف'}</button>
         </footer>
       </article>)}
-      {data.groups.length===0&&<p className="nq-er-help">{en?'No groups yet. Light (LV) and heavy (HV) vehicles already have their own values above; make a group when some vehicles need a different rule.':'لا مجموعات بعد. للمركبات الخفيفة (LV) والثقيلة (HV) قيمها في الأعلى؛ أنشئ مجموعة عندما تحتاج بعض المركبات قاعدة مختلفة.'}</p>}
+      {data.groups.length===0&&<p className="nq-er-help">{en?'No groups yet. Each vehicle class can already have its own values above; make a group when some vehicles need a different rule.':'لا مجموعات بعد. لكل فئة مركبات قيمها الخاصة أعلاه إن أردت؛ أنشئ مجموعة عندما تحتاج بعض المركبات إلى قاعدة مختلفة.'}</p>}
     </div>}
 
     <div className="nq-er-head"><div><h4><b>3</b>{en?'Vehicles: which rule judges each one':'المركبات: أي قاعدة تحكم كل مركبة'}</h4>

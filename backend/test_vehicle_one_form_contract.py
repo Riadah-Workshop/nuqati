@@ -114,7 +114,9 @@ def test_the_driver_choice_is_limited_to_free_drivers_of_the_same_company_in_bot
 
 def test_the_form_module_imports_only_the_catalogue_and_the_tests_run_in_ci():
     imports = re.findall(r"^\s*import\s.*?from\s+'([^']+)'", FORM, re.M)
-    assert imports == ["./vehicleCatalog.ts"], imports  # a .ts ending so plain Node can run it; tsconfig allows it
+    # .ts endings so plain Node can run it; tsconfig allows it. vehicleClasses.ts is the list of classes and imports nothing.
+    assert imports == ["./vehicleCatalog.ts", "./vehicleClasses.ts"], imports
+    assert "import " not in (ROOT / "web" / "src" / "vehicleClasses.ts").read_text(encoding="utf-8").split("export const VEHICLE_CLASSES")[1]
     assert '"allowImportingTsExtensions": true' in (ROOT / "web" / "tsconfig.json").read_text(encoding="utf-8")
     for forbidden in ("fetch(", "localStorage", "sessionStorage", "document.", "window."):
         assert forbidden not in FORM, forbidden

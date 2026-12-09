@@ -396,7 +396,7 @@ class VehicleEdit(BaseModel):
     year: int | None = Field(default=None,ge=1900,le=2100)
     door_number: str | None = Field(default=None,max_length=40)
     assigned_driver_id: int | None = None
-    vehicle_class: Literal['LV','HV'] | None = None
+    vehicle_class: Literal['MC','LV','MT','HV','BU'] | None = None
     # Optional: commit an admin-only, audited odometer correction together with the
     # other fields in the same transaction. Existing PATCH clients are unaffected.
     odometer_correction_km: float | None = Field(default=None,ge=0)
@@ -408,7 +408,7 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,db:Session=Depends(get_db),u
     if not row: raise HTTPException(404,'Vehicle not found')
     scope(user,row.company_id)
     changes=payload.model_dump(exclude_unset=True)
-    if 'vehicle_class' in changes and changes['vehicle_class'] is None: raise HTTPException(422,'Vehicle class must be LV or HV')
+    if 'vehicle_class' in changes and changes['vehicle_class'] is None: raise HTTPException(422,'Vehicle class must be MC, LV, MT, HV or BU')
     correction_km=changes.pop('odometer_correction_km',None)
     correction_reason=changes.pop('odometer_correction_reason',None)
     if correction_km is not None:

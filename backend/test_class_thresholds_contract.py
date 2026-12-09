@@ -32,12 +32,12 @@ def test_model_and_migration_describe_the_same_table():
         assert re.search(rf"\b{column}\b", MIGRATION), column
     assert "PRIMARY KEY (company_id, vehicle_class)" in MIGRATION
     assert "ON DELETE CASCADE" in MIGRATION and 'ondelete="CASCADE"' in MODELS
-    assert "vehicle_class IN ('LV','HV')" in MIGRATION and "vehicle_class IN ('LV','HV')" in MODELS
+    assert "vehicle_class IN ('LV','HV')" in MIGRATION and "vehicle_class IN ('MC','LV','MT','HV','BU')" in MODELS, "0027 widened the rule"
     assert 'revision = "0007"' in MIGRATION and 'down_revision = "0006"' in MIGRATION
 
 
 def test_the_settings_api_applies_values_to_all_or_one_class():
-    assert "apply_to: Literal['all','LV','HV'] = 'all'" in SETTINGS, "existing clients that send no apply_to keep today's behaviour"
+    assert "apply_to: Literal['all','MC','LV','MT','HV','BU'] = 'all'" in SETTINGS, "existing clients that send no apply_to keep today's behaviour"
     assert "if data.apply_to=='all':" in SETTINGS
     assert "delete(CompanyClassThresholds).where(CompanyClassThresholds.company_id==cid)" in SETTINGS, "all vehicles: the class values are cleared"
     assert "db.get(CompanyClassThresholds,(cid,data.apply_to))" in SETTINGS, "one class: only its row is written"
@@ -93,10 +93,10 @@ def test_nothing_outside_fleet_settings_reads_the_single_company_speeding_limit(
 
 
 def test_the_web_screen_lets_the_manager_choose_which_vehicles():
-    assert "useState<'all'|'LV'|'HV'>('all')" in APP_TSX
+    assert "useState<'all'|VehicleClass>('all')" in APP_TSX
     assert "apply_to:thresholdScope" in APP_TSX
-    for label in ("All vehicles", "LV · light vehicles", "HV · heavy vehicles"):
-        assert label in APP_TSX
+    # "All vehicles", then one button for each of the five classes, named by the shared list
+    assert "All vehicles" in APP_TSX and "...VEHICLE_CLASSES.map(cls=>[cls,classLabel(cls,lang)] as const)" in APP_TSX
     assert "fillThresholds(settings,thresholdScope)" in APP_TSX and "thresholdSettings.classes[cls]" in APP_TSX
     assert "nq-class-scope" in read("web", "src", "vehicle-editor.css")
 
