@@ -100,6 +100,9 @@ def test_in_arabic_and_for_a_driver_with_nothing_yet(env):
     assert arabic['generic']['headerFields'][0]['label'] == 'الدرجة، 7 أيام' and arabic['locations'][0]['relevantText'] == 'مرحباً بك في حلول ورش الريادة'
     assert arabic['generic']['secondaryFields'][1]['value'] == 'الإطارات: متأخرة 300 كم'
     assert w.pass_json(settings, CARD, 'ur')['generic']['headerFields'][0]['label'] == 'Score, 7 days', 'any other language reads English'
+    # a company set to monthly
+    assert w.pass_json(settings, {**CARD, 'period': 'monthly'}, 'en')['generic']['headerFields'][0]['label'] == 'Score, this month'
+    assert w.pass_json(settings, {**CARD, 'period': 'monthly'}, 'ar')['generic']['headerFields'][0]['label'] == 'الدرجة، هذا الشهر'
     empty = w.pass_json(settings, {'driver_id': 9, 'name': 'New Driver', 'company': 'X', 'vehicle': None, 'score': None, 'reminders': [], 'awards': [], 'zones': []}, 'en')
     assert empty['generic']['headerFields'][0]['value'] == '—'
     assert [f['value'] for f in empty['generic']['secondaryFields']] == ['No vehicle linked', 'None yet']

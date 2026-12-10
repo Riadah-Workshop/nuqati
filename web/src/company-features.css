@@ -9,5 +9,7 @@
 .nq-cf-footer span{color:#c9d6ea}
 .nq-cf-note{color:#b9f0c6}
 .nq-cf-error{color:#ffb4b4}
+.nq-cf-period{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}
+.nq-cf-period select{min-width:160px}
 .nq-cf-add{border:1px solid #2b3a55;border-radius:12px;padding:10px 12px}
 .nq-cf-add summary{cursor:pointer;font-weight:600}

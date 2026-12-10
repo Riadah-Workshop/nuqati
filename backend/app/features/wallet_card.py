@@ -80,7 +80,7 @@ def mobile_wallet_card(language: str = Query('en', max_length=5), db: Session = 
     card = {
         'driver_id': driver.id, 'name': driver.full_name, 'company': company.name if company else '',
         'vehicle': {'plate': vehicle.plate_number, 'model': vehicle.make_model, 'year': vehicle.year} if vehicle is not None else None,
-        'score': summary['score'], 'rag': summary['rag'], 'reminders': reminders, 'awards': _awards(db, driver.id), 'zones': zones,
+        'score': summary['score'], 'period': summary['period'], 'rag': summary['rag'], 'reminders': reminders, 'awards': _awards(db, driver.id), 'zones': zones,
         'updated': (datetime.now(timezone.utc) + timedelta(hours=3)).strftime('%Y-%m-%d %H:%M'),
     }
     try:

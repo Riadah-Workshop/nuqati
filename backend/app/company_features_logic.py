@@ -25,6 +25,24 @@ FEATURES = {
 }
 FEATURE_KEYS = tuple(FEATURES)
 
+# Which score the driver sees on the phone's home screen widgets and on his wallet card (the owner, 2026-12-10: weekly, and
+# changeable "per company"): the last 7 days, or the current month in Riyadh. A company never set up shows the last 7 days.
+SCORE_PERIODS = ('weekly', 'monthly')
+DEFAULT_SCORE_PERIOD = 'weekly'
+
+
+def score_period_key(company_id: int) -> str:
+    return f'company_score_period:{int(company_id)}'
+
+
+def clean_score_period(value) -> str:
+    """What is stored, as one of the two periods; anything else is the last 7 days."""
+    return value if value in SCORE_PERIODS else DEFAULT_SCORE_PERIOD
+
+
+def score_period_problem(value) -> str:
+    return '' if value in SCORE_PERIODS else 'The score period is weekly (the last 7 days) or monthly (this month)'
+
 
 def setting_key(company_id: int) -> str:
     return f'company_app_features:{int(company_id)}'

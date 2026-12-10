@@ -360,6 +360,7 @@ Map<String, dynamic> nuqatiScoreWidgetData(dynamic summary, String language, Dat
   final rag = map['rag'];
   return <String, dynamic>{
     'score': number(map['score']),
+    'period': map['period'] == 'monthly' ? 'monthly' : 'weekly',
     'rag': rag == 'green' || rag == 'amber' || rag == 'red' ? rag : null,
     'higherIsBetter': map['score_direction'] != 'lower_is_better',
     'trips': map['trips'] is num ? (map['trips'] as num).toInt() : null,
