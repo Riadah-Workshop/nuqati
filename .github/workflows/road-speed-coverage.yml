@@ -1,0 +1,61 @@
+name: Road speed limit coverage
+
+# Step 1 of the road speed limit trial: how many kilometres of Saudi Arabia's roads have a posted speed limit in OpenStreetMap?
+# Reads public map data only; nothing of ours is sent anywhere and nothing is deployed. Run by hand, or when its own files change.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ops/roads/**
+      - .github/workflows/road-speed-coverage.yml
+
+concurrency:
+  group: road-speed-coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    name: Count posted limits
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          python -m pip install --quiet osmium
+      - name: Download the map of the Gulf states (Geofabrik)
+        run: curl --fail --location --retry 3 --silent --show-error -o gcc.osm.pbf https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf
+      - name: Keep Saudi Arabia's roads
+        run: |
+          set -e
+          AREA="Saudi Arabia"
+          # the country's own border, taken from the same file
+          osmium tags-filter gcc.osm.pbf r/ISO3166-1=SA -o border-all.osm.pbf --overwrite
+          osmium tags-filter border-all.osm.pbf r/boundary=administrative -o border.osm --overwrite
+          if osmium extract --polygon border.osm gcc.osm.pbf -o sa.osm.pbf --overwrite; then
+            echo "Cut to Saudi Arabia's border."
+          else
+            echo "::warning::Could not cut to Saudi Arabia's border; counting all Gulf states."
+            cp gcc.osm.pbf sa.osm.pbf
+            AREA="all Gulf states (the border could not be cut)"
+          fi
+          osmium tags-filter sa.osm.pbf w/highway n/highway=speed_camera -o roads.osm.pbf --overwrite
+          echo "AREA=$AREA" >> "$GITHUB_ENV"
+          ls -l gcc.osm.pbf sa.osm.pbf roads.osm.pbf
+      - name: Count
+        run: |
+          python ops/roads/count_coverage.py roads.osm.pbf "$AREA" | tee coverage.md
+          cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: road-speed-coverage
+          path: coverage.md
