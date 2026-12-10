@@ -82,10 +82,27 @@ def test_the_dashboard_has_the_same_features_in_the_same_order():
 def test_set_when_a_company_is_added_and_changed_later_in_its_editor():
     add = APP_TSX[APP_TSX.index("async function addCompany("):APP_TSX.index("await load(); setMessage(accountAddedMessage(companyType,lang)+featuresNote);")]
     assert add.index("request('/api/v1/companies',{method:'POST'") < add.index("request(`/api/v1/companies/${made.id}/app-features`,{method:'PUT'")
-    assert "if(featuresOff(newCompanyFeatures).length){" in add, "nothing is sent when everything is on"
-    assert "<FeatureSwitches lang={lang} value={newCompanyFeatures} onChange={setNewCompanyFeatures}/>" in APP_TSX
+    assert "if(featuresOff(newCompanyFeatures).length||newCompanyPeriod!=='weekly'){" in add, "nothing is sent when everything is as a new company starts"
+    assert "<FeatureSwitches lang={lang} value={newCompanyFeatures} onChange={setNewCompanyFeatures}/><ScorePeriodChoice lang={lang} value={newCompanyPeriod} onChange={setNewCompanyPeriod}/>" in APP_TSX
     assert "<CompanyAppFeatures key={'features-'+c.id} companyId={c.id} lang={lang} request={request}/>" in APP_TSX
     panel = (ROOT / "web" / "src" / "CompanyAppFeatures.tsx").read_text(encoding="utf-8")
-    assert "`/api/v1/companies/${companyId}/app-features`, { method: 'PUT', body: JSON.stringify(featuresBody(draft)) }" in panel
+    assert "`/api/v1/companies/${companyId}/app-features`, { method: 'PUT', body: JSON.stringify(featuresBody(draft, period)) }" in panel
     css = (ROOT / "web" / "src" / "company-features.css").read_text(encoding="utf-8")
     assert all(line.startswith(".nq-cf") for line in css.splitlines() if line and not line.startswith("/*"))
+
+
+def test_the_score_period_is_weekly_until_the_super_admin_chooses_monthly():
+    """The owner, 2026-12-10: the widgets show the weekly score; changeable from the dashboard "per company"."""
+    assert r.SCORE_PERIODS == ('weekly', 'monthly') and r.DEFAULT_SCORE_PERIOD == 'weekly'
+    assert r.clean_score_period(None) == 'weekly' and r.clean_score_period('') == 'weekly' and r.clean_score_period('yearly') == 'weekly'
+    assert r.clean_score_period('monthly') == 'monthly'
+    assert r.score_period_problem('weekly') == '' and r.score_period_problem('monthly') == ''
+    assert 'weekly' in r.score_period_problem('daily') and r.score_period_problem(None) != ''
+    assert r.score_period_key(7) == 'company_score_period:7'
+    put = ROUTES[ROUTES.index("def put_company_app_features("):]
+    assert put.index("allow(user, 'super_admin')") < put.index("rules.score_period_problem(payload.score_period)") < put.index("detail['score_period'] = payload.score_period")
+    assert "if payload.score_period is not None and payload.score_period != period:" in put, "not sent: it stays as it is"
+    scoring = (ROOT / "backend" / "app" / "features" / "scoring.py").read_text(encoding="utf-8")
+    assert "period=company_score_period(db,d.company_id)" in scoring
+    web = (ROOT / "web" / "src" / "companyFeaturesUi.ts").read_text(encoding="utf-8")
+    assert "export const SCORE_PERIODS: ScorePeriod[] = ['weekly', 'monthly'];" in web

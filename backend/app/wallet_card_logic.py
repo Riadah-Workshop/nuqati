@@ -103,7 +103,7 @@ def load_settings(env: Mapping[str, str]) -> Settings | None:
 # ---- what is written on the card -------------------------------------------------------------------------------------------
 
 WORDS = {
-    'driver': ('Driver', 'السائق'), 'score': ('Score, 7 days', 'الدرجة، 7 أيام'), 'vehicle': ('Vehicle', 'المركبة'),
+    'driver': ('Driver', 'السائق'), 'score': ('Score, 7 days', 'الدرجة، 7 أيام'), 'score_month': ('Score, this month', 'الدرجة، هذا الشهر'), 'vehicle': ('Vehicle', 'المركبة'),
     'model': ('Model', 'الطراز'), 'service': ('Next service', 'الصيانة القادمة'), 'awards': ('Awards', 'الجوائز'),
     'company': ('Company', 'الشركة'), 'reminders': ('Service reminders', 'تذكيرات الصيانة'), 'my_awards': ('My awards', 'جوائزي'),
     'updated': ('Updated', 'آخر تحديث'), 'about': ('About this card', 'عن هذه البطاقة'),
@@ -177,7 +177,7 @@ def workshop_locations(zones, welcome: str) -> list:
 
 
 def pass_json(settings: Settings, card: dict, language: str) -> dict:
-    """The card itself. `card`: driver_id, name, company, vehicle (plate, model, year or None), score, rag, reminders, awards (list of
+    """The card itself. `card`: driver_id, name, company, vehicle (plate, model, year or None), score, period, rag, reminders, awards (list of
     'YYYY-MM kind' lines), zones, updated (text)."""
     language = clean_language(language)
     vehicle = card.get('vehicle') or {}
@@ -187,7 +187,8 @@ def pass_json(settings: Settings, card: dict, language: str) -> dict:
     awards = [str(line)[:80] for line in (card.get('awards') or [])][:24]
     score = card.get('score')
     fields = {
-        'headerFields': [{'key': 'score', 'label': word('score', language), 'value': number_text(score) if score is not None else '—'}],
+        'headerFields': [{'key': 'score', 'label': word('score_month' if card.get('period') == 'monthly' else 'score', language),
+                          'value': number_text(score) if score is not None else '—'}],
         'primaryFields': [{'key': 'name', 'label': word('driver', language), 'value': str(card.get('name') or '')[:60]}],
         'secondaryFields': [{'key': 'plate', 'label': word('vehicle', language), 'value': plate or word('no_vehicle', language)},
                             {'key': 'next', 'label': word('service', language),

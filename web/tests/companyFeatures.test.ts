@@ -1,7 +1,7 @@
 // Company features of the driver app: the list, the words and what is sent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FEATURE_KEYS, allOn, featureHides, featureName, featuresBody, featuresHelp, featuresSummary, offKeys, readFeatures, sameFeatures, withFeature } from '../src/companyFeaturesUi.ts';
+import { SCORE_PERIODS, readScorePeriod, scorePeriodLabel, scorePeriodName, FEATURE_KEYS, allOn, featureHides, featureName, featuresBody, featuresHelp, featuresSummary, offKeys, readFeatures, sameFeatures, withFeature } from '../src/companyFeaturesUi.ts';
 
 test('nine features, each named and explained in both languages', () => {
   assert.deepEqual(FEATURE_KEYS, ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach']);
@@ -37,4 +37,16 @@ test('the summary says what is off', () => {
   const two = withFeature(withFeature(allOn(), 'messages', false), 'awards', false);
   assert.equal(featuresSummary(two, 'en'), '7 of 9 on · off: Messages, My awards');
   assert.match(featuresSummary(two, 'ar'), /7 من 9/);
+});
+
+test('the score period: the last 7 days until monthly is chosen, and sent only when given', () => {
+  assert.deepEqual(SCORE_PERIODS, ['weekly', 'monthly']);
+  for (const value of [undefined, null, '', 'yearly', 7]) assert.equal(readScorePeriod(value), 'weekly');
+  assert.equal(readScorePeriod('monthly'), 'monthly');
+  assert.equal(scorePeriodName('weekly', 'en'), 'Last 7 days');
+  assert.equal(scorePeriodName('monthly', 'en'), 'This month');
+  assert.notEqual(scorePeriodName('monthly', 'ar'), scorePeriodName('weekly', 'ar'));
+  assert.notEqual(scorePeriodLabel('ar'), scorePeriodLabel('en'));
+  assert.deepEqual(featuresBody(allOn(), 'monthly'), { features: allOn(), score_period: 'monthly' });
+  assert.ok(!('score_period' in featuresBody(allOn())));
 });

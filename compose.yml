@@ -57,6 +57,14 @@ services:
       # Notifications for the Android driver app (docs/OPERATIONS.md section 16). Nothing is sent while NUQATI_FCM_SERVICE_ACCOUNT is empty.
       NUQATI_FCM_SERVICE_ACCOUNT: ${NUQATI_FCM_SERVICE_ACCOUNT:-}
       NUQATI_FCM_PROJECT_ID: ${NUQATI_FCM_PROJECT_ID:-}
+      # The driver's Apple Wallet card (docs/OPERATIONS.md, "The driver's card in Apple Wallet"). No card is made while these are empty.
+      NUQATI_WALLET_PASS_TYPE_ID: ${NUQATI_WALLET_PASS_TYPE_ID:-}
+      NUQATI_WALLET_TEAM_ID: ${NUQATI_WALLET_TEAM_ID:-}
+      NUQATI_WALLET_CERT_P12_BASE64: ${NUQATI_WALLET_CERT_P12_BASE64:-}
+      NUQATI_WALLET_CERT_PASSWORD: ${NUQATI_WALLET_CERT_PASSWORD:-}
+      NUQATI_WALLET_WWDR_BASE64: ${NUQATI_WALLET_WWDR_BASE64:-}
+      NUQATI_WALLET_WELCOME_EN: ${NUQATI_WALLET_WELCOME_EN:-}
+      NUQATI_WALLET_WELCOME_AR: ${NUQATI_WALLET_WELCOME_AR:-}
     depends_on:
       db:
         condition: service_healthy

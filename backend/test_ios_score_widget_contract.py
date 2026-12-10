@@ -39,7 +39,7 @@ def test_the_app_and_the_widget_use_the_same_place_key_and_names():
     # the names: what Dart writes is what Swift decodes
     swift = set(re.findall(r"^    var (\w+): ", WIDGET[WIDGET.index("struct NuqatiScore: Codable {"):WIDGET.index("static let service")], re.M))
     dart = set(re.findall(r"^    '(\w+)': ", HELP[HELP.index("Map<String, dynamic> nuqatiScoreWidgetData("):HELP.index("// ---- Company features")], re.M))
-    assert swift == dart == {"score", "rag", "higherIsBetter", "trips", "distanceKm", "lastTrip", "language", "updatedAt"}
+    assert swift == dart == {"score", "period", "rag", "higherIsBetter", "trips", "distanceKm", "lastTrip", "language", "updatedAt"}
 
 
 def test_the_widget_has_no_network_and_nothing_personal():
@@ -114,8 +114,9 @@ def test_the_servers_summary_is_the_drivers_own_month_by_the_official_function()
     body = SCORING[SCORING.index("@app.get('/api/v1/mobile/score-summary')"):SCORING.index("@app.get('/api/v1/fleet/safety-score/policy')")]
     assert "d=own_driver(db,user)" in body and "Trip.driver_id==d.id,Trip.company_id==d.company_id" in body
     assert "Trip.started_at>=start" in body and "REAL_TRIP" in body, "the real trips of the window, not passenger trips"
-    assert "SCORE_SUMMARY_DAYS = 7" in SCORING and "start=now-timedelta(days=SCORE_SUMMARY_DAYS)" in body, "weekly, as the owner asked"
+    assert "SCORE_SUMMARY_DAYS = 7" in SCORING and "period=company_score_period(db,d.company_id)" in body, "weekly unless the company is set to monthly"
     for source in (WIDGET, (ROOT / "driver_app" / "android_score_widget" / "NuqatiScoreWidgetProvider.kt").read_text(encoding="utf-8")):
-        assert '"Last 7 days", "آخر 7 أيام", "پچھلے 7 دن"' in source and "This month" not in source
+        assert '"Last 7 days", "آخر 7 أيام", "پچھلے 7 دن"' in source and '"This month", "هذا الشهر", "اس مہینے"' in source
+    assert "start=month_start_utc(now) if period=='monthly' else now-timedelta(days=SCORE_SUMMARY_DAYS)" in body, "the company's choice"
     assert body.count("calculate_safety_score(") == 2, "the month, and the newest trip"
     assert "rank" not in body, "nothing about other drivers"

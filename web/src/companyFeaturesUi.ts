@@ -44,8 +44,17 @@ export function featuresSummary(features: Features, lang: Lang): string {
   return lang === 'en' ? `${total - off.length} of ${total} on · off: ${names}` : `${total - off.length} من ${total} مفعّلة · المعطّلة: ${names}`;
 }
 
-/** The body of PUT /api/v1/companies/{id}/app-features. */
-export const featuresBody = (features: Features) => ({ features: { ...features } });
+// The score the company's drivers see on the phone's home screen widgets and on the wallet card.
+export type ScorePeriod = 'weekly' | 'monthly';
+export const SCORE_PERIODS: ScorePeriod[] = ['weekly', 'monthly'];
+export const readScorePeriod = (value: unknown): ScorePeriod => (value === 'monthly' ? 'monthly' : 'weekly');
+export const scorePeriodName = (period: ScorePeriod, lang: Lang): string =>
+  period === 'monthly' ? (lang === 'en' ? 'This month' : 'هذا الشهر') : (lang === 'en' ? 'Last 7 days' : 'آخر 7 أيام');
+export const scorePeriodLabel = (lang: Lang): string => (lang === 'en' ? 'Score on the widgets and the wallet card' : 'الدرجة في الودجت وبطاقة المحفظة');
+
+/** The body of PUT /api/v1/companies/{id}/app-features. The period is sent only when it is given. */
+export const featuresBody = (features: Features, scorePeriod?: ScorePeriod) =>
+  (scorePeriod ? { features: { ...features }, score_period: scorePeriod } : { features: { ...features } });
 
 export function featuresHelp(lang: Lang): string {
   return lang === 'en'

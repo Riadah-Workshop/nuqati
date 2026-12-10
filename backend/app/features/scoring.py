@@ -15,6 +15,7 @@ from ..db import get_db
 from ..models import AppSetting, Driver, DriverLocation, DrivingEvent, Trip, User
 from ..passenger_trips import REAL_TRIP
 from ..speed_limits import speed_limit_of
+from .company_features import company_score_period
 from .fleet_settings import speed_limits_for_trips
 from .geofence_zones import _company_for_policy, _setting_json
 from .shared import own_driver
@@ -254,9 +255,15 @@ def mobile_recent_trip_scores(db:Session=Depends(get_db),user:User=Depends(curre
                        'reason':result.get('reason')})
     return {'trips':output}
 
-# The widgets show the driver's score for the last 7 days (the owner, 2026-12-10: "weekly not monthly"): the same window as the
-# dashboard's weekly risk list (phase4_risk, period=weekly).
+# The widgets and the wallet card show the driver's score for the last 7 days (the owner, 2026-12-10: "weekly not monthly"), the
+# same window as the dashboard's weekly risk list (phase4_risk, period=weekly); or, when the Super Admin chose "monthly" for the
+# company (company_features.company_score_period), since the first of the month in Riyadh.
 SCORE_SUMMARY_DAYS = 7
+
+def month_start_utc(now: datetime) -> datetime:
+    """The first moment of the current month in Riyadh (UTC+3), as a UTC time."""
+    local = now.astimezone(timezone.utc) + timedelta(hours=3)
+    return datetime(local.year, local.month, 1, tzinfo=timezone.utc) - timedelta(hours=3)
 
 def _rag(result):
     score=result['score']
@@ -264,11 +271,12 @@ def _rag(result):
 
 @app.get('/api/v1/mobile/score-summary')
 def mobile_score_summary(db:Session=Depends(get_db),user:User=Depends(current_user)):
-    """The driver's own safety score for the last 7 days, for the phone's home screen widgets: the SAME official scoring function
-    as the dashboard, over his completed trips that started in that time, with the newest trip's own score beside it.
-    Nothing about other drivers."""
+    """The driver's own safety score for the last 7 days (or this month, when his company is set to monthly), for the phone's home
+    screen widgets and the wallet card: the SAME official scoring function as the dashboard, over his completed trips that started
+    in that time, with the newest trip's own score beside it. Nothing about other drivers."""
     d=own_driver(db,user)
-    now=datetime.now(timezone.utc); start=now-timedelta(days=SCORE_SUMMARY_DAYS)
+    now=datetime.now(timezone.utc); period=company_score_period(db,d.company_id)
+    start=month_start_utc(now) if period=='monthly' else now-timedelta(days=SCORE_SUMMARY_DAYS)
     trips=list(db.scalars(select(Trip).where(Trip.driver_id==d.id,Trip.company_id==d.company_id,Trip.status=='completed',REAL_TRIP,Trip.started_at>=start).order_by(Trip.ended_at.desc(),Trip.id.desc())).all())
     policy=score_policy(db,d.company_id); flexible=flexible_rag_policy(db,d.company_id)
     speed_limit=speed_limits_for_trips(db,d.company_id,trips)
@@ -280,7 +288,7 @@ def mobile_score_summary(db:Session=Depends(get_db),user:User=Depends(current_us
         newest=trips[0]
         result=calculate_safety_score([e for e in events if e.trip_id==newest.id],max(0.0,newest.distance_km or 0.0),policy,speed_limit,db=db,trips=[newest],flexible_policy=flexible)
         last={'trip_id':newest.id,'ended_at':newest.ended_at.isoformat() if newest.ended_at else None,'score':result['score'],'rag':_rag(result)}
-    return {'period':'weekly','days':SCORE_SUMMARY_DAYS,'score':week['score'],'rag':_rag(week),
+    return {'period':period,'days':SCORE_SUMMARY_DAYS if period=='weekly' else None,'score':week['score'],'rag':_rag(week),
             'score_model':week.get('score_model','legacy_100'),'score_direction':week.get('score_direction','higher_is_better'),
             'trips':len(trips),'distance_km':round(distance,1),'last_trip':last}
 

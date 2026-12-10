@@ -25,7 +25,8 @@ def world(class_world):
     def clean():
         with SessionLocal() as db:
             db.execute(text("DELETE FROM app_settings WHERE key = ANY(:k)"),
-                       {'k': [rules.setting_key(class_world['company_a']), rules.setting_key(class_world['company_b'])]})
+                       {'k': [rules.setting_key(class_world['company_a']), rules.setting_key(class_world['company_b']),
+                              rules.score_period_key(class_world['company_a']), rules.score_period_key(class_world['company_b'])]})
             db.commit()
     clean()
     yield class_world
@@ -88,3 +89,29 @@ def test_what_is_refused(world):
         assert client.put(path(world), json={'features': ['messages']}, headers=root).status_code == 422
         assert client.put('/api/v1/companies/999999999/app-features', json={'features': {}}, headers=root).status_code == 404
         assert client.get(path(world), headers=root).json()['features'] == rules.all_on(), 'a refused request changes nothing'
+
+
+def test_the_score_period_is_per_company_and_the_drivers_summary_follows(world):
+    """Weekly (the last 7 days) until the Super Admin chooses monthly for the company."""
+    with TestClient(app) as client:
+        root = super_admin(client, world)
+        lv = driver_login(client, world, 'lv')
+        assert client.get(path(world), headers=root).json()['score_period'] == 'weekly'
+        week = client.get('/api/v1/mobile/score-summary', headers=lv).json()
+        assert (week['period'], week['days']) == ('weekly', 7)
+
+        saved = client.put(path(world), json={'score_period': 'monthly'}, headers=root)
+        assert saved.status_code == 200 and saved.json()['score_period'] == 'monthly', saved.text
+        assert saved.json()['features'] == rules.all_on(), 'the switches are not touched when only the period is sent'
+        month = client.get('/api/v1/mobile/score-summary', headers=lv).json()
+        assert (month['period'], month['days']) == ('monthly', None)
+
+        # the other company keeps the last 7 days; switches sent alone leave the period as it is
+        assert client.get(path(world, 'company_b'), headers=root).json()['score_period'] == 'weekly'
+        assert client.put(path(world), json={'features': {'messages': False}}, headers=root).json()['score_period'] == 'monthly'
+        # refused: an unknown period, and anyone but the Super Admin
+        assert client.put(path(world), json={'score_period': 'daily'}, headers=root).status_code == 422
+        assert client.put(path(world), json={'score_period': 'weekly'}, headers=staff(client, world['admin_a'])).status_code == 403
+        assert client.get(path(world), headers=staff(client, world['admin_a'])).json()['score_period'] == 'monthly'
+        back = client.put(path(world), json={'score_period': 'weekly'}, headers=root)
+        assert back.json()['score_period'] == 'weekly' and client.get('/api/v1/mobile/score-summary', headers=lv).json()['period'] == 'weekly'

@@ -100,6 +100,9 @@ def test_in_arabic_and_for_a_driver_with_nothing_yet(env):
     assert arabic['generic']['headerFields'][0]['label'] == 'الدرجة، 7 أيام' and arabic['locations'][0]['relevantText'] == 'مرحباً بك في حلول ورش الريادة'
     assert arabic['generic']['secondaryFields'][1]['value'] == 'الإطارات: متأخرة 300 كم'
     assert w.pass_json(settings, CARD, 'ur')['generic']['headerFields'][0]['label'] == 'Score, 7 days', 'any other language reads English'
+    # a company set to monthly
+    assert w.pass_json(settings, {**CARD, 'period': 'monthly'}, 'en')['generic']['headerFields'][0]['label'] == 'Score, this month'
+    assert w.pass_json(settings, {**CARD, 'period': 'monthly'}, 'ar')['generic']['headerFields'][0]['label'] == 'الدرجة، هذا الشهر'
     empty = w.pass_json(settings, {'driver_id': 9, 'name': 'New Driver', 'company': 'X', 'vehicle': None, 'score': None, 'reminders': [], 'awards': [], 'zones': []}, 'en')
     assert empty['generic']['headerFields'][0]['value'] == '—'
     assert [f['value'] for f in empty['generic']['secondaryFields']] == ['No vehicle linked', 'None yet']
@@ -149,3 +152,17 @@ def test_the_route_is_the_drivers_own_and_closed_until_set_up():
     me = (ROOT / "backend" / "app" / "features" / "driver_accounts.py").read_text(encoding="utf-8")
     assert "'wallet_card':_wallet_card_available()}" in me
     assert "from .features import wallet_card" in (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
+
+
+def test_the_deployment_hands_every_wallet_setting_to_the_api():
+    """compose.yml names each setting it passes to the API: one that is missing there never reaches the server."""
+    import re
+    compose = (ROOT / "compose.yml").read_text(encoding="utf-8")
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    source = (ROOT / "backend" / "app" / "wallet_card_logic.py").read_text(encoding="utf-8")
+    names = set(re.findall(r"NUQATI_WALLET_[A-Z0-9_]+", source)) - {"NUQATI_WALLET_WELCOME_"}
+    assert {"NUQATI_WALLET_PASS_TYPE_ID", "NUQATI_WALLET_CERT_P12_BASE64", "NUQATI_WALLET_WWDR_BASE64"} <= names
+    for name in sorted(names) + ["NUQATI_WALLET_WELCOME_EN", "NUQATI_WALLET_WELCOME_AR"]:
+        assert f"      {name}: ${{{name}:-}}" in compose, name
+        assert f"# {name}=" in example, name
+    assert "The driver's card in Apple Wallet" in (ROOT / "docs" / "OPERATIONS.md").read_text(encoding="utf-8")

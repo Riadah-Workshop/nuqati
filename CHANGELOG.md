@@ -5,6 +5,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: the wallet card's settings did not reach the API
+
+`compose.yml` names every setting it hands to the API, and the `NUQATI_WALLET_*` settings were not in it, so setting them in
+Coolify would have changed nothing. They are now passed through, listed in `.env.example`, and `docs/OPERATIONS.md` has the steps
+to make the Pass Type ID certificate. A test keeps the three in step.
+
+### Added: the score period on the widgets and the wallet card, per company
+
+Asked for (2026-12-10): change weekly / monthly from the dashboard, "per company".
+
+- **Dashboard, Companies (Super Admin):** the "Driver app features" panel of a company, and the list in "+ Add company", have
+  "Score on the widgets and the wallet card": **Last 7 days** (the start) or **This month**.
+- The iPhone and Android widgets and the wallet card follow: the number, the trips and distance beside it, and the words
+  ("Last 7 days" / "This month").
+- Server: `score_period` in `GET` / `PUT /api/v1/companies/{id}/app-features` (change: Super Admin, audited);
+  `GET /api/v1/mobile/score-summary` scores the chosen period. Kept in `app_settings`; no database change.
+- A phone shows the change the next time the app refreshes the widget (within ten minutes while open); the wallet card when the
+  driver presses its button again.
+- Tests: `backend/test_company_features_logic.py`, `backend/test_company_features_postgres.py` (live), `web/tests/companyFeatures.test.ts`.
+
 ### Added: the driver's card in Apple Wallet (server and iPhone app)
 
 Asked for (2026-12-10), with a picture of a wallet card: a card with the driver's name and vehicle, his score, the service

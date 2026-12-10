@@ -539,3 +539,28 @@ docker compose exec api python -m app.make_root owner@example.com
 Running it again with another Super Admin's email moves the root there (there is always exactly one). In the dashboard,
 Users & Access has a **Platform administrators** view that lists the root, the Super Admins and the workshop staff, who belong
 to no company; the root shows a **Root** badge.
+
+## 19. The driver's card in Apple Wallet
+
+The iPhone app offers "My card in Apple Wallet" (Settings) only when the API can sign cards. Apple requires a **Pass Type ID
+certificate**; until it is set, `GET /api/v1/mobile/wallet/card` answers 503 and the app shows no button.
+
+1. developer.apple.com > Certificates, Identifiers & Profiles > **Identifiers** > "+" > **Pass Type IDs**. Register an identifier
+   that starts with `pass.`, for example `pass.sa.alriadah.nuqati.driver`.
+2. Make a certificate signing request. On a Mac: Keychain Access > Certificate Assistant > "Request a Certificate From a
+   Certificate Authority" > "Saved to disk". On any computer with OpenSSL:
+   `openssl req -new -newkey rsa:2048 -nodes -keyout pass.key -out pass.csr -subj "/CN=Nuqati Pass"`.
+3. **Certificates** > "+" > under Services, **Pass Type ID Certificate** > choose the Pass Type ID > upload the request > download
+   `pass.cer`.
+4. Make the `.p12` (the certificate with its private key). On a Mac: open `pass.cer`, then in Keychain Access > My Certificates,
+   right-click the certificate > Export > `.p12` with a password. With OpenSSL:
+   `openssl x509 -inform DER -in pass.cer -out pass.pem` then `openssl pkcs12 -export -inkey pass.key -in pass.pem -out pass.p12`.
+5. Download Apple's "Worldwide Developer Relations - G4" intermediate certificate (.cer) from apple.com/certificateauthority.
+6. In Coolify, for the `api` service, set `NUQATI_WALLET_PASS_TYPE_ID`, `NUQATI_WALLET_TEAM_ID`, `NUQATI_WALLET_CERT_P12_BASE64`
+   (`base64 -w0 pass.p12` on Linux, `base64 -i pass.p12` on a Mac), `NUQATI_WALLET_CERT_PASSWORD` and `NUQATI_WALLET_WWDR_BASE64`
+   (the G4 file, base64 the same way). Redeploy the API.
+7. Add each workshop as a Geofence Location zone of type "workshop" (the card comes to the lock screen near the first ten).
+
+A wrong setup is written once in the API log as `WALLET_CARD_NOT_AVAILABLE` with what to correct, and the card is then simply not
+offered. The `.p12`, its password and `pass.key` are secrets: keep them out of the repository and out of chats. The certificate
+lasts one year; renew it under the same Pass Type ID before it ends, or cards stop being made.
