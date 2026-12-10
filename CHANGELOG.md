@@ -5,6 +5,21 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the score on the Android home screen (driver app widget)
+
+Asked for (2026-12-10): "build for Android as well", after the iPhone widget (the entry below).
+
+- **One widget that can be resized:** two cells by two it shows the score this month in a coloured ring with the level in words;
+  dragged wider it adds last trip, trips and distance this month, and when it was updated. A tap opens the app.
+- The same number, colours, words (English, Arabic, Urdu) and Western digits as the iPhone widget, from the same
+  `GET /api/v1/mobile/score-summary`. The app hands the numbers over when it opens, comes back and every ten minutes while open;
+  the widget has no network. Signed out: "Open Nuqati".
+- Android has no Lock Screen widgets for apps, so there is no gauge there.
+- **Build:** `ops/android/add_score_widget.py` puts the widget's code, layouts and manifest line into the generated project
+  (`build-android.yml`, `build-driver-release.yml`). No new permission.
+- **Not verified:** compiled in CI only; not seen on a phone. Needs a new app release.
+- Tests: `backend/test_android_score_widget_contract.py`.
+
 ### Added: the score on the iPhone Home Screen and Lock Screen (driver app widget)
 
 Asked for (2026-12-10), with a video of an app icon resized into a widget: show the driver his score as a number.

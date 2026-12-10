@@ -48,7 +48,7 @@ def test_the_widget_has_no_network_and_nothing_personal():
 
 def test_the_app_refreshes_the_widget_and_clears_it_at_sign_out():
     refresh = MAIN[MAIN.index(" Future<void> refreshScoreWidget() async {"):MAIN.index(" Future<void> clearScoreWidget() async {")]
-    assert "if(!Platform.isIOS||token.isEmpty||isPassenger)return;" in refresh
+    assert "if(!(Platform.isIOS||Platform.isAndroid)||token.isEmpty||isPassenger)return;" in refresh, "both phones have a widget"
     assert "call('/api/v1/mobile/score-summary')" in refresh and "invokeMethod('updateScoreWidget',<String,dynamic>{'json':jsonEncode(nuqatiScoreWidgetData(summary,language,DateTime.now()))})" in refresh
     assert MAIN.count("unawaited(refreshScoreWidget())") == 3, "when the app opens, every ten minutes, when it comes back"
     assert "refreshScoreWidget));if(mounted)setState(" in MAIN, "and when the language changes"

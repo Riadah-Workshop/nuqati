@@ -4256,11 +4256,12 @@ Future<void> checkTrackingRequirements() async {
  bool riderBusy=false; String riderMessage=''; bool riderMessageBad=false; NuqatiSosState sosState=NuqatiSosState.idle;
  List<NuqatiRiderLine> riderLines=const <NuqatiRiderLine>[]; int riderDays=0; bool riderLinesLoading=false; String riderLinesProblem='';
  Timer? riderTimer; Timer? kindTimer;
- // iPhone: the score on the Home Screen and Lock Screen widgets (driver_app/ios_score_widget). The app asks the server for the
+ // The score on the phone's home screen: the iPhone widgets (driver_app/ios_score_widget, also the Lock Screen) and the Android
+ // widget (driver_app/android_score_widget). The app asks the server for the
  // driver's own score this month and hands it to the widget; the widget itself has no network. Called when the app opens or comes
  // back, every ten minutes while it is open (so a finished trip shows soon after), and when the language changes.
  Future<void> refreshScoreWidget() async {
-  if(!Platform.isIOS||token.isEmpty||isPassenger)return;
+  if(!(Platform.isIOS||Platform.isAndroid)||token.isEmpty||isPassenger)return;
   try{
    final summary=await call('/api/v1/mobile/score-summary');
    await nuqatiNative.invokeMethod('updateScoreWidget',<String,dynamic>{'json':jsonEncode(nuqatiScoreWidgetData(summary,language,DateTime.now()))});
@@ -4270,7 +4271,7 @@ Future<void> checkTrackingRequirements() async {
   }
  }
  Future<void> clearScoreWidget() async {
-  if(!Platform.isIOS)return;
+  if(!(Platform.isIOS||Platform.isAndroid))return;
   try{await nuqatiNative.invokeMethod('updateScoreWidget',<String,dynamic>{});}catch(_){}
  }
  // Which parts of the app this driver's company uses: the Super Admin's switches on the dashboard, sent in /mobile/me as 'features'

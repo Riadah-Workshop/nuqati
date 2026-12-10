@@ -176,6 +176,8 @@ class MainActivity: FlutterFragmentActivity() {
             // Phone use while driving (December 2026): see phoneUseState below.
             "phoneUseState" -> result.success(phoneUseState())
             "openUsageAccess" -> { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); result.success(true) }
+            // The score for the home screen widget (driver_app/android_score_widget). No "json": signed out, the widget forgets it.
+            "updateScoreWidget" -> { NuqatiScoreWidgetProvider.save(applicationContext, call.argument<String>("json")); result.success(true) }
             "isPowerSaveMode" -> { val power=getSystemService(Context.POWER_SERVICE) as PowerManager; result.success(power.isPowerSaveMode) }
             "openPowerSaveSettings" -> { startActivity(Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS)); result.success(true) }
             "clearPolicy" -> { prefs.edit().remove("policy").commit(); result.success(true) }
