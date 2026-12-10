@@ -5,6 +5,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the driver's card in Apple Wallet (server and iPhone app)
+
+Asked for (2026-12-10), with a picture of a wallet card: a card with the driver's name and vehicle, his score, the service
+reminders and awards, in the app's dark blue and green, that welcomes him near the workshop.
+
+- **The card:** score for the last 7 days (top), the driver's name, the vehicle (plate, model, year), the most urgent service, the
+  number of awards, and a QR code that identifies the driver and plate. On the back: every service reminder, the awards, the
+  company and when it was updated. English or Arabic, by the app's language.
+- **Near a workshop:** the company's Geofence Location zones of type "workshop" (up to ten) are put on the card; within about
+  300 m the card comes to the lock screen with "Welcome to Al-Riadah workshop solution" (changeable on the server).
+- **In the app (iPhone):** Settings, "My card in Apple Wallet". Apple's own sheet adds it; pressing again later replaces the card
+  with fresh numbers. Nothing is added without the driver pressing Add.
+- **Server:** `GET /api/v1/mobile/wallet/card` makes and signs the card (`backend/app/wallet_card_logic.py`).
+- **Off until set up:** Apple requires a "Pass Type ID" certificate. Until `NUQATI_WALLET_PASS_TYPE_ID`,
+  `NUQATI_WALLET_TEAM_ID`, `NUQATI_WALLET_CERT_P12_BASE64` (and `NUQATI_WALLET_WWDR_BASE64`) are set on the API, the route answers 503
+  and the app shows no button.
+- **Not in it yet:** the card does not update by itself (the driver presses the button again); Android (Google Wallet).
+- **Not verified:** signed only with a made-up certificate in tests; Apple's Wallet has not opened one. Compiled in CI.
+- Tests: `backend/test_wallet_card_logic.py`, `backend/test_wallet_card_postgres.py` (live), `backend/test_driver_wallet_card_contract.py`.
+
 ### Changed: the score widgets show the last 7 days, not the month
 
 Asked for (2026-12-10): "I need the score for weekly not monthly".

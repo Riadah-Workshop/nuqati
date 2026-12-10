@@ -1,0 +1,276 @@
+"""The driver's Apple Wallet card (the owner, 2026-12-10): his name, the vehicle he drives, his score for the last 7 days, the
+service reminders and his awards, in the app's dark blue and green; near a workshop the card comes to the lock screen with a
+welcome line.
+
+Everything that can be decided without a database or a web framework is here, so it is tested directly
+(backend/test_wallet_card_logic.py): the settings, what is written on the card, the picture, and the signed file.
+
+A wallet card is a zip file (".pkpass") holding pass.json, the icon pictures, manifest.json (the SHA-1 of every file) and
+`signature`: a PKCS #7 signature of the manifest made with the company's "Pass Type ID" certificate from Apple, with Apple's
+WWDR intermediate certificate beside it. Without that certificate nothing can be made, and the app does not offer the card.
+
+Setting it up (environment of the API):
+    NUQATI_WALLET_PASS_TYPE_ID        the Pass Type ID made at developer.apple.com, for example pass.sa.alriadah.nuqati.driver
+    NUQATI_WALLET_TEAM_ID             the 10-character Team ID of the Apple Developer account
+    NUQATI_WALLET_CERT_P12_BASE64     the Pass Type ID certificate with its private key, exported as .p12, in base64
+    NUQATI_WALLET_CERT_PASSWORD       the password of that .p12 (may be empty)
+    NUQATI_WALLET_WWDR_BASE64         Apple's WWDR intermediate certificate (.cer) in base64; not needed when the .p12 holds it
+    NUQATI_WALLET_WELCOME_EN / _AR    optional: the line shown near a workshop
+"""
+import base64
+import binascii
+import hashlib
+import io
+import json
+import re
+import zipfile
+from dataclasses import dataclass
+from typing import Mapping
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.serialization import pkcs7, pkcs12
+
+ENV_NAMES = ('NUQATI_WALLET_PASS_TYPE_ID', 'NUQATI_WALLET_TEAM_ID', 'NUQATI_WALLET_CERT_P12_BASE64')
+MAX_LOCATIONS = 10          # Apple shows a card for at most ten places
+WELCOME_DISTANCE_M = 300    # how near the workshop the card comes to the lock screen
+NAVY = (15, 27, 45)         # the app's dark blue
+GREEN = (98, 223, 150)      # the app's green
+WELCOME = {'en': 'Welcome to Al-Riadah workshop solution', 'ar': 'مرحباً بك في حلول ورش الريادة'}
+MIME = 'application/vnd.apple.pkpass'
+
+
+class WalletConfigError(Exception):
+    """The wallet card is set up wrongly; the message says what to correct and never holds the certificate."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    pass_type_id: str
+    team_id: str
+    certificate: x509.Certificate
+    key: object
+    intermediates: tuple
+    welcome: dict
+
+
+def _decode(name: str, value: str) -> bytes:
+    try:
+        return base64.b64decode(re.sub(r'\s+', '', value), validate=True)
+    except (binascii.Error, ValueError):
+        raise WalletConfigError(f'{name} is not base64. Encode the file again (base64 -w0 file) and paste the whole line.') from None
+
+
+def load_settings(env: Mapping[str, str]) -> Settings | None:
+    """None when the wallet card is not set up at all (nothing is offered and nothing is wrong); WalletConfigError when it is set up
+    wrongly."""
+    given = {name: (env.get(name) or '').strip() for name in ENV_NAMES}
+    if not any(given.values()):
+        return None
+    missing = [name for name, value in given.items() if not value]
+    if missing:
+        raise WalletConfigError('The wallet card is half set up: ' + ', '.join(missing) + (' is' if len(missing) == 1 else ' are') + ' empty.')
+    pass_type = given['NUQATI_WALLET_PASS_TYPE_ID']
+    if not re.fullmatch(r'pass\.[A-Za-z0-9.\-]{3,100}', pass_type):
+        raise WalletConfigError('NUQATI_WALLET_PASS_TYPE_ID must be the Pass Type ID from developer.apple.com; it starts with "pass."')
+    team = given['NUQATI_WALLET_TEAM_ID'].upper()
+    if not re.fullmatch(r'[A-Z0-9]{10}', team):
+        raise WalletConfigError('NUQATI_WALLET_TEAM_ID must be the 10-character Team ID of the Apple Developer account.')
+    password = (env.get('NUQATI_WALLET_CERT_PASSWORD') or '').encode('utf-8') or None
+    try:
+        key, certificate, others = pkcs12.load_key_and_certificates(_decode('NUQATI_WALLET_CERT_P12_BASE64', given['NUQATI_WALLET_CERT_P12_BASE64']), password)
+    except WalletConfigError:
+        raise
+    except Exception:
+        raise WalletConfigError('NUQATI_WALLET_CERT_P12_BASE64 could not be opened: check that it is the .p12 exported with its private key, '
+                                'and that NUQATI_WALLET_CERT_PASSWORD is its password.') from None
+    if key is None or certificate is None:
+        raise WalletConfigError('The .p12 in NUQATI_WALLET_CERT_P12_BASE64 has no private key: export the certificate together with its key.')
+    intermediates = list(others or [])
+    wwdr = (env.get('NUQATI_WALLET_WWDR_BASE64') or '').strip()
+    if wwdr:
+        raw = _decode('NUQATI_WALLET_WWDR_BASE64', wwdr)
+        try:
+            intermediates.append(x509.load_pem_x509_certificate(raw) if raw.lstrip().startswith(b'-----BEGIN') else x509.load_der_x509_certificate(raw))
+        except Exception:
+            raise WalletConfigError("NUQATI_WALLET_WWDR_BASE64 is not a certificate: use Apple's WWDR intermediate certificate (.cer).") from None
+    if not intermediates:
+        raise WalletConfigError("Apple's WWDR intermediate certificate is missing: put it in NUQATI_WALLET_WWDR_BASE64.")
+    welcome = {lang: (env.get(f'NUQATI_WALLET_WELCOME_{lang.upper()}') or '').strip()[:120] or WELCOME[lang] for lang in WELCOME}
+    return Settings(pass_type, team, certificate, key, tuple(intermediates), welcome)
+
+
+# ---- what is written on the card -------------------------------------------------------------------------------------------
+
+WORDS = {
+    'driver': ('Driver', 'السائق'), 'score': ('Score, 7 days', 'الدرجة، 7 أيام'), 'vehicle': ('Vehicle', 'المركبة'),
+    'model': ('Model', 'الطراز'), 'service': ('Next service', 'الصيانة القادمة'), 'awards': ('Awards', 'الجوائز'),
+    'company': ('Company', 'الشركة'), 'reminders': ('Service reminders', 'تذكيرات الصيانة'), 'my_awards': ('My awards', 'جوائزي'),
+    'updated': ('Updated', 'آخر تحديث'), 'about': ('About this card', 'عن هذه البطاقة'),
+    'about_text': ('Your Nuqati driver card. Open the Nuqati app and press "Update my card" to refresh the numbers.',
+                   'بطاقة السائق في نقاطي. افتح تطبيق نقاطي واضغط «تحديث بطاقتي» لتحديث الأرقام.'),
+    'none': ('None yet', 'لا يوجد بعد'), 'no_vehicle': ('No vehicle linked', 'لا مركبة مرتبطة'), 'no_score': ('Not enough driving', 'قيادة غير كافية'),
+    'show': ('Show at the workshop', 'أظهرها في الورشة'), 'km_left': ('{n} km left', 'باقٍ {n} كم'), 'overdue_km': ('Overdue by {n} km', 'متأخرة {n} كم'),
+    'due_now': ('Due now', 'مستحقة الآن'), 'ok': ('OK', 'سليمة'),
+}
+SERVICES = {'engine_oil': ('Engine oil', 'زيت المحرك'), 'gear_oil': ('Gear oil', 'زيت القير'), 'spark_plugs': ('Spark plugs', 'شمعات الإشعال'),
+            'tyres': ('Tyres', 'الإطارات'), 'tires': ('Tyres', 'الإطارات')}
+URGENCY = {'overdue': 0, 'due': 1, 'due_soon': 2}
+
+
+def word(key: str, language: str) -> str:
+    return WORDS[key][1 if language == 'ar' else 0]
+
+
+def clean_language(language) -> str:
+    return 'ar' if language == 'ar' else 'en'
+
+
+def service_name(service_type, language: str) -> str:
+    known = SERVICES.get(str(service_type or ''))
+    if known:
+        return known[1 if language == 'ar' else 0]
+    return str(service_type or '').replace('_', ' ').strip().capitalize()[:40]
+
+
+def number_text(value) -> str:
+    """'92' for a whole number, '91.5' otherwise; Western digits, as in the app."""
+    rounded = round(float(value), 1)
+    return str(int(rounded)) if rounded == int(rounded) else f'{rounded:.1f}'
+
+
+def reminder_line(reminder: dict, language: str) -> str:
+    """'Engine oil: 1,200 km left' / 'Engine oil: Overdue by 300 km' / 'Engine oil: OK'."""
+    name = service_name(reminder.get('service_type'), language)
+    remaining = reminder.get('remaining_km')
+    if isinstance(remaining, (int, float)):
+        text = (word('overdue_km', language) if remaining < 0 else word('km_left', language)).format(n=f'{abs(round(remaining)):,}')
+    else:
+        text = word('due_now', language) if reminder.get('status') in ('overdue', 'due') else word('ok', language)
+    return f'{name}: {text}'
+
+
+def sort_reminders(reminders) -> list:
+    """Most urgent first: overdue, due, due soon, then by the distance left."""
+    def key(reminder):
+        remaining = reminder.get('remaining_km')
+        return (URGENCY.get(reminder.get('status'), 3), remaining if isinstance(remaining, (int, float)) else float('inf'))
+    return sorted((r for r in reminders or [] if isinstance(r, dict)), key=key)
+
+
+def workshop_locations(zones, welcome: str) -> list:
+    """The company's workshop zones (Geofence Location, type "workshop") as the places where the card comes to the lock screen.
+    At most ten; a zone without a centre is left out."""
+    places = []
+    for zone in zones or []:
+        if not isinstance(zone, dict) or zone.get('kind') != 'workshop':
+            continue
+        latitude, longitude = zone.get('latitude'), zone.get('longitude')
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (latitude, longitude)):
+            continue
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            continue
+        places.append({'latitude': round(float(latitude), 6), 'longitude': round(float(longitude), 6), 'relevantText': welcome})
+        if len(places) == MAX_LOCATIONS:
+            break
+    return places
+
+
+def pass_json(settings: Settings, card: dict, language: str) -> dict:
+    """The card itself. `card`: driver_id, name, company, vehicle (plate, model, year or None), score, rag, reminders, awards (list of
+    'YYYY-MM kind' lines), zones, updated (text)."""
+    language = clean_language(language)
+    vehicle = card.get('vehicle') or {}
+    plate = str(vehicle.get('plate') or '').strip()
+    model = ' '.join(str(part) for part in (vehicle.get('model'), vehicle.get('year')) if part).strip()
+    reminders = sort_reminders(card.get('reminders'))
+    awards = [str(line)[:80] for line in (card.get('awards') or [])][:24]
+    score = card.get('score')
+    fields = {
+        'headerFields': [{'key': 'score', 'label': word('score', language), 'value': number_text(score) if score is not None else '—'}],
+        'primaryFields': [{'key': 'name', 'label': word('driver', language), 'value': str(card.get('name') or '')[:60]}],
+        'secondaryFields': [{'key': 'plate', 'label': word('vehicle', language), 'value': plate or word('no_vehicle', language)},
+                            {'key': 'next', 'label': word('service', language),
+                             'value': reminder_line(reminders[0], language) if reminders else word('none', language)}],
+        'auxiliaryFields': [{'key': 'model', 'label': word('model', language), 'value': model or '—'},
+                            {'key': 'awards', 'label': word('awards', language), 'value': str(len(card.get('awards') or []))}],
+        'backFields': [
+            {'key': 'company', 'label': word('company', language), 'value': str(card.get('company') or '')[:80]},
+            {'key': 'reminders', 'label': word('reminders', language),
+             'value': '\n'.join(reminder_line(r, language) for r in reminders) or word('none', language)},
+            {'key': 'my_awards', 'label': word('my_awards', language), 'value': '\n'.join(awards) or word('none', language)},
+            {'key': 'updated', 'label': word('updated', language), 'value': str(card.get('updated') or '')},
+            {'key': 'about', 'label': word('about', language), 'value': word('about_text', language)},
+        ],
+    }
+    if score is None:
+        fields['headerFields'][0]['value'] = '—'
+    driver_id = int(card['driver_id'])
+    code = f'nuqati:driver:{driver_id}' + (f':plate:{plate}' if plate else '')
+    body = {
+        'formatVersion': 1,
+        'passTypeIdentifier': settings.pass_type_id,
+        'teamIdentifier': settings.team_id,
+        'serialNumber': f'nuqati-driver-{driver_id}',     # one card per driver: adding it again replaces the old one
+        'organizationName': 'Nuqati',
+        'description': 'Nuqati driver card',
+        'logoText': 'Nuqati',
+        'backgroundColor': 'rgb(%d, %d, %d)' % NAVY,
+        'foregroundColor': 'rgb(255, 255, 255)',
+        'labelColor': 'rgb(%d, %d, %d)' % GREEN,
+        'sharingProhibited': True,                          # a card with a name and a score is not for forwarding
+        'generic': fields,
+        'barcodes': [{'format': 'PKBarcodeFormatQR', 'message': code, 'messageEncoding': 'utf-8', 'altText': word('show', language)}],
+    }
+    places = workshop_locations(card.get('zones'), settings.welcome[language])
+    if places:
+        body['locations'] = places
+        body['maxDistance'] = WELCOME_DISTANCE_M
+    return body
+
+
+# ---- the pictures ----------------------------------------------------------------------------------------------------------
+
+def icon_png(size: int) -> bytes:
+    """The card's icon: a green ring on the app's dark blue. Drawn here, so the repository carries no picture to keep in step."""
+    from PIL import Image, ImageDraw
+    scale = 4
+    image = Image.new('RGB', (size * scale, size * scale), NAVY)
+    draw = ImageDraw.Draw(image)
+    edge, width = size * scale * 0.2, max(2, int(size * scale * 0.12))
+    draw.ellipse((edge, edge, size * scale - edge, size * scale - edge), outline=GREEN, width=width)
+    out = io.BytesIO()
+    image.resize((size, size), Image.LANCZOS).save(out, format='PNG')
+    return out.getvalue()
+
+
+def pictures() -> dict:
+    return {'icon.png': icon_png(29), 'icon@2x.png': icon_png(58), 'icon@3x.png': icon_png(87),
+            'logo.png': icon_png(50), 'logo@2x.png': icon_png(100)}
+
+
+# ---- the signed file -------------------------------------------------------------------------------------------------------
+
+def manifest(files: Mapping[str, bytes]) -> bytes:
+    return json.dumps({name: hashlib.sha1(data).hexdigest() for name, data in sorted(files.items())}, sort_keys=True).encode('utf-8')
+
+
+def sign(settings: Settings, manifest_bytes: bytes) -> bytes:
+    builder = pkcs7.PKCS7SignatureBuilder().set_data(manifest_bytes).add_signer(settings.certificate, settings.key, hashes.SHA256())
+    for certificate in settings.intermediates:
+        builder = builder.add_certificate(certificate)
+    return builder.sign(serialization.Encoding.DER, [pkcs7.PKCS7Options.DetachedSignature, pkcs7.PKCS7Options.Binary])
+
+
+def build(settings: Settings, card: dict, language: str) -> bytes:
+    """The .pkpass file for one driver."""
+    files = dict(pictures())
+    files['pass.json'] = json.dumps(pass_json(settings, card, language), ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    listing = manifest(files)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name, data in sorted(files.items()):
+            archive.writestr(name, data)
+        archive.writestr('manifest.json', listing)
+        archive.writestr('signature', sign(settings, listing))
+    return out.getvalue()

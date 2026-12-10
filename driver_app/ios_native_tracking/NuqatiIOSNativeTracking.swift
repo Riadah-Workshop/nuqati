@@ -14,6 +14,7 @@ import CallKit
 import CoreMotion
 import WidgetKit
 import Security
+import PassKit
 
 // iOS does not show a notification that arrives while its app is open, unless the app's notification-center delegate agrees (willPresent).
 // That is why a warning or a geofence alert posted while Nuqati was in front only appeared inside the app, never as a notification. The
@@ -442,6 +443,18 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         case "setAlertsEnabled": prefs.set(args["enabled"] as? Bool ?? true, forKey: "nuqati_alerts"); reply(true)
         case "setLanguage": prefs.set(args["language"] as? String ?? "en", forKey: "nuqati_language"); reply(true)
         case "isPowerSaveMode": reply(ProcessInfo.processInfo.isLowPowerModeEnabled)
+        case "addWalletCard":
+            // The driver's Apple Wallet card (the server signs it: backend/app/wallet_card_logic.py). Shows Apple's own "Add" sheet;
+            // a card that is already in Wallet is replaced by the new one. Nothing is added without the driver pressing Add.
+            guard PKAddPassesViewController.canAddPasses() else { reply("unavailable"); return }
+            guard let typed = args["data"] as? FlutterStandardTypedData, let card = try? PKPass(data: typed.data),
+                  let sheet = PKAddPassesViewController(pass: card) else { reply("invalid"); return }
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+            var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController ?? scene?.windows.first?.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            guard let host = top else { reply("unavailable"); return }
+            host.present(sheet, animated: true) { reply("shown") }
         case "updateScoreWidget":
             // The score for the Home Screen and Lock Screen widgets (driver_app/ios_score_widget). The app and the widget share one
             // keychain group, "<team>.<bundle id>.widget"; the widget only reads. No "json": signed out, so the widget forgets it.
