@@ -209,6 +209,9 @@ def settings_from_stored(config: dict, key_pem: bytes, env: Mapping[str, str]) -
 WORDS = {
     'driver': ('Driver', 'السائق'), 'score': ('Score, 7 days', 'الدرجة، 7 أيام'), 'score_month': ('Score, this month', 'الدرجة، هذا الشهر'), 'vehicle': ('Vehicle', 'المركبة'),
     'model': ('Model', 'الطراز'), 'service': ('Next service', 'الصيانة القادمة'), 'awards': ('Awards', 'الجوائز'),
+    # the owner, 2026-12-10: "the card to mention our workshop, that Nuqati is from Al-Riadah Workshop"
+    'from': ('From', 'من'), 'workshop': ('Al-Riadah Workshop', 'ورشة الريادة'),
+    'nuqati_from': ('Nuqati from Al-Riadah Workshop', 'نقاطي من ورشة الريادة'),
     'company': ('Company', 'الشركة'), 'reminders': ('Service reminders', 'تذكيرات الصيانة'), 'my_awards': ('My awards', 'جوائزي'),
     'updated': ('Updated', 'آخر تحديث'), 'about': ('About this card', 'عن هذه البطاقة'),
     'about_text': ('Your Nuqati driver card. Open the Nuqati app and press "Update my card" to refresh the numbers.',
@@ -297,9 +300,11 @@ def pass_json(settings: Settings, card: dict, language: str) -> dict:
         'secondaryFields': [{'key': 'plate', 'label': word('vehicle', language), 'value': plate or word('no_vehicle', language)},
                             {'key': 'next', 'label': word('service', language),
                              'value': reminder_line(reminders[0], language) if reminders else word('none', language)}],
-        'auxiliaryFields': [{'key': 'model', 'label': word('model', language), 'value': model or '—'},
+        'auxiliaryFields': [{'key': 'from', 'label': word('from', language), 'value': word('workshop', language)},
+                            {'key': 'model', 'label': word('model', language), 'value': model or '—'},
                             {'key': 'awards', 'label': word('awards', language), 'value': str(len(card.get('awards') or []))}],
         'backFields': [
+            {'key': 'nuqati_from', 'label': 'Nuqati', 'value': word('nuqati_from', language)},
             {'key': 'company', 'label': word('company', language), 'value': str(card.get('company') or '')[:80]},
             {'key': 'reminders', 'label': word('reminders', language),
              'value': '\n'.join(reminder_line(r, language) for r in reminders) or word('none', language)},
@@ -317,8 +322,8 @@ def pass_json(settings: Settings, card: dict, language: str) -> dict:
         'passTypeIdentifier': settings.pass_type_id,
         'teamIdentifier': settings.team_id,
         'serialNumber': f'nuqati-driver-{driver_id}',     # one card per driver: adding it again replaces the old one
-        'organizationName': 'Nuqati',
-        'description': 'Nuqati driver card',
+        'organizationName': 'Al-Riadah Workshop',           # the name over the welcome line on the lock screen
+        'description': 'Nuqati from Al-Riadah Workshop: driver card',
         'logoText': 'Nuqati',
         'backgroundColor': 'rgb(%d, %d, %d)' % NAVY,
         'foregroundColor': 'rgb(255, 255, 255)',

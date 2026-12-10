@@ -84,7 +84,12 @@ def test_what_is_written_on_the_card(env):
     assert front['headerFields'] == [{'key': 'score', 'label': 'Score, 7 days', 'value': '91.5'}]
     assert front['primaryFields'] == [{'key': 'name', 'label': 'Driver', 'value': 'أحمد الحربي'}]
     assert [f['value'] for f in front['secondaryFields']] == ['ABC 1234', 'Tyres: Overdue by 300 km'], 'the most urgent service is on the front'
-    assert [f['value'] for f in front['auxiliaryFields']] == ['Toyota Hilux 2024', '2']
+    assert [f['value'] for f in front['auxiliaryFields']] == ['Al-Riadah Workshop', 'Toyota Hilux 2024', '2']
+    # the card says whose it is: Nuqati from Al-Riadah Workshop (also the name over the welcome line on the lock screen)
+    assert (card['organizationName'], card['logoText']) == ('Al-Riadah Workshop', 'Nuqati')
+    assert card['description'] == 'Nuqati from Al-Riadah Workshop: driver card'
+    assert front['auxiliaryFields'][0] == {'key': 'from', 'label': 'From', 'value': 'Al-Riadah Workshop'}
+    assert front['backFields'][0] == {'key': 'nuqati_from', 'label': 'Nuqati', 'value': 'Nuqati from Al-Riadah Workshop'}
     back = {f['key']: f['value'] for f in front['backFields']}
     assert back['reminders'] == 'Tyres: Overdue by 300 km\nGear oil: 400 km left\nEngine oil: 1,200 km left'
     assert back['my_awards'] == '2026-11: rank 2\n2026-10: most improved' and back['company'] == 'Al-Riadah' and back['updated'] == '2026-12-10 11:30'
@@ -99,6 +104,8 @@ def test_in_arabic_and_for_a_driver_with_nothing_yet(env):
     arabic = w.pass_json(settings, CARD, 'ar')
     assert arabic['generic']['headerFields'][0]['label'] == 'الدرجة، 7 أيام' and arabic['locations'][0]['relevantText'] == 'مرحباً بك في حلول ورش الريادة'
     assert arabic['generic']['secondaryFields'][1]['value'] == 'الإطارات: متأخرة 300 كم'
+    assert arabic['generic']['auxiliaryFields'][0] == {'key': 'from', 'label': 'من', 'value': 'ورشة الريادة'}
+    assert arabic['generic']['backFields'][0]['value'] == 'نقاطي من ورشة الريادة'
     assert w.pass_json(settings, CARD, 'ur')['generic']['headerFields'][0]['label'] == 'Score, 7 days', 'any other language reads English'
     # a company set to monthly
     assert w.pass_json(settings, {**CARD, 'period': 'monthly'}, 'en')['generic']['headerFields'][0]['label'] == 'Score, this month'

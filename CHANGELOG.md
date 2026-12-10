@@ -5,6 +5,16 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the wallet card says "Nuqati from Al-Riadah Workshop"
+
+Asked for (2026-12-10): the card should mention the workshop, that Nuqati is from Al-Riadah Workshop.
+
+- Front: a "From: Al-Riadah Workshop" field beside the model and awards ("من: ورشة الريادة" in Arabic).
+- Back: the first line reads "Nuqati from Al-Riadah Workshop" ("نقاطي من ورشة الريادة").
+- The card's organization is "Al-Riadah Workshop", so the lock-screen welcome near a workshop appears under that name.
+- A driver gets the new wording when he presses "My card in Apple Wallet" again.
+- Tests: `backend/test_wallet_card_logic.py`.
+
 ### Added: set up the Apple Wallet card from the dashboard (no Mac needed)
 
 Asked for (2026-12-10): "I don't have Mac". The certificate steps needed a Mac or OpenSSL commands.
