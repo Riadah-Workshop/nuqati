@@ -53,6 +53,8 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<!-- the score shared with the app's own widget through the App Group -->
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>

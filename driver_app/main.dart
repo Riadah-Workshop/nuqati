@@ -2289,7 +2289,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
 
  String language='en';
  bool get english=>language=='en';
- Future<void> changeLanguage(String next) async {await _secureStore.write(key:nuqatiLanguageKey,value:next);try{await nuqatiNative.invokeMethod('setLanguage',{'language':next});}catch(_){ }if(mounted)setState((){language=next;refreshLocalTripFeedbackLanguage();});}
+ Future<void> changeLanguage(String next) async {await _secureStore.write(key:nuqatiLanguageKey,value:next);try{await nuqatiNative.invokeMethod('setLanguage',{'language':next});}catch(_){ }unawaited(Future<void>.delayed(const Duration(seconds:1),refreshScoreWidget));if(mounted)setState((){language=next;refreshLocalTripFeedbackLanguage();});}
  Future<void> restoreLanguage() async {final next=await nuqatiLanguage();try{await nuqatiNative.invokeMethod('setLanguage',{'language':next});}catch(_){ }if(mounted)setState((){language=next;refreshLocalTripFeedbackLanguage();});startPowerSaveWatch();if(!Platform.isIOS){await checkBatterySaverWarning();}}
  bool batterySaverDialogOpen=false;
  Future<void> checkBatterySaverWarning() async {
@@ -2894,7 +2894,7 @@ Future<void> checkTrackingRequirements() async {
   }
  }
  @override void didChangeAppLifecycleState(AppLifecycleState state){
-   if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());unawaited(sendWaitingCleaningPhotos());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
+   if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());unawaited(refreshScoreWidget());unawaited(sendWaitingCleaningPhotos());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
  @override void dispose(){WidgetsBinding.instance.removeObserver(this);passengerTimer?.cancel();riderTimer?.cancel();kindTimer?.cancel();cleaningTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  // Tap on the GPS sign (iPhone and Android): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
@@ -3762,6 +3762,7 @@ Future<void> checkTrackingRequirements() async {
  // Everything signing out removes from this phone: the sign-in, the owner binding, cached profile and policy. Trips recorded on
  // the phone are kept (they upload with the next sign-in, or with an upload pass).
  Future<void> clearLocalSession() async {
+  await clearScoreWidget();   // the Home Screen widget must not keep showing a signed-out driver's score
   timer?.cancel();timer=null;inboxTimer?.cancel();inboxTimer=null;livePositionRequestTimer?.cancel();livePositionRequestTimer=null;gpsWatchdog?.cancel();gpsWatchdog=null;positionSubscription?.cancel();positionSubscription=null;await cameraActivitySubscription?.cancel();cameraActivitySubscription=null;try{await nuqatiNative.invokeMethod('stop');}catch(_){ }riderTimer?.cancel();riderTimer=null;kindTimer?.cancel();kindTimer=null;cleaningTimer?.cancel();cleaningTimer=null;cleaningDone=false;cleaningPhotos=0;accountKind='driver';riderHome=const NuqatiRiderHome();riderLines=const <NuqatiRiderLine>[];sosState=NuqatiSosState.idle;riderMessage='';riderMessageBad=false;await _secureStore.delete(key:'nuqati_account_kind');await _secureStore.delete(key:'nuqati_privacy_disable_pending');await _secureStore.delete(key:'nuqati_driver_access_token');await _secureStore.delete(key:'nuqati_driver_refresh_token');await _secureStore.delete(key:'nuqati_remember_me');await _secureStore.delete(key:'nuqati_offline_profile');await _secureStore.delete(key:'nuqati_driver_company_id');await _secureStore.delete(key:'nuqati_driver_id');await _secureStore.delete(key:'nuqati_driver_vehicle_id');try{await nuqatiNative.invokeMethod('clearRecordingOwner');}catch(_){}await _secureStore.delete(key:'nuqati_driving_policy');try{await const MethodChannel('nuqati/native_tracking').invokeMethod('clearPolicy');}catch(_){ }await _secureStore.delete(key:'nuqati_vehicle_care_cache');setState((){token='';name='';plate='';company='';vehicleModel='';vehicleDoor='';vehicleYear='';logoData='';displayedOdometer=null;careReminders=[];inboxUnread=0;monthlyOdometerDue=false;report=null;status='Signed out';busy=false;});
  }
  // The server no longer accepts this phone's sign-in: an administrator signed the driver out from the dashboard, the sign-in
@@ -4255,6 +4256,23 @@ Future<void> checkTrackingRequirements() async {
  bool riderBusy=false; String riderMessage=''; bool riderMessageBad=false; NuqatiSosState sosState=NuqatiSosState.idle;
  List<NuqatiRiderLine> riderLines=const <NuqatiRiderLine>[]; int riderDays=0; bool riderLinesLoading=false; String riderLinesProblem='';
  Timer? riderTimer; Timer? kindTimer;
+ // iPhone: the score on the Home Screen and Lock Screen widgets (driver_app/ios_score_widget). The app asks the server for the
+ // driver's own score this month and hands it to the widget; the widget itself has no network. Called when the app opens or comes
+ // back, every ten minutes while it is open (so a finished trip shows soon after), and when the language changes.
+ Future<void> refreshScoreWidget() async {
+  if(!Platform.isIOS||token.isEmpty||isPassenger)return;
+  try{
+   final summary=await call('/api/v1/mobile/score-summary');
+   await nuqatiNative.invokeMethod('updateScoreWidget',<String,dynamic>{'json':jsonEncode(nuqatiScoreWidgetData(summary,language,DateTime.now()))});
+  }catch(e){
+   // no internet, or a server not yet updated: the widget keeps the last score it was given
+   if(!nuqatiIsNetworkFailure(e))await nuqatiLog('SCORE_WIDGET_REFRESH_FAILED',e);
+  }
+ }
+ Future<void> clearScoreWidget() async {
+  if(!Platform.isIOS)return;
+  try{await nuqatiNative.invokeMethod('updateScoreWidget',<String,dynamic>{});}catch(_){}
+ }
  // Which parts of the app this driver's company uses: the Super Admin's switches on the dashboard, sent in /mobile/me as 'features'
  // (the owner, 2026-12-09). Everything is on until the server says otherwise, and the last answer is kept for a start with no internet.
  Map<String,bool> appFeatures=nuqatiAppFeatures(null);
@@ -4276,7 +4294,7 @@ Future<void> checkTrackingRequirements() async {
   kindTimer??=Timer.periodic(const Duration(minutes:2),(_){unawaited(refreshAccountKindFromServer());});
   riderTimer?.cancel();riderTimer=null;
   cleaningTimer?.cancel();cleaningTimer=null;
-  if(next=='driver'){cleaningTimer=Timer.periodic(const Duration(minutes:10),(t){unawaited(refreshCleaning());if(t.tick%6==0)unawaited(refreshDocuments());});unawaited(refreshCleaning());unawaited(refreshDocuments());}
+  if(next=='driver'){cleaningTimer=Timer.periodic(const Duration(minutes:10),(t){unawaited(refreshCleaning());unawaited(refreshScoreWidget());if(t.tick%6==0)unawaited(refreshDocuments());});unawaited(refreshScoreWidget());unawaited(refreshCleaning());unawaited(refreshDocuments());}
   if(next=='passenger'){
    riderTimer=Timer.periodic(const Duration(seconds:30),(_){unawaited(refreshRiderHome());});
    unawaited(refreshRiderHome());unawaited(refreshRiderAttendance());

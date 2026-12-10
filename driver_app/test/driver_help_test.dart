@@ -339,6 +339,27 @@ void main() {
       expect(third.observe(call: false, text: true, now: at(10)), [nuqatiPhoneTextEvent]);
     });
 
+    test('score widget: what the app hands to the iPhone widget', () {
+      final now = DateTime.utc(2026, 12, 10, 6, 0);
+      final data = nuqatiScoreWidgetData({'month': '2026-12', 'score': 91.5, 'rag': 'green', 'score_direction': 'higher_is_better', 'trips': 18, 'distance_km': 640.4,
+        'last_trip': {'trip_id': 7, 'score': 96, 'rag': 'green'}}, 'ar', now);
+      expect(data, {'score': 91.5, 'rag': 'green', 'higherIsBetter': true, 'trips': 18, 'distanceKm': 640.4, 'lastTrip': 96.0, 'language': 'ar', 'updatedAt': now.millisecondsSinceEpoch / 1000});
+      // the names the Swift side decodes, and nothing that names a person, a vehicle or a place
+      expect(data.keys.toSet(), {'score', 'rag', 'higherIsBetter', 'trips', 'distanceKm', 'lastTrip', 'language', 'updatedAt'});
+      // a month with too little driving, no trips, an unknown colour and an unknown language
+      final empty = nuqatiScoreWidgetData({'score': null, 'rag': 'purple', 'trips': 0, 'distance_km': 0, 'last_trip': null}, 'fr', now);
+      expect(empty['score'], isNull);
+      expect(empty['rag'], isNull);
+      expect(empty['lastTrip'], isNull);
+      expect(empty['trips'], 0);
+      expect(empty['language'], 'en');
+      // the other scoring model: lower is better
+      expect(nuqatiScoreWidgetData({'score': 12, 'rag': 'amber', 'score_direction': 'lower_is_better'}, 'en', now)['higherIsBetter'], isFalse);
+      // a reply that is not a map never throws
+      expect(nuqatiScoreWidgetData(null, 'en', now)['score'], isNull);
+      expect(nuqatiScoreWidgetData('x', 'en', now)['trips'], isNull);
+    });
+
     test('company features: everything is on until the server says a real false', () {
       expect(nuqatiFeatureKeys.length, 9);
       for (final nothing in [null, 'x', 5, <String, dynamic>{}, <dynamic>[]]) {

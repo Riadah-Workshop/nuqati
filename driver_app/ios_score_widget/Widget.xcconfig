@@ -1,0 +1,4 @@
+// The widget takes its version and build number from the same file Flutter writes for the app (FLUTTER_BUILD_NAME and
+// FLUTTER_BUILD_NUMBER): Apple refuses an extension whose version differs from its app's. Nothing else is taken from Flutter: the
+// widget links no plugin and no pod.
+#include? "../Flutter/Generated.xcconfig"

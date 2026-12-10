@@ -51,6 +51,18 @@ runs:
         set -euo pipefail
         python3 "$GITHUB_WORKSPACE/ops/ios/prepare_ios_project.py" --app "$APP" --project-dir . ${BUNDLE_ID:+--bundle-id "$BUNDLE_ID"}
 
+    - name: Add the score widget (driver app; Home Screen and Lock Screen)
+      if: inputs.app == 'driver'
+      shell: bash
+      working-directory: ${{ inputs.app }}_app
+      run: |
+        set -euo pipefail
+        # A second target in the generated project: the WidgetKit extension in driver_app/ios_score_widget, with the App Group it
+        # shares with the app. After prepare_ios_project.py, which sets the bundle id the widget's id is made from.
+        ruby "$GITHUB_WORKSPACE/ops/ios/add_score_widget.rb" ios ios_score_widget
+        grep -q "NuqatiScoreWidget.appex" ios/Runner.xcodeproj/project.pbxproj
+        grep -q "com.apple.security.application-groups" ios/Runner/Runner.entitlements
+
     - name: Dependencies and the iOS app icon
       shell: bash
       working-directory: ${{ inputs.app }}_app
