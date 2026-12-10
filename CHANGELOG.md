@@ -5,6 +5,12 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: the wallet card's settings did not reach the API
+
+`compose.yml` names every setting it hands to the API, and the `NUQATI_WALLET_*` settings were not in it, so setting them in
+Coolify would have changed nothing. They are now passed through, listed in `.env.example`, and `docs/OPERATIONS.md` has the steps
+to make the Pass Type ID certificate. A test keeps the three in step.
+
 ### Added: the score period on the widgets and the wallet card, per company
 
 Asked for (2026-12-10): change weekly / monthly from the dashboard, "per company".
