@@ -32,7 +32,8 @@ OPEN = ('/api/v1/auth/', '/api/v1/account/', '/api/v1/public/', '/api/v1/health'
 
 # Reading is for everyone signed in (names for pickers, the company's own name and logo, the subscription state shown in the
 # shell); changing is never for a custom role.
-READ_ONLY = ('/api/v1/companies', '/api/v1/billing', '/api/v1/admin/branding', '/api/v1/whatsapp')
+READ_ONLY = ('/api/v1/companies', '/api/v1/billing', '/api/v1/admin/branding', '/api/v1/whatsapp',
+             '/api/v1/admin/wallet-card')   # the handlers themselves let only a Super Admin in
 
 # (prefix, pages, extra pages that may read, True when the list itself (the exact path, nothing under it) is read by everyone
 # signed in, because other pages need the names for their pickers)

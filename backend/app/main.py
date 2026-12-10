@@ -64,6 +64,7 @@ from .features import recognition_challenges  # noqa: F401  (challenges, live le
 from .features import app_errors  # noqa: F401  (errors the two apps report, and support's list of them)
 from .features import company_features  # noqa: F401  (which parts of the driver app each company uses)
 from .features import wallet_card  # noqa: F401  (the driver's Apple Wallet card)
+from .features import wallet_card_setup  # noqa: F401  (setting the card up from the dashboard)
 from .features import service_records  # noqa: F401  (battery and tyre invoices with warranty, vehicle service history)
 from .features import photos  # noqa: F401  (the photo of a driver and of a vehicle, added from the dashboard)
 from .features import billing  # noqa: F401  (subscriptions: the switch, the trial, the price per vehicle, invoices)

@@ -5,6 +5,22 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: set up the Apple Wallet card from the dashboard (no Mac needed)
+
+Asked for (2026-12-10): "I don't have Mac". The certificate steps needed a Mac or OpenSSL commands.
+
+- **Dashboard, Companies (Super Admin): "Apple Wallet card".** Three steps: "Create signing request" saves a small file; at Apple
+  that file becomes a Pass Type ID certificate; the `.cer` is uploaded in the same panel and the card switches on.
+- The private key is made on the server and never leaves it (kept sealed with the server's secret). Only the request is handed out.
+- Nothing is typed: the Pass Type ID and the team are read from Apple's certificate. A certificate made from another request, or
+  one that is not a Pass Type ID certificate, is refused with what to do.
+- Apple's intermediate certificate is fetched by the server from apple.com; if that fails the panel asks for the file.
+- The panel shows where the setup stands, warns from 30 days before the certificate ends, and can switch the card off.
+- Server: `GET` / `DELETE /api/v1/admin/wallet-card`, `POST .../request`, `PUT .../certificate` (Super Admin only, audited). A setup
+  in the server settings (`NUQATI_WALLET_*`) still works and wins.
+- **Not verified:** tried with a made-up certificate authority only; Apple's own certificate has not gone through it yet.
+- Tests: `backend/test_wallet_card_logic.py`, `backend/test_wallet_card_postgres.py` (live), `web/tests/walletCard.test.ts`.
+
 ### Fixed: the wallet card's settings did not reach the API
 
 `compose.yml` names every setting it hands to the API, and the `NUQATI_WALLET_*` settings were not in it, so setting them in

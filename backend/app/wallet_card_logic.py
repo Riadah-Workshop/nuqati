@@ -16,6 +16,10 @@ Setting it up (environment of the API):
     NUQATI_WALLET_CERT_PASSWORD       the password of that .p12 (may be empty)
     NUQATI_WALLET_WWDR_BASE64         Apple's WWDR intermediate certificate (.cer) in base64; not needed when the .p12 holds it
     NUQATI_WALLET_WELCOME_EN / _AR    optional: the line shown near a workshop
+
+Or, with no Mac and no commands (the owner, 2026-12-10: "I don't have Mac"), from the dashboard: the server makes the private key
+and the signing request, the Super Admin uploads the request to Apple and brings back Apple's certificate. The key never leaves
+the server: it is kept sealed with the server's own secret (seal / unseal below). The environment, when set, wins.
 """
 import base64
 import binascii
@@ -28,7 +32,11 @@ from dataclasses import dataclass
 from typing import Mapping
 
 from cryptography import x509
+from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.x509.oid import NameOID
 from cryptography.hazmat.primitives.serialization import pkcs7, pkcs12
 
 ENV_NAMES = ('NUQATI_WALLET_PASS_TYPE_ID', 'NUQATI_WALLET_TEAM_ID', 'NUQATI_WALLET_CERT_P12_BASE64')
@@ -98,6 +106,102 @@ def load_settings(env: Mapping[str, str]) -> Settings | None:
         raise WalletConfigError("Apple's WWDR intermediate certificate is missing: put it in NUQATI_WALLET_WWDR_BASE64.")
     welcome = {lang: (env.get(f'NUQATI_WALLET_WELCOME_{lang.upper()}') or '').strip()[:120] or WELCOME[lang] for lang in WELCOME}
     return Settings(pass_type, team, certificate, key, tuple(intermediates), welcome)
+
+
+# ---- set up from the dashboard ---------------------------------------------------------------------------------------------
+
+# Apple's intermediate certificates (public). A Pass Type ID certificate is issued by one of them; the server fetches the one that
+# fits, so the Super Admin does not have to find it.
+WWDR_URLS = tuple(f'https://www.apple.com/certificateauthority/AppleWWDRCAG{n}.cer' for n in (4, 3, 2, 5, 6))
+REQUEST_FILE = 'nuqati-pass.certSigningRequest'
+
+
+def new_request() -> tuple:
+    """A new private key and the signing request to upload to Apple: (key as PEM, request as PEM)."""
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    request = (x509.CertificateSigningRequestBuilder()
+               .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Nuqati Pass'), x509.NameAttribute(NameOID.COUNTRY_NAME, 'SA')]))
+               .sign(key, hashes.SHA256()))
+    return (key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()),
+            request.public_bytes(serialization.Encoding.PEM))
+
+
+def _sealer(secret: str) -> Fernet:
+    if len(secret or '') < 32:
+        raise WalletConfigError('The server secret is too short to keep the wallet key safely.')
+    derived = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b'nuqati wallet card key v1').derive(secret.encode('utf-8'))
+    return Fernet(base64.urlsafe_b64encode(derived))
+
+
+def seal(secret: str, data: bytes) -> str:
+    """The private key as it is kept in the database: readable only with the server's secret."""
+    return _sealer(secret).encrypt(data).decode('ascii')
+
+
+def unseal(secret: str, sealed: str) -> bytes:
+    try:
+        return _sealer(secret).decrypt((sealed or '').encode('ascii'))
+    except (InvalidToken, ValueError):
+        raise WalletConfigError('The stored wallet key cannot be opened (the server secret changed). Make a new signing request.') from None
+
+
+def read_certificate(raw: bytes) -> x509.Certificate:
+    """A certificate file as Apple gives it (.cer, DER) or as text (PEM)."""
+    try:
+        return x509.load_pem_x509_certificate(raw) if raw.lstrip().startswith(b'-----BEGIN') else x509.load_der_x509_certificate(raw)
+    except Exception:
+        raise WalletConfigError('That file is not a certificate. Upload the .cer file downloaded from Apple.') from None
+
+
+def _name_part(certificate: x509.Certificate, oid) -> str:
+    found = certificate.subject.get_attributes_for_oid(oid)
+    return str(found[0].value).strip() if found else ''
+
+
+def certificate_facts(certificate: x509.Certificate) -> dict:
+    """What a Pass Type ID certificate says about itself: Apple writes the Pass Type ID (UID) and the team (OU) into it."""
+    pass_type, team = _name_part(certificate, NameOID.USER_ID), _name_part(certificate, NameOID.ORGANIZATIONAL_UNIT_NAME).upper()
+    if not re.fullmatch(r'pass\.[A-Za-z0-9.\-]{3,100}', pass_type):
+        raise WalletConfigError('This is not a Pass Type ID certificate (it names no "pass." identifier). In Apple\'s page choose '
+                                '"Pass Type ID Certificate".')
+    if not re.fullmatch(r'[A-Z0-9]{10}', team):
+        raise WalletConfigError('The certificate does not name the Apple team. Download it again from Apple.')
+    expires = getattr(certificate, 'not_valid_after_utc', None) or certificate.not_valid_after
+    return {'pass_type_id': pass_type, 'team_id': team, 'expires_on': expires.date().isoformat()}
+
+
+def belongs_to(certificate: x509.Certificate, key_pem: bytes) -> bool:
+    """True when the certificate was made from this server's signing request."""
+    key = serialization.load_pem_private_key(key_pem, password=None)
+    def spki(public):
+        return public.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return spki(certificate.public_key()) == spki(key.public_key())
+
+
+def issued_by(certificate: x509.Certificate, issuer: x509.Certificate) -> bool:
+    try:
+        certificate.verify_directly_issued_by(issuer)
+        return True
+    except Exception:
+        return False
+
+
+def stored_config(certificate: x509.Certificate, intermediate: x509.Certificate) -> dict:
+    """What is kept beside the sealed key once Apple's certificate is accepted. Nothing here is secret."""
+    pem = serialization.Encoding.PEM
+    return {**certificate_facts(certificate), 'certificate_pem': certificate.public_bytes(pem).decode('ascii'),
+            'intermediate_pem': intermediate.public_bytes(pem).decode('ascii')}
+
+
+def settings_from_stored(config: dict, key_pem: bytes, env: Mapping[str, str]) -> Settings:
+    certificate = read_certificate(str(config.get('certificate_pem') or '').encode('ascii'))
+    intermediate = read_certificate(str(config.get('intermediate_pem') or '').encode('ascii'))
+    facts = certificate_facts(certificate)
+    if not belongs_to(certificate, key_pem):
+        raise WalletConfigError('The stored certificate does not fit the stored key. Upload the certificate made from the last signing request.')
+    welcome = {lang: (env.get(f'NUQATI_WALLET_WELCOME_{lang.upper()}') or '').strip()[:120] or WELCOME[lang] for lang in WELCOME}
+    return Settings(facts['pass_type_id'], facts['team_id'], certificate, serialization.load_pem_private_key(key_pem, password=None),
+                    (intermediate,), welcome)
 
 
 # ---- what is written on the card -------------------------------------------------------------------------------------------

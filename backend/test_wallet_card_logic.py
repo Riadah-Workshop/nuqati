@@ -150,7 +150,7 @@ def test_the_route_is_the_drivers_own_and_closed_until_set_up():
     assert "summary = mobile_score_summary(db=db, user=user)" in body, "the same number as the widgets"
     assert "log.error('WALLET_CARD_NOT_AVAILABLE %s', problem)" in route, "a wrong setup is said in the log, and the card is simply not offered"
     me = (ROOT / "backend" / "app" / "features" / "driver_accounts.py").read_text(encoding="utf-8")
-    assert "'wallet_card':_wallet_card_available()}" in me
+    assert "'wallet_card':_wallet_card_available(db)}" in me
     assert "from .features import wallet_card" in (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
 
 
@@ -166,3 +166,99 @@ def test_the_deployment_hands_every_wallet_setting_to_the_api():
         assert f"      {name}: ${{{name}:-}}" in compose, name
         assert f"# {name}=" in example, name
     assert "The driver's card in Apple Wallet" in (ROOT / "docs" / "OPERATIONS.md").read_text(encoding="utf-8")
+
+
+# ---- set up from the dashboard (no Mac, no commands) ------------------------------------------------------------------------
+
+def _apple_like(request_pem, pass_type='pass.sa.alriadah.nuqati.driver', team='ABCDE12345'):
+    """What Apple does with a signing request: a Pass Type ID certificate naming the identifier (UID) and the team (OU), issued by
+    an intermediate. Returns (certificate, intermediate)."""
+    request = x509.load_pem_x509_csr(request_pem)
+    authority_key = rsa.generate_private_key(65537, 2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Made-up WWDR G4')])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    authority = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(authority_key.public_key())
+                 .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
+                 .not_valid_after(now + datetime.timedelta(days=30)).add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+                 .sign(authority_key, hashes.SHA256()))
+    parts = [x509.NameAttribute(NameOID.COMMON_NAME, f'Pass Type ID: {pass_type}')]
+    if pass_type:
+        parts.insert(0, x509.NameAttribute(NameOID.USER_ID, pass_type))
+    if team:
+        parts.append(x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, team))
+    certificate = (x509.CertificateBuilder().subject_name(x509.Name(parts)).issuer_name(name).public_key(request.public_key())
+                   .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
+                   .not_valid_after(now + datetime.timedelta(days=365)).sign(authority_key, hashes.SHA256()))
+    return certificate, authority
+
+
+SECRET = 'a-made-up-server-secret-of-forty-characters'
+
+
+def test_the_server_makes_the_key_and_the_request_and_the_key_is_kept_sealed():
+    key_pem, request_pem = w.new_request()
+    assert request_pem.startswith(b'-----BEGIN CERTIFICATE REQUEST-----') and x509.load_pem_x509_csr(request_pem).is_signature_valid
+    assert key_pem.startswith(b'-----BEGIN ' + b'PRIVATE KEY-----')   # written in two parts: no key text may be in the repository
+    other_key, other_request = w.new_request()
+    assert other_key != key_pem, 'a new key every time'
+    sealed = w.seal(SECRET, key_pem)
+    assert 'PRIVATE KEY' not in sealed and w.unseal(SECRET, sealed) == key_pem
+    with pytest.raises(w.WalletConfigError, match='server secret changed'):
+        w.unseal('another-made-up-server-secret-of-forty-chars', sealed)
+    with pytest.raises(w.WalletConfigError, match='too short'):
+        w.seal('short', key_pem)
+    assert w.REQUEST_FILE.endswith('.certSigningRequest')
+
+
+def test_apples_certificate_says_the_pass_type_and_the_team_and_must_fit_the_key():
+    key_pem, request_pem = w.new_request()
+    certificate, authority = _apple_like(request_pem)
+    facts = w.certificate_facts(certificate)
+    assert (facts['pass_type_id'], facts['team_id']) == ('pass.sa.alriadah.nuqati.driver', 'ABCDE12345') and len(facts['expires_on']) == 10
+    assert w.belongs_to(certificate, key_pem) and w.issued_by(certificate, authority)
+    stranger_key, stranger_request = w.new_request()
+    assert not w.belongs_to(certificate, stranger_key), 'a certificate made from another request is refused'
+    assert not w.issued_by(certificate, _apple_like(request_pem)[1]), 'another intermediate did not issue it'
+    # read as Apple gives it (.cer, DER) and as text
+    der = certificate.public_bytes(serialization.Encoding.DER)
+    assert w.read_certificate(der) == certificate and w.read_certificate(certificate.public_bytes(serialization.Encoding.PEM)) == certificate
+    with pytest.raises(w.WalletConfigError, match='not a certificate'):
+        w.read_certificate(b'something else')
+    with pytest.raises(w.WalletConfigError, match='not a Pass Type ID certificate'):
+        w.certificate_facts(_apple_like(request_pem, pass_type='')[0])     # for example a push or distribution certificate
+    with pytest.raises(w.WalletConfigError, match='does not name the Apple team'):
+        w.certificate_facts(_apple_like(request_pem, team='')[0])
+
+
+def test_a_card_is_signed_with_the_setup_made_from_the_dashboard():
+    key_pem, request_pem = w.new_request()
+    certificate, authority = _apple_like(request_pem)
+    config = w.stored_config(certificate, authority)
+    assert set(config) == {'pass_type_id', 'team_id', 'expires_on', 'certificate_pem', 'intermediate_pem'} and 'PRIVATE' not in json.dumps(config)
+    settings = w.settings_from_stored(json.loads(json.dumps(config)), key_pem, {'NUQATI_WALLET_WELCOME_EN': 'Welcome back'})
+    assert (settings.pass_type_id, settings.team_id, settings.welcome['en']) == ('pass.sa.alriadah.nuqati.driver', 'ABCDE12345', 'Welcome back')
+    archive = zipfile.ZipFile(io.BytesIO(w.build(settings, CARD, 'en')))
+    assert json.loads(archive.read('pass.json'))['passTypeIdentifier'] == 'pass.sa.alriadah.nuqati.driver'
+    assert len(pkcs7.load_der_pkcs7_certificates(archive.read('signature'))) == 2
+    with pytest.raises(w.WalletConfigError, match='does not fit the stored key'):
+        w.settings_from_stored(config, w.new_request()[0], {})
+
+
+def test_the_setup_routes_are_for_the_super_admin_and_never_hand_out_the_key():
+    routes = (ROOT / "backend" / "app" / "features" / "wallet_card_setup.py").read_text(encoding="utf-8")
+    for handler in ("def wallet_card_status(", "def wallet_card_request(", "def wallet_card_certificate(", "def wallet_card_forget("):
+        body = routes[routes.index(handler):]
+        assert body.index("allow(user, 'super_admin')") < 400, handler
+    request = routes[routes.index("def wallet_card_request("):routes.index("def _fetch_intermediate(")]
+    assert "rules.seal(os.environ.get('NUQATI_AUTH_SECRET', ''), key_pem)" in request
+    assert "'request_pem': request_pem.decode('ascii')" in request and "key_pem.decode" not in routes, "only the request leaves the server"
+    put = routes[routes.index("def wallet_card_certificate("):routes.index("@app.delete(")]
+    assert put.index("rules.belongs_to(certificate, key_pem)") < put.index("_put(db, card.CONFIG_SETTING")
+    assert "rules.issued_by(certificate, intermediate)" in put and "raise HTTPException(424," in put
+    for action in ("'wallet_card.request_create'", "'wallet_card.certificate_save'", "'wallet_card.setup_delete'"):
+        assert action in routes
+    assert all(url.startswith('https://www.apple.com/certificateauthority/AppleWWDRCAG') for url in w.WWDR_URLS)
+    card = (ROOT / "backend" / "app" / "features" / "wallet_card.py").read_text(encoding="utf-8")
+    use = card[card.index("def wallet_settings("):card.index("def wallet_card_available(")]
+    assert use.index("from_env = _env_settings()") < use.index("stored_settings(db)"), "the environment, when set, wins"
+    assert "'/api/v1/admin/wallet-card')" in (ROOT / "backend" / "app" / "access_control.py").read_text(encoding="utf-8")
