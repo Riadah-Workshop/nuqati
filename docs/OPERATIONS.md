@@ -568,6 +568,15 @@ The steps below are the other way, through the server's settings, which wins whe
    (the G4 file, base64 the same way). Redeploy the API.
 7. Add each workshop as a Geofence Location zone of type "workshop" (the card comes to the lock screen near the first ten).
 
+**What the card shows, and its QR code.** On Workshop Requests > "Wallet card", the company's admin (or the Super Admin) chooses
+which parts are on his drivers' cards: the score, the vehicle, the service reminders, the awards and the QR code. The name and the
+company are always there. The QR code is a link to this server (`/api/v1/public/wallet/scan/<signed code>`; it needs
+`NUQATI_PUBLIC_ORIGIN`). When someone scans it, the visit is recorded (the same page lists the scans: time, plate, vehicle, odometer,
+last service) and WhatsApp opens on the scanner's phone with a message already written to the workshop's number (Workshop contacts >
+Manager, else Mechanic): the time, the plate, the company, the vehicle, the odometer and the last five services. The person presses
+Send; the server itself cannot send WhatsApp messages. With no number set, the scan is recorded and a short page is shown. The
+message never names the driver. A driver sees a change the next time he adds or updates his card.
+
 A wrong setup is written once in the API log as `WALLET_CARD_NOT_AVAILABLE` with what to correct, and the card is then simply not
 offered. The `.p12`, its password and `pass.key` are secrets: keep them out of the repository and out of chats. The certificate
 lasts one year; renew it under the same Pass Type ID before it ends, or cards stop being made.

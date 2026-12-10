@@ -65,7 +65,8 @@ def test_closed_until_the_certificate_is_set_up(world):
         assert refused.status_code == 503 and 'not set up' in refused.json()['detail']
 
 
-def test_the_driver_gets_his_own_signed_card(world):
+def test_the_driver_gets_his_own_signed_card(world, monkeypatch):
+    monkeypatch.delenv('NUQATI_PUBLIC_ORIGIN', raising=False)   # no public address: the QR is the plain code (the link: test_wallet_card_scan_postgres.py)
     feature._loaded, feature._settings = True, made_up_settings()
     with SessionLocal() as db:   # the company has one workshop and one depot among its geofence zones
         db.execute(text('DELETE FROM app_settings WHERE key = :k'), {'k': f"phase4_zones:{world['company_a']}"})
