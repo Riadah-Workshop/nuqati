@@ -113,6 +113,9 @@ def test_three_languages_and_western_digits():
 def test_the_servers_summary_is_the_drivers_own_month_by_the_official_function():
     body = SCORING[SCORING.index("@app.get('/api/v1/mobile/score-summary')"):SCORING.index("@app.get('/api/v1/fleet/safety-score/policy')")]
     assert "d=own_driver(db,user)" in body and "Trip.driver_id==d.id,Trip.company_id==d.company_id" in body
-    assert "Trip.started_at>=start" in body and "REAL_TRIP" in body, "this month's real trips, not passenger trips"
+    assert "Trip.started_at>=start" in body and "REAL_TRIP" in body, "the real trips of the window, not passenger trips"
+    assert "SCORE_SUMMARY_DAYS = 7" in SCORING and "start=now-timedelta(days=SCORE_SUMMARY_DAYS)" in body, "weekly, as the owner asked"
+    for source in (WIDGET, (ROOT / "driver_app" / "android_score_widget" / "NuqatiScoreWidgetProvider.kt").read_text(encoding="utf-8")):
+        assert '"Last 7 days", "آخر 7 أيام", "پچھلے 7 دن"' in source and "This month" not in source
     assert body.count("calculate_safety_score(") == 2, "the month, and the newest trip"
     assert "rank" not in body, "nothing about other drivers"

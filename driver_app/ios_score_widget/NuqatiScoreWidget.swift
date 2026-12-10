@@ -14,7 +14,7 @@ import SwiftUI
 import WidgetKit
 
 struct NuqatiScore: Codable {
-    var score: Double?          // this month's safety score; nil while the month has too little driving
+    var score: Double?          // the safety score of the last 7 days; nil while they hold too little driving
     var rag: String?            // "green", "amber", "red"
     var higherIsBetter: Bool?   // false under the Flexible RAG model (no ring fill from the number then)
     var trips: Int?
@@ -73,7 +73,7 @@ struct NuqatiWords {
     let language: String
     private func pick(_ en: String, _ ar: String, _ ur: String) -> String { language == "ar" ? ar : (language == "ur" ? ur : en) }
     var rightToLeft: Bool { language == "ar" || language == "ur" }
-    var month: String { pick("This month", "هذا الشهر", "اس مہینے") }
+    var period: String { pick("Last 7 days", "آخر 7 أيام", "پچھلے 7 دن") }
     var open: String { pick("Open Nuqati", "افتح نقاطي", "نقاطی کھولیں") }
     var noScore: String { pick("Drive more to get a score", "قُد أكثر لتحصل على درجة", "اسکور کے لیے مزید ڈرائیو کریں") }
     var trips: String { pick("Trips", "الرحلات", "سفر") }
@@ -141,7 +141,7 @@ struct NuqatiSmallView: View {
         let words = NuqatiWords(language: value?.language ?? "en")
         if let value = value {
             VStack(spacing: 6) {
-                HStack { Text("Nuqati").font(.caption2).bold(); Spacer(); Text(words.month).font(.caption2).foregroundStyle(.secondary) }
+                HStack { Text("Nuqati").font(.caption2).bold(); Spacer(); Text(words.period).font(.caption2).foregroundStyle(.secondary) }
                 NuqatiRing(value: value)
                 Text(value.score == nil ? words.noScore : words.level(value.rag))
                     .font(.caption2).foregroundStyle(value.score == nil ? Color.secondary : nuqatiColor(value.rag))
@@ -172,7 +172,7 @@ struct NuqatiMediumView: View {
             HStack(spacing: 14) {
                 NuqatiRing(value: value, line: 10).frame(maxWidth: 108)
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack { Text("Nuqati").font(.caption).bold(); Spacer(); Text(words.month).font(.caption).foregroundStyle(.secondary) }
+                    HStack { Text("Nuqati").font(.caption).bold(); Spacer(); Text(words.period).font(.caption).foregroundStyle(.secondary) }
                     NuqatiFact(label: words.lastTrip, text: nuqatiNumber(value.lastTrip))
                     NuqatiFact(label: words.trips, text: value.trips.map(String.init) ?? "—")
                     NuqatiFact(label: words.distance, text: value.distanceKm.map { "\(Int($0.rounded())) \(words.km)" } ?? "—")
@@ -232,7 +232,7 @@ struct NuqatiScoreWidget: Widget {
             NuqatiScoreView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName("Nuqati score")
-        .description("Your safety score this month.")
+        .description("Your safety score over the last 7 days.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular])
     }
 }

@@ -4258,7 +4258,7 @@ Future<void> checkTrackingRequirements() async {
  Timer? riderTimer; Timer? kindTimer;
  // The score on the phone's home screen: the iPhone widgets (driver_app/ios_score_widget, also the Lock Screen) and the Android
  // widget (driver_app/android_score_widget). The app asks the server for the
- // driver's own score this month and hands it to the widget; the widget itself has no network. Called when the app opens or comes
+ // driver's own score for the last 7 days and hands it to the widget; the widget itself has no network. Called when the app opens or comes
  // back, every ten minutes while it is open (so a finished trip shows soon after), and when the language changes.
  Future<void> refreshScoreWidget() async {
   if(!(Platform.isIOS||Platform.isAndroid)||token.isEmpty||isPassenger)return;

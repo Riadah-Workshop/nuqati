@@ -341,7 +341,7 @@ void main() {
 
     test('score widget: what the app hands to the iPhone widget', () {
       final now = DateTime.utc(2026, 12, 10, 6, 0);
-      final data = nuqatiScoreWidgetData({'month': '2026-12', 'score': 91.5, 'rag': 'green', 'score_direction': 'higher_is_better', 'trips': 18, 'distance_km': 640.4,
+      final data = nuqatiScoreWidgetData({'period': 'weekly', 'days': 7, 'score': 91.5, 'rag': 'green', 'score_direction': 'higher_is_better', 'trips': 18, 'distance_km': 640.4,
         'last_trip': {'trip_id': 7, 'score': 96, 'rag': 'green'}}, 'ar', now);
       expect(data, {'score': 91.5, 'rag': 'green', 'higherIsBetter': true, 'trips': 18, 'distanceKm': 640.4, 'lastTrip': 96.0, 'language': 'ar', 'updatedAt': now.millisecondsSinceEpoch / 1000});
       // the names the Swift side decodes, and nothing that names a person, a vehicle or a place
