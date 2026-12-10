@@ -5,6 +5,15 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the score widgets show the last 7 days, not the month
+
+Asked for (2026-12-10): "I need the score for weekly not monthly".
+
+- `GET /api/v1/mobile/score-summary` now scores the driver's trips of the **last 7 days**, the same window as the dashboard's
+  weekly risk list. Trips and distance on the wide widget are for the same 7 days.
+- The iPhone and Android widgets read "Last 7 days" (Arabic and Urdu too).
+- Tests: `backend/test_mobile_score_summary_postgres.py`, the two widget contracts.
+
 ### Fixed: the iPhone release failed to sign the score widget (App Group)
 
 The first TestFlight run with the widget stopped at "Archive and sign": the widget's provisioning profile "doesn't match the

@@ -85,7 +85,7 @@ def test_no_network_nothing_personal_and_a_tap_opens_the_app():
 
 def test_the_same_words_colours_meaning_and_digits_as_the_iphone_widget():
     for words in ('"Excellent", "ممتاز", "بہترین"', '"Good, can improve", "جيد، يمكن التحسين", "اچھا، بہتر ہو سکتا ہے"', '"Needs attention", "يحتاج إلى انتباه", "توجہ درکار ہے"',
-                  '"Open Nuqati", "افتح نقاطي", "نقاطی کھولیں"', '"This month", "هذا الشهر", "اس مہینے"', '"Last trip", "آخر رحلة", "آخری سفر"'):
+                  '"Open Nuqati", "افتح نقاطي", "نقاطی کھولیں"', '"Last 7 days", "آخر 7 أيام", "پچھلے 7 دن"', '"Last trip", "آخر رحلة", "آخری سفر"'):
         assert words in PROVIDER and words in IOS, words
     assert "if (!higherIsBetter) return 1f" in PROVIDER and "if value.higherIsBetter == false { return 1 }" in IOS
     assert 'String.format(Locale.US, "%.1f", rounded)' in PROVIDER and 'SimpleDateFormat("HH:mm", Locale.US)' in PROVIDER

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Wide: the ring, and beside it the level, last trip, trips and distance this month, and when it was updated. -->
+<!-- Wide: the ring, and beside it the level, last trip, trips and distance of the last 7 days, and when it was updated. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/nuqati_widget_root"
     android:layout_width="match_parent"

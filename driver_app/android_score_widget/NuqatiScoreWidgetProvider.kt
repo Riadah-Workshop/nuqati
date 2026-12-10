@@ -118,7 +118,7 @@ class NuqatiScoreWidgetProvider : AppWidgetProvider() {
       val rag = data?.optString("rag", "")?.takeIf { it == "green" || it == "amber" || it == "red" }
       val higher = data?.optBoolean("higherIsBetter", true) ?: true
       views.setImageViewBitmap(R.id.nuqati_widget_ring, ring(context, score, rag, higher))
-      views.setTextViewText(R.id.nuqati_widget_title, "Nuqati · " + pick(language, "This month", "هذا الشهر", "اس مہینے"))
+      views.setTextViewText(R.id.nuqati_widget_title, "Nuqati · " + pick(language, "Last 7 days", "آخر 7 أيام", "پچھلے 7 دن"))
       val line = when {
         data == null -> pick(language, "Open Nuqati", "افتح نقاطي", "نقاطی کھولیں")
         score == null -> pick(language, "Drive more to get a score", "قُد أكثر لتحصل على درجة", "اسکور کے لیے مزید ڈرائیو کریں")
