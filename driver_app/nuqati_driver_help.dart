@@ -350,6 +350,26 @@ class NuqatiPhoneUseWatch {
 }
 
 /// What the driver is told, as a notification title and a sentence.
+// ---- iPhone score widget (December 2026) -------------------------------------------------------------------------------------
+// What the app hands to the Home Screen / Lock Screen widget (driver_app/ios_score_widget/NuqatiScoreWidget.swift reads these same
+// names) from GET /api/v1/mobile/score-summary. Numbers only: nothing that names the driver, the vehicle or a place.
+Map<String, dynamic> nuqatiScoreWidgetData(dynamic summary, String language, DateTime now) {
+  final map = summary is Map ? summary : const <String, dynamic>{};
+  double? number(dynamic value) => value is num && value.isFinite ? value.toDouble() : null;
+  final last = map['last_trip'];
+  final rag = map['rag'];
+  return <String, dynamic>{
+    'score': number(map['score']),
+    'rag': rag == 'green' || rag == 'amber' || rag == 'red' ? rag : null,
+    'higherIsBetter': map['score_direction'] != 'lower_is_better',
+    'trips': map['trips'] is num ? (map['trips'] as num).toInt() : null,
+    'distanceKm': number(map['distance_km']),
+    'lastTrip': last is Map ? number(last['score']) : null,
+    'language': language == 'ar' || language == 'ur' ? language : 'en',
+    'updatedAt': now.millisecondsSinceEpoch / 1000,
+  };
+}
+
 // ---- Company features (December 2026) ---------------------------------------------------------------------------------------
 // The Super Admin chooses on the dashboard which parts of the app a company's drivers have. The server sends the switches in
 // /mobile/me ('features'); the names are the server's (backend/app/company_features_logic.py). Everything is on until the server

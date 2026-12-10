@@ -5,6 +5,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the score on the iPhone Home Screen and Lock Screen (driver app widget)
+
+Asked for (2026-12-10), with a video of an app icon resized into a widget: show the driver his score as a number.
+
+- **Three widgets:** small (the score in a coloured ring, "This month", the level in words), wide (the ring with last trip, trips and
+  distance this month, and when it was updated) and a round Lock Screen gauge beside the clock.
+- **The number** is the driver's own safety score for the current month (Riyadh), worked out by the same function as the dashboard:
+  new `GET /api/v1/mobile/score-summary`. Green, amber and red as in the app; Western digits; English, Arabic and Urdu.
+- **How it gets there:** the app asks the server when it opens, when it comes back and every ten minutes while open, and hands the
+  numbers to the widget through an App Group. The widget itself has no network and holds nothing that names the driver, the
+  vehicle or a place. Signed out: "Open Nuqati".
+- **Build:** the widget is a second target, added to the generated Xcode project by `ops/ios/add_score_widget.rb` (bundle id
+  `<app id>.ScoreWidget`, App Group `group.<app id>`, iOS 17 or later). The app's privacy manifest declares the shared storage.
+- **Not in it:** the rank among drivers (the sketch showed one; it needs every driver's score worked out on each refresh).
+- **Not verified:** compiled and started on the simulator in CI only. The first TestFlight release must register the widget's
+  identifier and the App Group with Apple; if signing refuses, enable "App Groups" for the app in the Apple Developer account.
+- Android has no widget yet.
+- Tests: `backend/test_ios_score_widget_contract.py`, `backend/test_mobile_score_summary_postgres.py` (live),
+  `driver_app/test/driver_help_test.dart`.
+
 ### Added: the driver app follows its company's features
 
 The app side of "company features of the driver app" (the entry below).

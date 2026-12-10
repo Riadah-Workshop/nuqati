@@ -12,6 +12,7 @@ import UserNotifications
 import SQLite3
 import CallKit
 import CoreMotion
+import WidgetKit
 
 // iOS does not show a notification that arrives while its app is open, unless the app's notification-center delegate agrees (willPresent).
 // That is why a warning or a geofence alert posted while Nuqati was in front only appeared inside the app, never as a notification. The
@@ -440,6 +441,14 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         case "setAlertsEnabled": prefs.set(args["enabled"] as? Bool ?? true, forKey: "nuqati_alerts"); reply(true)
         case "setLanguage": prefs.set(args["language"] as? String ?? "en", forKey: "nuqati_language"); reply(true)
         case "isPowerSaveMode": reply(ProcessInfo.processInfo.isLowPowerModeEnabled)
+        case "updateScoreWidget":
+            // The score for the Home Screen and Lock Screen widgets (driver_app/ios_score_widget). The app and the widget share the
+            // App Group "group.<bundle id>"; the widget only reads. No "json": signed out, so the widget forgets the score.
+            let shared = UserDefaults(suiteName: "group." + (Bundle.main.bundleIdentifier ?? ""))
+            if let text = args["json"] as? String, !text.isEmpty { shared?.set(text, forKey: "nuqati_score_widget") }
+            else { shared?.removeObject(forKey: "nuqati_score_widget") }
+            WidgetCenter.shared.reloadAllTimelines()
+            reply(shared != nil)
         case "phoneUseState":
             // Asked by the app about every two seconds while a trip is above the company's speed. Keeps the motion sensors on for
             // twenty more seconds, so they stop by themselves when the app stops asking.
