@@ -269,3 +269,76 @@ def test_the_setup_routes_are_for_the_super_admin_and_never_hand_out_the_key():
     use = card[card.index("def wallet_settings("):card.index("def wallet_card_available(")]
     assert use.index("from_env = _env_settings()") < use.index("stored_settings(db)"), "the environment, when set, wins"
     assert "'/api/v1/admin/wallet-card')" in (ROOT / "backend" / "app" / "access_control.py").read_text(encoding="utf-8")
+
+
+# ---- what the company shows on the card, and the QR code that is scanned ----------------------------------------------------
+
+SECRET = 'a-made-up-secret-of-more-than-32-characters'
+
+
+def test_a_company_chooses_what_the_card_shows_and_only_a_real_false_hides():
+    assert w.clean_fields(None) == {key: True for key in w.CARD_FIELD_KEYS} == w.fields_from_stored('') == w.fields_from_stored('not json')
+    assert w.clean_fields({'awards': False, 'qr': 0, 'score': 'no'}) == {'score': True, 'vehicle': True, 'service': True, 'awards': False, 'qr': True}
+    assert w.fields_from_stored(json.dumps({'vehicle': False}))['vehicle'] is False
+    assert w.fields_problem({'awards': False}) == '' and w.fields_problem({}) == ''
+    assert 'Unknown part' in w.fields_problem({'name': False}) and 'true' in w.fields_problem({'qr': 'no'})
+    assert w.fields_problem([]) != ''
+    assert [item['key'] for item in w.fields_catalogue()] == list(w.CARD_FIELD_KEYS) == ['score', 'vehicle', 'service', 'awards', 'qr']
+    assert w.fields_key(12) == 'wallet_card_fields:12'
+
+
+def test_a_hidden_part_is_not_on_the_card_at_all(env):
+    settings = w.load_settings(env)
+    full = json.dumps(w.pass_json(settings, CARD, 'en'), ensure_ascii=False)
+    assert 'ABC 1234' in full and '91.5' in full and 'rank 2' in full and 'Engine oil' in full
+    everything_off = w.pass_json(settings, {**CARD, 'show': {key: False for key in w.CARD_FIELD_KEYS}}, 'en')
+    text = json.dumps(everything_off, ensure_ascii=False)
+    for hidden in ('ABC 1234', 'Hilux', '91.5', 'rank 2', 'Engine oil', 'Tyres'):
+        assert hidden not in text, hidden
+    assert 'barcodes' not in everything_off and 'barcode' not in everything_off
+    assert everything_off['generic']['primaryFields'][0]['value'] == CARD['name'] and 'Al-Riadah' in text   # the name and the company stay
+    only_awards_off = json.dumps(w.pass_json(settings, {**CARD, 'show': {'awards': False}}, 'en'), ensure_ascii=False)
+    assert 'rank 2' not in only_awards_off and 'ABC 1234' in only_awards_off and '91.5' in only_awards_off
+
+
+def test_the_qr_is_a_link_only_this_server_can_make(env):
+    token = w.scan_token(SECRET, 7)
+    assert token.startswith('7-') and len(token) == 22 and w.read_scan_token(SECRET, token) == 7
+    for wrong in ('8-' + token[2:], token[:-1] + ('A' if token[-1] != 'A' else 'B'), '7', '', None, 'x-' + token[2:], token + 'A'):
+        assert w.read_scan_token(SECRET, wrong) is None, wrong
+    assert w.read_scan_token('another-made-up-secret-of-more-than-32-chars', token) is None and w.read_scan_token('short', token) is None
+    assert w.scan_url('https://nuqati.example/', SECRET, 7) == 'https://nuqati.example/api/v1/public/wallet/scan/' + token
+    assert w.scan_url('http://nuqati.example', SECRET, 7) is None and w.scan_url('', SECRET, 7) is None and w.scan_url('https://x.example', 'short', 7) is None
+    settings = w.load_settings(env)
+    linked = w.pass_json(settings, {**CARD, 'scan_url': 'https://nuqati.example/api/v1/public/wallet/scan/' + token}, 'en')
+    assert linked['barcodes'][0]['message'].endswith(token) and linked['barcodes'][0]['format'] == 'PKBarcodeFormatQR'
+    assert w.pass_json(settings, CARD, 'en')['barcodes'][0]['message'].startswith('nuqati:driver:7')    # no public address: the plain code
+
+
+def test_the_workshop_number_as_whatsapp_wants_it():
+    assert w.whatsapp_number('0551234567') == w.whatsapp_number('+966 55 123 4567') == w.whatsapp_number('00966551234567') == '966551234567'
+    assert w.whatsapp_number('551234567') == '966551234567' and w.whatsapp_number('+971 50 123 4567') == '971501234567'
+    assert w.whatsapp_number('') == w.whatsapp_number(None) == w.whatsapp_number('12345') == w.whatsapp_number('call me') == ''
+
+
+def test_the_message_says_the_time_the_vehicle_the_odometer_and_the_last_services_and_never_the_driver():
+    facts = {'when': '2026-12-10 14:05 (Riyadh)', 'plate': 'ABC 1234', 'company': 'Al-Riadah', 'model': 'Toyota Hilux', 'year': 2024,
+             'odometer_km': 45210.4, 'driver': 'Ahmed', 'services': [{'kind': 'ENGINE_OIL', 'serviced_on': '2026-11-02', 'odometer_km': 41000.0},
+                                                                    {'kind': 'TYRES', 'serviced_on': '2026-08-15', 'odometer_km': None}]}
+    assert w.scan_message(facts).split('\n') == [
+        'Nuqati wallet card scanned', 'Time: 2026-12-10 14:05 (Riyadh)', 'Plate: ABC 1234', 'Company: Al-Riadah', 'Vehicle: Toyota Hilux 2024',
+        'Odometer: 45,210 km', 'Last services:', '- Engine oil, 2026-11-02, 41,000 km', '- Tyres, 2026-08-15, not recorded']
+    bare = w.scan_message({'when': 'now', 'company': 'A'})
+    assert 'Plate: no vehicle linked' in bare and 'Odometer: not recorded' in bare and bare.endswith('Last services: none recorded')
+    assert 'Ahmed' not in w.scan_message(facts)
+    assert len(w.scan_message({**facts, 'services': [facts['services'][0]] * 30}).split('\n')) == 7 + 5     # five services at most
+    link = w.whatsapp_url('966551234567', w.scan_message(facts))
+    assert link.startswith('https://wa.me/966551234567?text=Nuqati%20wallet%20card%20scanned%0ATime%3A') and ' ' not in link and '\n' not in link
+
+
+def test_the_scan_routes_and_who_may_use_them():
+    source = (ROOT / 'backend' / 'app' / 'features' / 'wallet_card_scan.py').read_text(encoding='utf-8')
+    assert "enforce_auth_limit(db, request, 'wallet-scan', code[:40])" in source               # throttled like a password
+    assert "allow(user, 'super_admin', 'company_admin')\n    scope(user, company_id)" in source   # the company's admin, for his own company
+    assert "'full_name'" not in source and 'driver.full_name' not in source and 'driver.phone' not in source   # nothing about the driver leaves
+    assert 'from .features import wallet_card_scan' in (ROOT / 'backend' / 'app' / 'main.py').read_text(encoding='utf-8')

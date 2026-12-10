@@ -44,6 +44,7 @@ import { phoneUseCounts, phoneUseHelp, phoneUseKindText, phoneUseText } from './
 import { ZONE_KINDS, filterZones, kindColour, kindCounts, kindIcon, kindText, limitProblem, limitText, zoneColour, zoneKind, zoneKindText } from './geofenceZonesUi';
 import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs, typeOfClass, typeText } from './eventRulesUi';
 import CompanyAppFeatures, { FeatureSwitches, ScorePeriodChoice } from './CompanyAppFeatures';
+import WalletCardDesk from './WalletCardDesk';
 import WalletCardSetup from './WalletCardSetup';
 import { allOn as allFeaturesOn, featuresBody, featuresSummary, offKeys as featuresOff, type Features, type ScorePeriod } from './companyFeaturesUi';
 import { VEHICLE_CLASSES, classCovers, classLabel, className as vehicleClassName, type VehicleClass } from './vehicleClasses';
@@ -469,7 +470,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [driverViewStatus,setDriverViewStatus]=useState('all');
   const [configCompany,setConfigCompany]=useState('');
   const [configSection,setConfigSection]=useState('');
-  const [assistanceSection,setAssistanceSection]=useState<'requests'|'contacts'>('requests');
+  const [assistanceSection,setAssistanceSection]=useState<'requests'|'wallet'|'contacts'>('requests');
   // The odometer pages live inside Maintenance Alerts: three of its sections show them.
   const [maintenanceSection,setMaintenanceSection]=useState<'reminders'|'alerts'|'schedule'|'history'|'oil'|'service-records'|'odometer-current'|'odometer-history'|'odometer-record'>('reminders');
   const maintenanceGroup=maintenanceSection==='reminders'||maintenanceSection==='alerts'||maintenanceSection==='schedule'?'reminders':maintenanceSection.startsWith('odometer-')?'odometers':maintenanceSection==='oil'?'oil':'records';
@@ -1575,13 +1576,14 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         <OrganizedPageHeader lang={lang}
           titleEn="Workshop Requests" titleAr="طلبات الورشة"
           active={assistanceSection} onChange={value=>setAssistanceSection(value as typeof assistanceSection)}
-          sections={[{id:'requests',en:'Tickets',ar:'التذاكر'},
+          sections={[{id:'requests',en:'Tickets',ar:'التذاكر'},{id:'wallet',en:'Wallet card',ar:'بطاقة المحفظة'},
            ...(me.role==='super_admin'?[{id:'contacts',en:'Workshop contacts',ar:'أرقام اتصال الورشة'}]:[])]}/>
         {/* December 2026: the list with a state and a note became a ticket desk (WorkshopTickets.tsx): priority, assignee, due day,
             cost, a timeline, notes, and tickets a manager opens himself. Drivers send requests from the app as before. */}
         {assistanceSection==='requests'&&<h3 className="nq-wt-heading">{lang==='en'?'Workshop tickets':'تذاكر الورشة'}<InfoTip lang={lang} text={lang==='en'?'Driver reports, phone advice, technician and towing dispatch. Coordinates appear only if the driver explicitly shared them.':'بلاغات السائقين والاستشارات والإصلاح والسطحات. الموقع يظهر بموافقة السائق فقط.'}/><InfoTip lang={lang} caption={lang==='en'?'Dates':'التواريخ'} text={lang==='en'?'Using the active company; dates use Saudi Arabia time.':'حسب الشركة الحالية والتوقيت السعودي.'}/></h3>}
         {assistanceSection==='requests'&&<WorkshopTickets key={assistCompany} lang={lang} companyId={assistCompany} companyName={companies.find(c=>String(c.id)===assistCompany)?.name||''}
           canManage={['super_admin','workshop_staff','company_admin','fleet_manager'].includes(me.role)} load={request} vehicles={vehicles} drivers={drivers}/>}
+        {assistanceSection==='wallet'&&<WalletCardDesk key={assistCompany} companyId={assistCompany} role={me.role} lang={lang} request={request}/>}
         {assistanceSection==='contacts'&&me.role==='super_admin'&&<section className="panel nq-privacy-panel nq-organized-panel">
           <div className="panel-heading"><div><h3>{lang==='en'?'Workshop contact numbers':'أرقام الاتصال بالورشة'}</h3>
           </div></div>

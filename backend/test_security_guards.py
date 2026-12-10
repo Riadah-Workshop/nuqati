@@ -58,6 +58,8 @@ PUBLIC_ROUTES = {
     ("features/health.py", "GET", "/api/v1/ready"),
     ("features/invitations.py", "POST", "/api/v1/invitations/accept"),
     ("features/recognition.py", "GET", "/api/v1/public/certificates/{number}"),  # the QR code on a printed certificate: valid or revoked, award, month
+    # the QR code on a driver's wallet card: records the visit and opens WhatsApp to the workshop; a signed code, throttled; never the driver's name
+    ("features/wallet_card_scan.py", "GET", "/api/v1/public/wallet/scan/{code}"),
     ("whatsapp.py", "GET", "/webhook"),
     ("whatsapp.py", "POST", "/webhook"),
 }
@@ -224,6 +226,8 @@ AUDITED_HANDLERS = {
     "wallet_card_request": "wallet_card.request_create",
     "wallet_card_certificate": "wallet_card.certificate_save",
     "wallet_card_forget": "wallet_card.setup_delete",
+    "put_company_wallet_card": "wallet_card.fields_update",
+    "wallet_card_scan": "wallet_card.scan",
     "invite_user": "invitation.send",
     "resend_invitation": "invitation.resend",
     "accept_invitation": "invitation.accept",

@@ -24,10 +24,12 @@ the server: it is kept sealed with the server's own secret (seal / unseal below)
 import base64
 import binascii
 import hashlib
+import hmac
 import io
 import json
 import re
 import zipfile
+from urllib.parse import quote
 from dataclasses import dataclass
 from typing import Mapping
 
@@ -204,6 +206,116 @@ def settings_from_stored(config: dict, key_pem: bytes, env: Mapping[str, str]) -
                     (intermediate,), welcome)
 
 
+# ---- what a company shows on its drivers' cards ---------------------------------------------------------------------------------
+# The owner, 2026-12-10: "from the company account can select what needed to be shown". The driver's name and "From Al-Riadah
+# Workshop" are always there; each of these can be turned off by the company's admin. Everything is on until turned off.
+CARD_FIELDS = {
+    'score': ('Score', 'الدرجة'),
+    'vehicle': ('Vehicle (plate, model, year)', 'المركبة (اللوحة، الطراز، السنة)'),
+    'service': ('Service reminders', 'تذكيرات الصيانة'),
+    'awards': ('Awards', 'الجوائز'),
+    'qr': ('QR code for the workshop', 'رمز QR للورشة'),
+}
+CARD_FIELD_KEYS = tuple(CARD_FIELDS)
+
+
+def fields_key(company_id: int) -> str:
+    return f'wallet_card_fields:{int(company_id)}'
+
+
+def clean_fields(value) -> dict:
+    """The full list of switches from whatever was sent or stored: only a real `False` hides something."""
+    return {key: not (isinstance(value, dict) and value.get(key) is False) for key in CARD_FIELD_KEYS}
+
+
+def fields_from_stored(text) -> dict:
+    try:
+        return clean_fields(json.loads(text)) if text else clean_fields(None)
+    except (TypeError, ValueError):
+        return clean_fields(None)
+
+
+def fields_problem(value) -> str:
+    if not isinstance(value, dict):
+        return 'Send what the card shows as a list of on / off switches'
+    unknown = sorted(str(key)[:40] for key in value if key not in CARD_FIELDS)
+    if unknown:
+        return 'Unknown part of the card: ' + ', '.join(unknown[:5])
+    if any(not isinstance(value[key], bool) for key in value):
+        return 'Each part of the card is either shown (true) or hidden (false)'
+    return ''
+
+
+def fields_catalogue() -> list:
+    return [{'key': key, 'name_en': en, 'name_ar': ar} for key, (en, ar) in CARD_FIELDS.items()]
+
+
+# ---- the QR code: a scan is recorded and opens WhatsApp to the workshop ----------------------------------------------------------
+# The owner, 2026-12-10: when someone scans the card, send the workshop's WhatsApp number the time, the plate, the company, the car's
+# details, the odometer and the last services; "or if not possible" record it in the system. Both happen: the code is a link to
+# this server, which records the scan and then opens WhatsApp on the scanner's phone with the message written, addressed to the
+# workshop's number. (The server cannot send a WhatsApp message by itself without a WhatsApp Business account.)
+SCAN_PATH = '/api/v1/public/wallet/scan/'
+
+
+def scan_token(secret: str, driver_id: int) -> str:
+    """The code inside the QR: the driver's number and a signature only this server can make. It names nothing by itself."""
+    body = str(int(driver_id))
+    signature = hmac.new(secret.encode('utf-8'), f'nuqati wallet scan v1:{body}'.encode('ascii'), hashlib.sha256).digest()[:15]
+    return body + '-' + base64.urlsafe_b64encode(signature).decode('ascii')
+
+
+def read_scan_token(secret: str, token) -> int | None:
+    """The driver a scanned code is for, or None when the code was not made by this server."""
+    match = re.fullmatch(r'([1-9][0-9]{0,11})-([A-Za-z0-9_\-]{20})', str(token or ''))
+    if not match or len(secret or '') < 32:
+        return None
+    driver_id = int(match.group(1))
+    return driver_id if hmac.compare_digest(scan_token(secret, driver_id), match.group(0)) else None
+
+
+def scan_url(origin: str, secret: str, driver_id: int) -> str | None:
+    """The link in the QR code; None when the server does not know its own public HTTPS address."""
+    origin = (origin or '').strip().rstrip('/')
+    if not origin.startswith('https://') or len(secret or '') < 32:
+        return None
+    return origin + SCAN_PATH + scan_token(secret, driver_id)
+
+
+def whatsapp_number(raw) -> str:
+    """A phone number as WhatsApp's link wants it: digits only, with the country code. A Saudi number written 05... becomes
+    9665...; '' when it is not a usable number."""
+    digits = re.sub(r'\D', '', str(raw or ''))
+    if digits.startswith('00'):
+        digits = digits[2:]
+    if len(digits) == 10 and digits.startswith('05'):
+        digits = '966' + digits[1:]
+    elif len(digits) == 9 and digits.startswith('5'):
+        digits = '966' + digits
+    return digits if 10 <= len(digits) <= 15 else ''
+
+
+def scan_message(facts: dict) -> str:
+    """The WhatsApp message for the workshop. `facts`: when (text), plate, company, model, year, vehicle_class, odometer_km,
+    services (list of {kind, serviced_on, odometer_km}). Nothing about the driver."""
+    def km(value):
+        return f'{round(float(value)):,} km' if isinstance(value, (int, float)) else 'not recorded'
+    car = ' '.join(str(part) for part in (facts.get('model'), facts.get('year')) if part).strip() or 'not recorded'
+    lines = ['Nuqati wallet card scanned', f"Time: {facts.get('when') or ''}", f"Plate: {facts.get('plate') or 'no vehicle linked'}",
+             f"Company: {facts.get('company') or ''}", f'Vehicle: {car}', f"Odometer: {km(facts.get('odometer_km'))}"]
+    services = [s for s in (facts.get('services') or []) if isinstance(s, dict)][:5]
+    if services:
+        lines.append('Last services:')
+        lines += [f"- {service_name(s.get('kind'), 'en')}, {s.get('serviced_on') or ''}, {km(s.get('odometer_km'))}" for s in services]
+    else:
+        lines.append('Last services: none recorded')
+    return '\n'.join(lines)[:1500]
+
+
+def whatsapp_url(number: str, message: str) -> str:
+    return f'https://wa.me/{number}?text={quote(message, safe="")}'
+
+
 # ---- what is written on the card -------------------------------------------------------------------------------------------
 
 WORDS = {
@@ -287,36 +399,35 @@ def pass_json(settings: Settings, card: dict, language: str) -> dict:
     """The card itself. `card`: driver_id, name, company, vehicle (plate, model, year or None), score, period, rag, reminders, awards (list of
     'YYYY-MM kind' lines), zones, updated (text)."""
     language = clean_language(language)
+    show = clean_fields(card.get('show'))      # what the company chose to show; everything when it chose nothing
     vehicle = card.get('vehicle') or {}
     plate = str(vehicle.get('plate') or '').strip()
     model = ' '.join(str(part) for part in (vehicle.get('model'), vehicle.get('year')) if part).strip()
     reminders = sort_reminders(card.get('reminders'))
     awards = [str(line)[:80] for line in (card.get('awards') or [])][:24]
     score = card.get('score')
+    front_service = [{'key': 'next', 'label': word('service', language),
+                      'value': reminder_line(reminders[0], language) if reminders else word('none', language)}]
     fields = {
         'headerFields': [{'key': 'score', 'label': word('score_month' if card.get('period') == 'monthly' else 'score', language),
-                          'value': number_text(score) if score is not None else '—'}],
+                          'value': number_text(score) if score is not None else '—'}] if show['score'] else [],
         'primaryFields': [{'key': 'name', 'label': word('driver', language), 'value': str(card.get('name') or '')[:60]}],
-        'secondaryFields': [{'key': 'plate', 'label': word('vehicle', language), 'value': plate or word('no_vehicle', language)},
-                            {'key': 'next', 'label': word('service', language),
-                             'value': reminder_line(reminders[0], language) if reminders else word('none', language)}],
-        'auxiliaryFields': [{'key': 'from', 'label': word('from', language), 'value': word('workshop', language)},
-                            {'key': 'model', 'label': word('model', language), 'value': model or '—'},
-                            {'key': 'awards', 'label': word('awards', language), 'value': str(len(card.get('awards') or []))}],
-        'backFields': [
-            {'key': 'nuqati_from', 'label': 'Nuqati', 'value': word('nuqati_from', language)},
-            {'key': 'company', 'label': word('company', language), 'value': str(card.get('company') or '')[:80]},
-            {'key': 'reminders', 'label': word('reminders', language),
-             'value': '\n'.join(reminder_line(r, language) for r in reminders) or word('none', language)},
-            {'key': 'my_awards', 'label': word('my_awards', language), 'value': '\n'.join(awards) or word('none', language)},
-            {'key': 'updated', 'label': word('updated', language), 'value': str(card.get('updated') or '')},
-            {'key': 'about', 'label': word('about', language), 'value': word('about_text', language)},
-        ],
+        'secondaryFields': ([{'key': 'plate', 'label': word('vehicle', language), 'value': plate or word('no_vehicle', language)}] if show['vehicle'] else [])
+                           + (front_service if show['service'] else []),
+        'auxiliaryFields': [{'key': 'from', 'label': word('from', language), 'value': word('workshop', language)}]
+                           + ([{'key': 'model', 'label': word('model', language), 'value': model or '—'}] if show['vehicle'] else [])
+                           + ([{'key': 'awards', 'label': word('awards', language), 'value': str(len(card.get('awards') or []))}] if show['awards'] else []),
+        'backFields': [{'key': 'nuqati_from', 'label': 'Nuqati', 'value': word('nuqati_from', language)},
+                       {'key': 'company', 'label': word('company', language), 'value': str(card.get('company') or '')[:80]}]
+                      + ([{'key': 'reminders', 'label': word('reminders', language),
+                           'value': '\n'.join(reminder_line(r, language) for r in reminders) or word('none', language)}] if show['service'] else [])
+                      + ([{'key': 'my_awards', 'label': word('my_awards', language), 'value': '\n'.join(awards) or word('none', language)}] if show['awards'] else [])
+                      + [{'key': 'updated', 'label': word('updated', language), 'value': str(card.get('updated') or '')},
+                         {'key': 'about', 'label': word('about', language), 'value': word('about_text', language)}],
     }
-    if score is None:
-        fields['headerFields'][0]['value'] = '—'
     driver_id = int(card['driver_id'])
-    code = f'nuqati:driver:{driver_id}' + (f':plate:{plate}' if plate else '')
+    # the link that records the scan and opens WhatsApp to the workshop; without a public address, the plain code as before
+    code = card.get('scan_url') or (f'nuqati:driver:{driver_id}' + (f':plate:{plate}' if plate and show['vehicle'] else ''))
     body = {
         'formatVersion': 1,
         'passTypeIdentifier': settings.pass_type_id,
@@ -330,8 +441,9 @@ def pass_json(settings: Settings, card: dict, language: str) -> dict:
         'labelColor': 'rgb(%d, %d, %d)' % GREEN,
         'sharingProhibited': True,                          # a card with a name and a score is not for forwarding
         'generic': fields,
-        'barcodes': [{'format': 'PKBarcodeFormatQR', 'message': code, 'messageEncoding': 'utf-8', 'altText': word('show', language)}],
     }
+    if show['qr']:
+        body['barcodes'] = [{'format': 'PKBarcodeFormatQR', 'message': code, 'messageEncoding': 'utf-8', 'altText': word('show', language)}]
     places = workshop_locations(card.get('zones'), settings.welcome[language])
     if places:
         body['locations'] = places

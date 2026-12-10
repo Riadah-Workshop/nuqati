@@ -93,6 +93,12 @@ def wallet_card_available(db: Session | None = None) -> bool:
     return wallet_settings(db) is not None
 
 
+def company_card_fields(db: Session, company_id: int) -> dict:
+    """What this company shows on its drivers' cards (wallet_card_scan.py sets it); everything when it never chose."""
+    row = db.get(AppSetting, rules.fields_key(company_id))
+    return rules.fields_from_stored(row.value if row else '')
+
+
 def _awards(db: Session, driver_id: int) -> list:
     rows = db.execute(text("""
         SELECT to_char(p.month, 'YYYY-MM') AS month, a.kind, a.rank
@@ -123,6 +129,9 @@ def mobile_wallet_card(language: str = Query('en', max_length=5), db: Session = 
         'vehicle': {'plate': vehicle.plate_number, 'model': vehicle.make_model, 'year': vehicle.year} if vehicle is not None else None,
         'score': summary['score'], 'period': summary['period'], 'rag': summary['rag'], 'reminders': reminders, 'awards': _awards(db, driver.id), 'zones': zones,
         'updated': (datetime.now(timezone.utc) + timedelta(hours=3)).strftime('%Y-%m-%d %H:%M'),
+        'show': company_card_fields(db, driver.company_id),
+        # the QR code: a link that records the scan and opens WhatsApp to the workshop (wallet_card_scan.py)
+        'scan_url': rules.scan_url(os.environ.get('NUQATI_PUBLIC_ORIGIN', ''), os.environ.get('NUQATI_AUTH_SECRET', ''), driver.id),
     }
     try:
         content = rules.build(settings, card, rules.clean_language(language))
