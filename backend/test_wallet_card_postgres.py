@@ -96,3 +96,76 @@ def test_the_driver_gets_his_own_signed_card(world):
         assert other['serialNumber'] == f"nuqati-driver-{world['hv']['id']}" and other['generic']['headerFields'][0]['label'] == 'Score, 7 days'
         assert client.get(CARD, headers=staff(client, world['manager_a'])).status_code in (403, 404)
         assert client.get(CARD).status_code == 401
+
+
+# ---- set up from the dashboard ---------------------------------------------------------------------------------------------
+
+def test_the_super_admin_sets_the_card_up_from_the_dashboard_and_drivers_get_cards(world, monkeypatch):
+    from cryptography import x509
+    from app.features import wallet_card_setup as setup
+    from test_app_errors_postgres import super_admin
+    from test_wallet_card_logic import _apple_like
+
+    feature._loaded, feature._settings = True, None          # nothing in the environment
+    feature.forget_stored_settings()
+    monkeypatch.setattr(setup, '_fetch_intermediate', lambda certificate: None)   # no call to Apple from a test
+    base = '/api/v1/admin/wallet-card'
+
+    def b64(certificate):
+        return base64.b64encode(certificate.public_bytes(serialization.Encoding.DER)).decode()
+
+    try:
+        with TestClient(app) as client:
+            root = super_admin(client, world)
+            lv = driver_login(client, world, 'lv')
+            client.delete(base, headers=root)
+            start = client.get(base, headers=root).json()
+            assert (start['ready'], start['step'], start['has_request'], start['certificate']) == (False, 'request', False, None)
+            # a certificate before any request is refused
+            assert client.put(base + '/certificate', json={'certificate_base64': 'A' * 200}, headers=root).status_code == 409
+
+            made = client.post(base + '/request', headers=root)
+            assert made.status_code == 200 and made.json()['step'] == 'certificate' and made.json()['filename'].endswith('.certSigningRequest')
+            assert 'PRIVATE' not in made.text and x509.load_pem_x509_csr(made.json()['request_pem'].encode()).is_signature_valid
+            with SessionLocal() as db:
+                sealed = db.execute(text("SELECT value FROM app_settings WHERE key = 'wallet_card:key'")).scalar()
+            assert sealed and 'PRIVATE KEY' not in sealed, 'the key is kept sealed'
+
+            certificate, authority = _apple_like(made.json()['request_pem'].encode())
+            # refused: not a certificate, one made from another request, the wrong intermediate, and no intermediate to be had
+            assert client.put(base + '/certificate', json={'certificate_base64': base64.b64encode(b'x' * 200).decode()}, headers=root).status_code == 422
+            stranger, stranger_authority = _apple_like(rules.new_request()[1])
+            wrong = client.put(base + '/certificate', json={'certificate_base64': b64(stranger), 'intermediate_base64': b64(stranger_authority)}, headers=root)
+            assert wrong.status_code == 422 and 'not made from the last signing request' in wrong.json()['detail']
+            assert client.put(base + '/certificate', json={'certificate_base64': b64(certificate), 'intermediate_base64': b64(stranger_authority)}, headers=root).status_code == 422
+            assert client.put(base + '/certificate', json={'certificate_base64': b64(certificate)}, headers=root).status_code == 424
+            assert client.get('/api/v1/mobile/me', headers=lv).json()['wallet_card'] is False
+
+            saved = client.put(base + '/certificate', json={'certificate_base64': b64(certificate), 'intermediate_base64': b64(authority)}, headers=root)
+            assert saved.status_code == 200, saved.text
+            assert (saved.json()['ready'], saved.json()['source'], saved.json()['step']) == (True, 'dashboard', 'ready')
+            assert saved.json()['certificate']['pass_type_id'] == 'pass.sa.alriadah.nuqati.driver' and saved.json()['certificate']['team_id'] == 'ABCDE12345'
+
+            # drivers now get signed cards
+            assert client.get('/api/v1/mobile/me', headers=lv).json()['wallet_card'] is True
+            reply = client.get(CARD, headers=lv)
+            assert reply.status_code == 200 and reply.headers['content-type'] == 'application/vnd.apple.pkpass'
+            assert json.loads(zipfile.ZipFile(io.BytesIO(reply.content)).read('pass.json'))['teamIdentifier'] == 'ABCDE12345'
+
+            # only the Super Admin: a company admin and a driver see nothing of it
+            admin = staff(client, world['admin_a'])
+            assert client.get(base, headers=admin).status_code == 403 and client.post(base + '/request', headers=admin).status_code == 403
+            assert client.delete(base, headers=admin).status_code == 403 and client.get(base, headers=lv).status_code == 403
+
+            # forgetting it switches the card off again
+            gone = client.delete(base, headers=root)
+            assert gone.status_code == 200 and gone.json()['ready'] is False and gone.json()['step'] == 'request'
+            assert client.get(CARD, headers=lv).status_code == 503
+        with SessionLocal() as db:
+            actions = db.execute(text("SELECT action FROM security_audit WHERE action LIKE 'wallet_card.%' ORDER BY id DESC LIMIT 3")).scalars().all()
+        assert actions == ['wallet_card.setup_delete', 'wallet_card.certificate_save', 'wallet_card.request_create']
+    finally:
+        with SessionLocal() as db:
+            db.execute(text("DELETE FROM app_settings WHERE key IN ('wallet_card:key', 'wallet_card:config')"))
+            db.commit()
+        feature.forget_stored_settings()

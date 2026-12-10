@@ -13,3 +13,8 @@
 .nq-cf-period select{min-width:160px}
 .nq-cf-add{border:1px solid #2b3a55;border-radius:12px;padding:10px 12px}
 .nq-cf-add summary{cursor:pointer;font-weight:600}
+.nq-cf.nq-wc summary{cursor:pointer}
+.nq-cf .nq-wc-steps{margin:12px 0;padding-inline-start:20px;display:grid;gap:6px;color:#c9d6ea}
+.nq-cf .nq-wc-actions{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.nq-cf .nq-wc-actions label{display:flex;flex-direction:column;gap:4px}
+.nq-cf .nq-wc-hint{color:#9fb0c8;margin-top:10px}

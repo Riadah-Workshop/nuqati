@@ -545,6 +545,13 @@ to no company; the root shows a **Root** badge.
 The iPhone app offers "My card in Apple Wallet" (Settings) only when the API can sign cards. Apple requires a **Pass Type ID
 certificate**; until it is set, `GET /api/v1/mobile/wallet/card` answers 503 and the app shows no button.
 
+**The simple way, from the dashboard (no Mac, no commands).** After registering the Pass Type ID (step 1 below), sign in as the
+Super Admin, open Companies > "Apple Wallet card", and: press "Create signing request" (a file is saved), upload that file at Apple
+(Certificates > "+" > Pass Type ID Certificate), download the `.cer`, and upload it in the same panel. The private key is made on
+the server, kept sealed with `NUQATI_AUTH_SECRET`, and never leaves it; the Pass Type ID and the team are read from the
+certificate. If `NUQATI_AUTH_SECRET` is ever changed, the stored key can no longer be opened: create a new request and certificate.
+The steps below are the other way, through the server's settings, which wins when both are set.
+
 1. developer.apple.com > Certificates, Identifiers & Profiles > **Identifiers** > "+" > **Pass Type IDs**. Register an identifier
    that starts with `pass.`, for example `pass.sa.alriadah.nuqati.driver`.
 2. Make a certificate signing request. On a Mac: Keychain Access > Certificate Assistant > "Request a Certificate From a

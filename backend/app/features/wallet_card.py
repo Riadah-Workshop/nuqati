@@ -7,9 +7,11 @@
 What is on the card and how it is signed: app/wallet_card_logic.py. The places where the card comes to the lock screen are the
 company's Geofence Location zones of type "workshop".
 """
+import json
 import logging
 import os
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, Query, Response
@@ -21,7 +23,7 @@ from .. import wallet_card_logic as rules
 from ..api_app import app
 from ..auth import current_user
 from ..db import get_db
-from ..models import Company, MaintenanceSchedule, User, Vehicle
+from ..models import AppSetting, Company, MaintenanceSchedule, User, Vehicle
 from ..rate_limits import limit
 from .geofence_zones import phase4_zones
 from .maintenance import maintenance_view
@@ -32,10 +34,14 @@ log = logging.getLogger('nuqati.wallet')
 _lock = threading.Lock()
 _loaded = False
 _settings = None
+_stored = (0.0, None)       # (when read, settings) for a setup made from the dashboard
+STORED_TTL_SECONDS = 60     # every worker follows a change made on the dashboard within a minute
+KEY_SETTING = 'wallet_card:key'          # the private key, sealed with the server's secret
+CONFIG_SETTING = 'wallet_card:config'    # Apple's certificate and what it says; nothing secret
 
 
-def wallet_settings():
-    """The certificate and identifiers, read once. None when the card is not set up, or set up wrongly (said once in the log)."""
+def _env_settings():
+    """The setup in the environment, read once. None when there is none, or it is wrong (said once in the log)."""
     global _loaded, _settings
     with _lock:
         if not _loaded:
@@ -48,8 +54,43 @@ def wallet_settings():
         return _settings
 
 
-def wallet_card_available() -> bool:
-    return wallet_settings() is not None
+def stored_settings(db: Session):
+    """The setup made from the dashboard (wallet_card_setup.py), or None. Raises WalletConfigError when it is there but unusable."""
+    key_row, config_row = db.get(AppSetting, KEY_SETTING), db.get(AppSetting, CONFIG_SETTING)
+    if key_row is None or config_row is None:
+        return None
+    try:
+        config = json.loads(config_row.value)
+    except (TypeError, ValueError):
+        raise rules.WalletConfigError('The stored wallet setup cannot be read. Upload the certificate again.') from None
+    return rules.settings_from_stored(config, rules.unseal(os.environ.get('NUQATI_AUTH_SECRET', ''), key_row.value), os.environ)
+
+
+def forget_stored_settings() -> None:
+    global _stored
+    _stored = (0.0, None)
+
+
+def wallet_settings(db: Session | None = None):
+    """What cards are signed with: the environment when it is set, else the setup made from the dashboard. None: no cards."""
+    global _stored
+    from_env = _env_settings()
+    if from_env is not None or db is None:
+        return from_env
+    read_at, settings = _stored
+    if time.monotonic() - read_at < STORED_TTL_SECONDS and read_at:
+        return settings
+    try:
+        settings = stored_settings(db)
+    except rules.WalletConfigError as problem:
+        log.error('WALLET_CARD_NOT_AVAILABLE %s', problem)
+        settings = None
+    _stored = (time.monotonic(), settings)
+    return settings
+
+
+def wallet_card_available(db: Session | None = None) -> bool:
+    return wallet_settings(db) is not None
 
 
 def _awards(db: Session, driver_id: int) -> list:
@@ -64,7 +105,7 @@ def _awards(db: Session, driver_id: int) -> list:
 @app.get('/api/v1/mobile/wallet/card', dependencies=[Depends(limit('report'))])
 def mobile_wallet_card(language: str = Query('en', max_length=5), db: Session = Depends(get_db), user: User = Depends(current_user)):
     driver = own_driver(db, user)
-    settings = wallet_settings()
+    settings = wallet_settings(db)
     if settings is None:
         raise HTTPException(503, 'The wallet card is not set up on this server yet')
     vehicle = db.scalar(select(Vehicle).where(Vehicle.company_id == driver.company_id, Vehicle.assigned_driver_id == driver.id))
