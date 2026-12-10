@@ -3111,6 +3111,7 @@ Future<void> checkTrackingRequirements() async {
    try {
     final me=await call('/api/v1/mobile/me');
     await applyAppFeatures(me['features']);
+    applyWalletCard(me);
     Map<String,dynamic> branding={};try{branding=await call('/api/v1/mobile/branding');}catch(_){}
     if(!mounted)return;
     setState((){name=(me['full_name']??name).toString();plate=(me['vehicle']?['plate_number']??plate).toString();
@@ -4256,6 +4257,38 @@ Future<void> checkTrackingRequirements() async {
  bool riderBusy=false; String riderMessage=''; bool riderMessageBad=false; NuqatiSosState sosState=NuqatiSosState.idle;
  List<NuqatiRiderLine> riderLines=const <NuqatiRiderLine>[]; int riderDays=0; bool riderLinesLoading=false; String riderLinesProblem='';
  Timer? riderTimer; Timer? kindTimer;
+ // iPhone: the driver's card in Apple Wallet (name, vehicle, score for 7 days, service reminders, awards; near a workshop it comes
+ // to the lock screen). The server makes and signs the card; the button is shown only when the server says it can
+ // (/mobile/me 'wallet_card'). Pressing it again later replaces the card with fresh numbers.
+ bool walletCardAvailable=false; bool walletBusy=false;
+ void applyWalletCard(dynamic me){
+  // Apple Wallet is on iPhone only; decided here, so the Settings page itself stays the same on both phones
+  final next=Platform.isIOS&&me is Map&&me['wallet_card']==true;
+  if(next==walletCardAvailable)return;
+  if(mounted){setState(()=>walletCardAvailable=next);}else{walletCardAvailable=next;}
+ }
+ Future<void> addWalletCard() async {
+  if(walletBusy||!Platform.isIOS)return;
+  setState(()=>walletBusy=true);
+  String note='';
+  try{
+   final bearer=await nuqatiValidDriverToken(api);
+   final r=await nuqatiHttpGet(Uri.parse('$api/api/v1/mobile/wallet/card?language=${language=='ar'?'ar':'en'}'),headers:{'Authorization':'Bearer ${bearer??token}'});
+   if(r.statusCode!=200){
+    await nuqatiLog('WALLET_CARD_HTTP_${r.statusCode}');
+    note=say('The card is not available right now. Try again later.','البطاقة غير متاحة الآن. حاول لاحقاً.','کارڈ ابھی دستیاب نہیں۔ بعد میں کوشش کریں۔');
+   }else{
+    final result=await nuqatiNative.invokeMethod<String>('addWalletCard',<String,dynamic>{'data':r.bodyBytes});
+    if(result!='shown'){
+     await nuqatiLog('WALLET_CARD_$result');
+     note=say('This iPhone could not open the card.','تعذّر فتح البطاقة على هذا الآيفون.','یہ آئی فون کارڈ نہیں کھول سکا۔');
+    }
+   }
+  }catch(e){await nuqatiLog('WALLET_CARD_FAILED',e);note=docsProblemText(e);}
+  if(!mounted)return;
+  setState(()=>walletBusy=false);
+  if(note.isNotEmpty)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(note)));
+ }
  // The score on the phone's home screen: the iPhone widgets (driver_app/ios_score_widget, also the Lock Screen) and the Android
  // widget (driver_app/android_score_widget). The app asks the server for the
  // driver's own score for the last 7 days and hands it to the widget; the widget itself has no network. Called when the app opens or comes
@@ -4318,6 +4351,7 @@ Future<void> checkTrackingRequirements() async {
   try{
    final me=await call('/api/v1/mobile/me');
    await applyAppFeatures(me['features']);   // the company's switches follow within two minutes, like the account type
+   applyWalletCard(me);
    final next=(me['kind']??'driver').toString()=='passenger'?'passenger':'driver';
    if(next==accountKind)return;
    await nuqatiLog('ACCOUNT_KIND_CHANGED to=$next');
@@ -4672,6 +4706,7 @@ Future<void> checkTrackingRequirements() async {
     hairline,
     NuqatiActionTile(icon:Icons.tour_outlined,title:say('App tour','جولة في التطبيق','ایپ کا تعارف'),onTap:()=>unawaited(nuqatiShowTour(context,language,onPage:tourGoTo,passenger:isPassenger))),
     hairline,
+    if(walletCardAvailable&&!isPassenger)...[NuqatiActionTile(key:const Key('wallet-card'),icon:Icons.wallet_outlined,title:say('My card in Apple Wallet','بطاقتي في محفظة Apple','ایپل والیٹ میں میرا کارڈ'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(addWalletCard())),hairline],
     if(featureOn('documents'))NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:say('My documents','مستنداتي','میری دستاویزات'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
     hairline,
     // The three policies (nuqati_adaptive.dart, NuqatiPolicyPage): how points are counted, what data is kept, and the driver's choices.

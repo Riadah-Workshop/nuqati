@@ -17,6 +17,11 @@ from .admin_records import _validate_company_driver_logo
 from .company_features import company_app_features
 from .shared import _company_logo_setting, own_driver
 
+
+def _wallet_card_available() -> bool:
+    from .wallet_card import wallet_card_available   # imported when asked: wallet_card.py is loaded after this file
+    return wallet_card_available()
+
 class DriverCredentials(BaseModel):
     driver_id: int
     email: str
@@ -89,7 +94,9 @@ def mobile_me(db:Session=Depends(get_db),user:User=Depends(current_user)):
     # kind: 'driver' or 'passenger'; the app shows the passenger's home (no vehicle, no trips) for the second
     return {'driver_id':d.id,'full_name':d.full_name,'kind':d.kind,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number} if v else None,
             # which parts of the app this company uses (company_features.py); an app that does not know the list shows everything
-            'features':company_app_features(db,d.company_id)}
+            'features':company_app_features(db,d.company_id),
+            # whether this server can make Apple Wallet cards (features/wallet_card.py); the app shows the button only then
+            'wallet_card':_wallet_card_available()}
 
 # Company driver-app logos: keep one setting per company without altering fleet data.
 # Dashboard and mobile clients already depend on these routes.
