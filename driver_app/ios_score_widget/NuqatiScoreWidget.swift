@@ -1,12 +1,15 @@
 // Nuqati Driver: the score on the iPhone Home Screen and Lock Screen (the owner, 2026-12-10: "show him his score, a number").
 //
 // Three sizes: small (the ring), wide (the ring with three facts beside it) and the round Lock Screen gauge. The widget has no
-// network and no sign-in of its own: the app writes what it last heard from the server into the shared App Group
-// ("group.<the app's bundle id>", key "nuqati_score_widget", JSON) and asks WidgetKit to redraw
+// network and no sign-in of its own: the app writes what it last heard from the server (JSON) into a keychain item in the group the
+// two share ("<team>.<the app's bundle id>.widget", service "nuqati.score.widget") and asks WidgetKit to redraw
 // (NuqatiIOSNativeTracking.swift, "updateScoreWidget"). Signed out, or nothing written yet: "Open Nuqati".
+// A keychain group and not an App Group: automatic signing cannot create an App Group, and every profile allows the team's own
+// keychain groups.
 //
 // This file is the whole extension. ops/ios/add_score_widget.rb adds it to the generated Xcode project as the target
 // "NuqatiScoreWidget"; nothing here is compiled into the app itself.
+import Security
 import SwiftUI
 import WidgetKit
 
@@ -20,17 +23,24 @@ struct NuqatiScore: Codable {
     var language: String?       // "en", "ar", "ur": the app's own language choice
     var updatedAt: Double?      // seconds since 1970
 
-    static let key = "nuqati_score_widget"
+    static let service = "nuqati.score.widget"
+    static let account = "score"
 
-    /// "group." + the app's bundle id. The extension's own id is the app's with ".ScoreWidget" at the end.
-    static var groupID: String {
+    /// "<team>.<the app's bundle id>.widget". The extension's own id is the app's with ".ScoreWidget" at the end; the team's prefix
+    /// is in Info.plist (ops/ios/add_score_widget.rb).
+    static var keychainGroup: String {
         let id = Bundle.main.bundleIdentifier ?? ""
         let suffix = ".ScoreWidget"
-        return "group." + (id.hasSuffix(suffix) ? String(id.dropLast(suffix.count)) : id)
+        let prefix = Bundle.main.object(forInfoDictionaryKey: "NuqatiAppIdentifierPrefix") as? String ?? ""
+        return prefix + (id.hasSuffix(suffix) ? String(id.dropLast(suffix.count)) : id) + ".widget"
     }
 
     static func read() -> NuqatiScore? {
-        guard let text = UserDefaults(suiteName: groupID)?.string(forKey: key), let data = text.data(using: .utf8) else { return nil }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account, kSecAttrAccessGroup as String: keychainGroup,
+                                    kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
         return try? JSONDecoder().decode(NuqatiScore.self, from: data)
     }
 

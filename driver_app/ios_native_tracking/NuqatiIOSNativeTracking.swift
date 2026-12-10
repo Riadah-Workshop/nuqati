@@ -13,6 +13,7 @@ import SQLite3
 import CallKit
 import CoreMotion
 import WidgetKit
+import Security
 
 // iOS does not show a notification that arrives while its app is open, unless the app's notification-center delegate agrees (willPresent).
 // That is why a warning or a geofence alert posted while Nuqati was in front only appeared inside the app, never as a notification. The
@@ -442,13 +443,23 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         case "setLanguage": prefs.set(args["language"] as? String ?? "en", forKey: "nuqati_language"); reply(true)
         case "isPowerSaveMode": reply(ProcessInfo.processInfo.isLowPowerModeEnabled)
         case "updateScoreWidget":
-            // The score for the Home Screen and Lock Screen widgets (driver_app/ios_score_widget). The app and the widget share the
-            // App Group "group.<bundle id>"; the widget only reads. No "json": signed out, so the widget forgets the score.
-            let shared = UserDefaults(suiteName: "group." + (Bundle.main.bundleIdentifier ?? ""))
-            if let text = args["json"] as? String, !text.isEmpty { shared?.set(text, forKey: "nuqati_score_widget") }
-            else { shared?.removeObject(forKey: "nuqati_score_widget") }
+            // The score for the Home Screen and Lock Screen widgets (driver_app/ios_score_widget). The app and the widget share one
+            // keychain group, "<team>.<bundle id>.widget"; the widget only reads. No "json": signed out, so the widget forgets it.
+            let prefix = Bundle.main.object(forInfoDictionaryKey: "NuqatiAppIdentifierPrefix") as? String ?? ""
+            let item: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "nuqati.score.widget",
+                                       kSecAttrAccount as String: "score",
+                                       kSecAttrAccessGroup as String: prefix + (Bundle.main.bundleIdentifier ?? "") + ".widget"]
+            SecItemDelete(item as CFDictionary)
+            var stored = true
+            if let text = args["json"] as? String, !text.isEmpty, let data = text.data(using: .utf8) {
+                var add = item
+                add[kSecValueData as String] = data
+                // readable while the phone is locked (the Lock Screen gauge), never copied to another device
+                add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+                stored = SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+            }
             WidgetCenter.shared.reloadAllTimelines()
-            reply(shared != nil)
+            reply(stored)
         case "phoneUseState":
             // Asked by the app about every two seconds while a trip is above the company's speed. Keeps the motion sensors on for
             // twenty more seconds, so they stop by themselves when the app stops asking.

@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Fixed: the iPhone release failed to sign the score widget (App Group)
+
+The first TestFlight run with the widget stopped at "Archive and sign": the widget's provisioning profile "doesn't match the
+entitlements file's value for the com.apple.security.application-groups entitlement". Automatic signing makes the profile but
+cannot create an App Group.
+
+- The app and the widget now share the score through one **keychain group** (`<team>.<app id>.widget`) instead of an App Group.
+  Every signing profile already allows the team's own keychain groups, so nothing has to be set up in the Apple Developer account.
+- The app's own keychain group stays first, so the sign-in and everything else the app keeps stay where they are.
+- The score is readable while the phone is locked (for the Lock Screen gauge) and is never copied to another device.
+- The build now refuses an App Group entitlement if one comes back. The privacy manifests no longer declare shared settings.
+- **Not verified:** the simulator build in CI does not sign; the proof is the next TestFlight run.
+- Tests: `backend/test_ios_score_widget_contract.py`.
+
 ### Added: the score on the Android home screen (driver app widget)
 
 Asked for (2026-12-10): "build for Android as well", after the iPhone widget (the entry below).

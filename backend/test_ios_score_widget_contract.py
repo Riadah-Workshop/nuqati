@@ -25,15 +25,19 @@ def test_three_sizes_small_wide_and_the_lock_screen_gauge():
 
 
 def test_the_app_and_the_widget_use_the_same_place_key_and_names():
-    # the place: the App Group "group.<the app's bundle id>"
-    assert 'UserDefaults(suiteName: "group." + (Bundle.main.bundleIdentifier ?? ""))' in NATIVE
+    # the place: one keychain group, "<team>.<the app's bundle id>.widget"
+    assert 'kSecAttrAccessGroup as String: prefix + (Bundle.main.bundleIdentifier ?? "") + ".widget"]' in NATIVE
     assert 'let suffix = ".ScoreWidget"' in WIDGET and "SUFFIX = '.ScoreWidget'" in SCRIPT
-    assert 'return "group." + (id.hasSuffix(suffix) ? String(id.dropLast(suffix.count)) : id)' in WIDGET
-    assert 'group_id = "group.#{app_id}"' in SCRIPT
-    # the key
-    assert 'static let key = "nuqati_score_widget"' in WIDGET and NATIVE.count('forKey: "nuqati_score_widget"') == 2
+    assert 'return prefix + (id.hasSuffix(suffix) ? String(id.dropLast(suffix.count)) : id) + ".widget"' in WIDGET
+    assert 'shared_group = "$(AppIdentifierPrefix)#{app_id}.widget"' in SCRIPT
+    for source in (NATIVE, WIDGET):
+        assert 'forInfoDictionaryKey: "NuqatiAppIdentifierPrefix"' in source
+    assert "PREFIX_KEY = 'NuqatiAppIdentifierPrefix'" in SCRIPT and "plist[PREFIX_KEY] = '$(AppIdentifierPrefix)'" in SCRIPT
+    # the item
+    assert 'static let service = "nuqati.score.widget"' in WIDGET and 'static let account = "score"' in WIDGET
+    assert 'kSecAttrService as String: "nuqati.score.widget"' in NATIVE and 'kSecAttrAccount as String: "score"' in NATIVE
     # the names: what Dart writes is what Swift decodes
-    swift = set(re.findall(r"^    var (\w+): ", WIDGET[WIDGET.index("struct NuqatiScore: Codable {"):WIDGET.index("static let key")], re.M))
+    swift = set(re.findall(r"^    var (\w+): ", WIDGET[WIDGET.index("struct NuqatiScore: Codable {"):WIDGET.index("static let service")], re.M))
     dart = set(re.findall(r"^    '(\w+)': ", HELP[HELP.index("Map<String, dynamic> nuqatiScoreWidgetData("):HELP.index("// ---- Company features")], re.M))
     assert swift == dart == {"score", "rag", "higherIsBetter", "trips", "distanceKm", "lastTrip", "language", "updatedAt"}
 
@@ -55,7 +59,8 @@ def test_the_app_refreshes_the_widget_and_clears_it_at_sign_out():
     clear = MAIN[MAIN.index(" Future<void> clearLocalSession() async {"):]
     assert clear.index("await clearScoreWidget();") < clear.index("timer?.cancel();")
     native = NATIVE[NATIVE.index('case "updateScoreWidget":'):]
-    assert native.index("removeObject(forKey:") < native.index("WidgetCenter.shared.reloadAllTimelines()") < native.index("reply(shared != nil)")
+    assert native.index("SecItemDelete(item as CFDictionary)") < native.index("SecItemAdd(add as CFDictionary, nil)") < native.index("WidgetCenter.shared.reloadAllTimelines()") < native.index("reply(stored)")
+    assert "kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly" in native, "the Lock Screen gauge reads it while the phone is locked"
     assert "import WidgetKit" in NATIVE
 
 
@@ -69,7 +74,7 @@ def test_the_build_adds_the_widget_to_the_generated_project():
                    "runner.add_dependency(target)",
                    "embed.symbol_dst_subfolder_spec = :plug_ins",
                    "runner.build_phases.move(embed, thin)",       # before Flutter's Thin Binary: after it Xcode reports a build cycle
-                   "existing[GROUPS_KEY] = ((existing[GROUPS_KEY] || []) + [group_id]).uniq"):
+                   "existing[GROUPS_KEY] = [own_group, shared_group]"):          # the app's own group stays the default
         assert needle in SCRIPT, needle
     files = re.search(r"FILES = %w\[([^\]]+)\]", SCRIPT).group(1).split()
     assert sorted(files) == sorted(p.name for p in WIDGET_DIR.iterdir()), "every file of the widget is copied"
@@ -84,7 +89,19 @@ def test_the_widget_has_the_apps_version_and_its_own_privacy_manifest():
     with (WIDGET_DIR / "PrivacyInfo.xcprivacy").open("rb") as handle:
         privacy = plistlib.load(handle)
     assert privacy["NSPrivacyTracking"] is False and privacy["NSPrivacyCollectedDataTypes"] == []
-    assert privacy["NSPrivacyAccessedAPITypes"] == [{"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": ["1C8F.1"]}]
+    assert privacy["NSPrivacyAccessedAPITypes"] == [], "the keychain is not one of Apple's listed APIs"
+
+
+def test_no_app_group_anywhere_because_automatic_signing_cannot_make_one():
+    """The first TestFlight run (10 December 2026) stopped at: the provisioning profile "doesn't match the entitlements file's value
+    for the com.apple.security.application-groups entitlement"."""
+    assert "GROUPS_KEY = 'keychain-access-groups'" in SCRIPT
+    for source in (NATIVE, WIDGET):
+        assert "UserDefaults(suiteName:" not in source
+    step = ACTION[ACTION.index("- name: Add the score widget"):ACTION.index("- name: Dependencies and the iOS app icon")]
+    assert '! grep -rq "com.apple.security.application-groups" ios/Runner/Runner.entitlements ios/NuqatiScoreWidget' in step
+    for path in (ROOT / "ops" / "ios" / "Runner.driver.entitlements", ROOT / "ops" / "ios" / "PrivacyInfo.driver.xcprivacy"):
+        assert "application-groups" not in path.read_text(encoding="utf-8") and "1C8F.1" not in path.read_text(encoding="utf-8")
 
 
 def test_three_languages_and_western_digits():

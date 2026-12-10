@@ -57,11 +57,14 @@ runs:
       working-directory: ${{ inputs.app }}_app
       run: |
         set -euo pipefail
-        # A second target in the generated project: the WidgetKit extension in driver_app/ios_score_widget, with the App Group it
+        # A second target in the generated project: the WidgetKit extension in driver_app/ios_score_widget, with the keychain group it
         # shares with the app. After prepare_ios_project.py, which sets the bundle id the widget's id is made from.
         ruby "$GITHUB_WORKSPACE/ops/ios/add_score_widget.rb" ios ios_score_widget
         grep -q "NuqatiScoreWidget.appex" ios/Runner.xcodeproj/project.pbxproj
-        grep -q "com.apple.security.application-groups" ios/Runner/Runner.entitlements
+        grep -q "keychain-access-groups" ios/Runner/Runner.entitlements
+        # An App Group cannot be made by automatic signing (the first TestFlight run failed on it): none may come back.
+        ! grep -rq "com.apple.security.application-groups" ios/Runner/Runner.entitlements ios/NuqatiScoreWidget
+        grep -q "NuqatiAppIdentifierPrefix" ios/Runner/Info.plist
 
     - name: Dependencies and the iOS app icon
       shell: bash

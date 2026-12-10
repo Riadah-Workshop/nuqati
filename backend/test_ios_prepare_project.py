@@ -251,8 +251,7 @@ def test_privacy_manifest_is_added_to_the_runner_target(project):
         data = plistlib.load(handle)
     assert data["NSPrivacyTracking"] is False
     reasons = {item["NSPrivacyAccessedAPIType"]: item["NSPrivacyAccessedAPITypeReasons"] for item in data["NSPrivacyAccessedAPITypes"]}
-    # CA92.1: the app's own settings; 1C8F.1: the score shared with the app's widget through the App Group
-    assert reasons == {"NSPrivacyAccessedAPICategoryUserDefaults": ["CA92.1", "1C8F.1"]}
+    assert reasons == {"NSPrivacyAccessedAPICategoryUserDefaults": ["CA92.1"]}
     collected = {item["NSPrivacyCollectedDataType"] for item in data["NSPrivacyCollectedDataTypes"]}
     assert "NSPrivacyCollectedDataTypePreciseLocation" in collected
 
