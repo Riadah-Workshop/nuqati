@@ -86,6 +86,8 @@ jobs:
           cp android_camera_activity/MainActivity.kt android/app/src/main/kotlin/com/example/nuqati_driver/MainActivity.kt
           cp android_native_tracking/NuqatiNativeTrackingService.kt android/app/src/main/kotlin/com/example/nuqati_driver/NuqatiNativeTrackingService.kt
           cp android_native_tracking/NuqatiBootReceiver.kt android/app/src/main/kotlin/com/example/nuqati_driver/NuqatiBootReceiver.kt
+          # The home screen widget with the driver's score: its code, layouts and manifest line (MainActivity.kt calls it).
+          python3 "$GITHUB_WORKSPACE/ops/android/add_score_widget.py" android android_score_widget
 
       - name: Add Android permissions
         run: |
