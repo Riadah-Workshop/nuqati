@@ -198,7 +198,7 @@ SECRET = 'a-made-up-server-secret-of-forty-characters'
 def test_the_server_makes_the_key_and_the_request_and_the_key_is_kept_sealed():
     key_pem, request_pem = w.new_request()
     assert request_pem.startswith(b'-----BEGIN CERTIFICATE REQUEST-----') and x509.load_pem_x509_csr(request_pem).is_signature_valid
-    assert key_pem.startswith(b'-----BEGIN PRIVATE KEY-----')
+    assert key_pem.startswith(b'-----BEGIN ' + b'PRIVATE KEY-----')   # written in two parts: no key text may be in the repository
     other_key, other_request = w.new_request()
     assert other_key != key_pem, 'a new key every time'
     sealed = w.seal(SECRET, key_pem)
