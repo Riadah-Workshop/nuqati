@@ -38,20 +38,19 @@ def _set_phones(value):
 
 
 @pytest.fixture
-def world(class_world, monkeypatch):
+def world(class_world, fresh_throttle, monkeypatch):  # noqa: F811
     monkeypatch.setenv('NUQATI_PUBLIC_ORIGIN', 'https://nuqati.example')
     with SessionLocal() as db:
         phones = db.execute(text('SELECT value FROM app_settings WHERE key = :k'), {'k': PHONES}).scalar()
     kept = (feature._loaded, feature._settings)
-    fresh_throttle()
     yield class_world
     feature._loaded, feature._settings = kept
     _set_phones(phones)
     with SessionLocal() as db:
         db.execute(text('DELETE FROM vehicle_service_records WHERE company_id = :c'), {'c': class_world['company_a']})
         db.execute(text("DELETE FROM security_audit WHERE action = 'wallet_card.scan' AND company_id = :c"), {'c': class_world['company_a']})
+        db.execute(text('DELETE FROM auth_attempt_buckets'))     # the guesses of these tests are not held against the next test
         db.commit()
-    fresh_throttle()
 
 
 def _code(world, tag):
