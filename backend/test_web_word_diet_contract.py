@@ -20,7 +20,8 @@ GONE = [
 ]
 # Notes that must stay reachable: each is the text of an ⓘ.
 KEPT = [
-    "No server heartbeat for 15+ minutes; the VPN is only one possible cause.", "Coordinates appear only if the driver explicitly shared them.",
+    # (the "Connection lost" banner and its note were removed on the owner's request, 12 December 2026)
+    "Coordinates appear only if the driver explicitly shared them.",
     "Tracking continues until the driver receives approval.", "A stale heartbeat means status is unknown, not that tracking has stopped.",
     "Camera busy is not proof of a video call. No camera frames, photos or audio are uploaded.", "Driver privacy selections, without location or route information.",
     "Turning off event detection never stops GPS tracking.", "Locations reflect the last reported GPS fix, not guaranteed current positions.",
@@ -40,7 +41,7 @@ def test_the_filler_is_gone():
 
 def test_the_notes_that_matter_are_behind_an_info_tip():
     tips = re.findall(r"<InfoTip lang=\{lang\}(?: caption=\{[^}]*\})? text=\{(lang==='en'\?(?:'[^']*'|`[^`]*`):(?:'[^']*'|`[^`]*`))\}/>", APP)
-    assert len(tips) == APP.count("<InfoTip") >= 29, "every ⓘ has an English and an Arabic text"
+    assert len(tips) == APP.count("<InfoTip") >= 28, "every ⓘ has an English and an Arabic text"
     joined = "\n".join(tips)
     for text in KEPT:
         assert text in joined, text
