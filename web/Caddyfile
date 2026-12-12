@@ -13,6 +13,22 @@
     }
 
     handle /api/* {
+        # How large a request may be (the API has the same rule, backend/app/body_limits.py): sign-in steps are a few short
+        # fields; a vehicle handover carries up to 20 photos; everything else fits in 8 MB.
+        @auth path /api/v1/auth/*
+        request_body @auth {
+            max_size 64KB
+        }
+        @handover path /api/v1/handover/*
+        request_body @handover {
+            max_size 32MB
+        }
+        @other {
+            not path /api/v1/auth/* /api/v1/handover/*
+        }
+        request_body @other {
+            max_size 8MB
+        }
         # Idle connections to the API are closed here after 30 s, before the API closes them itself (75 s, backend/Dockerfile).
         # The other way round, a request could be sent on a connection the API had just closed and fail.
         reverse_proxy api:8000 {

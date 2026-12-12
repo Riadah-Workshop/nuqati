@@ -104,7 +104,7 @@ def test_the_driver_gets_the_link_to_his_own_card(world):
         assert reply.status_code == 200, reply.text
         assert reply.headers['cache-control'] == 'no-store'
         body = reply.json()
-        assert body['refreshed'] is False and world['refresh_calls'] == [f"{ISSUER}.nuqati-driver-{world['lv']['id']}"]
+        assert body['refresh'] == 'queued' and world['refresh_calls'] == [f"{ISSUER}.nuqati-driver-{world['lv']['id']}"]   # after the answer
         claims = _claims(body['save_url'])                                     # signed with the uploaded key
         assert claims['iss'] == EMAIL and claims['aud'] == 'google' and claims['typ'] == 'savetowallet'
         card = claims['payload']['genericObjects'][0]
