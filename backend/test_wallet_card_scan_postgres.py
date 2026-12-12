@@ -43,6 +43,9 @@ def world(class_world, fresh_throttle, monkeypatch):  # noqa: F811
     with SessionLocal() as db:
         phones = db.execute(text('SELECT value FROM app_settings WHERE key = :k'), {'k': PHONES}).scalar()
     kept = (feature._loaded, feature._settings)
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM app_settings WHERE key LIKE 'wallet_scan_version:%'"))
+        db.commit()
     yield class_world
     feature._loaded, feature._settings = kept
     _set_phones(phones)
@@ -53,8 +56,14 @@ def world(class_world, fresh_throttle, monkeypatch):  # noqa: F811
         db.commit()
 
 
-def _code(world, tag):
-    return rules.scan_token(os.environ['NUQATI_AUTH_SECRET'], world[tag]['id'])
+def _version(world, tag):
+    with SessionLocal() as db:
+        stored = db.execute(text('SELECT value FROM app_settings WHERE key = :k'), {'k': rules.scan_version_key(world[tag]['id'])}).scalar()
+    return rules.read_scan_version(stored)
+
+
+def _code(world, tag, version=None):
+    return rules.scan_token(os.environ['NUQATI_AUTH_SECRET'], world[tag]['id'], version or _version(world, tag))
 
 
 def _scan_rows(world):
@@ -175,3 +184,36 @@ def test_the_company_admin_chooses_what_the_card_shows(world):
             audits = db.execute(text("SELECT detail FROM security_audit WHERE action = 'wallet_card.fields_update' AND company_id = :c ORDER BY id"),
                                 {'c': world['company_a']}).scalars().all()
         assert [json.loads(detail)['changed'] for detail in audits] == [{'vehicle': False, 'qr': False}, {'vehicle': True}]
+
+
+def test_only_the_newest_card_of_an_active_driver_answers_and_a_card_scanned_again_and_again_is_slowed(world):
+    _set_phones(json.dumps({'manager': '0551234567', 'mechanic': '', 'electrician': '', 'towing': ''}))
+    feature._loaded, feature._settings = True, made_up_settings()
+    with TestClient(app) as client:
+        lv = driver_login(client, world, 'lv')
+        first = _code(world, 'lv')
+        assert client.get('/api/v1/mobile/wallet/card', headers=lv).status_code == 200          # a new card: number 2
+        assert _version(world, 'lv') == 2
+        old = client.get('/api/v1/public/wallet/scan/' + first, follow_redirects=False)
+        assert old.status_code == 200 and 'replaced by a newer one' in old.text and 'THR-' not in old.text and 'wa.me' not in old.text
+        assert client.get('/api/v1/public/wallet/scan/' + _code(world, 'lv'), follow_redirects=False).status_code == 302
+        # a driver no longer active: nothing
+        with SessionLocal() as db:
+            db.execute(text("UPDATE drivers SET status = 'inactive' WHERE id = :d"), {'d': world['hv']['id']})
+            db.commit()
+        try:
+            assert client.get('/api/v1/public/wallet/scan/' + _code(world, 'hv'), follow_redirects=False).status_code == 404
+        finally:
+            with SessionLocal() as db:
+                db.execute(text("UPDATE drivers SET status = 'active' WHERE id = :d"), {'d': world['hv']['id']})
+                db.commit()
+        # at most six recorded scans of one card in an hour; after that a page without the vehicle's details
+        with SessionLocal() as db:
+            for _ in range(rules.SCAN_HOURLY_LIMIT):
+                db.execute(text("""INSERT INTO security_audit (action, outcome, company_id, target_type, target_id, detail)
+                                   VALUES ('wallet_card.scan', 'success', :c, 'vehicle', :t, '{}')"""),
+                           {'c': world['company_a'], 't': str(world['veh_lv'])})
+            db.commit()
+        slowed = client.get('/api/v1/public/wallet/scan/' + _code(world, 'lv'), follow_redirects=False)
+        assert slowed.status_code == 200 and 'many times' in slowed.text and 'THR-' not in slowed.text
+        assert len(_scan_rows(world)) == rules.SCAN_HOURLY_LIMIT + 1

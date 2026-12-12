@@ -8,9 +8,9 @@
 * `DELETE /api/v1/admin/wallet-card/google`      forget them (cards stop being made)
 * `GET /api/v1/mobile/me` carries `google_wallet_card`: whether this server can make the card, so the app shows the button only then.
 
-A card that is already in the driver's wallet is refreshed when he presses the button again: the server sends the new numbers to
-Google (two short calls). If Google cannot be reached the link is still returned; the card in his wallet then keeps its old numbers
-until the next press. The card's content is the Apple card's (wallet_card.py, card_content). Rules: app/google_wallet_logic.py.
+A card that is already in the driver's wallet is refreshed when he presses the button again: after the link has been returned,
+the server sends the new numbers to Google (short calls, 4 s each at most). If Google cannot be reached the card in his wallet
+keeps its old numbers until the next press. The card's content is the Apple card's (wallet_card.py, card_content). Rules: app/google_wallet_logic.py.
 """
 import json
 import logging
@@ -18,7 +18,7 @@ import os
 import time
 
 import httpx
-from fastapi import Depends, HTTPException, Query, Response
+from fastapi import BackgroundTasks, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -83,7 +83,7 @@ def refresh_saved_card(settings, wallet_class: dict, wallet_object: dict, transp
     """Send the new numbers to Google for a card that may already be in the driver's wallet. True when Google took them.
     A card never saved (404) is not an error: the link creates it. Nothing here is allowed to stop the driver getting his link."""
     try:
-        with httpx.Client(timeout=6.0, transport=transport) as client:
+        with httpx.Client(timeout=4.0, transport=transport) as client:
             token = client.post(rules.TOKEN_URL, data=rules.token_request(settings, int(time.time())))
             if token.status_code != 200:
                 log.warning('GOOGLE_WALLET_TOKEN_REFUSED status=%s', token.status_code)
@@ -102,7 +102,8 @@ def refresh_saved_card(settings, wallet_class: dict, wallet_object: dict, transp
 
 
 @app.get('/api/v1/mobile/wallet/google-card', dependencies=[Depends(limit('report'))])
-def mobile_google_wallet_card(language: str = Query('en', max_length=5), db: Session = Depends(get_db), user: User = Depends(current_user)):
+def mobile_google_wallet_card(background: BackgroundTasks, language: str = Query('en', max_length=5), db: Session = Depends(get_db),
+                              user: User = Depends(current_user)):
     driver = own_driver(db, user)
     settings = google_wallet_settings(db)
     if settings is None:
@@ -115,8 +116,9 @@ def mobile_google_wallet_card(language: str = Query('en', max_length=5), db: Ses
     except Exception:
         log.exception('GOOGLE_WALLET_CARD_BUILD_FAILED driver=%s', driver.id)
         raise HTTPException(500, 'The wallet card could not be made') from None
-    refreshed = refresh_saved_card(settings, rules.pass_class(settings), wallet_object)
-    return Response(content=json.dumps({'save_url': url, 'refreshed': refreshed}), media_type='application/json', headers={'Cache-Control': 'no-store'})
+    # the saved card is refreshed at Google after the answer has gone: the driver never waits for Google
+    background.add_task(refresh_saved_card, settings, rules.pass_class(settings), wallet_object)
+    return Response(content=json.dumps({'save_url': url, 'refresh': 'queued'}), media_type='application/json', headers={'Cache-Control': 'no-store'})
 
 
 @app.get('/api/v1/public/wallet/logo.png')
