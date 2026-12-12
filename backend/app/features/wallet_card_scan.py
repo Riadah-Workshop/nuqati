@@ -7,7 +7,9 @@
 * `GET` / `PUT /api/v1/companies/{id}/wallet-card`   what the company's cards show; the company's admin or the Super Admin changes it
 
 A scan is one line in `security_audit` (action `wallet_card.scan`, the vehicle as the target): no new table. The code is the
-driver's number signed by this server (app/wallet_card_logic.py, scan_token); it names nothing by itself, and attempts are
+driver's number and his card's number, signed by this server (app/wallet_card_logic.py, scan_token). Only the newest card
+works (each new or refreshed card gets a new number); a driver no longer active gets nothing; one card answers with details at
+most SCAN_HOURLY_LIMIT times an hour. It names nothing by itself, and attempts are
 throttled like a password. The message never names the driver.
 """
 import html
@@ -29,7 +31,7 @@ from ..auth_limits import enforce_auth_limit
 from ..db import get_db
 from ..models import AppSetting, Company, Driver, User, Vehicle
 from .assistance import assistance_contacts
-from .wallet_card import company_card_fields
+from .wallet_card import company_card_fields, current_scan_version
 
 SCAN_ACTION = 'wallet_card.scan'   # the name of a scan's line in security_audit (written as a literal where it is recorded)
 REPEAT_SECONDS = 120    # the same card scanned again within two minutes is one visit, not two lines
@@ -67,17 +69,26 @@ def _page(title: str, lines: list) -> HTMLResponse:
 @app.get('/api/v1/public/wallet/scan/{code}')
 def wallet_card_scan(code: str, request: Request, db: Session = Depends(get_db)):
     enforce_auth_limit(db, request, 'wallet-scan', code[:40])
-    driver_id = rules.read_scan_token(os.environ.get('NUQATI_AUTH_SECRET', ''), code)
-    driver = db.get(Driver, driver_id) if driver_id else None
-    if driver is None:
+    read = rules.read_scan_token(os.environ.get('NUQATI_AUTH_SECRET', ''), code)
+    driver = db.get(Driver, read[0]) if read else None
+    # a made-up code, a driver no longer active, or a passenger account: nothing is said about the card
+    if driver is None or driver.status != 'active' or driver.kind != 'driver':
         raise HTTPException(404, 'This card is not known', headers={'Cache-Control': 'no-store'})
+    if read[1] != current_scan_version(db, driver.id):
+        # an earlier card (a screenshot, a photo of the phone): the driver has a newer one
+        return _page('Nuqati from Al-Riadah Workshop', ['This card has been replaced by a newer one.', 'Ask the driver to open his current card.'])
     now = datetime.now(timezone.utc)
     vehicle = db.scalar(select(Vehicle).where(Vehicle.company_id == driver.company_id, Vehicle.assigned_driver_id == driver.id))
+    target = str(vehicle.id if vehicle is not None else driver.id)
+    recent = db.execute(text("""SELECT count(*) FROM security_audit WHERE action = :a AND company_id = :c AND target_id = :t AND created_at > :since"""),
+                        {'a': SCAN_ACTION, 'c': driver.company_id, 't': target, 'since': now - timedelta(hours=1)}).scalar() or 0
+    if recent >= rules.SCAN_HOURLY_LIMIT:
+        # the same card scanned again and again: no more details and no more lines in the company's list for an hour
+        return _page('Nuqati from Al-Riadah Workshop', ['This card was scanned many times in the last hour.', 'Please try again later.'])
     facts = _facts(db, driver, vehicle, db.get(Company, driver.company_id), now)
     number = workshop_whatsapp(db)
     again = db.execute(text("""SELECT 1 FROM security_audit WHERE action = :a AND company_id = :c AND target_id = :t AND created_at > :since LIMIT 1"""),
-                       {'a': SCAN_ACTION, 'c': driver.company_id, 't': str(vehicle.id if vehicle is not None else driver.id),
-                        'since': now - timedelta(seconds=REPEAT_SECONDS)}).first()
+                       {'a': SCAN_ACTION, 'c': driver.company_id, 't': target, 'since': now - timedelta(seconds=REPEAT_SECONDS)}).first()
     if again is None:
         audit(db, 'wallet_card.scan', target_type='vehicle' if vehicle is not None else 'driver', target_id=vehicle.id if vehicle is not None else driver.id,
               company_id=driver.company_id, request=request,

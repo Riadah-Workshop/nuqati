@@ -258,28 +258,45 @@ def fields_catalogue() -> list:
 SCAN_PATH = '/api/v1/public/wallet/scan/'
 
 
-def scan_token(secret: str, driver_id: int) -> str:
-    """The code inside the QR: the driver's number and a signature only this server can make. It names nothing by itself."""
-    body = str(int(driver_id))
-    signature = hmac.new(secret.encode('utf-8'), f'nuqati wallet scan v1:{body}'.encode('ascii'), hashlib.sha256).digest()[:15]
+SCAN_HOURLY_LIMIT = 6        # recorded scans of one card in an hour; more answer a page without the vehicle's details
+
+
+def scan_version_key(driver_id: int) -> str:
+    """The number of the driver's current card (app_settings). It goes up each time a card is issued, so the QR code of an
+    earlier card (a screenshot, a photo of the phone) stops working."""
+    return f'wallet_scan_version:{int(driver_id)}'
+
+
+def read_scan_version(stored) -> int:
+    try:
+        value = int(str(stored or '').strip())
+    except ValueError:
+        return 1
+    return value if 1 <= value <= 999_999 else 1
+
+
+def scan_token(secret: str, driver_id: int, version: int = 1) -> str:
+    """The code inside the QR: the driver's number, the card's number and a signature only this server can make."""
+    body = f'{int(driver_id)}-{int(version)}'
+    signature = hmac.new(secret.encode('utf-8'), f'nuqati wallet scan v2:{body}'.encode('ascii'), hashlib.sha256).digest()[:15]
     return body + '-' + base64.urlsafe_b64encode(signature).decode('ascii')
 
 
-def read_scan_token(secret: str, token) -> int | None:
-    """The driver a scanned code is for, or None when the code was not made by this server."""
-    match = re.fullmatch(r'([1-9][0-9]{0,11})-([A-Za-z0-9_\-]{20})', str(token or ''))
+def read_scan_token(secret: str, token) -> tuple | None:
+    """(driver, card number) of a scanned code, or None when the code was not made by this server."""
+    match = re.fullmatch(r'([1-9][0-9]{0,11})-([1-9][0-9]{0,5})-([A-Za-z0-9_\-]{20})', str(token or ''))
     if not match or len(secret or '') < 32:
         return None
-    driver_id = int(match.group(1))
-    return driver_id if hmac.compare_digest(scan_token(secret, driver_id), match.group(0)) else None
+    driver_id, version = int(match.group(1)), int(match.group(2))
+    return (driver_id, version) if hmac.compare_digest(scan_token(secret, driver_id, version), match.group(0)) else None
 
 
-def scan_url(origin: str, secret: str, driver_id: int) -> str | None:
+def scan_url(origin: str, secret: str, driver_id: int, version: int = 1) -> str | None:
     """The link in the QR code; None when the server does not know its own public HTTPS address."""
     origin = (origin or '').strip().rstrip('/')
     if not origin.startswith('https://') or len(secret or '') < 32:
         return None
-    return origin + SCAN_PATH + scan_token(secret, driver_id)
+    return origin + SCAN_PATH + scan_token(secret, driver_id, version)
 
 
 def whatsapp_number(raw) -> str:

@@ -108,8 +108,29 @@ def _awards(db: Session, driver_id: int) -> list:
     return [f"{r['month']}: " + (f"rank {r['rank']}" if r['kind'] == 'rank' and r['rank'] else str(r['kind']).replace('_', ' ')) for r in rows]
 
 
+def issue_scan_version(db: Session, driver_id: int) -> int:
+    """A new card number for the driver: the QR code of every earlier card stops working (wallet_card_logic.scan_version_key)."""
+    key = rules.scan_version_key(driver_id)
+    row = db.get(AppSetting, key)
+    version = (rules.read_scan_version(row.value) if row is not None else 1) + 1     # a driver with no number yet is on card 1
+    if version > 999_999:
+        version = 1
+    if row is None:
+        db.add(AppSetting(key=key, value=str(version)))
+    else:
+        row.value = str(version)
+    db.commit()
+    return version
+
+
+def current_scan_version(db: Session, driver_id: int) -> int:
+    row = db.get(AppSetting, rules.scan_version_key(driver_id))
+    return rules.read_scan_version(row.value) if row is not None else 1
+
+
 def card_content(db: Session, user: User, driver) -> dict:
-    """What a driver's card says, whichever wallet it goes to (Apple here, Google in google_wallet.py)."""
+    """What a driver's card says, whichever wallet it goes to (Apple here, Google in google_wallet.py). Each call issues a new
+    card number, so only the QR code of the newest card works."""
     vehicle = db.scalar(select(Vehicle).where(Vehicle.company_id == driver.company_id, Vehicle.assigned_driver_id == driver.id))
     reminders = []
     if vehicle is not None:
@@ -127,7 +148,8 @@ def card_content(db: Session, user: User, driver) -> dict:
         'updated': (datetime.now(timezone.utc) + timedelta(hours=3)).strftime('%Y-%m-%d %H:%M'),
         'show': company_card_fields(db, driver.company_id),
         # the QR code: a link that records the scan and opens WhatsApp to the workshop (wallet_card_scan.py)
-        'scan_url': rules.scan_url(os.environ.get('NUQATI_PUBLIC_ORIGIN', ''), os.environ.get('NUQATI_AUTH_SECRET', ''), driver.id),
+        'scan_url': rules.scan_url(os.environ.get('NUQATI_PUBLIC_ORIGIN', ''), os.environ.get('NUQATI_AUTH_SECRET', ''), driver.id,
+                                   issue_scan_version(db, driver.id)),
     }
 
 

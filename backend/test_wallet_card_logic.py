@@ -304,11 +304,18 @@ def test_a_hidden_part_is_not_on_the_card_at_all(env):
 
 def test_the_qr_is_a_link_only_this_server_can_make(env):
     token = w.scan_token(SECRET, 7)
-    assert token.startswith('7-') and len(token) == 22 and w.read_scan_token(SECRET, token) == 7
-    for wrong in ('8-' + token[2:], token[:-1] + ('A' if token[-1] != 'A' else 'B'), '7', '', None, 'x-' + token[2:], token + 'A'):
+    assert token.startswith('7-1-') and len(token) == 24 and w.read_scan_token(SECRET, token) == (7, 1)
+    for wrong in ('8-' + token[2:], '7-2-' + token[4:], token[:-1] + ('A' if token[-1] != 'A' else 'B'), '7', '', None, 'x-' + token[2:], token + 'A',
+                  '7-' + token[4:], '7-0-' + token[4:]):
         assert w.read_scan_token(SECRET, wrong) is None, wrong
+    # each new card has its own number: the code of an earlier card is a different code
+    third = w.scan_token(SECRET, 7, 3)
+    assert third.startswith('7-3-') and third != token and w.read_scan_token(SECRET, third) == (7, 3)
+    assert w.scan_version_key(7) == 'wallet_scan_version:7' and w.SCAN_HOURLY_LIMIT == 6
+    assert [w.read_scan_version(v) for v in (None, '', '3', ' 12 ', 'x', '0', '-4', '1000000')] == [1, 1, 3, 12, 1, 1, 1, 1]
     assert w.read_scan_token('another-made-up-secret-of-more-than-32-chars', token) is None and w.read_scan_token('short', token) is None
     assert w.scan_url('https://nuqati.example/', SECRET, 7) == 'https://nuqati.example/api/v1/public/wallet/scan/' + token
+    assert w.scan_url('https://nuqati.example', SECRET, 7, 3).endswith('/scan/' + third)
     assert w.scan_url('http://nuqati.example', SECRET, 7) is None and w.scan_url('', SECRET, 7) is None and w.scan_url('https://x.example', 'short', 7) is None
     settings = w.load_settings(env)
     linked = w.pass_json(settings, {**CARD, 'scan_url': 'https://nuqati.example/api/v1/public/wallet/scan/' + token}, 'en')

@@ -46,6 +46,7 @@ import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs, type
 import CompanyAppFeatures, { FeatureSwitches, ScorePeriodChoice } from './CompanyAppFeatures';
 import WalletCardDesk from './WalletCardDesk';
 import AssignmentBoard from './AssignmentBoard';
+import VehicleChecks from './VehicleChecks';
 import { APPEARANCE_KEY, appearanceLabel, lookOf, nextAppearance, readAppearance, type Appearance } from './appearanceUi';
 import WalletCardSetup from './WalletCardSetup';
 import GoogleWalletSetup from './GoogleWalletSetup';
@@ -744,7 +745,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [thresholdSettings,setThresholdSettings]=useState<any>(null);
   const [eventRulesRefresh,setEventRulesRefresh]=useState(0);
   // Vehicle Handover holds two views since December 2026: the handover records, and the daily cleaning photos
-  const [handoverView,setHandoverView]=useState<'handover'|'cleaning'>('handover');
+  const [handoverView,setHandoverView]=useState<'handover'|'cleaning'|'checks'>('handover');
   function fillThresholds(s:any,scope:'all'|VehicleClass){
     const v=scope==='all'?s:(s?.classes?.[scope]||s);if(!v)return;
     setSpeedThreshold(String(v.speeding_kmh));
@@ -1439,9 +1440,11 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
       {tab==='recognition'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Recognition key={activeCompanyId} request={request} lang={lang} companyId={activeCompanyId} companyName={companies.find(c=>String(c.id)===activeCompanyId)?.name||''}/>}
       {tab==='handover'&&<div className="nq-ho-views" role="group" aria-label={lang==='en'?'Vehicle Handover views':'عروض استلام وتسليم المركبات'}>
         <button type="button" className={handoverView==='handover'?'is-active':''} aria-pressed={handoverView==='handover'} onClick={()=>setHandoverView('handover')}>{lang==='en'?'Handover & condition':'الاستلام والتسليم والحالة'}</button>
-        <button type="button" className={handoverView==='cleaning'?'is-active':''} aria-pressed={handoverView==='cleaning'} onClick={()=>setHandoverView('cleaning')}>{lang==='en'?'Vehicle cleaning':'تنظيف المركبات'}</button></div>}
+        <button type="button" className={handoverView==='cleaning'?'is-active':''} aria-pressed={handoverView==='cleaning'} onClick={()=>setHandoverView('cleaning')}>{lang==='en'?'Vehicle cleaning':'تنظيف المركبات'}</button>
+        <button type="button" className={handoverView==='checks'?'is-active':''} aria-pressed={handoverView==='checks'} onClick={()=>setHandoverView('checks')}>{lang==='en'?'Right vehicle?':'المركبة الصحيحة؟'}</button></div>}
       {tab==='assignment-board'&&<AssignmentBoard key={activeCompanyId} companyId={me.role==='super_admin'?activeCompanyId:''} lang={lang} canChange={can(me.permissions,'assignment-board','manage')} request={request} onChanged={()=>void load()}/>}
       {tab==='handover'&&handoverView==='handover'&&<VehicleHandover key={activeCompanyId} token={token} lang={lang} api={API} companyId={Number(activeCompanyId)||null} isSuperAdmin={me.role==='super_admin'} companies={companies}/>}
+      {tab==='handover'&&handoverView==='checks'&&<VehicleChecks key={activeCompanyId} companyId={me.role==='super_admin'?activeCompanyId:''} lang={lang} canReview={['super_admin','company_admin','fleet_manager'].includes(me.role)&&can(me.permissions,'handover','manage')} request={request}/>}
       {tab==='handover'&&handoverView==='cleaning'&&<VehicleCleaning key={activeCompanyId} lang={lang} companyId={me.role==='super_admin'?activeCompanyId:''} api={API} token={token} load={request}
         canDelete={['super_admin','company_admin','fleet_manager'].includes(me.role)}/>}
       {tab==='my-account'&&<section className="panel nuqati-self-service" aria-label="My account security">
