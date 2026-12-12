@@ -12,7 +12,7 @@ PREPARE = (ROOT / "ops" / "ios" / "prepare_ios_project.py").read_text(encoding="
 
 def test_the_setting_is_off_by_default_and_reaches_the_phone_with_the_policy():
     assert "motion_sensor_check: bool = False" in ZONES
-    assert "motion_sensor_check:false});" in WEB and "motion_sensor_check:e.target.checked" in WEB
+    assert "motion_sensor_check:false," in WEB and "motion_sensor_check:e.target.checked" in WEB
     assert '(p["phase4"] as? [String: Any])?["motion_sensor_check"] as? Bool == true' in SWIFT
     assert 'lastPolicy.optJSONObject("phase4")?.optBoolean("motion_sensor_check", false)' in KOTLIN
 

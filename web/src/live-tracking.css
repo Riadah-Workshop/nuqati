@@ -587,3 +587,9 @@
 .nq-pu-counts b{font-size:15px;color:#fff}
 .nq-pu-counts .is-call{border-color:#2c5a85}
 .nq-pu-counts .is-text{border-color:#8a5a1c}
+/* crash detection on the SOS Alerts page (December 2026) */
+.nq-lt .nq-sos-crash{margin:6px 0 10px;padding:8px 10px;border-radius:10px;border:1px solid #e0675d;background:rgba(196,69,59,.14);color:#ffb4ab;font-weight:700;font-size:13px}
+.nq-sos-crash-list{display:grid;gap:6px;margin-top:14px;padding:12px 14px;border-radius:14px;border:1px solid var(--nq-line-soft,#24384b);background:var(--nq-surface,#13243a);font-size:13px}
+.nq-sos-crash-list span{color:var(--nq-muted,#a9becd)}
+.nq-sos-crash-list ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.nq-sos-crash-list li span[dir]{color:var(--nq-text,#edf5f8)}

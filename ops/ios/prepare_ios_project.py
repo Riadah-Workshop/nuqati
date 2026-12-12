@@ -50,7 +50,7 @@ DRIVER_INFO = {
     "NSPhotoLibraryUsageDescription": "Attach vehicle inspection photos and photos of your documents.",
     "NSFaceIDUsageDescription": "Unlock Nuqati and sign in again with Face ID instead of your password.",
     # The recorder reads the accelerometer (CMMotionManager) when the company turns on "confirm harsh events with the motion sensors".
-    "NSMotionUsageDescription": "Nuqati uses the phone's motion sensors to confirm harsh braking, acceleration and cornering during a trip.",
+    "NSMotionUsageDescription": "Nuqati uses the phone's motion sensors during a trip to confirm harsh braking, acceleration and cornering, and to notice a possible crash.",
     "UIBackgroundModes": ["location", "fetch"],
     "BGTaskSchedulerPermittedIdentifiers": [BACKGROUND_TASK_ID],
 }

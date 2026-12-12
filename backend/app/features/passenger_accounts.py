@@ -192,8 +192,9 @@ def passenger_own_attendance(month: str, db: Session = Depends(get_db), user: Us
     return {'month': month, 'days': len({line['checked_in_at'][:10] for line in lines}), 'lines': lines}
 
 
-def _notify_managers(alert_id: int, company_id: int, name: str, plate: str, latitude, longitude) -> None:
-    """Tell the company's managers by e-mail, off the request: the SOS is stored and shown on the dashboard whether or not this works."""
+def _notify_managers(alert_id: int, company_id: int, name: str, plate: str, latitude, longitude, crash: str = '') -> None:
+    """Tell the company's managers by e-mail, off the request: the SOS is stored and shown on the dashboard whether or not this works.
+    `crash`: for a possible crash the phone found (crash_checks.py), what happened ('no_answer' or 'help'); the e-mail says so."""
     def send():
         try:
             from ..connectivity_alerts import _send_manager_email
@@ -203,10 +204,19 @@ def _notify_managers(alert_id: int, company_id: int, name: str, plate: str, lati
             if not users:
                 return
             where = f'https://maps.google.com/?q={latitude},{longitude}' if latitude is not None and longitude is not None else 'no location was sent'
-            body = (f'SOS from {name}' + (f' on bus {plate}' if plate else '') + f'.\nPlace: {where}\n'
-                    'Open the Nuqati dashboard (SOS alerts) to acknowledge it.\n\n'
-                    f'نقاطي: نداء استغاثة من {name}' + (f' في الحافلة {plate}' if plate else '') + '.\n')
-            _send_manager_email(list(users), 'Nuqati: SOS | نداء استغاثة', body)
+            if crash:
+                what = 'did not answer "Are you OK?" within 30 seconds' if crash == 'no_answer' else 'asked for help'
+                what_ar = 'لم يرد على سؤال «هل أنت بخير؟» خلال 30 ثانية' if crash == 'no_answer' else 'طلب المساعدة'
+                body = (f'Possible crash: the phone of {name}' + (f' (vehicle {plate})' if plate else '') + f' felt a hard impact and the vehicle '
+                        f'stopped. The driver {what}.\nPlace: {where}\nCall the driver, then acknowledge it on the Nuqati dashboard (SOS alerts).\n\n'
+                        f'نقاطي: احتمال حادث. رصد هاتف {name}' + (f' (المركبة {plate})' if plate else '') + f' صدمة قوية وتوقفت المركبة، والسائق {what_ar}.\n')
+                subject = 'Nuqati: possible crash | احتمال حادث'
+            else:
+                body = (f'SOS from {name}' + (f' on bus {plate}' if plate else '') + f'.\nPlace: {where}\n'
+                        'Open the Nuqati dashboard (SOS alerts) to acknowledge it.\n\n'
+                        f'نقاطي: نداء استغاثة من {name}' + (f' في الحافلة {plate}' if plate else '') + '.\n')
+                subject = 'Nuqati: SOS | نداء استغاثة'
+            _send_manager_email(list(users), subject, body)
             with engine.begin() as db:
                 db.execute(text('UPDATE sos_alerts SET email_sent_at = CURRENT_TIMESTAMP WHERE id = :i'), {'i': alert_id})
         except Exception as error:  # never the passenger's problem
@@ -281,12 +291,29 @@ def fleet_sos_alerts(company_id: int | None = None, open_only: bool = False, db:
                               LEFT JOIN users u ON u.id = s.acknowledged_by
                               WHERE s.company_id = :c AND (NOT :o OR s.acknowledged_at IS NULL)
                               ORDER BY (s.acknowledged_at IS NULL) DESC, s.raised_at DESC LIMIT 200'''), {'c': cid, 'o': bool(open_only)}).mappings().all()
+    crashes = crash_alert_ids(db, cid)
     return {'company_id': cid, 'open': sum(1 for row in rows if row['acknowledged_at'] is None),
             'alerts': [{'id': row['id'], 'driver_id': row['driver_id'], 'name': row['name'], 'phone': row['phone'] or '', 'kind': row['kind'],
                         'vehicle_id': row['vehicle_id'], 'plate_number': row['plate_number'] or '', 'raised_at': _iso(row['raised_at']),
                         'latitude': row['latitude'], 'longitude': row['longitude'], 'accuracy_m': row['accuracy_m'],
-                        'acknowledged_at': _iso(row['acknowledged_at']), 'acknowledged_by': row['acknowledged_by'] or '', 'note': row['note'] or ''}
+                        'acknowledged_at': _iso(row['acknowledged_at']), 'acknowledged_by': row['acknowledged_by'] or '', 'note': row['note'] or '',
+                        'crash': crashes.get(row['id'])}
                        for row in rows]}
+
+
+def crash_alert_ids(db: Session, company_id: int) -> dict:
+    """{SOS alert id: 'no_answer' or 'help'} for the alerts a possible crash raised (crash_checks.py records them in the audit)."""
+    import json
+    out = {}
+    for (detail,) in db.execute(text('''SELECT detail FROM security_audit WHERE action = 'crash.check' AND company_id = :c
+                                         AND detail LIKE '%"sos_alert_id":%' ORDER BY id DESC LIMIT 500'''), {'c': company_id}).all():
+        try:
+            d = json.loads(detail or '{}')
+        except ValueError:
+            continue
+        if isinstance(d.get('sos_alert_id'), int):
+            out[d['sos_alert_id']] = d.get('outcome')
+    return out
 
 
 @app.post('/api/v1/fleet/sos-alerts/{alert_id}/acknowledge')

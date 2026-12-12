@@ -61,6 +61,7 @@ RULES = (
     ('/api/v1/fleet/attendance', ('attendance',), (), False),
     ('/api/v1/fleet/vehicles', ('attendance',), (), False),          # the code of a bus's boarding sticker
     ('/api/v1/fleet/sos-alerts', ('sos-alerts',), (), False),
+    ('/api/v1/fleet/crash-checks', ('sos-alerts',), ('safety', 'reports'), False),
     ('/api/v1/workshop', ('assistance',), (), False),
     ('/api/v1/maintenance/mobile-diagnostics', ('mobile-diagnostics',), (), False),
     ('/api/v1/maintenance', ('maintenance',), ('vehicles',), False),

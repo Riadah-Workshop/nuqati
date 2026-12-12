@@ -16,7 +16,29 @@ export type SosAlert = {
   id: number; driver_id: number; name: string; phone: string; kind: string; vehicle_id: number | null; plate_number: string;
   raised_at: string; latitude: number | null; longitude: number | null; accuracy_m: number | null;
   acknowledged_at: string | null; acknowledged_by: string; note: string;
+  crash?: 'help' | 'no_answer' | null;     // raised by crash detection: the driver asked for help, or did not answer "Are you OK?"
 };
+
+export type CrashCheck = { detected_at: string | null; reported_at: string | null; name: string; plate_number: string; outcome: string;
+  peak_g: number | null; speed_before_kmh: number | null; sos_alert_id: number | null };
+
+/** What an SOS alert raised by crash detection says, or '' for an ordinary SOS. */
+export function crashText(alert: Pick<SosAlert, 'crash'>, lang: 'en' | 'ar'): string {
+  if (alert.crash === 'no_answer') return lang === 'en' ? 'Possible crash · no answer' : 'احتمال حادث · لم يرد';
+  if (alert.crash === 'help') return lang === 'en' ? 'Possible crash · asked for help' : 'احتمال حادث · طلب المساعدة';
+  return '';
+}
+
+/** One line per finding of crash detection, for the list under the SOS map. */
+export function crashCheckText(check: CrashCheck, lang: 'en' | 'ar'): string {
+  const en = lang === 'en';
+  const outcome: Record<string, [string, string]> = { trial: ['Trial, nobody was asked', 'تجربة، لم يُسأل أحد'], ok: ['Driver answered "I\'m OK"', 'أجاب السائق «أنا بخير»'],
+    help: ['Asked for help', 'طلب المساعدة'], no_answer: ['No answer', 'لم يرد'] };
+  const what = outcome[check.outcome]?.[en ? 0 : 1] || check.outcome;
+  const jolt = check.peak_g != null ? `${check.peak_g} g` : '';
+  const speed = check.speed_before_kmh != null ? (en ? `from ${check.speed_before_kmh} km/h` : `من ${check.speed_before_kmh} كم/س`) : '';
+  return [check.name || (en ? 'Driver' : 'سائق'), check.plate_number, what, jolt, speed].filter(Boolean).join(' · ');
+}
 
 export const DAY_MS = 86400000;
 const ZONE = 'Asia/Riyadh';
