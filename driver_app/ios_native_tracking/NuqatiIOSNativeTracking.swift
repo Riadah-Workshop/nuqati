@@ -95,6 +95,63 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var tiltSamples: [(t: Double, r: Double)] = []
     private var phoneUseWantedUntil = 0.0
 
+    // Crash detection (December 2026, company setting phase4.crash_detection: off, trial or on). During a trip the accelerometer is
+    // read 50 times a second; NuqatiCrashJudge decides with three witnesses (a hard jolt, the speed falling to a stop, the phone lying
+    // still), the same rule as on Android. A crash found is kept in "nuqati_crash_candidate" for the app, which asks the driver
+    // "Are you OK?" (on trial it records it without a word). With "on" a notification with sound is shown at once.
+    private let crashJudge = NuqatiCrashJudge()
+    private let crashLock = NSLock()
+    private let crashQueue: OperationQueue = { let queue = OperationQueue(); queue.maxConcurrentOperationCount = 1; return queue }()
+    private var crashWatching = false
+    private var crashLat = 0.0
+    private var crashLon = 0.0
+
+    private func crashMode() -> String { (policy()["phase4"] as? [String: Any])?["crash_detection"] as? String ?? "trial" }
+
+    private func setCrashWatch(_ wanted: Bool) {
+        if wanted == crashWatching { return }
+        if !wanted {
+            motionManager.stopAccelerometerUpdates()
+            crashWatching = false
+            crashLock.lock(); crashJudge.reset(); crashLock.unlock()
+            return
+        }
+        guard motionManager.isAccelerometerAvailable else { return }
+        motionManager.accelerometerUpdateInterval = 0.02
+        motionManager.startAccelerometerUpdates(to: crashQueue) { [weak self] data, _ in
+            guard let self = self, let a = data?.acceleration else { return }
+            let g = (a.x * a.x + a.y * a.y + a.z * a.z).squareRoot()
+            self.crashLock.lock()
+            let found = self.crashJudge.accel(at: ProcessInfo.processInfo.systemUptime, g: g)
+            let snapshot = (impact: self.crashJudge.impactAt, peak: self.crashJudge.peakG, before: self.crashJudge.speedBeforeKmh)
+            if found { self.crashJudge.reset() }
+            self.crashLock.unlock()
+            if found { DispatchQueue.main.async { self.crashFound(impactAt: snapshot.impact, peakG: snapshot.peak, speedBefore: snapshot.before) } }
+        }
+        crashWatching = true
+    }
+
+    private func crashFound(impactAt: Double, peakG: Double, speedBefore: Double) {
+        let mode = crashMode()
+        let atMs = Int((Date().timeIntervalSince1970 - (ProcessInfo.processInfo.systemUptime - impactAt)) * 1000)
+        let candidate: [String: Any] = ["id": Int(Date().timeIntervalSince1970 * 1000), "at_ms": atMs, "peak_g": peakG,
+                                        "speed_before_kmh": speedBefore, "latitude": crashLat, "longitude": crashLon, "mode": mode]
+        if let data = try? JSONSerialization.data(withJSONObject: candidate), let text = String(data: data, encoding: .utf8) {
+            prefs.set(text, forKey: "nuqati_crash_candidate")
+        }
+        guard mode == "on" else { return }
+        let language = prefs.string(forKey: "nuqati_language") ?? "en"
+        let titles = ["en": "Are you OK?", "ar": "هل أنت بخير؟", "ur": "کیا آپ ٹھیک ہیں؟"]
+        let bodies = ["en": "Nuqati felt a hard impact. Open the app to answer within 30 seconds.",
+                      "ar": "رصد نقاطي صدمة قوية. افتح التطبيق للرد خلال 30 ثانية.",
+                      "ur": "نقاطی نے زوردار جھٹکا محسوس کیا۔ 30 سیکنڈ میں جواب دیں۔"]
+        let content = UNMutableNotificationContent()
+        content.title = titles[language] ?? titles["en"]!
+        content.body = bodies[language] ?? bodies["en"]!
+        content.sound = .default
+        deliver(content, identifier: "nuqati-crash-check")
+    }
+
     private func setMotionWitness(_ asked: Bool) {
         let wanted = asked || Date().timeIntervalSince1970 < phoneUseWantedUntil
         if wanted == motionManager.isDeviceMotionActive { return }
@@ -511,6 +568,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             prefs.set(false, forKey: "nuqati_privacy_approved")
             startTracking(); reply(true)
         case "status": reply(status())
+        // a crash the recorder found (NuqatiCrashJudge): the app has read it and answered, so it is not asked again
+        case "crashSeen": prefs.removeObject(forKey: "nuqati_crash_candidate"); reply(true)
         case "eventCounts":
             let id = args["trip_id"] as? Int ?? 0
             reply(query("SELECT kind AS event_type,COUNT(*) AS total FROM events WHERE trip_id=? GROUP BY kind", [id]))
@@ -585,6 +644,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     // Everything that can start the app by itself is switched off together (privacy mode, sign-out, the recorder stopped).
     private func stopTracking() {
         tracking = false
+        setCrashWatch(false)
         clearStoppedNotice()
         location.stopUpdatingLocation()
         location.stopMonitoringSignificantLocationChanges()
@@ -679,6 +739,9 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         }
         lastGpsState = "valid"
         lastAccepted = Date(); lastSpeedKmh = fix.speed * 3.6
+        crashLat = fix.coordinate.latitude; crashLon = fix.coordinate.longitude
+        setCrashWatch(activeTrip != 0 && crashMode() != "off")
+        if crashWatching { crashLock.lock(); crashJudge.speed(at: ProcessInfo.processInfo.systemUptime, kmh: lastSpeedKmh); crashLock.unlock() }
         let speed = lastSpeedKmh
         if speed >= 10 { lastDrivingAt = Date() }
         evaluateZones(fix: fix, speedKmh: speed)
@@ -1191,6 +1254,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             "last_event_age_s":lastEventEmittedAt.map { Int(Date().timeIntervalSince($0)) } ?? -1
         ]
         result["recent_events"] = recentEventsForApp()
+        result["crash_candidate"] = prefs.string(forKey: "nuqati_crash_candidate") ?? ""
         // What the drive reached, and the limits it is judged against (the values the company set, or the defaults when none arrived).
         result["peak_speed_kmh"] = peakSpeedKmh
         result["peak_brake_ms2"] = peakBrake
@@ -1315,5 +1379,62 @@ final class NuqatiCallObserver: NSObject, CXCallObserverDelegate, FlutterStreamH
     func onCancel(withArguments arguments: Any?) -> FlutterError? {
         sink = nil
         return nil
+    }
+}
+
+/// Crash detection (December 2026): three witnesses, all needed, so a dropped phone, a pothole or a hard brake is not a crash.
+///  1. a jolt: within one second at least three readings of 2.5 g or more and one of 4 g or more, not after a free fall (a phone
+///     dropped falls at close to 0 g first), while the vehicle was doing at least 20 km/h in the ten seconds before;
+///  2. the vehicle stops: the speed falls to 5 km/h or less within 15 seconds (no GPS at all for 4 seconds counts as stopped);
+///     any speed above 15 km/h again (from 3 seconds after the jolt: the GPS lags behind a sudden stop) means the drive went on;
+///  3. the phone lies still for 20 seconds after that (nine readings in ten within 0.15 g of gravity).
+/// Times in seconds (system uptime); accelerations in g with gravity included. The Android recorder uses the same rule.
+final class NuqatiCrashJudge {
+    static let highG = 2.5, peakLimitG = 4.0, freeFallG = 0.35, minKmh = 20.0, stoppedKmh = 5.0, resumeKmh = 15.0
+    static let stopWithin = 15.0, noGps = 4.0, stillFor = 20.0, stillG = 0.15
+    private var samples: [(t: Double, g: Double)] = []
+    private var speeds: [(t: Double, kmh: Double)] = []
+    private(set) var impactAt = 0.0
+    private(set) var peakG = 0.0
+    private(set) var speedBeforeKmh = 0.0
+    private var stoppedAt = 0.0
+    private var speedAfterImpact = false
+
+    func reset() { impactAt = 0; peakG = 0; speedBeforeKmh = 0; stoppedAt = 0; speedAfterImpact = false }
+
+    func speed(at t: Double, kmh: Double) {
+        speeds.append((t: t, kmh: kmh))
+        speeds.removeAll { t - $0.t > 30 }
+        if impactAt == 0 || t < impactAt { return }
+        speedAfterImpact = true
+        if kmh > NuqatiCrashJudge.resumeKmh && t - impactAt > 3 { reset() }      // the GPS lags a second or two behind a sudden stop
+        else if kmh <= NuqatiCrashJudge.stoppedKmh && stoppedAt == 0 { stoppedAt = t }
+    }
+
+    /// One accelerometer reading; true once, when all three witnesses agree (read the values, then reset()).
+    func accel(at t: Double, g: Double) -> Bool {
+        samples.append((t: t, g: g))
+        if let first = samples.first, t - first.t > 25 { samples.removeAll { t - $0.t > 25 } }
+        if impactAt == 0 {
+            if g < NuqatiCrashJudge.peakLimitG { return false }
+            let second = samples.filter { t - $0.t <= 1 }
+            if second.filter({ $0.g >= NuqatiCrashJudge.highG }).count < 3 { return false }
+            if samples.filter({ $0.t >= t - 1.5 && $0.t <= t - 0.05 && $0.g < NuqatiCrashJudge.freeFallG }).count >= 5 { return false }
+            let before = speeds.filter { $0.t >= t - 10 && $0.t <= t }.map { $0.kmh }.max() ?? 0
+            if before < NuqatiCrashJudge.minKmh { return false }
+            impactAt = t; peakG = second.map { $0.g }.max() ?? g; speedBeforeKmh = before; stoppedAt = 0; speedAfterImpact = false
+            return false
+        }
+        if t - impactAt <= 1 { peakG = max(peakG, g) }
+        if stoppedAt == 0 {
+            if !speedAfterImpact && t - impactAt >= NuqatiCrashJudge.noGps { stoppedAt = impactAt + NuqatiCrashJudge.noGps }
+            else { if t - impactAt > NuqatiCrashJudge.stopWithin { reset() }; return false }
+        }
+        if t - stoppedAt < NuqatiCrashJudge.stillFor { return false }
+        let after = samples.filter { $0.t >= stoppedAt }
+        let moving = after.filter { abs($0.g - 1) > NuqatiCrashJudge.stillG }.count
+        if after.count >= 100 && moving * 10 <= after.count { return true }
+        reset()
+        return false
     }
 }

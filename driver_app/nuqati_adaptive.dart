@@ -3097,43 +3097,6 @@ class NuqatiPoliteErrorBox extends StatelessWidget {
       );
 }
 
-class NuqatiMarkPainter extends CustomPainter {
-  const NuqatiMarkPainter(this.color);
-
-  final Color color;
-
-  // The tight box around the mark on the 1024 px canvas.
-  static const double boxLeft = 265, boxTop = 232, boxRight = 766, boxBottom = 785;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const width = boxRight - boxLeft, height = boxBottom - boxTop;
-    final scale = math.min(size.width / width, size.height / height);
-    canvas.translate((size.width - width * scale) / 2, (size.height - height * scale) / 2);
-    canvas.scale(scale);
-    canvas.translate(-boxLeft, -boxTop);
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 46
-      ..isAntiAlias = true;
-    const turn = Radius.circular(89.25);
-    final route = Path()
-      ..moveTo(590, 330)
-      ..lineTo(380, 330)
-      ..arcToPoint(const Offset(380, 508.5), radius: turn, clockwise: false)
-      ..lineTo(640, 508.5)
-      ..arcToPoint(const Offset(640, 687), radius: turn)
-      ..lineTo(441, 687);
-    canvas.drawPath(route, stroke);
-    canvas.drawCircle(const Offset(668, 330), 75, stroke);
-    canvas.drawCircle(const Offset(363, 687), 75, stroke);
-  }
-
-  @override
-  bool shouldRepaint(NuqatiMarkPainter old) => old.color != color;
-}
-
 /// The driving-hours line above the Driving page's gauge: "Break in 25 min", red once the break is due. One line, scaled down to fit,
 /// so it never pushes the board off a small phone (driver_app/test/driving_board_test.dart).
 class NuqatiBreakLine extends StatelessWidget {
@@ -3169,4 +3132,41 @@ class NuqatiBreakLine extends StatelessWidget {
       ),
     );
   }
+}
+
+class NuqatiMarkPainter extends CustomPainter {
+  const NuqatiMarkPainter(this.color);
+
+  final Color color;
+
+  // The tight box around the mark on the 1024 px canvas.
+  static const double boxLeft = 265, boxTop = 232, boxRight = 766, boxBottom = 785;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const width = boxRight - boxLeft, height = boxBottom - boxTop;
+    final scale = math.min(size.width / width, size.height / height);
+    canvas.translate((size.width - width * scale) / 2, (size.height - height * scale) / 2);
+    canvas.scale(scale);
+    canvas.translate(-boxLeft, -boxTop);
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 46
+      ..isAntiAlias = true;
+    const turn = Radius.circular(89.25);
+    final route = Path()
+      ..moveTo(590, 330)
+      ..lineTo(380, 330)
+      ..arcToPoint(const Offset(380, 508.5), radius: turn, clockwise: false)
+      ..lineTo(640, 508.5)
+      ..arcToPoint(const Offset(640, 687), radius: turn)
+      ..lineTo(441, 687);
+    canvas.drawPath(route, stroke);
+    canvas.drawCircle(const Offset(668, 330), 75, stroke);
+    canvas.drawCircle(const Offset(363, 687), 75, stroke);
+  }
+
+  @override
+  bool shouldRepaint(NuqatiMarkPainter old) => old.color != color;
 }
