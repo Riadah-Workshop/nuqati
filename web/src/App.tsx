@@ -46,6 +46,7 @@ import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs, type
 import CompanyAppFeatures, { FeatureSwitches, ScorePeriodChoice } from './CompanyAppFeatures';
 import WalletCardDesk from './WalletCardDesk';
 import AssignmentBoard from './AssignmentBoard';
+import { APPEARANCE_KEY, appearanceLabel, lookOf, nextAppearance, readAppearance, type Appearance } from './appearanceUi';
 import WalletCardSetup from './WalletCardSetup';
 import { allOn as allFeaturesOn, featuresBody, featuresSummary, offKeys as featuresOff, type Features, type ScorePeriod } from './companyFeaturesUi';
 import { VEHICLE_CLASSES, classCovers, classLabel, className as vehicleClassName, type VehicleClass } from './vehicleClasses';
@@ -211,6 +212,17 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const logo=branding.logo_data||'/solutions-logo.png';
   useEffect(()=>{fetch(`${API}/api/v1/public/branding`).then(r=>r.json()).then(setBranding).catch(()=>{});fetch(`${API}/api/v1/public/label-defaults`).then(r=>r.json()).then(setDefaults).catch(()=>{});},[]);
   useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';},[lang]);
+  // Appearance: the current dark style, Day, or Auto with the device's own light and dark (appearanceUi.ts, appearance.css).
+  const [appearance,setAppearance]=useState<Appearance>(()=>{try{return readAppearance(localStorage.getItem(APPEARANCE_KEY));}catch{return 'current';}});
+  useEffect(()=>{
+    const device=typeof window.matchMedia==='function'?window.matchMedia('(prefers-color-scheme: light)'):null;
+    const apply=()=>{document.documentElement.dataset.nqAppearance=lookOf(appearance,Boolean(device&&device.matches));};
+    apply();
+    if(appearance!=='auto'||!device)return;
+    device.addEventListener('change',apply);
+    return ()=>device.removeEventListener('change',apply);
+  },[appearance]);
+  function chooseAppearance(next:Appearance){setAppearance(next);try{localStorage.setItem(APPEARANCE_KEY,next);}catch{/* a browser that keeps nothing still changes for this visit */}}
   function switchLang(next:'en'|'ar'){setLang(next);localStorage.setItem('nuqati_lang',next);document.documentElement.lang=next;document.documentElement.dir=next==='ar'?'rtl':'ltr';}
   async function acceptInvite(e:React.FormEvent){e.preventDefault();try{const r=await fetch(`${API}/api/v1/invitations/accept`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:inviteToken,password:invitePassword})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Activation failed');setInviteStatus('Account activated. Return to the login page.');setInvitePassword('');}catch(err){setInviteStatus(String(err));}}
   async function resendInvite(id:number){try{await request(`/api/v1/invitations/${id}/resend`,{method:'POST'});setMessage('Invitation resent.');}catch(err){setMessage(String(err));}}
@@ -1402,6 +1414,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         {id:'my-account',label:lang==='en'?'My account':'حسابي',icon:<UserCog size={16}/>,onSelect:()=>setTab('my-account')},
         {id:'tour',label:lang==='en'?'Tour':'جولة',icon:<Compass size={16}/>,onSelect:()=>setTourOpen(true)},
         {id:'language',label:lang==='en'?'العربية':'English',icon:<Globe2 size={16}/>,onSelect:()=>switchLang(lang==='en'?'ar':'en')},
+        {id:'appearance',label:appearanceLabel(appearance,lang),icon:<Eye size={16}/>,onSelect:()=>chooseAppearance(nextAppearance(appearance))},
         {id:'logout',label:label('logout','Log out','خروج'),icon:<LogOut size={16}/>,separated:true,onSelect:()=>void logout()},
       ]}/></span></div></header>
       {me.impersonated_by&&<section className="nq-as-banner" role="status">
