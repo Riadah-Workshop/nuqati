@@ -587,3 +587,20 @@
 .nq-pu-counts b{font-size:15px;color:#fff}
 .nq-pu-counts .is-call{border-color:#2c5a85}
 .nq-pu-counts .is-text{border-color:#8a5a1c}
+/* Vehicle checks, a view of the Vehicle Handover page (VehicleChecks.tsx, December 2026) */
+.nq-vc{display:grid;gap:12px}
+.nq-vc-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.nq-vc-head p{margin:4px 0 0;color:var(--nq-muted,#a9becd);font-size:13px;max-width:720px}
+.nq-vc-head select,.nq-vc-actions input,.nq-vc-actions button{min-height:38px;border-radius:10px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface-deep,#101e2e);color:var(--nq-text,#edf5f8);padding:0 12px}
+.nq-vc-actions button{font-weight:700;cursor:pointer}
+.nq-vc-actions button.is-warn{border-color:#e0a84a;color:#f3c36b}
+.nq-vc-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.nq-vc-list li{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid #e0a84a;background:var(--nq-surface,#13243a)}
+.nq-vc-list li.is-done{border-color:var(--nq-line-soft,#24384b);opacity:.8}
+.nq-vc-main{display:grid;gap:3px;min-width:0;flex:1 1 320px;font-size:13px}
+.nq-vc-main strong{font-size:14px}
+.nq-vc-who{color:var(--nq-muted,#a9becd)}
+.nq-vc-main small{color:var(--nq-muted,#a9becd)}
+.nq-vc-main small.is-warn{color:#f3c36b}
+.nq-vc-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.nq-vc-empty{margin:0;padding:18px;text-align:center;color:var(--nq-muted,#a9becd)}
