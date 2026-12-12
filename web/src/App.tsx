@@ -965,20 +965,16 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [notificationAudit,setNotificationAudit]=useState<NotificationAuditRow[]>([]);
   type TrackingHeartbeatRow = {driver_id:number;company_id:number;vehicle_id:number|null;screen_state:'locked'|'unlocked'|'unknown';trip_active:boolean;gps_fix_age_s:number|null;captured_at:string;received_at:string;queued_gps_points:number|null;queued_safety_events:number|null;queued_trips:number|null};
   const [trackingHeartbeats,setTrackingHeartbeats]=useState<TrackingHeartbeatRow[]>([]);
-  type ConnectionAlertRow = {id:number;driver_id:number;company_id:number;driver_name:string;plate_number:string;last_contact_at:string;detected_at:string;email_sent_at:string|null};
-  const [connectionAlerts,setConnectionAlerts]=useState<ConnectionAlertRow[]>([]);
   useEffect(()=>{
-    if(!me||!token||!activeCompanyId||(!can(me.permissions,'mobile-diagnostics')&&!can(me.permissions,'overview'))){setConnectionAlerts([]);setTrackingHeartbeats([]);return;}
+    if(!me||!token||!activeCompanyId||(!can(me.permissions,'mobile-diagnostics')&&!can(me.permissions,'overview'))){setTrackingHeartbeats([]);return;}
     let active=true;
     const refresh=async()=>{
       // Each feed is independent; a failed read must not imply recovery or erase
       // the last confirmed queue snapshot and heartbeat timestamp.
-      const [alerts,heartbeats]=await Promise.allSettled([
-        request(`/api/v1/fleet/connection-alerts?company_id=${encodeURIComponent(activeCompanyId)}`),
-        request('/api/v1/tracking-heartbeats')
-      ]);
+      // The "Connection lost" banner that stood above every page was removed (12 December 2026): it crowded the pages. Who is
+      // out of contact is still on Live Tracking and App Diagnostics.
+      const [heartbeats]=await Promise.allSettled([request('/api/v1/tracking-heartbeats')]);
       if(!active)return;
-      if(alerts.status==='fulfilled'&&Array.isArray(alerts.value))setConnectionAlerts(alerts.value);
       if(heartbeats.status==='fulfilled'&&Array.isArray(heartbeats.value))setTrackingHeartbeats(heartbeats.value);
     };
     void refresh();
@@ -1417,14 +1413,6 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
       {openSos.length>0&&tab!=='sos-alerts'&&<section className="nq-sos-banner" role="alert">
         <strong dir="auto">🆘 {bannerText(openSos,lang)}</strong>
         <button type="button" onClick={()=>{setReportCompany(String(activeCompanyId));setTab('sos-alerts');}}>{lang==='en'?'Open SOS alerts':'فتح نداءات الاستغاثة'}</button>
-      </section>}
-      {connectionAlerts.length>0&&<section className="panel" role="alert" style={{border:'1px solid #b7791f',background:'rgba(180,108,15,0.12)',padding:'14px 18px',marginBottom:16}}>
-        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:10}}>
-          <strong style={{fontSize:16}}>{lang==='en'?`Connection lost · ${connectionAlerts.length} driver(s)`:`انقطاع الاتصال · ${connectionAlerts.length} سائق`}<InfoTip lang={lang} text={lang==='en'?'No server heartbeat for 15+ minutes; the VPN is only one possible cause. Trip GPS may still be recorded locally.':'لم يصل نبض اتصال للخادم منذ 15 دقيقة أو أكثر؛ قد يكون VPN أحد الأسباب فقط، وقد يستمر تسجيل GPS محلياً.'}/></strong>
-          <button type="button" className="refresh" onClick={()=>setTab('live-tracking')}>{lang==='en'?'Review live tracking':'عرض التتبع المباشر'}</button>
-        </div>
-        <p style={{margin:'8px 0 0'}}>{connectionAlerts.slice(0,5).map(a=>`${a.driver_name}${a.plate_number?` (${a.plate_number})`:''} · ${lang==='en'?'last contact':'آخر اتصال'} ${new Date(a.last_contact_at).toLocaleString(lang==='en'?'en-GB':'ar-SA')}`).join('  |  ')}</p>
-        
       </section>}
       {isCompanyManager&&<BillingBanner request={request} lang={lang} refreshKey={billingTick} onOpen={()=>setTab('billing')}/>}
       {message && <div className="notice" role="status">{message}</div>}
