@@ -59,7 +59,7 @@ def test_a_trip_started_far_from_the_vehicle_and_two_phones_on_one_vehicle_are_l
         body = client.get(CHECKS, headers=manager).json()
         kinds = sorted((c['kind'], c['trip_id'] == second) for c in body['checks'])
         assert ('far_start', True) in kinds and any(k == 'two_phones' for k, _ in kinds), body
-        far_start = next(c for c in body['checks'] if c['kind'] == 'far_start')
+        far_start = next(c for c in body['checks'] if c['kind'] == 'far_start' and c['trip_id'] == second)
         assert far_start['plate_number'].startswith('THR-lv') and far_start['driver'].startswith('lv ') and far_start['other_driver'].startswith('hv ')
         assert 3600 < far_start['distance_m'] < 4000 and far_start['review'] is None and body['open'] == len(body['checks'])
         # reviewed by a manager; a bad state or a driver is refused; another company sees nothing
@@ -68,6 +68,6 @@ def test_a_trip_started_far_from_the_vehicle_and_two_phones_on_one_vehicle_are_l
         assert client.post(f'{CHECKS}/{second}/review', headers=staff(client, world['admin_b']), json={'state': 'fine'}).status_code == 403
         done = client.post(f'{CHECKS}/{second}/review', headers=manager, json={'state': 'fine', 'note': 'Took the car from the workshop'})
         assert done.status_code == 200, done.text
-        after = next(c for c in client.get(CHECKS, headers=manager).json()['checks'] if c['kind'] == 'far_start')
+        after = next(c for c in client.get(CHECKS, headers=manager).json()['checks'] if c['kind'] == 'far_start' and c['trip_id'] == second)
         assert after['review']['state'] == 'fine' and after['review']['note'] == 'Took the car from the workshop'
         assert client.get(CHECKS, headers=staff(client, world['admin_b'])).json()['checks'] == []
