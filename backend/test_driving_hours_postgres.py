@@ -4,6 +4,7 @@
     PYTHONPATH=backend pytest -q backend/test_driving_hours_postgres.py
 
 Skipped when the variable is not set."""
+import json
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -69,7 +70,7 @@ def test_a_company_starts_with_the_tga_values_and_only_its_admin_changes_them(wo
     with SessionLocal() as db:
         row = db.execute(text("SELECT detail FROM security_audit WHERE action = 'driving_hours.settings_update' AND company_id = :c ORDER BY id DESC LIMIT 1"),
                          {'c': world['company_a']}).scalar()
-    assert row is not None and set(row['changed']) == {'checks.fortnight', 'HV.continuous_min'}
+    assert row is not None and set(json.loads(row)['changed']) == {'checks.fortnight', 'HV.continuous_min'}
 
 
 def test_the_app_and_the_page_show_a_break_overdue_from_the_trips(world):
