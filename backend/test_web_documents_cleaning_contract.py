@@ -34,7 +34,7 @@ def test_documents_are_a_section_of_the_vehicle_form_and_of_the_driver_form():
 
 
 def test_cleaning_is_a_view_of_vehicle_handover():
-    assert "const [handoverView,setHandoverView]=useState<'handover'|'cleaning'>('handover');" in APP
+    assert "const [handoverView,setHandoverView]=useState<'handover'|'cleaning'|'checks'>('handover');" in APP
     assert "{tab==='handover'&&handoverView==='handover'&&<VehicleHandover" in APP
     assert "{tab==='handover'&&handoverView==='cleaning'&&<VehicleCleaning" in APP
     assert "'Vehicle cleaning'" in APP and "'Handover & condition'" in APP

@@ -68,6 +68,7 @@ from .features import wallet_card_setup  # noqa: F401  (setting the card up from
 from .features import assignment_board  # noqa: F401  (the Assignment board page: drop a driver on a vehicle's line)
 from .features import google_wallet  # noqa: F401  (the driver's card in Google Wallet, and its setup)
 from .features import driving_hours  # noqa: F401  (driving hours: checks per company, the page, the app line)
+from .features import vehicle_checks  # noqa: F401  (is the driver in the right vehicle: trips started away from it, two phones on one)
 from .features import wallet_card_scan  # noqa: F401  (the card's QR code, and what a company shows on its cards)
 from .features import service_records  # noqa: F401  (battery and tyre invoices with warranty, vehicle service history)
 from .features import photos  # noqa: F401  (the photo of a driver and of a vehicle, added from the dashboard)

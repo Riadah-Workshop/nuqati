@@ -138,9 +138,10 @@ def test_the_routes_keep_the_key_safe_and_never_stop_the_driver():
     assert "dependencies=[Depends(limit('report'))]" in route and "driver = own_driver(db, user)" in route
     assert route.index('own_driver(db, user)') < route.index("raise HTTPException(503")
     assert "card = card_content(db, user, driver)" in route and "'Cache-Control': 'no-store'" in route
-    assert route.index('url = rules.save_url(') < route.index('refreshed = refresh_saved_card(')   # the link is made before Google is asked
+    assert route.index('url = rules.save_url(') < route.index('background.add_task(refresh_saved_card,')   # the driver never waits for Google
+    assert 'refresh_saved_card(settings' not in route
     refresh = source[source.index('def refresh_saved_card'):source.index("@app.get('/api/v1/mobile/wallet/google-card'")]
-    assert 'timeout=6.0' in refresh and 'except (httpx.HTTPError, ValueError):' in refresh and refresh.count('return False') >= 2
+    assert 'timeout=4.0' in refresh and 'except (httpx.HTTPError, ValueError):' in refresh and refresh.count('return False') >= 2
     me = (ROOT / 'backend' / 'app' / 'features' / 'driver_accounts.py').read_text(encoding='utf-8')
     assert "'google_wallet_card':_google_wallet_available(db)}" in me
     assert 'from .features import google_wallet' in (ROOT / 'backend' / 'app' / 'main.py').read_text(encoding='utf-8')

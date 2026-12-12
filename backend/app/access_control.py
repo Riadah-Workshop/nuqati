@@ -46,6 +46,7 @@ RULES = (
     ('/api/v1/fleet/documents', ('vehicles', 'drivers', 'passengers'), (), False),
     ('/api/v1/handover', ('handover',), (), False),
     ('/api/v1/fleet/assignment-board', ('assignment-board',), (), False),
+    ('/api/v1/fleet/vehicle-checks', ('handover',), ('assignment-board', 'historical-tracking'), False),
     ('/api/v1/fleet/cleaning', ('handover',), (), False),
     ('/api/v1/announcements', ('messages',), (), False),
     ('/api/v1/recognition', ('recognition',), ('messages',), False),

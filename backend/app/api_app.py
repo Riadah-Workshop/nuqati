@@ -39,4 +39,6 @@ from .whatsapp import router as whatsapp_router
 app.include_router(whatsapp_router)
 
 origins = [x.strip() for x in settings.cors_origins.split(",") if x.strip()]
+from .body_limits import BodyLimitMiddleware  # noqa: E402
+app.add_middleware(BodyLimitMiddleware)   # how large a request the API reads (body_limits.py); the proxy has the same rule
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Total-Count", "X-Page-Limit"])
