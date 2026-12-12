@@ -36,7 +36,7 @@ def test_the_top_bar_holds_only_title_company_refresh_and_the_account_menu():
     assert 'data-tour="company"' in TOPBAR and "chooseActiveCompany(e.target.value)" in TOPBAR
     assert 'className="nq-company-identity"' in TOPBAR
     items = re.findall(r"\{id:'([a-z-]+)',label:", TOPBAR)
-    assert items == ["my-account", "tour", "language", "logout"]
+    assert items == ["my-account", "tour", "language", "appearance", "logout"]
     assert "onSelect:()=>setTab('my-account')" in TOPBAR and "onSelect:()=>setTourOpen(true)" in TOPBAR
     assert "onSelect:()=>switchLang(lang==='en'?'ar':'en')" in TOPBAR and "onSelect:()=>void logout()" in TOPBAR
 
