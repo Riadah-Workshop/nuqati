@@ -334,70 +334,6 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         return if (seconds >= 2) best else null
     }
 
-    // Crash detection (December 2026, company setting phase4.crash_detection: off, trial or on). During a trip the accelerometer
-    // is read 50 times a second; NuqatiCrashJudge decides with three witnesses (a hard jolt, the speed falling to a stop, the phone
-    // lying still). A crash found is kept in "crash_candidate" for the app, which asks the driver "Are you OK?" (or, on trial,
-    // records it without a word). With "on" a notification with sound is posted at once, so a driver whose app is closed sees it.
-    private val crashJudge = NuqatiCrashJudge()
-    private var crashListening = false
-    private var crashLat = 0.0
-    private var crashLon = 0.0
-    private val crashListener = object : SensorEventListener {
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-        override fun onSensorChanged(event: SensorEvent) {
-            val g = sqrt(event.values[0] * event.values[0] + event.values[1] * event.values[1] + event.values[2] * event.values[2]) / SensorManager.GRAVITY_EARTH
-            if (crashJudge.accel(SystemClock.elapsedRealtime(), g)) crashFound()
-        }
-    }
-
-    private fun crashMode(): String = lastPolicy.optJSONObject("phase4")?.optString("crash_detection", "trial") ?: "trial"
-
-    private fun setCrashWatch(wanted: Boolean) {
-        if (wanted == crashListening) return
-        val manager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
-        if (!wanted) {
-            manager.unregisterListener(crashListener)
-            crashListening = false
-            crashJudge.reset()
-            return
-        }
-        val accel = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
-        manager.registerListener(crashListener, accel, 20000)
-        crashListening = true
-    }
-
-    private fun crashFound() {
-        val candidate = JSONObject()
-            .put("id", System.currentTimeMillis())
-            .put("at_ms", System.currentTimeMillis() - (SystemClock.elapsedRealtime() - crashJudge.impactAtMs))
-            .put("peak_g", crashJudge.peakG.toDouble())
-            .put("speed_before_kmh", crashJudge.speedBeforeKmh.toDouble())
-            .put("latitude", crashLat).put("longitude", crashLon)
-            .put("mode", crashMode())
-        crashJudge.reset()
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("crash_candidate", candidate.toString()).apply()
-        diagnostic("crash_candidate_mode=" + crashMode())
-        if (crashMode() != "on") return
-        val language = getSharedPreferences(PREFS, MODE_PRIVATE).getString("language", "en")
-        try {
-            val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
-                PendingIntent.getActivity(this, 2790, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            }
-            val builder = Notification.Builder(this, ALERT_CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setContentTitle(if (language == "ar") "هل أنت بخير؟" else if (language == "ur") "کیا آپ ٹھیک ہیں؟" else "Are you OK?")
-                .setContentText(if (language == "ar") "رصد نقاطي صدمة قوية. افتح التطبيق للرد خلال 30 ثانية."
-                    else if (language == "ur") "نقاطی نے زوردار جھٹکا محسوس کیا۔ 30 سیکنڈ میں جواب دیں۔"
-                    else "Nuqati felt a hard impact. Open the app to answer within 30 seconds.")
-                .setCategory(Notification.CATEGORY_ALARM)
-                .setAutoCancel(true)
-            if (open != null) builder.setContentIntent(open).setFullScreenIntent(open, true)
-            notifications.notify(2790, builder.build())
-        } catch (e: Exception) {
-            diagnostic("crash_notification_failed=" + e.javaClass.simpleName)
-        }
-    }
-
     /** false only when the check is on, the sensors answered, and they felt less than half of [limit]. */
     private fun sensorsAgree(limit: Double): Boolean {
         if (lastPolicy.optJSONObject("phase4")?.optBoolean("motion_sensor_check", false) != true) return true
@@ -774,9 +710,6 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         if (speedKmh > 180f) { lastRejectedReason = "implausible_speed"; diagnostic(lastRejectedReason); return }
         lastOrderedFixNanos = location.elapsedRealtimeNanos
         latestSpeedKmh = speedKmh
-        crashLat = location.latitude; crashLon = location.longitude
-        setCrashWatch(tripId != null && crashMode() != "off")
-        if (crashListening) crashJudge.speed(SystemClock.elapsedRealtime(), speedKmh)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat("last_speed_kmh", speedKmh).putFloat("last_accuracy_m", location.accuracy).putLong("last_accepted_fix_ms", now).apply()
         // The start gate needs previousCandidate from the preceding fix.
         if (tripId == null) {
@@ -1113,7 +1046,6 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         trace("service_destroyed_" + permissionsSummary())
         stopLocation()
         setMotionWitness(false)
-        setCrashWatch(false)
         if (screenReceiverRegistered) {
             try { unregisterReceiver(screenReceiver) } catch (_: Exception) { }
             screenReceiverRegistered = false
@@ -1224,74 +1156,4 @@ internal class NativeStore(context: Context) : SQLiteOpenHelper(context, "nuqati
     fun saveEvent(id: Long, kind: String, value: Double, at: Long, version: String) { val cv = android.content.ContentValues().apply {
         put("trip_id", id); put("at_ms", at); put("kind", kind); put("value", value); put("policy_version", version)
     }; writableDatabase.insertOrThrow("events", null, cv) }
-}
-
-/**
- * Crash detection (December 2026): three witnesses, all needed, so a dropped phone, a pothole or a hard brake is not a crash.
- *  1. a jolt: within one second at least three readings of 2.5 g or more and one of 4 g or more, not after a free fall (a phone
- *     dropped falls at close to 0 g first), while the vehicle was doing at least 20 km/h in the ten seconds before;
- *  2. the vehicle stops: the speed falls to 5 km/h or less within 15 seconds (no GPS at all for 4 seconds counts as stopped);
- *     any speed above 15 km/h again (from 3 seconds after the jolt: the GPS lags behind a sudden stop) means the drive went on;
- *  3. the phone lies still for 20 seconds after that (nine readings in ten within 0.15 g of gravity).
- * Times are SystemClock.elapsedRealtime() ms; accelerations in g with gravity included. The iPhone recorder uses the same rule.
- */
-class NuqatiCrashJudge {
-    private val samples = ArrayDeque<Pair<Long, Float>>()
-    private val speeds = ArrayDeque<Pair<Long, Float>>()
-    var impactAtMs = 0L; private set
-    var peakG = 0f; private set
-    var speedBeforeKmh = 0f; private set
-    private var stoppedAtMs = 0L
-    private var speedAfterImpact = false
-
-    fun reset() { impactAtMs = 0L; peakG = 0f; speedBeforeKmh = 0f; stoppedAtMs = 0L; speedAfterImpact = false }
-
-    fun speed(atMs: Long, kmh: Float) {
-        speeds.addLast(atMs to kmh)
-        while (speeds.isNotEmpty() && atMs - speeds.first().first > 30000L) speeds.removeFirst()
-        if (impactAtMs == 0L || atMs < impactAtMs) return
-        speedAfterImpact = true
-        if (kmh > RESUME_KMH && atMs - impactAtMs > 3000L) reset()      // the GPS lags a second or two behind a sudden stop
-        else if (kmh <= STOPPED_KMH && stoppedAtMs == 0L) stoppedAtMs = atMs
-    }
-
-    /** One accelerometer reading; true once, when all three witnesses agree (read the fields, then reset()). */
-    fun accel(atMs: Long, g: Float): Boolean {
-        samples.addLast(atMs to g)
-        while (samples.isNotEmpty() && atMs - samples.first().first > 25000L) samples.removeFirst()
-        if (impactAtMs == 0L) {
-            if (g < PEAK_G) return false
-            val second = samples.filter { atMs - it.first <= 1000L }
-            if (second.count { it.second >= HIGH_G } < 3) return false
-            if (samples.count { it.first >= atMs - 1500L && it.first <= atMs - 50L && it.second < FREE_FALL_G } >= 5) return false
-            val before = speeds.filter { it.first >= atMs - 10000L && it.first <= atMs }.maxOfOrNull { it.second } ?: 0f
-            if (before < MIN_KMH) return false
-            impactAtMs = atMs; peakG = second.maxOf { it.second }; speedBeforeKmh = before; stoppedAtMs = 0L; speedAfterImpact = false
-            return false
-        }
-        if (atMs - impactAtMs <= 1000L) peakG = max(peakG, g)
-        if (stoppedAtMs == 0L) {
-            if (!speedAfterImpact && atMs - impactAtMs >= NO_GPS_MS) stoppedAtMs = impactAtMs + NO_GPS_MS
-            else { if (atMs - impactAtMs > STOP_WITHIN_MS) reset(); return false }
-        }
-        if (atMs - stoppedAtMs < STILL_MS) return false
-        val after = samples.filter { it.first >= stoppedAtMs }
-        val moving = after.count { abs(it.second - 1f) > STILL_G }
-        if (after.size >= 100 && moving * 10 <= after.size) return true
-        reset()
-        return false
-    }
-
-    companion object {
-        const val HIGH_G = 2.5f
-        const val PEAK_G = 4f
-        const val FREE_FALL_G = 0.35f
-        const val MIN_KMH = 20f
-        const val STOPPED_KMH = 5f
-        const val RESUME_KMH = 15f
-        const val STOP_WITHIN_MS = 15000L
-        const val NO_GPS_MS = 4000L
-        const val STILL_MS = 20000L
-        const val STILL_G = 0.15f
-    }
 }
