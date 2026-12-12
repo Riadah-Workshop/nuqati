@@ -154,10 +154,11 @@ def test_the_route_is_the_drivers_own_and_closed_until_set_up():
     assert "dependencies=[Depends(limit('report'))]" in body and "driver = own_driver(db, user)" in body
     assert body.index("own_driver(db, user)") < body.index("raise HTTPException(503, 'The wallet card is not set up on this server yet')")
     assert "'Cache-Control': 'no-store'" in body and "media_type=rules.MIME" in body and w.MIME == 'application/vnd.apple.pkpass'
-    assert "summary = mobile_score_summary(db=db, user=user)" in body, "the same number as the widgets"
+    assert "card = card_content(db, user, driver)" in body, "one card for both wallets"
+    assert "summary = mobile_score_summary(db=db, user=user)" in route, "the same number as the widgets"
     assert "log.error('WALLET_CARD_NOT_AVAILABLE %s', problem)" in route, "a wrong setup is said in the log, and the card is simply not offered"
     me = (ROOT / "backend" / "app" / "features" / "driver_accounts.py").read_text(encoding="utf-8")
-    assert "'wallet_card':_wallet_card_available(db)}" in me
+    assert "'wallet_card':_wallet_card_available(db)," in me
     assert "from .features import wallet_card" in (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
 
 

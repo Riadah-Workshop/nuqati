@@ -3112,6 +3112,7 @@ Future<void> checkTrackingRequirements() async {
     final me=await call('/api/v1/mobile/me');
     await applyAppFeatures(me['features']);
     applyWalletCard(me);
+    applyGoogleWalletCard(me);
     Map<String,dynamic> branding={};try{branding=await call('/api/v1/mobile/branding');}catch(_){}
     if(!mounted)return;
     setState((){name=(me['full_name']??name).toString();plate=(me['vehicle']?['plate_number']??plate).toString();
@@ -4257,6 +4258,40 @@ Future<void> checkTrackingRequirements() async {
  bool riderBusy=false; String riderMessage=''; bool riderMessageBad=false; NuqatiSosState sosState=NuqatiSosState.idle;
  List<NuqatiRiderLine> riderLines=const <NuqatiRiderLine>[]; int riderDays=0; bool riderLinesLoading=false; String riderLinesProblem='';
  Timer? riderTimer; Timer? kindTimer;
+ // Android: the same card in Google Wallet. The server makes a signed link (/mobile/wallet/google-card) and the phone opens it:
+ // Google Wallet shows the card and its own Save button. Shown only when the server says it can (/mobile/me 'google_wallet_card').
+ // Pressing it again later sends fresh numbers to the card already saved.
+ bool googleWalletAvailable=false; bool googleWalletBusy=false;
+ void applyGoogleWalletCard(dynamic me){
+  // Google Wallet is on Android only; decided here, so the Settings page itself stays the same on both phones
+  final next=Platform.isAndroid&&me is Map&&me['google_wallet_card']==true;
+  if(next==googleWalletAvailable)return;
+  if(mounted){setState(()=>googleWalletAvailable=next);}else{googleWalletAvailable=next;}
+ }
+ Future<void> addGoogleWalletCard() async {
+  if(googleWalletBusy||!Platform.isAndroid)return;
+  setState(()=>googleWalletBusy=true);
+  String note='';
+  try{
+   final bearer=await nuqatiValidDriverToken(api);
+   final r=await nuqatiHttpGet(Uri.parse('$api/api/v1/mobile/wallet/google-card?language=${language=='ar'?'ar':'en'}'),headers:{'Authorization':'Bearer ${bearer??token}'});
+   if(r.statusCode!=200){
+    await nuqatiLog('GOOGLE_WALLET_HTTP_${r.statusCode}');
+    note=say('The card is not available right now. Try again later.','البطاقة غير متاحة الآن. حاول لاحقاً.','کارڈ ابھی دستیاب نہیں۔ بعد میں کوشش کریں۔');
+   }else{
+    final body=jsonDecode(utf8.decode(r.bodyBytes));
+    final link=Uri.tryParse(body is Map?(body['save_url']??'').toString():'');
+    // only Google's own save page is ever opened
+    if(link==null||link.scheme!='https'||link.host!='pay.google.com'||!await launchUrl(link,mode:LaunchMode.externalApplication)){
+     await nuqatiLog('GOOGLE_WALLET_NOT_OPENED');
+     note=say('This phone could not open Google Wallet.','تعذّر فتح محفظة Google على هذا الهاتف.','یہ فون گوگل والیٹ نہیں کھول سکا۔');
+    }
+   }
+  }catch(e){await nuqatiLog('GOOGLE_WALLET_FAILED',e);note=docsProblemText(e);}
+  if(!mounted)return;
+  setState(()=>googleWalletBusy=false);
+  if(note.isNotEmpty)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(note)));
+ }
  // iPhone: the driver's card in Apple Wallet (name, vehicle, score for 7 days, service reminders, awards; near a workshop it comes
  // to the lock screen). The server makes and signs the card; the button is shown only when the server says it can
  // (/mobile/me 'wallet_card'). Pressing it again later replaces the card with fresh numbers.
@@ -4352,6 +4387,7 @@ Future<void> checkTrackingRequirements() async {
    final me=await call('/api/v1/mobile/me');
    await applyAppFeatures(me['features']);   // the company's switches follow within two minutes, like the account type
    applyWalletCard(me);
+   applyGoogleWalletCard(me);
    final next=(me['kind']??'driver').toString()=='passenger'?'passenger':'driver';
    if(next==accountKind)return;
    await nuqatiLog('ACCOUNT_KIND_CHANGED to=$next');
@@ -4707,6 +4743,7 @@ Future<void> checkTrackingRequirements() async {
     NuqatiActionTile(icon:Icons.tour_outlined,title:say('App tour','جولة في التطبيق','ایپ کا تعارف'),onTap:()=>unawaited(nuqatiShowTour(context,language,onPage:tourGoTo,passenger:isPassenger))),
     hairline,
     if(walletCardAvailable&&!isPassenger)...[NuqatiActionTile(key:const Key('wallet-card'),icon:Icons.wallet_outlined,title:say('My card in Apple Wallet','بطاقتي في محفظة Apple','ایپل والیٹ میں میرا کارڈ'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(addWalletCard())),hairline],
+    if(googleWalletAvailable&&!isPassenger)...[NuqatiActionTile(key:const Key('google-wallet-card'),icon:Icons.wallet_outlined,title:say('My card in Google Wallet','بطاقتي في محفظة Google','گوگل والیٹ میں میرا کارڈ'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(addGoogleWalletCard())),hairline],
     if(featureOn('documents'))NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:say('My documents','مستنداتي','میری دستاویزات'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
     hairline,
     // The three policies (nuqati_adaptive.dart, NuqatiPolicyPage): how points are counted, what data is kept, and the driver's choices.
