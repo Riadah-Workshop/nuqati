@@ -227,6 +227,7 @@ AUDITED_HANDLERS = {
     "wallet_card_certificate": "wallet_card.certificate_save",
     "wallet_card_forget": "wallet_card.setup_delete",
     "put_company_wallet_card": "wallet_card.fields_update",
+    "assignment_board_link": "vehicle.assignment_board_link",
     "wallet_card_scan": "wallet_card.scan",
     "invite_user": "invitation.send",
     "resend_invitation": "invitation.resend",

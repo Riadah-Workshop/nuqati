@@ -9,7 +9,7 @@ export type Role = { id: number; name: string; permissions: Permissions; holders
 /** The pages a role speaks about, in menu order (the same list as the server's PAGES). */
 export const ROLE_PAGES: [string, string, string][] = [
   ['overview', 'Overview', 'نظرة عامة'], ['vehicles', 'Vehicles', 'المركبات'], ['drivers', 'Drivers', 'السائقون'],
-  ['passengers', 'Passengers', 'الركاب'], ['handover', 'Vehicle Handover', 'استلام وتسليم المركبات'],
+  ['passengers', 'Passengers', 'الركاب'], ['handover', 'Vehicle Handover', 'استلام وتسليم المركبات'], ['assignment-board', 'Assignment Board', 'لوحة ربط السائقين'],
   ['messages', 'Messages', 'الرسائل'], ['recognition', 'Driver Recognition', 'تكريم السائقين'],
   ['live-tracking', 'Live Tracking', 'التتبع المباشر'], ['historical-tracking', 'Historical Tracking', 'التتبع التاريخي'],
   ['passenger-trips', 'Passenger Trips', 'رحلات الراكب'], ['attendance', 'Attendance Sheet', 'كشف الحضور'], ['sos-alerts', 'SOS Alerts', 'نداءات الاستغاثة'],
