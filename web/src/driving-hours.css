@@ -1,0 +1,47 @@
+/* Driving hours page (DrivingHours.tsx). Every rule starts with .nq-dh so nothing reaches other pages. */
+.nq-dh{display:grid;gap:14px}
+.nq-dh-head{display:grid;gap:12px}
+.nq-dh-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.nq-dh-tile{display:grid;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--nq-line-soft,#24384b);background:var(--nq-surface,#13243a)}
+.nq-dh-tile strong{font-size:26px;line-height:1.1;color:var(--nq-text,#edf5f8)}
+.nq-dh-tile span{color:var(--nq-muted,#a9becd);font-size:13px}
+.nq-dh-tile.is-over{border-color:#e0675d}
+.nq-dh-tile.is-over strong{color:#ff9d94}
+.nq-dh-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.nq-dh-search{flex:1 1 200px;min-width:0;box-sizing:border-box;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface-deep,#101e2e);color:var(--nq-text,#edf5f8)}
+.nq-dh-bar select,.nq-dh-bar button,.nq-dh-actions button{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface-deep,#101e2e);color:var(--nq-text,#edf5f8);font-weight:700;cursor:pointer}
+.nq-dh-bar button.is-active{border-color:var(--nq-lime,#b9eb61);color:var(--nq-lime-bright,#d2fa87)}
+.nq-dh-actions button.primary{border-color:var(--nq-lime,#b9eb61);background:var(--nq-lime-dark,#193122);color:var(--nq-lime-bright,#d2fa87)}
+.nq-dh button:disabled{opacity:.5;cursor:default}
+.nq-dh button:focus-visible,.nq-dh input:focus-visible,.nq-dh select:focus-visible{outline:2px solid var(--nq-focus,#cbf67b);outline-offset:2px}
+.nq-dh-rules{display:grid;gap:12px;padding:14px;border-radius:14px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface,#13243a)}
+.nq-dh-hint{margin:0;color:var(--nq-muted,#a9becd);font-size:13px}
+.nq-dh-switch{display:flex;gap:10px;align-items:center;font-weight:700}
+.nq-dh-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.nq-dh-check{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:12px;border:1px solid var(--nq-line-soft,#24384b);background:var(--nq-surface-deep,#101e2e)}
+.nq-dh-check span{display:grid;gap:2px}
+.nq-dh-check small{color:var(--nq-muted,#a9becd);font-size:12px}
+.nq-dh-table-wrap{overflow-x:auto}
+.nq-dh table{width:100%;border-collapse:collapse;font-size:14px}
+.nq-dh th,.nq-dh td{padding:8px 10px;text-align:start;border-bottom:1px solid var(--nq-line-soft,#24384b);vertical-align:middle}
+.nq-dh thead th{color:var(--nq-muted,#a9becd);font-size:12px;font-weight:700;white-space:nowrap}
+.nq-dh-values th small{color:var(--nq-muted,#a9becd);font-weight:400}
+.nq-dh-values input{width:72px;box-sizing:border-box;min-height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface-deep,#101e2e);color:var(--nq-text,#edf5f8);direction:ltr}
+.nq-dh-values tr.is-off{opacity:.45}
+.nq-dh-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.nq-dh-drivers tbody th{display:grid;gap:2px;font-weight:700}
+.nq-dh-drivers tbody th small{color:var(--nq-muted,#a9becd);font-weight:400;font-size:12px}
+.nq-dh-status{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--nq-surface-deep,#101e2e);color:var(--nq-muted,#a9becd)}
+.nq-dh-status.is-ok{color:var(--nq-lime-bright,#d2fa87);background:var(--nq-lime-dark,#193122)}
+.nq-dh-status.is-soon{color:#1b1300;background:#f3c36b}
+.nq-dh-status.is-over{color:#fff;background:#c4453b}
+.nq-dh-count{min-width:34px;min-height:30px;border-radius:999px;border:1px solid #e0675d;background:transparent;color:#ff9d94;font-weight:800;cursor:pointer}
+.nq-dh-none{color:var(--nq-muted,#a9becd)}
+.nq-dh-detail ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.nq-dh-detail li{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}
+.nq-dh-detail li span{color:var(--nq-muted,#a9becd)}
+.nq-dh-detail li em{font-style:normal;color:#ff9d94;font-weight:700}
+.nq-dh-empty{margin:0;padding:24px;text-align:center;color:var(--nq-muted,#a9becd)}
+.nq-dh table th,.nq-dh table td{background:transparent;color:var(--nq-text,#edf5f8)}
+.nq-dh table thead th{color:var(--nq-muted,#a9becd)}
+.nq-dh table td{direction:ltr;unicode-bidi:plaintext}

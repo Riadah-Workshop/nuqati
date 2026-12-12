@@ -14,7 +14,7 @@ export const ROLE_PAGES: [string, string, string][] = [
   ['live-tracking', 'Live Tracking', 'التتبع المباشر'], ['historical-tracking', 'Historical Tracking', 'التتبع التاريخي'],
   ['passenger-trips', 'Passenger Trips', 'رحلات الراكب'], ['attendance', 'Attendance Sheet', 'كشف الحضور'], ['sos-alerts', 'SOS Alerts', 'نداءات الاستغاثة'],
   ['assistance', 'Workshop Requests', 'طلبات الورشة'], ['maintenance', 'Maintenance Alerts', 'تنبيهات الصيانة'], ['mobile-diagnostics', 'App Diagnostics', 'تشخيص التطبيق'],
-  ['safety', 'Geofence Location', 'مواقع المناطق الجغرافية'], ['configuration', 'Configuration', 'الإعدادات'], ['privacy-audit', 'Privacy Audit', 'سجل وضع الخصوصية'],
+  ['safety', 'Geofence Location', 'مواقع المناطق الجغرافية'], ['driving-hours', 'Driving Hours', 'ساعات القيادة'], ['configuration', 'Configuration', 'الإعدادات'], ['privacy-audit', 'Privacy Audit', 'سجل وضع الخصوصية'],
   ['reports', 'Fleet Reports', 'تقارير الأسطول'], ['users', 'Users and roles', 'المستخدمون والأدوار'], ['change-log', 'Change Log', 'سجل التغييرات'],
 ];
 

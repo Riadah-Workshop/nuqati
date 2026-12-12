@@ -142,6 +142,27 @@ void main() {
     }
   });
 
+  testWidgets('the driving-hours line fits one line on a small phone with a large font, in every language', (tester) async {
+    for (final size in const [Size(280, 500), Size(393, 852)]) {
+      for (final scale in const [1.0, 2.0]) {
+        for (final text in const ['Break in 2 h 55 min', 'استراحة بعد 2 س 55 د', 'Time for a break']) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(MaterialApp(home: MediaQuery(
+            data: MediaQueryData(size: size, textScaler: TextScaler.linear(scale)),
+            child: Scaffold(backgroundColor: navy, body: Padding(padding: const EdgeInsets.all(14), child: Column(children: [
+              NuqatiBreakLine(text: text, due: text.startsWith('Time')),
+            ]))),
+          )));
+          expect(tester.takeException(), isNull, reason: '$size x$scale $text');
+          expect(find.byKey(const Key('break-line')), findsOneWidget);
+          expect(tester.getSize(find.byKey(const Key('break-line'))).width, lessThanOrEqualTo(size.width - 28));
+        }
+      }
+    }
+  });
+
   testWidgets('the speed and the counters are shown as numbers', (tester) async {
     await pumpPage(tester, size: const Size(393, 852), fontScale: 1.0, language: 'en', speed: 87.4, count: 5);
     expect(find.text('87'), findsOneWidget);

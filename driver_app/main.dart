@@ -2743,7 +2743,50 @@ Future<void> checkTrackingRequirements() async {
  // This app never requests, converts, or validates a backend driver score.
  Future<void> _checkOfficialTripScore() async {}
  void _scheduleOfficialScoreCheck() {}
- @override void initState(){super.initState();passengerTimer=Timer.periodic(const Duration(seconds:5),(_)=>unawaited(refreshPassenger()));unawaited(refreshPassenger());updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) async { if(!mounted || privacyMode) return; if(token.isNotEmpty || (await nuqatiUploadPasses()).isNotEmpty) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
+ // Driving hours (December 2026): the server works out, from the trips, when the driver's next break is due under his company's
+ // rules (backend/app/features/driving_hours.py). The phone asks every five minutes and counts down by itself in between: a line on
+ // the Driving page ("Break in 25 min"), and a warning with sound 30 and 10 minutes before and when the break is due. Never a score.
+ DateTime? breakDueAt; List<int> breakWarnBefore=const [30,10]; int breakLengthMin=45; final Set<String> breakWarned={};
+ Timer? drivingHoursTimer; Timer? drivingHoursTick; String drivingHoursLine=''; bool drivingHoursTripSeen=false;
+ Future<void> refreshDrivingHours() async {
+  if(!mounted||token.isEmpty||privacyMode||isPassenger)return;
+  try{
+   final r=await call('/api/v1/mobile/driving-hours');
+   final due=r['enabled']==true&&r['break_due_at'] is String?DateTime.tryParse(r['break_due_at'] as String):null;
+   final warn=r['warn_before_min'];
+   breakWarnBefore=warn is List?warn.whereType<num>().map((n)=>n.toInt()).toList():const [30,10];
+   if(r['break_min'] is num)breakLengthMin=(r['break_min'] as num).toInt();
+   breakDueAt=due?.toUtc();
+   tickDrivingHours();
+  }catch(e){await nuqatiLog('DRIVING_HOURS_UNAVAILABLE',e);}
+ }
+ String breakText(int minutes){
+  final h=minutes~/60,m=minutes%60;
+  return english?(h>0?'$h h $m min':'$m min'):(h>0?'$h س $m د':'$m د');
+ }
+ void tickDrivingHours(){
+  // a trip has just started: ask once the server has it (the trip itself counts toward the next break)
+  if(tripId!=null&&!drivingHoursTripSeen){unawaited(Future<void>.delayed(const Duration(seconds:45),refreshDrivingHours));}
+  drivingHoursTripSeen=tripId!=null;
+  final due=breakDueAt;
+  String line='';
+  if(due!=null&&tripId!=null){
+   final left=due.difference(DateTime.now().toUtc()).inSeconds/60.0;
+   final mins=left.ceil();
+   line=mins<=0?tr('Time for a break','حان وقت الاستراحة'):tr('Break in ${breakText(mins)}','استراحة بعد ${breakText(mins)}');
+   final key=due.toIso8601String();
+   for(final w in breakWarnBefore){
+    if(left>0&&left<=w&&breakWarned.add('$key/$w')){
+     unawaited(showViolationAlert(tr('A $breakLengthMin-minute break is due in ${breakText(mins)}. Plan a safe place to stop.','الاستراحة ($breakLengthMin دقيقة) بعد ${breakText(mins)}. خطط لمكان آمن للتوقف.'),2700+w,title:tr('Driving hours','ساعات القيادة')));
+    }
+   }
+   if(left<=0&&breakWarned.add('$key/0')){
+    unawaited(showViolationAlert(tr('Time for a $breakLengthMin-minute break. Stop when it is safe.','حان وقت الاستراحة ($breakLengthMin دقيقة). توقف عندما يكون ذلك آمنًا.'),2700,title:tr('Driving hours','ساعات القيادة')));
+   }
+  }
+  if(line!=drivingHoursLine&&mounted)setState(()=>drivingHoursLine=line);
+ }
+ @override void initState(){super.initState();drivingHoursTimer=Timer.periodic(const Duration(minutes:5),(_)=>unawaited(refreshDrivingHours()));drivingHoursTick=Timer.periodic(const Duration(seconds:30),(_)=>tickDrivingHours());unawaited(Future<void>.delayed(const Duration(seconds:15),refreshDrivingHours));passengerTimer=Timer.periodic(const Duration(seconds:5),(_)=>unawaited(refreshPassenger()));unawaited(refreshPassenger());updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) async { if(!mounted || privacyMode) return; if(token.isNotEmpty || (await nuqatiUploadPasses()).isNotEmpty) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
       // One line a minute while a trip is recorded, numbers only (no position): shows in Maintenance > App Diagnostics whether the phone is counting distance and why not.
       if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh notifications=${state['notification_auth']} last_alert_error=${state['last_alert_error']} presenter=${state['presenter']} stopped_notice=${state['stopped_notice']} trip_notices=${state['trip_notices']} limit_kmh=${state['limit_kmh']} peak_kmh=${((state['peak_speed_kmh'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} brake_limit=${state['brake_limit_ms2']} peak_brake=${((state['peak_brake_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} accel_limit=${state['accel_limit_ms2']} peak_accel=${((state['peak_accel_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} policy=${state['policy_loaded']} zones=${state['zone_count']}'));}
       // With no trip: once in 5 minutes, what decides whether a closed app starts a trip by itself (numbers and words only, no position).
@@ -2896,7 +2939,7 @@ Future<void> checkTrackingRequirements() async {
  @override void didChangeAppLifecycleState(AppLifecycleState state){
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());unawaited(refreshScoreWidget());unawaited(sendWaitingCleaningPhotos());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);passengerTimer?.cancel();riderTimer?.cancel();kindTimer?.cancel();cleaningTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);drivingHoursTimer?.cancel();drivingHoursTick?.cancel();passengerTimer?.cancel();riderTimer?.cancel();kindTimer?.cancel();cleaningTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}
  // Tap on the GPS sign (iPhone and Android): green means the recorder has a usable fix right now (accurate to 30 m or better, under 15 seconds old);
  // orange means it has not, and this says what is missing.
  void showGpsExplanation(){
@@ -4549,6 +4592,7 @@ Future<void> checkTrackingRequirements() async {
   final side=nuqatiPageSidePadding(box.maxWidth,minPadding:screen.tight?14:18);
   return Padding(padding:EdgeInsets.fromLTRB(side,screen.fit(10),side,screen.fit(10)),child:Column(children:[
    if(powerSaveOn)Padding(padding:EdgeInsets.only(bottom:screen.fit(8)),child:powerSaveBanner()),
+   if(drivingHoursLine.isNotEmpty)Padding(padding:EdgeInsets.only(bottom:screen.fit(8)),child:NuqatiBreakLine(text:drivingHoursLine,due:breakDueAt!=null&&!breakDueAt!.isAfter(DateTime.now().toUtc()))),
    Expanded(child:NuqatiDrivingBoard(
     speedKmh:speedKmh,limitKmh:speedLimit,
     speedLabel:tr('CURRENT SPEED','السرعة الحالية'),limitLabel:tr('Speed limit','حد السرعة'),

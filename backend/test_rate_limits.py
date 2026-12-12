@@ -259,6 +259,7 @@ EXPECTED = {
     ('GET', '/api/v1/mobile/recognition'): 'report',
     ('GET', '/api/v1/mobile/wallet/card'): 'report',
     ('GET', '/api/v1/mobile/wallet/google-card'): 'report',
+    ('GET', '/api/v1/mobile/driving-hours'): 'report',
     ('GET', '/api/v1/mobile/recognition/{month}'): 'report',
     # challenges, leaderboard and badges (December 2026)
     ('GET', '/api/v1/recognition/challenges/list'): 'report',
