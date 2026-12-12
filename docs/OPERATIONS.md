@@ -577,6 +577,25 @@ Manager, else Mechanic): the time, the plate, the company, the vehicle, the odom
 Send; the server itself cannot send WhatsApp messages. With no number set, the scan is recorded and a short page is shown. The
 message never names the driver. A driver sees a change the next time he adds or updates his card.
 
+**The same card in Google Wallet (Android).** Set up once by the Super Admin on Companies > "Google Wallet card (Android)":
+1. In the Google Pay & Wallet console, create the business and fill in the Business Profile.
+2. Open "Google Wallet API" there, note the **Issuer ID**, and add the Gmail addresses of a few test drivers as test accounts
+   (a new issuer is in Demo Mode: only these people can save the card until Google grants publishing access).
+3. In Google Cloud, create a service account, add its email as a user in the Wallet console, and download its key as a JSON file.
+   The key file is a secret: it goes only into the dashboard's upload box, never into chat, email or the repository.
+4. Type the Issuer ID and choose the key file in the panel. The server keeps the key sealed with `NUQATI_AUTH_SECRET`
+   (`app_settings`, `google_wallet:key`) and never shows it again.
+5. When the card looks right on the test phones, press "Request publishing access" in the console (it asks for screenshots).
+
+Android drivers then see "My card in Google Wallet" in the app's Settings. The app asks the server for a signed link and opens it;
+Google Wallet shows the card and its Save button. Pressing the button again later sends the new numbers to the saved card (the
+server calls Google; if Google cannot be reached the card keeps its old numbers until the next press). The content, the company's
+show / hide switches and the QR code are the Apple card's own. The logo is fetched by Google from
+`/api/v1/public/wallet/logo.png`, so `NUQATI_PUBLIC_ORIGIN` must be the public HTTPS address. The company's workshop zones are
+sent as the card's places; Google decides when to remind the driver near them and words the reminder itself. In the API log:
+`GOOGLE_WALLET_NOT_AVAILABLE` (the stored setup cannot be used), `GOOGLE_WALLET_TOKEN_REFUSED` (Google did not accept the key:
+check that the service account is a user of the issuer), `GOOGLE_WALLET_NOT_REACHED`.
+
 A wrong setup is written once in the API log as `WALLET_CARD_NOT_AVAILABLE` with what to correct, and the card is then simply not
 offered. The `.p12`, its password and `pass.key` are secrets: keep them out of the repository and out of chats. The certificate
 lasts one year; renew it under the same Pass Type ID before it ends, or cards stop being made.

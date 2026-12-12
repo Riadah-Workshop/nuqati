@@ -60,6 +60,8 @@ PUBLIC_ROUTES = {
     ("features/recognition.py", "GET", "/api/v1/public/certificates/{number}"),  # the QR code on a printed certificate: valid or revoked, award, month
     # the QR code on a driver's wallet card: records the visit and opens WhatsApp to the workshop; a signed code, throttled; never the driver's name
     ("features/wallet_card_scan.py", "GET", "/api/v1/public/wallet/scan/{code}"),
+    # the logo of the Google Wallet card: a drawn icon, the same for everyone; Google fetches it without a sign-in
+    ("features/google_wallet.py", "GET", "/api/v1/public/wallet/logo.png"),
     ("whatsapp.py", "GET", "/webhook"),
     ("whatsapp.py", "POST", "/webhook"),
 }
@@ -226,6 +228,8 @@ AUDITED_HANDLERS = {
     "wallet_card_request": "wallet_card.request_create",
     "wallet_card_certificate": "wallet_card.certificate_save",
     "wallet_card_forget": "wallet_card.setup_delete",
+    "google_wallet_save": "wallet_card.google_setup_save",
+    "google_wallet_forget": "wallet_card.google_setup_delete",
     "put_company_wallet_card": "wallet_card.fields_update",
     "assignment_board_link": "vehicle.assignment_board_link",
     "wallet_card_scan": "wallet_card.scan",

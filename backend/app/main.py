@@ -66,6 +66,7 @@ from .features import company_features  # noqa: F401  (which parts of the driver
 from .features import wallet_card  # noqa: F401  (the driver's Apple Wallet card)
 from .features import wallet_card_setup  # noqa: F401  (setting the card up from the dashboard)
 from .features import assignment_board  # noqa: F401  (the Assignment board page: drop a driver on a vehicle's line)
+from .features import google_wallet  # noqa: F401  (the driver's card in Google Wallet, and its setup)
 from .features import wallet_card_scan  # noqa: F401  (the card's QR code, and what a company shows on its cards)
 from .features import service_records  # noqa: F401  (battery and tyre invoices with warranty, vehicle service history)
 from .features import photos  # noqa: F401  (the photo of a driver and of a vehicle, added from the dashboard)

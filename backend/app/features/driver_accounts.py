@@ -18,6 +18,11 @@ from .company_features import company_app_features
 from .shared import _company_logo_setting, own_driver
 
 
+def _google_wallet_available(db) -> bool:
+    from .google_wallet import google_wallet_available
+    return google_wallet_available(db)
+
+
 def _wallet_card_available(db) -> bool:
     from .wallet_card import wallet_card_available   # imported when asked: wallet_card.py is loaded after this file
     return wallet_card_available(db)
@@ -96,7 +101,9 @@ def mobile_me(db:Session=Depends(get_db),user:User=Depends(current_user)):
             # which parts of the app this company uses (company_features.py); an app that does not know the list shows everything
             'features':company_app_features(db,d.company_id),
             # whether this server can make Apple Wallet cards (features/wallet_card.py); the app shows the button only then
-            'wallet_card':_wallet_card_available(db)}
+            'wallet_card':_wallet_card_available(db),
+            # the same for the Google Wallet card on Android (features/google_wallet.py)
+            'google_wallet_card':_google_wallet_available(db)}
 
 # Company driver-app logos: keep one setting per company without altering fleet data.
 # Dashboard and mobile clients already depend on these routes.

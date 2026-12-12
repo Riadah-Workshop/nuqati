@@ -108,12 +108,8 @@ def _awards(db: Session, driver_id: int) -> list:
     return [f"{r['month']}: " + (f"rank {r['rank']}" if r['kind'] == 'rank' and r['rank'] else str(r['kind']).replace('_', ' ')) for r in rows]
 
 
-@app.get('/api/v1/mobile/wallet/card', dependencies=[Depends(limit('report'))])
-def mobile_wallet_card(language: str = Query('en', max_length=5), db: Session = Depends(get_db), user: User = Depends(current_user)):
-    driver = own_driver(db, user)
-    settings = wallet_settings(db)
-    if settings is None:
-        raise HTTPException(503, 'The wallet card is not set up on this server yet')
+def card_content(db: Session, user: User, driver) -> dict:
+    """What a driver's card says, whichever wallet it goes to (Apple here, Google in google_wallet.py)."""
     vehicle = db.scalar(select(Vehicle).where(Vehicle.company_id == driver.company_id, Vehicle.assigned_driver_id == driver.id))
     reminders = []
     if vehicle is not None:
@@ -124,7 +120,7 @@ def mobile_wallet_card(language: str = Query('en', max_length=5), db: Session = 
     company = db.get(Company, driver.company_id)
     zones = [{'kind': zone_rules.zone_kind(zone), 'latitude': zone.get('latitude'), 'longitude': zone.get('longitude')}
              for zone in phase4_zones(db, driver.company_id) if isinstance(zone, dict)]
-    card = {
+    return {
         'driver_id': driver.id, 'name': driver.full_name, 'company': company.name if company else '',
         'vehicle': {'plate': vehicle.plate_number, 'model': vehicle.make_model, 'year': vehicle.year} if vehicle is not None else None,
         'score': summary['score'], 'period': summary['period'], 'rag': summary['rag'], 'reminders': reminders, 'awards': _awards(db, driver.id), 'zones': zones,
@@ -133,6 +129,15 @@ def mobile_wallet_card(language: str = Query('en', max_length=5), db: Session = 
         # the QR code: a link that records the scan and opens WhatsApp to the workshop (wallet_card_scan.py)
         'scan_url': rules.scan_url(os.environ.get('NUQATI_PUBLIC_ORIGIN', ''), os.environ.get('NUQATI_AUTH_SECRET', ''), driver.id),
     }
+
+
+@app.get('/api/v1/mobile/wallet/card', dependencies=[Depends(limit('report'))])
+def mobile_wallet_card(language: str = Query('en', max_length=5), db: Session = Depends(get_db), user: User = Depends(current_user)):
+    driver = own_driver(db, user)
+    settings = wallet_settings(db)
+    if settings is None:
+        raise HTTPException(503, 'The wallet card is not set up on this server yet')
+    card = card_content(db, user, driver)
     try:
         content = rules.build(settings, card, rules.clean_language(language))
     except Exception:
