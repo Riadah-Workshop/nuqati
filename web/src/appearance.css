@@ -1,7 +1,8 @@
 /* The Day style of the dashboard (December 2026). The dashboard was drawn dark, with its colours written in more than twenty style
    files. Day turns every one of them over at once: dark surfaces become light and light text becomes dark, each colour keeping its
    hue (green stays green, amber stays amber). Things that must keep their true colours are turned back: photos, maps, the logo,
-   emoji and QR codes. Printing is never touched. The choice is made in appearanceUi.ts and set on <html> by App.tsx. */
+   emoji and QR codes. Night is the current style made dimmer and warmer for a dark room: less glare, less blue; photos and maps
+   dim with it. Printing is never touched. The choice is made in appearanceUi.ts and set on <html> by App.tsx. */
 @media screen{
 html[data-nq-appearance="day"]{filter:invert(1) hue-rotate(180deg);color-scheme:dark}
 html[data-nq-appearance="day"] img,
@@ -16,4 +17,5 @@ html[data-nq-appearance="day"] [data-true-colors]{filter:invert(1) hue-rotate(18
 html[data-nq-appearance="day"] .leaflet-container img,
 html[data-nq-appearance="day"] .leaflet-container canvas,
 html[data-nq-appearance="day"] [data-true-colors] img{filter:none}
+html[data-nq-appearance="night"]{filter:brightness(.74) contrast(1.05) sepia(.22) saturate(.85);background:#000}
 }
