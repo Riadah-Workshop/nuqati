@@ -3129,6 +3129,11 @@ class NuqatiBreakLine extends StatelessWidget {
             ),
           ),
         ]),
+      ),
+    );
+  }
+}
+
 /// "Are you OK?" after a possible crash (driver_app main.dart askAreYouOk): two big buttons and a countdown. When the countdown ends
 /// the answer is "no_answer" and the company's managers are alerted. Closes with "ok", "help" or "no_answer".
 class NuqatiAreYouOk extends StatefulWidget {
