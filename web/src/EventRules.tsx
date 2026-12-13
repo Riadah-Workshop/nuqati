@@ -36,6 +36,8 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
       aggressiveAccel:String(toKmhs(from.aggressive_accel_ms2)),aggressiveBrake:String(toKmhs(from.aggressive_brake_ms2)),
       ownSwitches:Boolean(own?.enabled),enabled:Object.fromEntries(DRIVING_KINDS.map(kind=>[kind,own?.enabled?.[kind]??data?.company.enabled[kind]??true]))});
     setGroupDraft(null);setMessage('');
+    // the editor sits above the folded sections: bring it into view when opened from the vehicles table
+    window.setTimeout(()=>document.querySelector('.nq-er-editor')?.scrollIntoView({behavior:'smooth',block:'center'}),0);
   };
   const draftValues = (draft:RuleDraft):RuleValues=>({speeding_kmh:Number(draft.speed),harsh_accel_ms2:fromKmhs(Number(draft.accel)),harsh_brake_ms2:fromKmhs(Number(draft.brake)),
     aggressive_accel_ms2:fromKmhs(Number(draft.aggressiveAccel)),aggressive_brake_ms2:fromKmhs(Number(draft.aggressiveBrake))});
@@ -104,6 +106,7 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
         <button type="button" className="refresh" disabled={busy} onClick={()=>{setRule(null);setMessage('');}}>{en?'Cancel':'إلغاء'}</button></div>
     </div>}
 
+    <details className="nq-er-fold" open={groupDraft?true:undefined}><summary><b>2</b>{en?`Vehicle groups (${data.groups.length})`:`مجموعات المركبات (${data.groups.length})`}</summary>
     <div className="nq-er-head"><div><h4><b>2</b>{en?'Vehicle groups':'مجموعات المركبات'}</h4><small>{en?'Buses, pickups, tankers: one rule for all the vehicles in the group.':'حافلات، بيك أب، صهاريج: قاعدة واحدة لكل مركبات المجموعة.'}</small></div>
       {!groupDraft&&<button type="button" className="primary" onClick={()=>{setGroupDraft({id:null,name:'',members:new Set(),search:''});setRule(null);setMessage('');}}>{en?'New group':'مجموعة جديدة'}</button>}</div>
     {groupDraft&&<div className="nq-er-editor">
@@ -131,7 +134,9 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
       </article>)}
       {data.groups.length===0&&<p className="nq-er-help">{en?'No groups yet. Each vehicle class can already have its own values above; make a group when some vehicles need a different rule.':'لا مجموعات بعد. لكل فئة مركبات قيمها الخاصة أعلاه إن أردت؛ أنشئ مجموعة عندما تحتاج بعض المركبات إلى قاعدة مختلفة.'}</p>}
     </div>}
+    </details>
 
+    <details className="nq-er-fold"><summary><b>3</b>{en?`Vehicles and their rules (${data.vehicles.length} · ${counts.vehicle} exceptions)`:`المركبات وقواعدها (${data.vehicles.length} · ${counts.vehicle} استثناء)`}</summary>
     <div className="nq-er-head"><div><h4><b>3</b>{en?'Vehicles: which rule judges each one':'المركبات: أي قاعدة تحكم كل مركبة'}</h4>
       <small>{en?`${counts.vehicle} by their own exception · ${counts.group} by a group · ${counts.class} by their class · ${counts.company} by the company default`:`${counts.vehicle} باستثناء خاص · ${counts.group} بمجموعة · ${counts.class} بفئتها · ${counts.company} بقيم الشركة`}</small></div></div>
     <div className="nq-er-filter"><input type="search" value={search} placeholder={en?'Search plate, model or group':'ابحث باللوحة أو الطراز أو المجموعة'} onChange={e=>setSearch(e.target.value)}/>
@@ -150,5 +155,6 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
         </tr>)}
         {shown.length===0&&<tr><td colSpan={6}>{en?'No vehicles match.':'لا مركبات مطابقة.'}</td></tr>}
       </tbody></table></div>
+    </details>
   </div>;
 }
