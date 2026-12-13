@@ -2761,10 +2761,12 @@ Future<void> checkTrackingRequirements() async {
    roadOverSince=null;roadOverWarned=false;return;
   }
   if(roadTrip!=tripId){roadTrip=tripId;roadSpeedingCount=0;roadOverSince=null;roadOverWarned=false;roadLastPoint=null;roadHeading=null;}
+  // "latitude,longitude,accuracy" from the recorder (the iPhone's status has no separate accuracy; an older recorder sends no accuracy:
+  // the fix was already accepted by the recorder's own filter, so it counts as good)
   final parts=(state['last_position']??'').toString().split(',');
-  final lat=parts.length==2?double.tryParse(parts[0]):null, lon=parts.length==2?double.tryParse(parts[1]):null;
+  final lat=parts.length>=2?double.tryParse(parts[0]):null, lon=parts.length>=2?double.tryParse(parts[1]):null;
   final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;
-  final accuracy=(state['last_accuracy_m'] as num?)?.toDouble()??999;
+  final accuracy=(parts.length>=3?double.tryParse(parts[2]):null)??(state['last_accuracy_m'] as num?)?.toDouble()??20.0;
   final now=DateTime.now();
   if(lat==null||lon==null||now.millisecondsSinceEpoch-fixMs>10000){
    if(roadLimitKmh!=null)setState(()=>roadLimitKmh=null);

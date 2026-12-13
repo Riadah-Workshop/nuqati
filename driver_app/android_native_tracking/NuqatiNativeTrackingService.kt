@@ -778,7 +778,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         setCrashWatch(tripId != null && crashMode() != "off")
         if (crashListening) crashJudge.speed(SystemClock.elapsedRealtime(), speedKmh)
         // the position of the last accepted fix, for the road's speed limit on the Driving page (main.dart RoadLimits)
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("last_position", "${location.latitude},${location.longitude}").apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("last_position", "${location.latitude},${location.longitude},${location.accuracy}").apply()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putFloat("last_speed_kmh", speedKmh).putFloat("last_accuracy_m", location.accuracy).putLong("last_accepted_fix_ms", now).apply()
         // The start gate needs previousCandidate from the preceding fix.
         if (tripId == null) {

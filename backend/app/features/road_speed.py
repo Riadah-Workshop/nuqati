@@ -12,7 +12,7 @@ The company's results:
 * `POST /api/v1/fleet/road-speed/{finding_id}/review`      "correct" or "wrong" (audited)
 * `PUT  /api/v1/fleet/road-speed/rules`                    the company's own numbers (company admin; audited)
 
-The driver's app (only when the company's setting is 'on'):
+The driver's app (when the company's setting is 'trial' or 'on'; it warns and counts on the phone either way):
 * `GET  /api/v1/mobile/road-speed/cells?cells=y:x,...`     the road pieces round him and the company's numbers
 """
 import gzip
@@ -226,12 +226,13 @@ MAX_CELLS = 9
 @app.get('/api/v1/mobile/road-speed/cells', dependencies=[Depends(limit('report'))])
 def mobile_road_speed_cells(cells: str = Query('', max_length=200), db: Session = Depends(get_db), user: User = Depends(current_user)):
     """The road pieces of a few grid cells round the driver, with his company's numbers, so the app shows the road's limit on the
-    Driving page and warns him when he is over it. Only when his company's setting is 'on' (Trial stays silent for drivers).
+    Driving page and warns him when he is over it, when his company's setting is 'trial' or 'on' (the phone does the sums itself; Trial
+    only keeps the stretches out of the score).
     `cells`: up to 9 cells as `y:x` (road_speed_logic.cell_of); the app keeps what it already has and asks only for new cells."""
     driver = own_driver(db, user)
     mode = phase4_settings(db, driver.company_id).get('road_speed', 'off')
     active = active_version(db)
-    if mode != 'on' or active is None or driver.kind != 'driver':
+    if mode not in ('trial', 'on') or active is None or driver.kind != 'driver':
         return {'enabled': False}
     wanted = []
     for part in cells.split(',')[:MAX_CELLS]:
@@ -252,6 +253,6 @@ def mobile_road_speed_cells(cells: str = Query('', max_length=200), db: Session 
                 out[key].append([row[2], row[3] or 0, 1 if row[4] else 0, round(row[5], 5), round(row[6], 5), round(row[7], 5), round(row[8], 5)])
     vehicle_class = db.scalar(text('SELECT vehicle_class FROM vehicles WHERE assigned_driver_id = :d AND company_id = :c LIMIT 1'),
                               {'d': driver.id, 'c': driver.company_id}) or 'LV'
-    return {'enabled': True, 'version': active['version'], 'vehicle_class': vehicle_class, 'rules': company_rules(db, driver.company_id),
+    return {'enabled': True, 'mode': mode, 'version': active['version'], 'vehicle_class': vehicle_class, 'rules': company_rules(db, driver.company_id),
             'cell_size': rules.CELL, 'match_m': rules.MATCH_M, 'near_main_m': rules.NEAR_MAIN_M, 'max_accuracy_m': rules.MAX_ACCURACY_M,
             'cells': out}

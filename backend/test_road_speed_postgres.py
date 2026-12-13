@@ -165,13 +165,16 @@ def test_each_company_sets_its_numbers_and_a_neighbourhood_street_starts_at_20(w
     assert json.loads(detail)['changed'] == ['residential_kmh']
 
 
-def test_the_drivers_app_gets_the_roads_round_him_only_when_the_company_has_it_on(world):
+def test_the_drivers_app_gets_the_roads_round_him_unless_the_company_has_it_off(world):
     with TestClient(app) as client:
         lv = driver_login(client, world, 'lv')
         assert client.get('/api/v1/mobile/road-speed/cells?cells=2421:4550', headers=lv).json() == {'enabled': False}    # no road data, off
         load_roads(client)
         set_mode(world, 'trial')
-        assert client.get('/api/v1/mobile/road-speed/cells?cells=2421:4550', headers=lv).json() == {'enabled': False}    # trial is silent
+        trial = client.get('/api/v1/mobile/road-speed/cells?cells=2421:4550', headers=lv).json()
+        assert trial['enabled'] is True and trial['mode'] == 'trial'                    # the phone warns on trial too
+        set_mode(world, 'off')
+        assert client.get('/api/v1/mobile/road-speed/cells?cells=2421:4550', headers=lv).json() == {'enabled': False}
         set_mode(world, 'on')
         with SessionLocal() as db:
             db.execute(text("INSERT INTO app_settings (key, value) VALUES (:k, :v) ON CONFLICT (key) DO UPDATE SET value = :v"),

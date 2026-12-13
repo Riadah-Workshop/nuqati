@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_RULES, knownShare, line, mapLink, readReport, readRules, ruleText, rulesProblem, status, wrongShare } from '../src/roadSpeedUi.ts';
+import { DEFAULT_RULES, knownShare, line, mapLink, readReport, readRules, roadName, ruleText, rulesProblem, shown, sourceName, status, wrongShare } from '../src/roadSpeedUi.ts';
 
 const answer = { mode: 'trial', trips: 12, road_data: { loaded: true, built_at: '2026-12-13T02:00:00Z' }, km: { sign: 40, road: 100, street: 50, unknown: 10 },
   reviewed: { correct: 19, wrong: 1 }, findings: [
@@ -23,7 +23,7 @@ test('each finding reads plainly', () => {
   const [a, b] = readReport(answer).findings;
   assert.equal(line(a, 'en'), '105 in 90 km/h · Main road (sign on the map) · 14 s');
   assert.equal(line(b, 'ar'), '96 في 80 كم/س · طريق سريع (حد الشركة) · 20 ث');
-  assert.equal(status(a, 'en'), 'Trial only'); assert.equal(status(b, 'en'), 'Already flagged by the company rule');
+  assert.equal(status(a, 'en'), 'Not in the score (Trial)'); assert.equal(status(b, 'en'), 'Already flagged by the company rule');
   assert.equal(mapLink(a), 'https://www.openstreetmap.org/?mlat=24.71000&mlon=46.67000#map=17/24.71000/46.67000'); assert.equal(mapLink(b), '');
 });
 
@@ -46,4 +46,16 @@ test('the company numbers: defaults, reading, checking and the one-line rule', (
   assert.equal(readReport({ km: { residential: 5, unknown: 5 } }).km.residential, 5);
   const street = readReport({ findings: [{ id: 3, started_at: '2026-12-13T08:00:00Z', category: 'residential', source: 'residential', peak_kmh: 35, limit_kmh: 20, seconds: 12 }] }).findings[0];
   assert.equal(line(street, 'en'), '35 in 20 km/h · Neighbourhood street (company limit) · 12 s');
+});
+
+test('the list can show all, those to review, or those counted', () => {
+  const r = readReport(answer);
+  assert.deepEqual(shown(r.findings, 'all').map(f => f.id), [1, 2]);
+  assert.deepEqual(shown(r.findings, 'review').map(f => f.id), [1]);
+  assert.deepEqual(shown(r.findings, 'counted').map(f => f.id), []);
+  assert.equal(roadName(r.findings[0], 'en'), 'Main road'); assert.equal(sourceName(r.findings[0], 'en'), 'speed sign on the map');
+  assert.equal(sourceName(r.findings[1], 'ar'), 'حد الشركة');
+  const page = readFileSync(new URL('../src/RoadSpeed.tsx', import.meta.url), 'utf8');
+  assert.match(page, /<LiveFleetMap lang=\{lang\} positions=\{\[\]\} zones=\{\[\]\} events=\{marks\}/);
+  assert.match(page, /className="nq-lt-stage"/); assert.match(page, /className="nq-lt-panel"/);
 });

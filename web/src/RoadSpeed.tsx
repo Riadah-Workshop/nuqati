@@ -1,8 +1,10 @@
-// Road Speed (December 2026): speeding judged by the road's own limit. Streets 80; main roads 90 to 110 (110 without a sign); highways
-// 120 to 140 (140 without a sign); trucks and buses keep their ceiling. Each company chooses Off, Trial or On in Configuration.
-// What is read and shown: roadSpeedUi.ts. The server: backend/app/features/road_speed.py and backend/app/road_speed_check.py.
-import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_RULES, FIELDS, FIELD_TEXT, knownShare, line, mapLink, readReport, readRules, ruleText, rulesProblem, status, wrongShare, type Field, type Lang, type Report, type Rules } from './roadSpeedUi';
+// Road Speed (December 2026): speeding judged by the road's own limit, laid out like Live Tracking: the findings on the left, the map
+// in the middle, the chosen finding on the right with its facts and the Correct / Wrong review. Every number is the company's own
+// ("Change the numbers"). What is read and shown: roadSpeedUi.ts. The server: backend/app/features/road_speed.py, road_speed_check.py.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import LiveFleetMap from './LiveFleetMap';
+import { DEFAULT_RULES, FIELDS, FIELD_TEXT, knownShare, line, mapLink, readReport, readRules, roadName, ruleText, rulesProblem, shown, sourceName, status, wrongShare,
+  type Field, type Filter, type Lang, type Report, type Rules } from './roadSpeedUi';
 import './road-speed.css';
 
 type Request = (path: string, options?: RequestInit) => Promise<any>;
@@ -11,7 +13,9 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
   const en = lang === 'en';
   const call = useRef(request); call.current = request;
   const [days, setDays] = useState(14);
+  const [filter, setFilter] = useState<Filter>('all');
   const [report, setReport] = useState<Report | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -28,6 +32,14 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
     return () => { alive = false; };
   }, [companyId, days, reload]);
 
+  const list = useMemo(() => report ? shown(report.findings, filter) : [], [report, filter]);
+  const open = report?.findings.find(f => f.id === selected) ?? null;
+  // every finding with a place is a mark on the map; the chosen one gets the pin and the map flies to it
+  const marks = useMemo(() => list.filter(f => f.latitude !== null && f.longitude !== null).map(f => ({ id: f.id, driver_id: 0, type: f.kind, latitude: f.latitude as number,
+    longitude: f.longitude as number, recorded_at: f.started_at, value: f.peak_kmh, layer: 'active' as const, label: line(f, lang), detail: `${f.driver} · ${f.plate_number}` })), [list, lang]);
+  const pin: [number, number] | null = open && open.latitude !== null && open.longitude !== null ? [open.latitude, open.longitude] : null;
+  const focus = pin ? { latitude: pin[0], longitude: pin[1], key: `rs-${open!.id}` } : null;
+
   async function review(id: number, value: 'correct' | 'wrong') {
     setError('');
     try { await call.current(`/api/v1/fleet/road-speed/${id}/review`, { method: 'POST', body: JSON.stringify({ review: value }) }); setReload(n => n + 1); }
@@ -42,18 +54,26 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
     try {
       const r = await call.current('/api/v1/fleet/road-speed/rules', { method: 'PUT', body: JSON.stringify({ ...(companyId ? { company_id: Number(companyId) } : {}), rules: draft }) });
       setDraft(readRules((r as any)?.rules)); setTexts({});
-      setNote(en ? 'Saved. Trips from now on are checked with these numbers.' : 'حُفظت. تُفحص الرحلات من الآن بهذه الأرقام.');
+      setNote(en ? 'Saved. Drivers’ apps and the next trips use these numbers.' : 'حُفظت. تطبيقات السائقين والرحلات القادمة تستخدم هذه الأرقام.');
       setReload(n => n + 1);
     } catch (r) { setError(String(r)); } finally { setSaving(false); }
   }
 
   const wrong = report ? wrongShare(report.reviewed) : null;
-  const modeText = report?.mode === 'on' ? (en ? 'On: counted in scores' : 'مفعّل: محسوبة في النقاط') : report?.mode === 'trial' ? (en ? 'Trial: listed only' : 'تجربة: عرض فقط') : (en ? 'Off' : 'متوقف');
-  return <section className="panel nq-rs">
-    <div className="nq-rs-rule">
-      <strong>{en ? 'The rule' : 'القاعدة'}</strong>
-      <span>{ruleText(report?.rules ?? DEFAULT_RULES, lang)}</span>
-      <button type="button" className="nq-rs-rules-toggle" aria-expanded={rulesOpen} onClick={() => setRulesOpen(o => !o)}>{rulesOpen ? (en ? 'Close' : 'إغلاق') : (canChange ? (en ? 'Change the numbers' : 'تغيير الأرقام') : (en ? 'Show the numbers' : 'عرض الأرقام'))}</button>
+  const toReview = report ? report.findings.filter(f => !f.review).length : 0;
+  const modeText = report?.mode === 'on' ? (en ? 'On' : 'مفعّل') : report?.mode === 'trial' ? (en ? 'Trial' : 'تجربة') : (en ? 'Off' : 'متوقف');
+  return <section className="panel nq-lt nq-pt nq-rs" dir={en ? 'ltr' : 'rtl'}>
+    <div className="nq-rs-head">
+      <div className="nq-rs-tiles">
+        <div className={`nq-rs-tile is-mode-${report?.mode ?? 'off'}`}><strong>{report ? modeText : '…'}</strong><span>{report?.mode === 'on' ? (en ? 'Drivers warned · counts in scores' : 'تنبيه السائق · تُحسب في النقاط') : report?.mode === 'trial' ? (en ? 'Drivers warned · scores unchanged' : 'تنبيه السائق · دون تغيير النقاط') : (en ? 'Turn it on in Configuration' : 'فعّله من الإعدادات')}</span></div>
+        <div className="nq-rs-tile"><strong>{report ? `${knownShare(report.km)}%` : '–'}</strong><span>{en ? `of driven km with a known limit · ${report?.trips ?? 0} trips` : `من الكيلومترات بحد معروف · ${report?.trips ?? 0} رحلة`}</span></div>
+        <div className="nq-rs-tile"><strong>{report?.findings.length ?? '–'}</strong><span>{en ? `over the limit · last ${days} days` : `تجاوزات · آخر ${days} يوماً`}</span></div>
+        <div className={`nq-rs-tile${wrong !== null && wrong > 5 ? ' is-warn' : ''}`}><strong>{wrong === null ? '–' : `${wrong}%`}</strong><span>{en ? 'marked wrong (go live at 5% or less)' : 'خاطئة (التفعيل عند 5% أو أقل)'}</span></div>
+      </div>
+      <div className="nq-rs-rule">
+        <span>{ruleText(report?.rules ?? DEFAULT_RULES, lang)}</span>
+        <button type="button" className="nq-rs-button" aria-expanded={rulesOpen} onClick={() => setRulesOpen(o => !o)}>{rulesOpen ? (en ? 'Close' : 'إغلاق') : (canChange ? (en ? 'Change the numbers' : 'تغيير الأرقام') : (en ? 'Show the numbers' : 'عرض الأرقام'))}</button>
+      </div>
     </div>
     {rulesOpen && draft && <div className="nq-rs-rules">
       <div className="nq-rs-fields">{(Object.keys(FIELDS) as Field[]).map(k => <label key={k}>
@@ -66,38 +86,65 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
           <span>{en ? 'Use speed signs from the map on main roads and highways' : 'استخدام لوحات السرعة من الخريطة على الطرق الرئيسية والسريعة'}</span></label>
       </div>
       {canChange ? <div className="nq-rs-rules-actions">
-        <button type="button" onClick={() => { setDraft({ ...DEFAULT_RULES }); setTexts({}); }}>{en ? 'Back to the defaults' : 'العودة للقيم الافتراضية'}</button>
-        <button type="button" className="primary" disabled={saving} onClick={() => void saveRules()}>{saving ? (en ? 'Saving…' : 'جارٍ الحفظ…') : (en ? 'Save' : 'حفظ')}</button>
+        <button type="button" className="nq-rs-button" onClick={() => { setDraft({ ...DEFAULT_RULES }); setTexts({}); }}>{en ? 'Back to the defaults' : 'العودة للقيم الافتراضية'}</button>
+        <button type="button" className="nq-rs-button is-primary" disabled={saving} onClick={() => void saveRules()}>{saving ? (en ? 'Saving…' : 'جارٍ الحفظ…') : (en ? 'Save' : 'حفظ')}</button>
       </div> : <p className="nq-rs-note">{en ? 'Only the company admin changes the numbers.' : 'مدير الشركة فقط يغيّر الأرقام.'}</p>}
     </div>}
     {note && <div className="notice" role="status">{note}</div>}
-    <div className="nq-rs-tiles">
-      <div className="nq-rs-tile"><strong>{report ? modeText : '…'}</strong><span>{en ? 'This company (change it in Configuration)' : 'هذه الشركة (غيّرها من الإعدادات)'}</span></div>
-      <div className="nq-rs-tile"><strong>{report ? `${knownShare(report.km)}%` : '–'}</strong><span>{en ? `Driven km with a known limit (${report?.trips ?? 0} trips)` : `كم بحد معروف (${report?.trips ?? 0} رحلة)`}</span></div>
-      <div className="nq-rs-tile"><strong>{report?.findings.length ?? '–'}</strong><span>{en ? `Findings, last ${days} days` : `نتائج آخر ${days} يوماً`}</span></div>
-      <div className={`nq-rs-tile${wrong !== null && wrong > 5 ? ' is-warn' : ''}`}><strong>{wrong === null ? '–' : `${wrong}%`}</strong><span>{en ? 'Marked wrong by a manager (go live at 5% or less)' : 'خاطئة حسب المراجعة (التفعيل عند 5% أو أقل)'}</span></div>
-    </div>
-    <div className="nq-rs-bar">
-      <select value={days} onChange={e => setDays(Number(e.target.value))} aria-label={en ? 'Period' : 'الفترة'}>
-        {[7, 14, 30, 90].map(d => <option key={d} value={d}>{en ? `Last ${d} days` : `آخر ${d} يوماً`}</option>)}
-      </select>
-      {report && !report.loaded && <span className="nq-rs-note">{en ? 'Road data is not loaded yet: trips are checked once it is.' : 'بيانات الطرق لم تُحمّل بعد: تُفحص الرحلات بعد تحميلها.'}</span>}
-      {report?.loaded && report.builtAt && <span className="nq-rs-note">{en ? `Road data from ${report.builtAt.slice(0, 10)} (© OpenStreetMap contributors)` : `بيانات الطرق بتاريخ ${report.builtAt.slice(0, 10)} (© OpenStreetMap contributors)`}</span>}
-    </div>
     {error && <div className="notice error" role="alert">{error}</div>}
-    {report && report.mode === 'off' && !report.findings.length && <p className="nq-rs-empty">{en ? 'Off for this company. Choose Trial or On in Configuration.' : 'متوقف لهذه الشركة. اختر تجربة أو مفعّل من الإعدادات.'}</p>}
-    {report && report.mode !== 'off' && !report.findings.length && <p className="nq-rs-empty">{en ? 'No speeding against the road limits in this period.' : 'لا تجاوز لحدود الطرق في هذه الفترة.'}</p>}
-    <ul className="nq-rs-list">{report?.findings.map(f => <li key={f.id} className={f.review ? 'is-done' : ''}>
-      <div className="nq-rs-main">
-        <strong>{line(f, lang)}</strong>
-        <span dir="auto">{f.driver} · {f.plate_number} · {when(f.started_at)}</span>
-        <small>{status(f, lang)}{f.review ? ` · ${f.review === 'correct' ? (en ? 'Checked: correct' : 'رُوجعت: صحيحة') : (en ? 'Checked: wrong' : 'رُوجعت: خاطئة')}` : ''}</small>
+    {report && !report.loaded && <div className="notice">{en ? 'Road data is not loaded yet: trips are checked once it is.' : 'بيانات الطرق لم تُحمّل بعد: تُفحص الرحلات بعد تحميلها.'}</div>}
+
+    <div className="nq-lt-stage">
+      <aside className="nq-lt-list" aria-label={en ? 'Speeding against the road limit' : 'تجاوزات حد الطريق'}>
+        <div className="nq-rs-bar">
+          <div className="nq-rs-chips" role="group" aria-label={en ? 'Show' : 'عرض'}>
+            {(['all', 'review', 'counted'] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} className={filter === f ? 'is-on' : ''} onClick={() => setFilter(f)}>
+              {f === 'all' ? (en ? 'All' : 'الكل') : f === 'review' ? (en ? `To review · ${toReview}` : `للمراجعة · ${toReview}`) : (en ? 'Counted' : 'محسوبة')}</button>)}
+          </div>
+          <select value={days} onChange={e => setDays(Number(e.target.value))} aria-label={en ? 'Period' : 'الفترة'}>
+            {[1, 7, 14, 30, 90].map(d => <option key={d} value={d}>{d === 1 ? (en ? 'Today' : 'اليوم') : (en ? `${d} days` : `${d} يوماً`)}</option>)}
+          </select>
+        </div>
+        <div className="nq-lt-rows">
+          {list.map(f => <button key={f.id} type="button" className={'nq-lt-feed-row ' + (selected === f.id ? 'is-chosen' : '')} aria-pressed={selected === f.id} onClick={() => setSelected(f.id)}>
+            <span className={`nq-rs-sign${f.kind === 'excessive_speeding' ? ' is-severe' : ''}${f.review ? ' is-done' : ''}`} aria-label={en ? `limit ${f.limit_kmh}` : `الحد ${f.limit_kmh}`}>{f.limit_kmh}</span>
+            <span className="nq-lt-row-text">
+              <span className="nq-lt-row-line"><strong dir="auto">{f.driver}</strong><span className="nq-rs-peak">{Math.round(f.peak_kmh)} {en ? 'km/h' : 'كم/س'}</span></span>
+              <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{f.plate_number} · {roadName(f, lang)}</span><span className="nq-lt-age">{when(f.started_at)}</span></span>
+            </span>
+          </button>)}
+          {report && !list.length && <div className="nq-lt-none"><strong>{report.mode === 'off' && !report.findings.length ? (en ? 'Off for this company' : 'متوقف لهذه الشركة') : (en ? 'Nothing here' : 'لا شيء هنا')}</strong>
+            <span>{report.mode === 'off' && !report.findings.length ? (en ? 'Choose Trial or On in Configuration, under "Speeding by road limit".' : 'اختر تجربة أو مفعّل من الإعدادات، في «السرعة حسب حد الطريق».') : (en ? 'No speeding against the road limits in this period.' : 'لا تجاوز لحدود الطرق في هذه الفترة.')}</span></div>}
+        </div>
+      </aside>
+      <div className="nq-lt-map">
+        <LiveFleetMap lang={lang} positions={[]} zones={[]} events={marks} showZones={false} pin={pin} focus={focus} fitKey={`rs|${days}|${filter}|${marks.length}`}/>
       </div>
-      <div className="nq-rs-actions">
-        {mapLink(f) && <a href={mapLink(f)} target="_blank" rel="noopener noreferrer">{en ? 'Map' : 'الخريطة'}</a>}
-        {canReview && <><button type="button" onClick={() => void review(f.id, 'correct')} aria-pressed={f.review === 'correct'}>{en ? 'Correct' : 'صحيحة'}</button>
-          <button type="button" className="is-warn" onClick={() => void review(f.id, 'wrong')} aria-pressed={f.review === 'wrong'}>{en ? 'Wrong' : 'خاطئة'}</button></>}
-      </div>
-    </li>)}</ul>
+      {open && <aside className="nq-lt-panel" aria-label={en ? 'Speeding' : 'تجاوز السرعة'}>
+        <header className="nq-lt-panel-head"><div><strong>{open.kind === 'excessive_speeding' ? (en ? 'Excessive speeding' : 'تجاوز شديد للسرعة') : (en ? 'Speeding' : 'تجاوز السرعة')}</strong>
+          <span className="nq-lt-pill">{status(open, lang)}</span></div>
+          <button type="button" className="nq-lt-panel-close" aria-label={en ? 'Close' : 'إغلاق'} onClick={() => setSelected(null)}>×</button></header>
+        <div className="nq-rs-compare">
+          <span className="nq-rs-sign is-big">{open.limit_kmh}</span>
+          <div><b>{Math.round(open.peak_kmh)}</b><span>{en ? 'km/h at the peak' : 'كم/س في الذروة'}</span></div>
+          <div><b>+{Math.round(open.peak_kmh - open.limit_kmh)}</b><span>{en ? 'over the limit' : 'فوق الحد'}</span></div>
+        </div>
+        <p className="nq-lt-panel-driver" dir="auto">{open.driver}</p>
+        <div className="nq-lt-panel-facts">
+          <div><span>{en ? 'Vehicle' : 'المركبة'}</span><b dir="auto">{open.plate_number || '—'}</b></div>
+          <div><span>{en ? 'Lasted' : 'المدة'}</span><b>{open.seconds} {en ? 's' : 'ث'}</b></div>
+          <div className="is-wide"><span>{en ? 'When' : 'الوقت'}</span><b>{when(open.started_at)}</b></div>
+          <div className="is-wide"><span>{en ? 'Road' : 'الطريق'}</span><b>{roadName(open, lang)} · {sourceName(open, lang)}</b></div>
+          {mapLink(open) && <div className="is-wide"><span>{en ? 'Place' : 'المكان'}</span><b><a href={`https://maps.google.com/?q=${open.latitude},${open.longitude}`} target="_blank" rel="noreferrer">{en ? 'Open in Google Maps' : 'فتح في خرائط Google'}</a> · <a href={mapLink(open)} target="_blank" rel="noreferrer">OpenStreetMap</a></b></div>}
+        </div>
+        {canReview && <div className="nq-rs-review">
+          <span>{en ? 'Is the limit right for this road?' : 'هل الحد صحيح لهذا الطريق؟'}</span>
+          <div><button type="button" className={`nq-rs-button${open.review === 'correct' ? ' is-primary' : ''}`} aria-pressed={open.review === 'correct'} onClick={() => void review(open.id, 'correct')}>{en ? 'Correct' : 'صحيحة'}</button>
+            <button type="button" className={`nq-rs-button${open.review === 'wrong' ? ' is-danger' : ''}`} aria-pressed={open.review === 'wrong'} onClick={() => void review(open.id, 'wrong')}>{en ? 'Wrong' : 'خاطئة'}</button></div>
+        </div>}
+        {!canReview && open.review && <p className="nq-rs-note">{open.review === 'correct' ? (en ? 'Checked: correct' : 'رُوجعت: صحيحة') : (en ? 'Checked: wrong' : 'رُوجعت: خاطئة')}</p>}
+      </aside>}
+    </div>
+    {report?.loaded && report.builtAt && <p className="nq-rs-credit">{en ? `Road data from ${report.builtAt.slice(0, 10)} · © OpenStreetMap contributors` : `بيانات الطرق بتاريخ ${report.builtAt.slice(0, 10)} · © OpenStreetMap contributors`}</p>}
   </section>;
 }
