@@ -3129,6 +3129,81 @@ class NuqatiBreakLine extends StatelessWidget {
             ),
           ),
         ]),
+/// "Are you OK?" after a possible crash (driver_app main.dart askAreYouOk): two big buttons and a countdown. When the countdown ends
+/// the answer is "no_answer" and the company's managers are alerted. Closes with "ok", "help" or "no_answer".
+class NuqatiAreYouOk extends StatefulWidget {
+  const NuqatiAreYouOk({super.key, required this.seconds, required this.language});
+
+  final int seconds;
+  final String language;
+
+  @override
+  State<NuqatiAreYouOk> createState() => _NuqatiAreYouOkState();
+}
+
+class _NuqatiAreYouOkState extends State<NuqatiAreYouOk> {
+  late int left = widget.seconds;
+  Timer? _timer;
+
+  String _t(String en, String ar, String ur) => widget.language == 'ar' ? ar : widget.language == 'ur' ? ur : en;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (left <= 1) {
+        _timer?.cancel();
+        Navigator.of(context).pop('no_answer');
+        return;
+      }
+      setState(() => left -= 1);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Widget _button(String key, String text, Color color, IconData icon) => SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          key: Key('crash-$key'),
+          style: FilledButton.styleFrom(backgroundColor: color, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(56)),
+          onPressed: () {
+            _timer?.cancel();
+            Navigator.of(context).pop(key);
+          },
+          icon: Icon(icon),
+          label: FittedBox(fit: BoxFit.scaleDown, child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        key: const Key('crash-check'),
+        backgroundColor: const Color(0xff0b1c30),
+        title: Text(_t('Are you OK?', 'هل أنت بخير؟', 'کیا آپ ٹھیک ہیں؟'),
+            textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(_t('The phone felt a hard impact and the vehicle stopped.', 'رصد الهاتف صدمة قوية وتوقفت المركبة.', 'فون نے زوردار جھٹکا محسوس کیا اور گاڑی رک گئی۔'),
+                textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 15)),
+            const SizedBox(height: 14),
+            Text('$left', key: const Key('crash-countdown'), style: const TextStyle(color: Color(0xffff8a80), fontSize: 44, fontWeight: FontWeight.w900)),
+            Text(_t('Your company will be alerted when the time runs out.', 'سيتم تنبيه شركتك عند انتهاء الوقت.', 'وقت ختم ہونے پر آپ کی کمپنی کو اطلاع دی جائے گی۔'),
+                textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 13)),
+            const SizedBox(height: 16),
+            _button('ok', _t("I'm OK", 'أنا بخير', 'میں ٹھیک ہوں'), const Color(0xff2e7d32), Icons.check_circle),
+            const SizedBox(height: 10),
+            _button('help', _t('Call for help', 'اطلب المساعدة', 'مدد طلب کریں'), const Color(0xffc4453b), Icons.sos),
+          ]),
+        ),
       ),
     );
   }

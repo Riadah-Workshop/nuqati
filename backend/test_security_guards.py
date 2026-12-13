@@ -231,6 +231,7 @@ AUDITED_HANDLERS = {
     "google_wallet_save": "wallet_card.google_setup_save",
     "google_wallet_forget": "wallet_card.google_setup_delete",
     "put_driving_hours_settings": "driving_hours.settings_update",
+    "report_crash_check": "crash.check",
     "review_vehicle_check": "vehicle_check.review",
     "put_company_wallet_card": "wallet_card.fields_update",
     "assignment_board_link": "vehicle.assignment_board_link",

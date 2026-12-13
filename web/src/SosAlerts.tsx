@@ -3,7 +3,7 @@
 // shows on every page. What is shown is decided in attendanceUi.ts; the server's side is backend/app/features/passenger_accounts.py.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LiveFleetMap from './LiveFleetMap';
-import { agoText, hasPlace, sortAlerts, type SosAlert } from './attendanceUi';
+import { agoText, crashCheckText, crashText, hasPlace, sortAlerts, type CrashCheck, type SosAlert } from './attendanceUi';
 
 type Lang = 'en'|'ar';
 type Props = {lang:Lang;companyId:string;canAcknowledge:boolean;load:(path:string,options?:RequestInit)=>Promise<unknown>;onChanged?:()=>void};
@@ -17,6 +17,14 @@ export default function SosAlerts({lang,companyId,canAcknowledge,load,onChanged}
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [now,setNow] = useState(()=>Date.now());
+  // crash detection (December 2026): what the phones found in the last 30 days, trial findings included (features/crash_checks.py)
+  const [crash,setCrash] = useState<{mode:string;checks:CrashCheck[]}|null>(null);
+  useEffect(()=>{
+    let alive=true;
+    const q=new URLSearchParams();if(companyId)q.set('company_id',companyId);
+    loader.current(`/api/v1/fleet/crash-checks?${q}`).then(r=>{if(alive){const v=r as {mode?:string;checks?:CrashCheck[]};setCrash({mode:String(v.mode||'trial'),checks:Array.isArray(v.checks)?v.checks:[]});}}).catch(()=>{if(alive)setCrash(null);});
+    return ()=>{alive=false;};
+  },[companyId]);
   const when = (iso:string)=>new Date(iso).toLocaleString(en?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
 
   useEffect(()=>{
@@ -65,7 +73,7 @@ export default function SosAlerts({lang,companyId,canAcknowledge,load,onChanged}
           {(alerts||[]).map(a=><button key={a.id} type="button" className={'nq-lt-feed-row '+(selected===a.id?'is-chosen':'')} aria-pressed={selected===a.id} onClick={()=>{setSelected(a.id);setNote('');}}>
             <span className={a.acknowledged_at?'nq-pt-badge nq-sos-badge is-done':'nq-pt-badge nq-sos-badge'} aria-hidden="true">!</span>
             <span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong dir="auto">{a.name}</strong><span className="nq-lt-age">{agoText(a.raised_at,now,lang)}</span></span>
-              <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{a.plate_number||(en?'Not on a bus':'ليس في حافلة')}</span><span className="nq-lt-age">{a.acknowledged_at?(en?'Acknowledged':'تم الاطلاع'):(en?'OPEN':'مفتوح')}</span></span></span>
+              <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{crashText(a,lang)||a.plate_number||(en?'Not on a bus':'ليس في حافلة')}</span><span className="nq-lt-age">{a.acknowledged_at?(en?'Acknowledged':'تم الاطلاع'):(en?'OPEN':'مفتوح')}</span></span></span>
           </button>)}
           {alerts&&alerts.length===0&&<div className="nq-lt-none"><strong>{en?'No SOS alerts':'لا نداءات استغاثة'}</strong><span>{en?'An alert appears here when someone holds the SOS circle in the app for three seconds.':'يظهر النداء هنا عندما يضغط شخص دائرة الاستغاثة في التطبيق ثلاث ثوانٍ.'}</span></div>}
         </div>
@@ -74,9 +82,10 @@ export default function SosAlerts({lang,companyId,canAcknowledge,load,onChanged}
         <LiveFleetMap lang={lang} positions={[]} zones={[]} events={[]} showZones={false} pin={pin} focus={focus} fitKey={`sos|${selected??0}`}/>
       </div>
       {open&&<aside className="nq-lt-panel" aria-label={en?`SOS alert ${open.id}`:`نداء استغاثة ${open.id}`}>
-        <header className="nq-lt-panel-head"><div><strong>SOS #{open.id}</strong>{open.acknowledged_at?<span className="nq-lt-pill">{en?'Acknowledged':'تم الاطلاع'}</span>:<span className="nq-lt-pill nq-sos-pill">{en?'Open':'مفتوح'}</span>}</div>
+        <header className="nq-lt-panel-head"><div><strong>{open.crash?(en?'Possible crash':'احتمال حادث'):'SOS'} #{open.id}</strong>{open.acknowledged_at?<span className="nq-lt-pill">{en?'Acknowledged':'تم الاطلاع'}</span>:<span className="nq-lt-pill nq-sos-pill">{en?'Open':'مفتوح'}</span>}</div>
           <button type="button" className="nq-lt-panel-close" aria-label={en?'Close':'إغلاق'} onClick={()=>setSelected(null)}>×</button></header>
         <p className="nq-lt-panel-driver" dir="auto">{open.name}</p>
+        {open.crash&&<p className="nq-sos-crash" data-crash>{crashText(open,lang)}. {en?'The phone felt a hard impact and the vehicle stopped. Call the driver first.':'رصد الهاتف صدمة قوية وتوقفت المركبة. اتصل بالسائق أولاً.'}</p>}
         <div className="nq-lt-panel-facts">
           <div><span>{en?'Raised':'وقت النداء'}</span><b>{when(open.raised_at)}</b></div>
           <div><span>{en?'Account':'الحساب'}</span><b>{open.kind==='passenger'?(en?'Passenger':'راكب'):(en?'Driver':'سائق')}</b></div>
@@ -94,5 +103,10 @@ export default function SosAlerts({lang,companyId,canAcknowledge,load,onChanged}
         <p className="nq-lt-panel-empty">{en?'The place is the one the phone had when the circle was held; it is not followed afterwards.':'المكان هو ما كان لدى الهاتف عند الضغط، ولا يُتابع بعد ذلك.'}</p>
       </aside>}
     </div>
+    {crash&&<div className="nq-sos-crash-list" data-crash-checks>
+      <strong>{en?'Crash detection':'رصد الحوادث'} · {crash.mode==='on'?(en?'On':'مفعّل'):crash.mode==='off'?(en?'Off':'متوقف'):(en?'Trial':'تجربة')}</strong>
+      <span>{crash.checks.length?(en?`${crash.checks.length} found in the last 30 days`:`${crash.checks.length} خلال آخر 30 يوماً`):(en?'Nothing found in the last 30 days.':'لا شيء خلال آخر 30 يوماً.')} {en?'Change it in Configuration.':'غيّره من الإعدادات.'}</span>
+      {crash.checks.length>0&&<ul>{crash.checks.slice(0,20).map((c,i)=><li key={i}><span className="nq-lt-age">{c.detected_at?when(c.detected_at):''}</span> <span dir="auto">{crashCheckText(c,lang)}</span></li>)}</ul>}
+    </div>}
   </section>;
 }

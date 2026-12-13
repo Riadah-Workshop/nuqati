@@ -92,6 +92,9 @@ class Phase4SettingsIn(BaseModel):
     # The phone's motion sensors as a second witness: a harsh event the GPS shows is dropped by the phone when its accelerometer felt
     # less than half of the limit. Off until a company has tried it on the road.
     motion_sensor_check: bool = False
+    # Crash detection (features/crash_checks.py): 'off', 'trial' (the phone watches and reports without a word to anyone, the default)
+    # or 'on' (the driver is asked "Are you OK?"; no answer or "Call for help" alerts the company's managers).
+    crash_detection: Literal['off', 'trial', 'on'] = 'trial'
     # Another app uses the phone's camera (a video call) above this speed during a trip: recorded and the driver is warned.
     # The speed above which phone use while driving is recorded (calls, typing or using an app, a camera in use). 20 since December
     # 2026 (it was 30); the name is kept because phones and saved settings use it.
