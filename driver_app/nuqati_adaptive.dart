@@ -3097,6 +3097,43 @@ class NuqatiPoliteErrorBox extends StatelessWidget {
       );
 }
 
+/// The driving-hours line above the Driving page's gauge: "Break in 25 min", red once the break is due. One line, scaled down to fit,
+/// so it never pushes the board off a small phone (driver_app/test/driving_board_test.dart).
+class NuqatiBreakLine extends StatelessWidget {
+  const NuqatiBreakLine({super.key, required this.text, required this.due});
+
+  final String text;
+  final bool due;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = due ? const Color(0xffff8a80) : const Color(0xffa8d941);
+    return Semantics(
+      liveRegion: true,
+      label: text,
+      child: Container(
+        key: const Key('break-line'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: due ? const Color(0x33c4453b) : const Color(0x22a8d941),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: color.withOpacity(.7)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(due ? Icons.coffee : Icons.timer_outlined, size: 18, color: color),
+          const SizedBox(width: 8),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(text, maxLines: 1, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// "Are you OK?" after a possible crash (driver_app main.dart askAreYouOk): two big buttons and a countdown. When the countdown ends
 /// the answer is "no_answer" and the company's managers are alerted. Closes with "ok", "help" or "no_answer".
 class NuqatiAreYouOk extends StatefulWidget {
