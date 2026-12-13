@@ -107,9 +107,12 @@ def persist(imei,points):
 
 async def receive(reader,writer):
     imei='unknown'
+    peer=writer.get_extra_info('peername')
+    address=str(peer[0]) if isinstance(peer,(tuple,list)) and peer else 'unknown'
     try:
-        if not remote_is_allowed(writer.get_extra_info('peername')):
-            log.warning('Rejected tracker connection from non-allowlisted network')
+        if not remote_is_allowed(peer):
+            # the address is logged so the owner can learn the SIM's network and put it in TELTONIKA_ALLOWED_CIDRS
+            log.warning('Rejected tracker connection from non-allowlisted network address=%s',address)
             return
         length=struct.unpack('>H',await asyncio.wait_for(reader.readexactly(2),30))[0]
         if length!=15:writer.write(b'\x00');await writer.drain();return
@@ -117,7 +120,10 @@ async def receive(reader,writer):
         if not imei.isdigit():writer.write(b'\x00');await writer.drain();return
         accepted=await db_work(known_device,imei)
         writer.write(b'\x01' if accepted else b'\x00');await writer.drain()
-        if not accepted:return
+        if not accepted:
+            log.warning('Refused tracker with an IMEI that is not registered IMEI suffix=%s address=%s',imei[-4:],address)
+            return
+        log.info('Tracker connected IMEI suffix=%s address=%s',imei[-4:],address)
         while True:
             header=await asyncio.wait_for(reader.readexactly(8),180)
             if header[:4]!=b'\x00'*4:raise ValueError('Invalid preamble')
@@ -156,7 +162,7 @@ async def main():
     server=await asyncio.start_server(receive,'0.0.0.0',port,limit=MAX_FRAME+1024)
     if not os.environ.get('TELTONIKA_ALLOWED_CIDRS'):
         log.warning('TELTONIKA_ALLOWED_CIDRS is unset: restrict host publishing to loopback/VPN only')
-    log.info('Teltonika receiver listening on %s',port)
+    log.info('Teltonika receiver listening on %s; allowed networks: %s',port,os.environ.get('TELTONIKA_ALLOWED_CIDRS','').strip() or 'any (loopback publishing only)')
     heartbeat.beat('teltonika')
     beat_task=asyncio.create_task(keep_heartbeat())
     heartbeat.start_watchdog('teltonika')
