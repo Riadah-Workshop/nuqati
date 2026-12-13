@@ -1,0 +1,87 @@
+name: Road speed data
+
+# The main roads and highways of Saudi Arabia from OpenStreetMap, for speeding judged by the road's own limit
+# (rules: ops/roads/road_data_logic.py; server: backend/app/features/road_speed.py). Builds the road pieces and, on the monthly run
+# or a run by hand from main, loads them into the server. Reads public map data only; the upload needs two settings:
+#   secret   NUQATI_ROADS_TOKEN   the same value as the server's NUQATI_ROADS_TOKEN (Coolify), at least 32 characters
+#   variable NUQATI_API_ORIGIN    the dashboard's address (default https://nuqati.al-riadah.sa)
+# Without the secret the pieces are built and kept as an artifact, and nothing is sent.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 1 3 * *'          # the 3rd of each month, 04:17 Riyadh
+  pull_request:
+    paths:
+      - ops/roads/**
+      - .github/workflows/road-speed-data.yml
+
+concurrency:
+  group: road-speed-data-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and load the road pieces
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          python -m pip install --quiet osmium
+      - name: Download the map of the Gulf states (Geofabrik)
+        run: curl --fail --location --retry 5 --retry-all-errors --retry-delay 20 -C - --silent --show-error -o gcc.osm.pbf https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf
+      - name: Keep Saudi Arabia's main roads and highways
+        run: |
+          set -e
+          osmium tags-filter gcc.osm.pbf r/ISO3166-1=SA -o border-all.osm.pbf --overwrite
+          osmium tags-filter border-all.osm.pbf r/boundary=administrative -o border.osm --overwrite
+          osmium extract --polygon border.osm gcc.osm.pbf -o sa.osm.pbf --overwrite
+          osmium tags-filter sa.osm.pbf w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link -o roads.osm.pbf --overwrite
+          ls -l gcc.osm.pbf sa.osm.pbf roads.osm.pbf
+      - name: Build the pieces
+        run: |
+          set -e
+          python ops/roads/road_data.py roads.osm.pbf > roads.csv
+          PIECES=$(wc -l < roads.csv)
+          echo "PIECES=$PIECES" >> "$GITHUB_ENV"
+          test "$PIECES" -gt 1000
+          split -l 150000 -d -a 3 roads.csv part-
+          for f in part-*; do gzip -9 "$f"; done
+          ls -l part-*.gz
+          echo "Road pieces: $PIECES ($(ls part-*.gz | wc -l) parts). © OpenStreetMap contributors" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: road-speed-data
+          path: part-*.gz
+          retention-days: 14
+      - name: Load into the server
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ secrets.NUQATI_ROADS_TOKEN }}
+          ORIGIN: ${{ vars.NUQATI_API_ORIGIN || 'https://nuqati.al-riadah.sa' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then echo "::warning::NUQATI_ROADS_TOKEN is not set: the pieces were built but not sent."; exit 0; fi
+          BUILT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          VERSION=$(curl --fail-with-body --silent --show-error -X POST "$ORIGIN/api/v1/public/road-data/start" \
+            -H "X-Nuqati-Roads-Token: $TOKEN" -H 'Content-Type: application/json' \
+            -d "{\"pieces\": $PIECES, \"built_at\": \"$BUILT\", \"source\": \"OpenStreetMap (Geofabrik gcc-states)\"}" | python -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+          echo "Loading version $VERSION"
+          for f in part-*.gz; do
+            curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors -X POST "$ORIGIN/api/v1/public/road-data/$VERSION/part" \
+              -H "X-Nuqati-Roads-Token: $TOKEN" -H 'Content-Type: application/gzip' --data-binary "@$f"
+            echo
+          done
+          curl --fail-with-body --silent --show-error -X POST "$ORIGIN/api/v1/public/road-data/$VERSION/finish" -H "X-Nuqati-Roads-Token: $TOKEN"
+          echo
+          echo "Loaded version $VERSION into $ORIGIN." >> "$GITHUB_STEP_SUMMARY"

@@ -60,7 +60,7 @@ test('the rules start with the TGA values and nonsense is caught before saving',
 test('the page is in the menu after Geofence Location, for the managers', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /\{id:'driving-hours',emoji:'⏱️',label:lang==='en'\?'Driving Hours':'ساعات القيادة'/);
-  assert.match(app, /\['safety','driving-hours','configuration','privacy-audit','recognition'\]/);
+  assert.match(app, /\['safety','driving-hours','road-speed','configuration','privacy-audit','recognition'\]/);
   assert.match(app, /\{tab==='driving-hours'&&<DrivingHours key=\{activeCompanyId\}/);
   const page = readFileSync(new URL('../src/DrivingHours.tsx', import.meta.url), 'utf8');
   assert.match(page, /\/api\/v1\/fleet\/driving-hours\/settings/);

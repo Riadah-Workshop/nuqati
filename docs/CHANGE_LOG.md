@@ -75,7 +75,7 @@ Details:
 
 ## 4. What is not recorded
 
-30 tables, in three groups:
+33 tables, in four groups:
 
 - **Machine data from phones and trackers.** Many rows a minute, written once and never edited by a person; logging them would double
   the largest tables for no answer to "who changed it": `driver_locations`, `telematics_points`, `trips`, `driving_events`,
@@ -88,8 +88,11 @@ Details:
 - **Sign-in secrets and one-time tokens.** Their content must not be copied anywhere, and the events (password reset, two-step
   sign-in switched on or off, a device released) are in the security audit: `auth_attempt_buckets`, `dashboard_account_tokens`,
   `driver_device_sessions`, `user_mfa`, `user_mfa_recovery_codes`.
+- **Road data and road speed results** (revision `0028`). The road map is loaded in full by a machine each month and the results are
+  worked out by the server from trips; a manager's review of a result is in the security audit: `road_segments`,
+  `road_speed_trips`, `road_speed_findings`.
 
-The list lives in the database function `nuqati_change_log_excluded()` (migration `0017`).
+The list lives in the database function `nuqati_change_log_excluded()` (migration `0017`, made longer by `0028`).
 
 ## 5. What is hidden
 

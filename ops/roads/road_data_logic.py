@@ -1,0 +1,130 @@
+"""The road pieces Nuqati's speed rule needs, from OpenStreetMap: the pure rules (tested in backend/test_road_data_logic.py).
+road_data.py reads the map file with osmium and writes the pieces; the server loads them (backend/app/features/road_speed.py).
+
+Only main roads and highways are kept: a street is 80 km/h whatever its sign says (the owner's rule), so the server does not need
+streets at all: a point with no main road or highway near it is on a street.
+
+* highway: motorway (and its ramps) everywhere; trunk (and its ramps) outside the big cities;
+* main: trunk inside the big cities, primary, secondary (and their ramps).
+
+Each road is simplified (points closer than 5 m to the straight line are dropped) and cut into pieces of at most 800 m. One line per
+piece: `category,sign,one_way,lat1e5,lon1e5,lat2e5,lon2e5` (category 2 main, 3 highway; sign 0 when the map has none; one way 1 or 0;
+coordinates in 1e-5 degrees, about a metre).
+"""
+import math
+
+from coverage_logic import posted_limit, road_type
+
+MAIN, HIGHWAY = 2, 3
+SIMPLIFY_M = 5.0
+MAX_PIECE_M = 800.0
+
+# The big cities, as boxes (south, west, north, east): a trunk road inside one is a city main road, outside it a highway.
+CITY_BOXES = (
+    (24.40, 46.40, 25.05, 47.05),   # Riyadh
+    (21.25, 39.05, 21.90, 39.40),   # Jeddah
+    (21.30, 39.70, 21.55, 39.98),   # Makkah
+    (24.35, 39.45, 24.60, 39.75),   # Madinah
+    (26.15, 49.90, 26.55, 50.25),   # Dammam / Khobar
+    (21.20, 40.30, 21.35, 40.50),   # Taif
+    (18.15, 42.40, 18.35, 42.65),   # Abha / Khamis Mushait
+    (26.25, 43.85, 26.45, 44.10),   # Buraidah
+    (28.30, 36.45, 28.45, 36.65),   # Tabuk
+    (27.45, 41.60, 27.60, 41.75),   # Hail
+    (16.85, 42.50, 16.95, 42.60),   # Jazan
+    (17.45, 44.10, 17.60, 44.25),   # Najran
+)
+
+
+def in_city(lat: float, lon: float) -> bool:
+    return any(s <= lat <= n and w <= lon <= e for s, w, n, e in CITY_BOXES)
+
+
+def category(highway, lat: float, lon: float) -> int | None:
+    kind = road_type(highway)
+    if kind == 'motorway':
+        return HIGHWAY
+    if kind == 'trunk':
+        return MAIN if in_city(lat, lon) else HIGHWAY
+    if kind in ('primary', 'secondary'):
+        return MAIN
+    return None
+
+
+def one_way(tags: dict) -> tuple:
+    """(one way, reversed): OpenStreetMap's oneway tag, with motorways and roundabouts one way unless tagged otherwise."""
+    value = str(tags.get('oneway') or '').lower()
+    if value == '-1':
+        return True, True
+    if value in ('yes', 'true', '1'):
+        return True, False
+    if value == 'no':
+        return False, False
+    highway = str(tags.get('highway') or '')
+    return (highway in ('motorway', 'motorway_link') or tags.get('junction') in ('roundabout', 'circular')), False
+
+
+def _xy(lat0, lat, lon):
+    return lon * 111_320.0 * math.cos(math.radians(lat0)), lat * 110_540.0
+
+
+def _off_line(p, a, b, lat0) -> float:
+    px, py = _xy(lat0, *p)
+    ax, ay = _xy(lat0, *a)
+    bx, by = _xy(lat0, *b)
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length2))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def simplify(points: list, tolerance: float = SIMPLIFY_M) -> list:
+    """Douglas-Peucker on (lat, lon) points, without recursion (long desert roads have thousands of points)."""
+    if len(points) <= 2:
+        return list(points)
+    lat0 = points[0][0]
+    keep = [False] * len(points)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(points) - 1)]
+    while stack:
+        first, last = stack.pop()
+        far, index = 0.0, None
+        for i in range(first + 1, last):
+            d = _off_line(points[i], points[first], points[last], lat0)
+            if d > far:
+                far, index = d, i
+        if index is not None and far > tolerance:
+            keep[index] = True
+            stack += [(first, index), (index, last)]
+    return [p for p, k in zip(points, keep) if k]
+
+
+def pieces(points: list, max_m: float = MAX_PIECE_M) -> list:
+    """Consecutive pairs of points, a long one cut into equal parts of at most max_m."""
+    out = []
+    for a, b in zip(points, points[1:]):
+        ax, ay = _xy(a[0], *a)
+        bx, by = _xy(a[0], *b)
+        parts = max(1, math.ceil(math.hypot(bx - ax, by - ay) / max_m))
+        for i in range(parts):
+            f1, f2 = i / parts, (i + 1) / parts
+            out.append(((a[0] + (b[0] - a[0]) * f1, a[1] + (b[1] - a[1]) * f1), (a[0] + (b[0] - a[0]) * f2, a[1] + (b[1] - a[1]) * f2)))
+    return out
+
+
+def lines(tags: dict, points: list) -> list:
+    """The output lines for one road, or [] when it is not a main road or highway (or is private)."""
+    if len(points) < 2 or tags.get('access') in ('private', 'no'):
+        return []
+    lat, lon = points[len(points) // 2]
+    cat = category(tags.get('highway'), lat, lon)
+    if cat is None:
+        return []
+    single, backwards = one_way(tags)
+    if backwards:
+        points = list(reversed(points))
+    sign = posted_limit(tags.get('maxspeed')) or 0
+    out = []
+    for a, b in pieces(simplify(points)):
+        out.append(f'{cat},{sign},{int(single)},{round(a[0] * 1e5)},{round(a[1] * 1e5)},{round(b[0] * 1e5)},{round(b[1] * 1e5)}')
+    return out

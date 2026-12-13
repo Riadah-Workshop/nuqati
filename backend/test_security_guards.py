@@ -62,6 +62,9 @@ PUBLIC_ROUTES = {
     ("features/wallet_card_scan.py", "GET", "/api/v1/public/wallet/scan/{code}"),
     # the logo of the Google Wallet card: a drawn icon, the same for everyone; Google fetches it without a sign-in
     ("features/google_wallet.py", "GET", "/api/v1/public/wallet/logo.png"),
+    ("features/road_speed.py", "POST", "/api/v1/public/road-data/start"),           # the monthly road data workflow, with its own token
+    ("features/road_speed.py", "POST", "/api/v1/public/road-data/{version}/part"),
+    ("features/road_speed.py", "POST", "/api/v1/public/road-data/{version}/finish"),
     ("whatsapp.py", "GET", "/webhook"),
     ("whatsapp.py", "POST", "/webhook"),
 }
@@ -233,6 +236,7 @@ AUDITED_HANDLERS = {
     "put_driving_hours_settings": "driving_hours.settings_update",
     "report_crash_check": "crash.check",
     "review_vehicle_check": "vehicle_check.review",
+    "review_road_speed": "road_speed.review",
     "put_company_wallet_card": "wallet_card.fields_update",
     "assignment_board_link": "vehicle.assignment_board_link",
     "wallet_card_scan": "wallet_card.scan",

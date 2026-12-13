@@ -35,6 +35,8 @@ services:
       NUQATI_MFA_ISSUER: ${NUQATI_MFA_ISSUER:-}
       NUQATI_TRUSTED_PROXIES: ${NUQATI_TRUSTED_PROXIES:-127.0.0.1/8,::1/128}
       NUQATI_PUBLIC_ORIGIN: ${NUQATI_PUBLIC_ORIGIN:?Set HTTPS production origin}
+      # the monthly road data workflow's key (.github/workflows/road-speed-data.yml); empty = the road data cannot be loaded
+      NUQATI_ROADS_TOKEN: ${NUQATI_ROADS_TOKEN:-}
       NUQATI_EMAIL_FROM: ${NUQATI_EMAIL_FROM:-noreply@al-riadah.sa}
       NUQATI_WHATSAPP_VERIFY_TOKEN: ${NUQATI_WHATSAPP_VERIFY_TOKEN:-}
       NUQATI_WHATSAPP_APP_SECRET: ${NUQATI_WHATSAPP_APP_SECRET:-}

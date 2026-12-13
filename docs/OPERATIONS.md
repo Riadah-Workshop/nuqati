@@ -599,3 +599,18 @@ check that the service account is a user of the issuer), `GOOGLE_WALLET_NOT_REAC
 A wrong setup is written once in the API log as `WALLET_CARD_NOT_AVAILABLE` with what to correct, and the card is then simply not
 offered. The `.p12`, its password and `pass.key` are secrets: keep them out of the repository and out of chats. The certificate
 lasts one year; renew it under the same Pass Type ID before it ends, or cards stop being made.
+
+## Road speed data (speeding by the road's own limit)
+
+Companies choose in Configuration whether speeding is also judged by the road's own limit (Off by default, Trial, On); results are on
+the Road Speed page. The roads come from OpenStreetMap (© OpenStreetMap contributors), built and loaded once a month by the workflow
+`.github/workflows/road-speed-data.yml`. To let it load the data:
+
+1. Make a random key of at least 32 characters (for example `openssl rand -hex 32`).
+2. Coolify, the `api` service: add `NUQATI_ROADS_TOKEN` with that key and redeploy.
+3. GitHub, repository settings, Secrets and variables, Actions: add the secret `NUQATI_ROADS_TOKEN` with the same key. Optional
+   variable `NUQATI_API_ORIGIN` when the dashboard is not at https://nuqati.al-riadah.sa.
+4. Actions, "Road speed data", Run workflow (main). The summary says how many road pieces were loaded.
+
+Without the key the routes answer 404 and nothing is checked. Trips are checked in the background, a few a minute, within three days
+of their end; a failure is logged as `NUQATI_ROAD_SPEED_CHECK_FAILED` and never touches the trip.

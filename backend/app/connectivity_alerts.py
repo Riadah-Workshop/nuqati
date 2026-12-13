@@ -174,6 +174,16 @@ def install_connection_monitor(app) -> None:
                 scan_connection_alerts()
             except Exception:
                 log.exception('NUQATI_CONNECTION_MONITOR_FAILED')
+            # Every minute: a few completed trips checked against the road's own speed limit (app/road_speed_check.py).
+            try:
+                from .db import SessionLocal
+                from .road_speed_check import check_trips
+                with SessionLocal() as session:
+                    checked = check_trips(session)
+                if checked:
+                    log.info('NUQATI_ROAD_SPEED_CHECKED trips=%s', checked)
+            except Exception:
+                log.exception('NUQATI_ROAD_SPEED_FAILED')
             # About every ten minutes: end the trips left "active" for more than a day (app/passenger_trips.py).
             rounds += 1
             if rounds % 10 == 1:
