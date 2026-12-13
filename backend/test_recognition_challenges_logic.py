@@ -121,8 +121,11 @@ def test_the_server_keeps_the_promises():
 def test_the_dashboard_has_the_challenges_above_the_monthly_award():
     web = ROOT.parent / "web" / "src"
     app = (web / "App.tsx").read_text(encoding="utf-8")
-    assert app.index("<RecognitionChallenges key={'ch'+activeCompanyId}") < app.index("<Recognition key={activeCompanyId}")
-    assert "tab==='recognition'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<RecognitionChallenges" in app, "managers only, as for the monthly award"
+    # three tabs (Challenges first, then Monthly, then Cleanest vehicle): the page shows one at a time
+    assert "useState<'challenges'|'monthly'|'cleanest'>('challenges')" in app, "Challenges opens first"
+    assert app.index("<RecognitionChallenges key={'ch'+recognitionView+activeCompanyId}") < app.index("<Recognition key={activeCompanyId}")
+    assert "tab==='recognition'&&recognitionView!=='monthly'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<RecognitionChallenges" in app, "managers only, as for the monthly award"
+    assert "tab==='recognition'&&recognitionView==='monthly'&&['super_admin','company_admin','fleet_manager'].includes(me.role)&&<Recognition " in app
     ui = (web / "recognitionChallengesUi.ts").read_text(encoding="utf-8")
     for rule in c.RULES:
         assert f"  {rule}:['" in ui, rule

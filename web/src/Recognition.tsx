@@ -102,7 +102,7 @@ export default function Recognition({ request, lang, companyId, companyName }: P
   return <section className="panel nq-rec" dir={ar ? 'rtl' : 'ltr'}>
     <div className="nq-msg-heading">
       <div><h3>{ar ? 'تكريم السائقين الشهري' : 'Monthly driver recognition'}</h3>
-        <p>{ar ? 'ترتيب السائقين حسب نتيجة الشركة الرسمية. راجع الترتيب، ثم انشره، ثم أعلن أفضل سائق.' : 'Drivers ranked by the company\'s official score. Review the ranking, publish it, then announce the best driver.'}</p></div>
+        <p>{ar ? 'راجع الترتيب، انشره، ثم أعلن أفضل سائق.' : 'Review the ranking, publish it, then announce the best driver.'}</p></div>
       <label className="nq-rec-month">{ar ? 'الشهر' : 'Month'}
         <select value={month} onChange={(e) => setMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthTitle(m, lang)}</option>)}</select></label>
     </div>

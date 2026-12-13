@@ -32,3 +32,74 @@
 .nq-rec-bronze{border-color:#b87333;background:linear-gradient(180deg,#38261a,#152536)}
 @media(max-width:700px){.nq-msg-form{grid-template-columns:1fr}.nq-msg-choices{grid-template-columns:1fr}}
 .nq-rec-medal button{margin-top:6px}
+/* Messages, two columns (December 2026): write on the left, sent messages on the right; one column on a narrow screen */
+.nq-msg-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+.nq-msg-compose,.nq-msg-sent{display:grid;gap:12px;padding:14px;border:1px solid #2a4152;border-radius:14px;background:#0f1d2a66;min-width:0}
+.nq-msg-compose h4,.nq-msg-sent h4{margin:0;font-size:15px}
+.nq-msg-sent h4 small{margin-inline-start:6px;padding:1px 8px;border-radius:999px;background:#152536;color:#9fb6c3;font-size:12px}
+.nq-msg-form{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.nq-msg-form .nq-msg-title{grid-column:auto}
+.nq-msg-audience{border:0;padding:0;gap:8px}
+.nq-msg-label{font-size:13px;color:#9fb6c3}
+.nq-msg-segments{display:flex;gap:6px;flex-wrap:wrap}
+.nq-msg-segments button{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #365060;background:#152536;color:#dbe7ee;font-weight:700;cursor:pointer}
+.nq-msg-segments button.is-on{border-color:#a5d84c;color:#d2fa87;background:#a5d84c1a}
+.nq-msg-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:620px;overflow:auto}
+.nq-msg-list li{display:grid;gap:6px;padding:10px 12px;border:1px solid #2a4152;border-radius:12px;background:#102638}
+.nq-msg-list li.is-retracted{opacity:.6}
+.nq-msg-item{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+.nq-msg-open{display:grid;gap:2px;text-align:start;background:none;border:0;padding:0;color:inherit;cursor:pointer;min-width:0}
+.nq-msg-open strong{font-size:14px;overflow-wrap:anywhere}
+.nq-msg-open span{font-size:12px;color:#9fb6c3}
+.nq-msg-stats{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:#9fb6c3}
+.nq-msg-stats b{color:#dbe7ee}
+.nq-msg-state{margin-inline-start:auto;color:#d2fa87}
+.nq-msg-state.is-off{color:#9fb6c3}
+.nq-msg-empty{color:#9fb6c3;font-size:13px}
+@media(max-width:1100px){.nq-msg-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.nq-msg-form{grid-template-columns:1fr}}
+/* Tabs at the top of a page (Driver Recognition, Geofence Location; December 2026) */
+.nq-page-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:6px;border:1px solid #24384b;border-radius:14px;background:#13243a}
+.nq-page-tabs button{min-height:38px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:transparent;color:#a9becd;font-weight:800;cursor:pointer}
+.nq-page-tabs button:hover{color:#edf5f8}
+.nq-page-tabs button.is-on{border-color:#a5d84c;background:#a5d84c1a;color:#d2fa87}
+.nq-page-tabs button:focus-visible{outline:2px solid #cbf67b;outline-offset:2px}
+/* Geofence Location, Zones tab (December 2026): the actions in one bar; the add / edit form beside the map */
+.nq-geo-toolbar{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end}
+.nq-geo-toolbar > *{margin:0}
+.nq-geo-toolbar .refresh.is-on{border-color:#a5d84c;color:#d2fa87}
+.nuqati-geo-workspace.has-form .nuqati-geo-form.is-side{flex:0 0 340px;width:340px;margin:0;padding:12px;border:1px solid #34485b;border-radius:15px;overflow:auto;max-height:720px}
+.nuqati-geo-form.is-side h3{margin:0 0 8px;font-size:15px}
+.nuqati-geo-form.is-side .entry-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nuqati-geo-form.is-side .entry-form label{min-width:0}
+.nuqati-geo-form.is-side .entry-form > :is(label:first-child,button,.primary){grid-column:1/-1}
+.nuqati-geo-form.is-side small{display:block;margin-top:6px;font-size:11.5px;line-height:1.45}
+@media(max-width:1200px){.nuqati-geo-workspace.has-form{flex-wrap:wrap}.nuqati-geo-workspace.has-form .nuqati-geo-form.is-side{flex:1 1 100%;width:auto;max-height:none}}
+/* Geofence Location, Time inside tab (GeofenceVisits.tsx): one header row, two views */
+.nq-gv .nq-gv-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.nq-gv .nq-gv-head h3{margin:0;display:flex;gap:6px;align-items:center;font-size:16px}
+.nq-gv .nq-gv-views{display:flex;gap:4px;margin-inline-start:8px}
+.nq-gv .nq-gv-views button{min-height:32px;padding:0 12px;border-radius:999px;border:1px solid #365060;background:transparent;color:#a9becd;font-weight:700;font-size:12.5px;cursor:pointer}
+.nq-gv .nq-gv-views button.is-on{border-color:#a5d84c;color:#d2fa87;background:#a5d84c1a}
+.nq-gv .nq-gv-controls{display:flex;gap:8px;align-items:center;margin-inline-start:auto}
+.nq-gv .nq-gv-controls select{min-height:36px;width:auto}
+.nq-gv .nq-gv-help{margin:6px 0 10px;color:#9fb6c3;font-size:12.5px}
+/* Configuration, shorter (App.tsx): reload sits on the company line, thresholds in one row, switches in two columns */
+.nq-config .nq-config-bar{justify-content:space-between}
+.nq-config .nq-config-bar .refresh{margin-inline-start:auto}
+.nq-config .nq-threshold-row{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.nq-config .nq-threshold-row .nq-threshold-card{padding:10px;gap:6px;min-height:0}
+.nq-config .nq-threshold-row .nq-threshold-card strong{font-size:12.5px}
+.nq-config .nq-threshold-row .nq-threshold-card small{font-size:11px}
+.nq-config .nq-switch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}
+.nq-config .nq-switch-grid .nq-switch-item{padding:6px 8px;min-height:0;font-size:13px}
+.nq-config details.nq-er-fold{margin:12px 0;border:1px solid #2f4554;border-radius:12px;padding:0 14px}
+.nq-config details.nq-er-fold>summary{cursor:pointer;padding:12px 0;font-weight:800;color:#e8f2f6;display:flex;gap:8px;align-items:center}
+.nq-config details.nq-er-fold>summary b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#a5d84c22;color:#d2fa87;font-size:12px}
+.nq-config details.nq-er-fold[open]{padding-bottom:14px}
+.nq-config .entry-form.nq-cfg-thresholds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:end}
+.nq-config .nq-cfg-sub{margin:24px 0 10px!important}
+.nq-config .nq-cfg-features{display:grid;gap:10px;justify-items:start}
+.nq-config .nq-cfg-features>div{padding:8px 12px;border:1px solid #2f4554;border-radius:10px;width:100%}
+@media (max-width:1100px){.nq-config .nq-threshold-row{grid-template-columns:repeat(2,minmax(0,1fr))}.nq-config .nq-cfg-thresholds{grid-template-columns:1fr 1fr}}
+@media (max-width:700px){.nq-config .nq-switch-grid,.nq-config .nq-cfg-thresholds{grid-template-columns:1fr}}

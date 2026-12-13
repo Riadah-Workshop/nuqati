@@ -8,11 +8,12 @@ import { RULES, blankChallenge, formProblem, medal, reasonText, ruleHelp, ruleTe
 
 type Board = Challenge & {entries:Entry[];lower_is_better:boolean;can_close:boolean};
 type CleanWinner = {driver_id:number;name:string;days:number;rank:number};
-type Props = {lang:Lang;companyId:string;load:(path:string,options?:RequestInit)=>Promise<unknown>};
+type Props = {lang:Lang;companyId:string;load:(path:string,options?:RequestInit)=>Promise<unknown>;view?:'challenges'|'cleanest'};
 
 const lastMonth = ()=>{const day=new Date();day.setDate(1);day.setMonth(day.getMonth()-1);return `${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}`;};
 
-export default function RecognitionChallenges({lang,companyId,load}:Props){
+export default function RecognitionChallenges({lang,companyId,load,view}:Props){
+  // Driver Recognition shows this in two tabs (App.tsx): 'challenges' (the list and leaderboard) and 'cleanest' (the cleaning award)
   const en = lang==='en';
   const loader = useRef(load); loader.current = load;
   const query = companyId?`?company_id=${encodeURIComponent(companyId)}`:'';
@@ -69,11 +70,15 @@ export default function RecognitionChallenges({lang,companyId,load}:Props){
   });
 
   if(!companyId)return null;
+  const cleanBox=clean&&<div className="nq-ch-clean"><h4>🧽 {en?`Cleanest vehicle of ${clean.month}`:`أنظف مركبة في ${clean.month}`}</h4>
+      {clean.winners.length?<ol>{clean.winners.map(winner=><li key={winner.driver_id}>{medal(winner.rank)} <span dir="auto">{winner.name}</span><small>{en?`${winner.days} days cleaned`:`${winner.days} يوم تنظيف`}</small></li>)}</ol>
+        :<p className="nq-ch-help">{en?`No driver sent a cleaning photo on ${clean.min_days} days or more last month.`:`لم يرسل أي سائق صورة تنظيف في ${clean.min_days} أيام أو أكثر الشهر الماضي.`}</p>}
+      <p className="nq-ch-help">{en?'From the daily cleaning photos. It is an award of its own: cleaning is not part of the safety score.':'من صور التنظيف اليومية. جائزة مستقلة: التنظيف ليس جزءاً من نقاط السلامة.'}</p></div>;
+  if(view==='cleanest')return <section className="panel nq-ch" dir={en?'ltr':'rtl'} aria-label={en?'Cleanest vehicle':'أنظف مركبة'}>{cleanBox||<p className="nq-ch-help">{en?'Loading…':'جارٍ التحميل…'}</p>}</section>;
   return <section className="panel nq-ch" dir={en?'ltr':'rtl'} aria-label={en?'Challenges':'التحديات'}>
     <div className="nq-ch-head">
       <div><h3>🏁 {en?'Challenges':'التحديات'}</h3>
-        <p className="nq-ch-help">{en?'A contest between drivers over days you choose, with a leaderboard that moves as they drive. In the app each driver sees the top three and his own place, never the whole list. The reward is yours to give; write it so drivers know.'
-          :'مسابقة بين السائقين في أيام تختارها، مع ترتيب يتغير مع قيادتهم. في التطبيق يرى كل سائق الثلاثة الأوائل ومركزه فقط، لا القائمة كلها. المكافأة تقدمها أنت؛ اكتبها ليعرفها السائقون.'}</p></div>
+        <p className="nq-ch-help">{en?'A contest over days you choose; drivers see the top three and their own place.':'مسابقة في أيام تختارها؛ يرى السائق الثلاثة الأوائل ومركزه.'}</p></div>
       {!form&&<button type="button" className="primary" onClick={()=>{setForm(blankChallenge(new Date()));setNote('');}}>+ {en?'New challenge':'تحدٍّ جديد'}</button>}
     </div>
     {note&&<p className="nq-ch-note" role="status">{note}</p>}
@@ -120,9 +125,6 @@ export default function RecognitionChallenges({lang,companyId,load}:Props){
       </div>
     </div>
 
-    {clean&&<div className="nq-ch-clean"><h4>🧽 {en?`Cleanest vehicle of ${clean.month}`:`أنظف مركبة في ${clean.month}`}</h4>
-      {clean.winners.length?<ol>{clean.winners.map(winner=><li key={winner.driver_id}>{medal(winner.rank)} <span dir="auto">{winner.name}</span><small>{en?`${winner.days} days cleaned`:`${winner.days} يوم تنظيف`}</small></li>)}</ol>
-        :<p className="nq-ch-help">{en?`No driver sent a cleaning photo on ${clean.min_days} days or more last month.`:`لم يرسل أي سائق صورة تنظيف في ${clean.min_days} أيام أو أكثر الشهر الماضي.`}</p>}
-      <p className="nq-ch-help">{en?'From the daily cleaning photos. It is an award of its own: cleaning is not part of the safety score.':'من صور التنظيف اليومية. جائزة مستقلة: التنظيف ليس جزءاً من نقاط السلامة.'}</p></div>}
+    {view!=='challenges'&&cleanBox}
   </section>;
 }
