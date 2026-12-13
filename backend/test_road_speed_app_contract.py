@@ -1,0 +1,40 @@
+"""The road's own speed limit in the driver's app: the phone's rule matches the server's, and the Driving page uses it."""
+from pathlib import Path
+
+from app import road_speed_logic as rules
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = (ROOT / 'driver_app' / 'main.dart').read_text(encoding='utf-8')
+WIDGETS = (ROOT / 'driver_app' / 'nuqati_adaptive.dart').read_text(encoding='utf-8')
+KOTLIN = (ROOT / 'driver_app' / 'android_native_tracking' / 'NuqatiNativeTrackingService.kt').read_text(encoding='utf-8')
+ACTIVITY = (ROOT / 'driver_app' / 'android_camera_activity' / 'MainActivity.kt').read_text(encoding='utf-8')
+SWIFT = (ROOT / 'driver_app' / 'ios_native_tracking' / 'NuqatiIOSNativeTracking.swift').read_text(encoding='utf-8')
+
+
+def test_the_phone_uses_the_same_numbers_and_defaults_as_the_server():
+    phone = WIDGETS[WIDGETS.index('class NuqatiRoadLimits'):WIDGETS.index('class NuqatiMarkPainter')]
+    assert 'static const double cellSize = 0.01;' in phone and rules.CELL == 0.01
+    assert 'static const int residential = 1, main = 2, highway = 3, street = 4;' in phone
+    assert (rules.RESIDENTIAL, rules.MAIN, rules.HIGHWAY, rules.LOCAL) == (1, 2, 3, 4)
+    for key in ('residential_kmh', 'street_kmh', 'main_kmh', 'highway_kmh', 'sign_min_kmh', 'sign_max_kmh', 'margin_kmh', 'hold_seconds'):
+        assert f"_n('{key}', {rules.DEFAULT_RULES[key]})" in phone, key
+    assert "{'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}" in phone and rules.CEILING_FIELD == {'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}
+    assert "return p[2] == 1 ? d <= 45 : (d <= 45 || d >= 135);" in phone
+    assert "return nearMain ? null : limitFor(street, 0);" in phone
+    assert phone.index('class NuqatiRoadLimits') < WIDGETS.index('class NuqatiMarkPainter')
+
+
+def test_the_driving_page_shows_the_limit_warns_and_counts():
+    assert "tickRoadSpeed(state);" in APP and "if(!mounted||token.isEmpty||privacyMode||isPassenger||tripId==null){" in APP
+    assert "await call('/api/v1/mobile/road-speed/cells?cells=" in APP
+    assert "limitKmh:roadSpeedOn&&roadLimitKmh!=null?roadLimitKmh!.toDouble():speedLimit," in APP
+    assert "count:speedingCount+roadSpeedingCount" in APP
+    assert "if(speedingCount<=roadCountAtOver)setState(()=>roadSpeedingCount+=1);" in APP    # not counted twice with the phone's rule
+    assert "showViolationAlert(tr('Speed limit $limit km/h here. Please slow down.'" in APP
+    assert "now.difference(roadOverSince!).inSeconds>=roadLimits.holdSeconds" in APP and "speedKmh>limit+roadLimits.marginKmh" in APP
+
+
+def test_both_phones_give_the_last_position_to_the_app():
+    assert 'putString("last_position", "${location.latitude},${location.longitude}")' in KOTLIN
+    assert '"last_position" to (prefs.getString("last_position","") ?: "")' in ACTIVITY
+    assert 'forKey: "nuqati_last_position")' in SWIFT and 'result["last_position"] = prefs.string(forKey: "nuqati_last_position") ?? ""' in SWIFT

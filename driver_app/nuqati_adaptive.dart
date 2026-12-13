@@ -3214,6 +3214,120 @@ class _NuqatiAreYouOkState extends State<NuqatiAreYouOk> {
   }
 }
 
+/// The road's own speed limit on the phone (December 2026), the same rule as the server (backend/app/road_speed_logic.py):
+/// road pieces of the grid cells round the driver come from /api/v1/mobile/road-speed/cells with the company's numbers; a point is
+/// matched to the roads within 30 m whose direction agrees with the travel direction, the highest limit wins; no road near and no
+/// main road or highway within 100 m means "other streets"; near a main road or highway but not matched means unknown (no limit shown).
+class NuqatiRoadLimits {
+  static const double cellSize = 0.01;
+  static const int residential = 1, main = 2, highway = 3, street = 4;
+  final Map<String, List<List<double>>> _cells = {};
+  final List<String> _order = [];
+  Map<String, dynamic> rules = const {};
+  String vehicleClass = 'LV';
+  int version = 0;
+  double matchM = 30, nearMainM = 100, maxAccuracyM = 25;
+
+  static String cellKey(int y, int x) => '$y:$x';
+  static List<String> around(double lat, double lon) {
+    final cy = (lat / cellSize).floor(), cx = (lon / cellSize).floor();
+    return [for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) cellKey(cy + dy, cx + dx)];
+  }
+
+  /// The cells round a point that the phone does not have yet.
+  List<String> missing(double lat, double lon) => around(lat, lon).where((k) => !_cells.containsKey(k)).toList();
+
+  int _n(String key, int fallback) => (rules[key] is num) ? (rules[key] as num).toInt() : fallback;
+  int get marginKmh => _n('margin_kmh', 10);
+  int get holdSeconds => _n('hold_seconds', 10);
+
+  /// Takes the server's answer: the company's numbers, and the pieces of the cells asked for (at most 60 cells kept).
+  void apply(Map<String, dynamic> answer) {
+    final v = (answer['version'] as num?)?.toInt() ?? 0;
+    if (v != version) { _cells.clear(); _order.clear(); version = v; }
+    if (answer['rules'] is Map) rules = Map<String, dynamic>.from(answer['rules'] as Map);
+    vehicleClass = answer['vehicle_class']?.toString() ?? 'LV';
+    matchM = (answer['match_m'] as num?)?.toDouble() ?? 30;
+    nearMainM = (answer['near_main_m'] as num?)?.toDouble() ?? 100;
+    maxAccuracyM = (answer['max_accuracy_m'] as num?)?.toDouble() ?? 25;
+    final cells = answer['cells'];
+    if (cells is Map) {
+      cells.forEach((key, pieces) {
+        final list = <List<double>>[];
+        if (pieces is List) {
+          for (final p in pieces) {
+            if (p is List && p.length == 7 && p.every((e) => e is num)) list.add([for (final e in p) (e as num).toDouble()]);
+          }
+        }
+        _cells[key.toString()] = list;
+        _order.remove(key.toString());
+        _order.add(key.toString());
+      });
+    }
+    while (_order.length > 60) { _cells.remove(_order.removeAt(0)); }
+  }
+
+  int limitFor(int category, int sign) {
+    int limit;
+    if (category == residential) {
+      limit = _n('residential_kmh', 20);
+    } else if (category == main || category == highway) {
+      final useSigns = rules['use_signs'] != false;
+      limit = useSigns && sign > 0 && sign >= _n('sign_min_kmh', 80) && sign <= _n('sign_max_kmh', 140)
+          ? sign : (category == main ? _n('main_kmh', 110) : _n('highway_kmh', 140));
+    } else {
+      limit = _n('street_kmh', 80);
+    }
+    final ceiling = {'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}[vehicleClass];
+    if (ceiling != null) limit = math.min(limit, _n(ceiling, limit));
+    return limit;
+  }
+
+  static List<double> _xy(double lat0, double lat, double lon) => [lon * 111320.0 * math.cos(lat0 * math.pi / 180), lat * 110540.0];
+
+  static double distanceTo(double lat, double lon, List<double> p) {
+    final pt = _xy(lat, lat, lon), a = _xy(lat, p[3], p[4]), b = _xy(lat, p[5], p[6]);
+    final dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+    final t = len2 == 0 ? 0.0 : (((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / len2).clamp(0.0, 1.0);
+    return math.sqrt(math.pow(pt[0] - (a[0] + t * dx), 2) + math.pow(pt[1] - (a[1] + t * dy), 2));
+  }
+
+  static double bearing(double lat1, double lon1, double lat2, double lon2) {
+    final a = _xy(lat1, lat1, lon1), b = _xy(lat1, lat2, lon2);
+    return (math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / math.pi) % 360;
+  }
+
+  static double _angle(double a, double b) { final d = (a - b).abs() % 360; return d > 180 ? 360 - d : d; }
+
+  static bool agrees(double? heading, List<double> p) {
+    if (heading == null) return true;
+    final along = bearing(p[3], p[4], p[5], p[6]), d = _angle(heading, along);
+    return p[2] == 1 ? d <= 45 : (d <= 45 || d >= 135);
+  }
+
+  /// The limit at a point, or null when it cannot be told (cells not loaded, a poor fix, or a poor match next to a main road).
+  int? limitAt(double lat, double lon, double? heading, double accuracyM) {
+    if (accuracyM <= 0 || accuracyM > maxAccuracyM) return null;
+    final keys = around(lat, lon);
+    if (keys.any((k) => !_cells.containsKey(k))) return null;
+    var nearMain = false;
+    int? best;
+    for (final k in keys) {
+      for (final p in _cells[k]!) {
+        final far = distanceTo(lat, lon, p);
+        final cat = p[0].toInt();
+        if (far <= nearMainM && (cat == main || cat == highway)) nearMain = true;
+        if (far <= matchM && agrees(heading, p)) {
+          final l = limitFor(cat, p[1].toInt());
+          if (best == null || l > best) best = l;
+        }
+      }
+    }
+    if (best != null) return best;
+    return nearMain ? null : limitFor(street, 0);
+  }
+}
+
 class NuqatiMarkPainter extends CustomPainter {
   const NuqatiMarkPainter(this.color);
 

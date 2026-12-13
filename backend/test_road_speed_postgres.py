@@ -20,7 +20,7 @@ from sqlalchemy import text  # noqa: E402
 
 from app.models import DriverLocation, DrivingEvent, Trip  # noqa: E402
 from app.road_speed_check import check_trips  # noqa: E402
-from test_class_thresholds_postgres import SessionLocal, app, fresh_throttle, staff, world as class_world  # noqa: E402,F401
+from test_class_thresholds_postgres import SessionLocal, app, driver_login, fresh_throttle, staff, world as class_world  # noqa: E402,F401
 
 TOKEN = 'r' * 40
 HEAD = {'X-Nuqati-Roads-Token': TOKEN}
@@ -163,3 +163,23 @@ def test_each_company_sets_its_numbers_and_a_neighbourhood_street_starts_at_20(w
     with SessionLocal() as db:
         detail = db.execute(text("SELECT detail FROM security_audit WHERE action = 'road_speed.rules_update' AND company_id = :c"), {'c': world['company_a']}).scalar()
     assert json.loads(detail)['changed'] == ['residential_kmh']
+
+
+def test_the_drivers_app_gets_the_roads_round_him_only_when_the_company_has_it_on(world):
+    with TestClient(app) as client:
+        lv = driver_login(client, world, 'lv')
+        assert client.get('/api/v1/mobile/road-speed/cells?cells=2421:4550', headers=lv).json() == {'enabled': False}    # no road data, off
+        load_roads(client)
+        set_mode(world, 'trial')
+        assert client.get('/api/v1/mobile/road-speed/cells?cells=2421:4550', headers=lv).json() == {'enabled': False}    # trial is silent
+        set_mode(world, 'on')
+        with SessionLocal() as db:
+            db.execute(text("INSERT INTO app_settings (key, value) VALUES (:k, :v) ON CONFLICT (key) DO UPDATE SET value = :v"),
+                       {'k': f"road_speed_rules:{world['company_a']}", 'v': json.dumps({'residential_kmh': 30})})
+            db.commit()
+        body = client.get('/api/v1/mobile/road-speed/cells?cells=2421:4550,2420:4550,2425:4550,9999:1,x', headers=lv).json()
+        assert body['enabled'] is True and body['rules']['residential_kmh'] == 30 and body['vehicle_class'] == 'LV'
+        assert set(body['cells']) == {'2421:4550', '2420:4550', '2425:4550'}                   # nonsense cells are left out
+        assert body['cells']['2421:4550'] == [[2, 90, 0, 24.21, 45.5, 24.21, 45.508]]
+        assert body['cells']['2425:4550'] == [[1, 0, 0, 24.25, 45.5, 24.25, 45.508]]
+        assert client.get('/api/v1/mobile/road-speed/cells', headers=staff(client, world['manager_a'])).status_code == 403

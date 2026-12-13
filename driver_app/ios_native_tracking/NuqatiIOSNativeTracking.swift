@@ -740,6 +740,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         lastGpsState = "valid"
         lastAccepted = Date(); lastSpeedKmh = fix.speed * 3.6
         crashLat = fix.coordinate.latitude; crashLon = fix.coordinate.longitude
+        prefs.set("\(fix.coordinate.latitude),\(fix.coordinate.longitude)", forKey: "nuqati_last_position")   // the road's limit (main.dart)
         setCrashWatch(activeTrip != 0 && crashMode() != "off")
         if crashWatching { crashLock.lock(); crashJudge.speed(at: ProcessInfo.processInfo.systemUptime, kmh: lastSpeedKmh); crashLock.unlock() }
         let speed = lastSpeedKmh
@@ -1255,6 +1256,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         ]
         result["recent_events"] = recentEventsForApp()
         result["crash_candidate"] = prefs.string(forKey: "nuqati_crash_candidate") ?? ""
+        result["last_position"] = prefs.string(forKey: "nuqati_last_position") ?? ""
         // What the drive reached, and the limits it is judged against (the values the company set, or the defaults when none arrived).
         result["peak_speed_kmh"] = peakSpeedKmh
         result["peak_brake_ms2"] = peakBrake
