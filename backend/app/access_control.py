@@ -21,7 +21,7 @@ RANK = {'none': 0, 'view': 1, 'manage': 2}
 # The pages a role speaks about, by the dashboard's own page ids, in menu order.
 PAGES = ('overview', 'vehicles', 'drivers', 'passengers', 'handover', 'assignment-board', 'messages', 'recognition',
          'live-tracking', 'historical-tracking', 'passenger-trips', 'attendance', 'sos-alerts', 'assistance', 'maintenance',
-         'mobile-diagnostics', 'safety', 'driving-hours', 'configuration', 'privacy-audit', 'reports', 'users', 'change-log')
+         'mobile-diagnostics', 'safety', 'driving-hours', 'road-speed', 'configuration', 'privacy-audit', 'reports', 'users', 'change-log')
 
 MAX_NAME = 60
 READ_METHODS = ('GET', 'HEAD', 'OPTIONS')
@@ -64,6 +64,7 @@ RULES = (
     ('/api/v1/fleet/vehicles', ('attendance',), (), False),          # the code of a bus's boarding sticker
     ('/api/v1/fleet/sos-alerts', ('sos-alerts',), (), False),
     ('/api/v1/fleet/crash-checks', ('sos-alerts',), ('safety', 'reports'), False),
+    ('/api/v1/fleet/road-speed', ('road-speed',), ('safety', 'reports', 'driving-hours'), False),
     ('/api/v1/workshop', ('assistance',), (), False),
     ('/api/v1/maintenance/mobile-diagnostics', ('mobile-diagnostics',), (), False),
     ('/api/v1/maintenance', ('maintenance',), ('vehicles',), False),

@@ -95,6 +95,9 @@ class Phase4SettingsIn(BaseModel):
     # Crash detection (features/crash_checks.py): 'off', 'trial' (the phone watches and reports without a word to anyone, the default)
     # or 'on' (the driver is asked "Are you OK?"; no answer or "Call for help" alerts the company's managers).
     crash_detection: Literal['off', 'trial', 'on'] = 'trial'
+    # Speeding by the road's own limit (road_speed_check.py): 'off' (the default), 'trial' (results are listed, nothing changes) or
+    # 'on' (a stretch of speeding the phone did not already flag becomes a speeding event, counted in the score).
+    road_speed: Literal['off', 'trial', 'on'] = 'off'
     # Another app uses the phone's camera (a video call) above this speed during a trip: recorded and the driver is warned.
     # The speed above which phone use while driving is recorded (calls, typing or using an app, a camera in use). 20 since December
     # 2026 (it was 30); the name is kept because phones and saved settings use it.
