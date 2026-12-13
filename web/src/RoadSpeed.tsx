@@ -2,23 +2,29 @@
 // 120 to 140 (140 without a sign); trucks and buses keep their ceiling. Each company chooses Off, Trial or On in Configuration.
 // What is read and shown: roadSpeedUi.ts. The server: backend/app/features/road_speed.py and backend/app/road_speed_check.py.
 import { useEffect, useRef, useState } from 'react';
-import { knownShare, line, mapLink, readReport, status, wrongShare, type Lang, type Report } from './roadSpeedUi';
+import { DEFAULT_RULES, FIELDS, FIELD_TEXT, knownShare, line, mapLink, readReport, readRules, ruleText, rulesProblem, status, wrongShare, type Field, type Lang, type Report, type Rules } from './roadSpeedUi';
+import './road-speed.css';
 
 type Request = (path: string, options?: RequestInit) => Promise<any>;
 
-export default function RoadSpeed({ companyId, lang, canReview, request }: { companyId: string; lang: Lang; canReview: boolean; request: Request }) {
+export default function RoadSpeed({ companyId, lang, canReview, canChange, request }: { companyId: string; lang: Lang; canReview: boolean; canChange: boolean; request: Request }) {
   const en = lang === 'en';
   const call = useRef(request); call.current = request;
   const [days, setDays] = useState(14);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [draft, setDraft] = useState<Rules | null>(null);
+  const [texts, setTexts] = useState<Partial<Record<Field, string>>>({});
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
   const when = (iso: string) => new Date(iso).toLocaleString(en ? 'en-GB' : 'ar-SA', { timeZone: 'Asia/Riyadh', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   useEffect(() => {
     let alive = true;
     const q = new URLSearchParams({ days: String(days) }); if (companyId) q.set('company_id', companyId);
-    call.current(`/api/v1/fleet/road-speed?${q}`).then(r => { if (alive) setReport(readReport(r)); }).catch(r => { if (alive) setError(String(r)); });
+    call.current(`/api/v1/fleet/road-speed?${q}`).then(r => { if (alive) { const rep = readReport(r); setReport(rep); setDraft(d => d ?? rep.rules); } }).catch(r => { if (alive) setError(String(r)); });
     return () => { alive = false; };
   }, [companyId, days, reload]);
 
@@ -28,14 +34,43 @@ export default function RoadSpeed({ companyId, lang, canReview, request }: { com
     catch (r) { setError(String(r)); }
   }
 
+  async function saveRules() {
+    if (!draft) return;
+    const why = rulesProblem(draft, lang);
+    if (why) { setError(why); return; }
+    setSaving(true); setError(''); setNote('');
+    try {
+      const r = await call.current('/api/v1/fleet/road-speed/rules', { method: 'PUT', body: JSON.stringify({ ...(companyId ? { company_id: Number(companyId) } : {}), rules: draft }) });
+      setDraft(readRules((r as any)?.rules)); setTexts({});
+      setNote(en ? 'Saved. Trips from now on are checked with these numbers.' : 'حُفظت. تُفحص الرحلات من الآن بهذه الأرقام.');
+      setReload(n => n + 1);
+    } catch (r) { setError(String(r)); } finally { setSaving(false); }
+  }
+
   const wrong = report ? wrongShare(report.reviewed) : null;
   const modeText = report?.mode === 'on' ? (en ? 'On: counted in scores' : 'مفعّل: محسوبة في النقاط') : report?.mode === 'trial' ? (en ? 'Trial: listed only' : 'تجربة: عرض فقط') : (en ? 'Off' : 'متوقف');
   return <section className="panel nq-rs">
     <div className="nq-rs-rule">
       <strong>{en ? 'The rule' : 'القاعدة'}</strong>
-      <span>{en ? 'Streets 80 · main roads 90–110 (110 without a sign) · highways 120–140 (140 without a sign) · heavy trucks at most 80, medium trucks and buses 100 · a violation is more than 10 km/h over for 10 seconds.'
-        : 'الشوارع 80 · الطرق الرئيسية 90–110 (110 بدون لوحة) · الطرق السريعة 120–140 (140 بدون لوحة) · الشاحنات الثقيلة 80 كحد أقصى، المتوسطة والحافلات 100 · المخالفة أكثر من 10 كم/س لمدة 10 ثوان.'}</span>
+      <span>{ruleText(report?.rules ?? DEFAULT_RULES, lang)}</span>
+      <button type="button" className="nq-rs-rules-toggle" aria-expanded={rulesOpen} onClick={() => setRulesOpen(o => !o)}>{rulesOpen ? (en ? 'Close' : 'إغلاق') : (canChange ? (en ? 'Change the numbers' : 'تغيير الأرقام') : (en ? 'Show the numbers' : 'عرض الأرقام'))}</button>
     </div>
+    {rulesOpen && draft && <div className="nq-rs-rules">
+      <div className="nq-rs-fields">{(Object.keys(FIELDS) as Field[]).map(k => <label key={k}>
+        <span>{FIELD_TEXT[k][en ? 0 : 1]}</span>
+        <span className="nq-rs-input"><input inputMode="numeric" disabled={!canChange} value={texts[k] ?? String(draft[k])}
+          onChange={e => { const t = e.target.value; setTexts(x => ({ ...x, [k]: t })); setDraft({ ...draft, [k]: t.trim() === '' ? NaN : Number(t) }); }}/>
+          <small>{FIELD_TEXT[k][2] === 's' ? (en ? 's' : 'ث') : (en ? 'km/h' : 'كم/س')}</small></span>
+      </label>)}
+        <label className="nq-rs-check"><input type="checkbox" disabled={!canChange} checked={draft.use_signs} onChange={e => setDraft({ ...draft, use_signs: e.target.checked })}/>
+          <span>{en ? 'Use speed signs from the map on main roads and highways' : 'استخدام لوحات السرعة من الخريطة على الطرق الرئيسية والسريعة'}</span></label>
+      </div>
+      {canChange ? <div className="nq-rs-rules-actions">
+        <button type="button" onClick={() => { setDraft({ ...DEFAULT_RULES }); setTexts({}); }}>{en ? 'Back to the defaults' : 'العودة للقيم الافتراضية'}</button>
+        <button type="button" className="primary" disabled={saving} onClick={() => void saveRules()}>{saving ? (en ? 'Saving…' : 'جارٍ الحفظ…') : (en ? 'Save' : 'حفظ')}</button>
+      </div> : <p className="nq-rs-note">{en ? 'Only the company admin changes the numbers.' : 'مدير الشركة فقط يغيّر الأرقام.'}</p>}
+    </div>}
+    {note && <div className="notice" role="status">{note}</div>}
     <div className="nq-rs-tiles">
       <div className="nq-rs-tile"><strong>{report ? modeText : '…'}</strong><span>{en ? 'This company (change it in Configuration)' : 'هذه الشركة (غيّرها من الإعدادات)'}</span></div>
       <div className="nq-rs-tile"><strong>{report ? `${knownShare(report.km)}%` : '–'}</strong><span>{en ? `Driven km with a known limit (${report?.trips ?? 0} trips)` : `كم بحد معروف (${report?.trips ?? 0} رحلة)`}</span></div>

@@ -2,10 +2,63 @@
 // web/tests/roadSpeed.test.ts runs it with plain Node. The server: backend/app/features/road_speed.py.
 export type Lang = 'en' | 'ar';
 export type Finding = { id: number; trip_id: number; kind: string; started_at: string; seconds: number; peak_kmh: number; limit_kmh: number;
-  source: 'sign' | 'road' | 'street'; category: 'street' | 'main' | 'highway'; latitude: number | null; longitude: number | null;
+  source: 'sign' | 'road' | 'residential' | 'street'; category: 'residential' | 'street' | 'main' | 'highway'; latitude: number | null; longitude: number | null;
   phone_flagged: boolean; mode: string; counted: boolean; review: 'correct' | 'wrong' | null; driver: string; plate_number: string; vehicle_class: string };
 export type Report = { mode: 'off' | 'trial' | 'on'; loaded: boolean; builtAt: string; trips: number;
-  km: { sign: number; road: number; street: number; unknown: number }; findings: Finding[]; reviewed: { correct: number; wrong: number } };
+  km: { sign: number; road: number; residential: number; street: number; unknown: number }; findings: Finding[]; reviewed: { correct: number; wrong: number };
+  rules: Rules };
+
+// The company's own numbers (backend/app/road_speed_logic.py FIELDS): [default, smallest, largest].
+export const FIELDS = {
+  residential_kmh: [20, 10, 140], street_kmh: [80, 10, 140], main_kmh: [110, 30, 160], highway_kmh: [140, 40, 160],
+  sign_min_kmh: [80, 10, 160], sign_max_kmh: [140, 10, 160], ceiling_hv_kmh: [80, 30, 160], ceiling_mt_kmh: [100, 30, 160],
+  ceiling_bu_kmh: [100, 30, 160], margin_kmh: [10, 0, 40], hold_seconds: [10, 3, 60],
+} as const;
+export type Field = keyof typeof FIELDS;
+export type Rules = Record<Field, number> & { use_signs: boolean };
+export const DEFAULT_RULES: Rules = { ...Object.fromEntries(Object.entries(FIELDS).map(([k, v]) => [k, v[0]])) as Record<Field, number>, use_signs: true };
+export const FIELD_TEXT: Record<Field, [string, string, string]> = {
+  residential_kmh: ['Streets inside neighbourhoods', 'الشوارع داخل الأحياء', 'km/h'],
+  street_kmh: ['Other streets', 'الشوارع الأخرى', 'km/h'],
+  main_kmh: ['Main roads without a sign', 'الطرق الرئيسية بدون لوحة', 'km/h'],
+  highway_kmh: ['Highways without a sign', 'الطرق السريعة بدون لوحة', 'km/h'],
+  sign_min_kmh: ['Lowest sign believed', 'أدنى لوحة معتمدة', 'km/h'],
+  sign_max_kmh: ['Highest sign believed', 'أعلى لوحة معتمدة', 'km/h'],
+  ceiling_hv_kmh: ['Heavy trucks at most', 'الشاحنات الثقيلة كحد أقصى', 'km/h'],
+  ceiling_mt_kmh: ['Medium trucks at most', 'الشاحنات المتوسطة كحد أقصى', 'km/h'],
+  ceiling_bu_kmh: ['Buses at most', 'الحافلات كحد أقصى', 'km/h'],
+  margin_kmh: ['Over the limit by more than', 'تجاوز الحد بأكثر من', 'km/h'],
+  hold_seconds: ['For at least', 'لمدة لا تقل عن', 's'],
+};
+
+export function readRules(value: unknown): Rules {
+  const v = (value && typeof value === 'object' ? value : {}) as any;
+  const out = { ...DEFAULT_RULES };
+  for (const k of Object.keys(FIELDS) as Field[]) {
+    const n = Number(v[k]); const [, lo, hi] = FIELDS[k];
+    if (v[k] !== null && v[k] !== '' && Number.isInteger(n) && n >= lo && n <= hi) out[k] = n;
+  }
+  if (typeof v.use_signs === 'boolean') out.use_signs = v.use_signs;
+  return out;
+}
+
+/** Why typed rules cannot be saved, or ''. The server checks the same. */
+export function rulesProblem(r: Rules, lang: Lang): string {
+  for (const k of Object.keys(FIELDS) as Field[]) {
+    const [, lo, hi] = FIELDS[k];
+    if (!Number.isInteger(r[k]) || r[k] < lo || r[k] > hi) return lang === 'en' ? `${FIELD_TEXT[k][0]}: a whole number from ${lo} to ${hi}` : `${FIELD_TEXT[k][1]}: رقم صحيح من ${lo} إلى ${hi}`;
+  }
+  if (r.sign_min_kmh > r.sign_max_kmh) return lang === 'en' ? 'The lowest sign believed cannot be above the highest' : 'أدنى لوحة لا تكون أعلى من أعلى لوحة';
+  return '';
+}
+
+/** The rule in one line, with the company's numbers. */
+export function ruleText(r: Rules, lang: Lang): string {
+  const en = lang === 'en';
+  const signs = r.use_signs ? (en ? ` (map signs ${r.sign_min_kmh}–${r.sign_max_kmh} used)` : ` (تُعتمد لوحات الخريطة ${r.sign_min_kmh}–${r.sign_max_kmh})`) : '';
+  return en ? `Neighbourhood streets ${r.residential_kmh} · other streets ${r.street_kmh} · main roads ${r.main_kmh} · highways ${r.highway_kmh}${signs} · heavy trucks ≤ ${r.ceiling_hv_kmh}, medium trucks ≤ ${r.ceiling_mt_kmh}, buses ≤ ${r.ceiling_bu_kmh} · a violation is more than ${r.margin_kmh} km/h over for ${r.hold_seconds} seconds.`
+    : `شوارع الأحياء ${r.residential_kmh} · الشوارع الأخرى ${r.street_kmh} · الطرق الرئيسية ${r.main_kmh} · الطرق السريعة ${r.highway_kmh}${signs} · الشاحنات الثقيلة ≤ ${r.ceiling_hv_kmh}، المتوسطة ≤ ${r.ceiling_mt_kmh}، الحافلات ≤ ${r.ceiling_bu_kmh} · المخالفة أكثر من ${r.margin_kmh} كم/س لمدة ${r.hold_seconds} ثانية.`;
+}
 
 const num = (v: unknown, d = 0) => { const n = Number(v); return v !== null && v !== '' && Number.isFinite(n) ? n : d; };
 
@@ -13,21 +66,22 @@ export function readReport(value: unknown): Report {
   const v = (value && typeof value === 'object' ? value : {}) as any;
   const findings = (Array.isArray(v.findings) ? v.findings : []).filter((f: any) => f && Number.isInteger(Number(f.id)) && typeof f.started_at === 'string')
     .map((f: any) => ({ id: Number(f.id), trip_id: num(f.trip_id), kind: String(f.kind || 'speeding'), started_at: f.started_at, seconds: num(f.seconds),
-      peak_kmh: num(f.peak_kmh), limit_kmh: num(f.limit_kmh), source: ['sign', 'road', 'street'].includes(f.source) ? f.source : 'road',
-      category: ['street', 'main', 'highway'].includes(f.category) ? f.category : 'street', latitude: Number.isFinite(Number(f.latitude)) && f.latitude !== null ? Number(f.latitude) : null,
+      peak_kmh: num(f.peak_kmh), limit_kmh: num(f.limit_kmh), source: ['sign', 'road', 'residential', 'street'].includes(f.source) ? f.source : 'road',
+      category: ['residential', 'street', 'main', 'highway'].includes(f.category) ? f.category : 'street', latitude: Number.isFinite(Number(f.latitude)) && f.latitude !== null ? Number(f.latitude) : null,
       longitude: Number.isFinite(Number(f.longitude)) && f.longitude !== null ? Number(f.longitude) : null, phone_flagged: f.phone_flagged === true,
       mode: String(f.mode || ''), counted: f.counted === true, review: f.review === 'correct' || f.review === 'wrong' ? f.review : null,
       driver: String(f.driver || ''), plate_number: String(f.plate_number || ''), vehicle_class: String(f.vehicle_class || '') }));
   const km = v.km && typeof v.km === 'object' ? v.km : {};
   return { mode: v.mode === 'trial' || v.mode === 'on' ? v.mode : 'off', loaded: v.road_data?.loaded === true, builtAt: String(v.road_data?.built_at || ''),
-    trips: num(v.trips), km: { sign: num(km.sign), road: num(km.road), street: num(km.street), unknown: num(km.unknown) }, findings,
-    reviewed: { correct: num(v.reviewed?.correct), wrong: num(v.reviewed?.wrong) } };
+    trips: num(v.trips), km: { sign: num(km.sign), road: num(km.road), residential: num(km.residential), street: num(km.street), unknown: num(km.unknown) }, findings,
+    reviewed: { correct: num(v.reviewed?.correct), wrong: num(v.reviewed?.wrong) }, rules: readRules(v.rules) };
 }
 
 /** Share of the driven kilometres whose limit is known (a sign, a road type or a street), as a whole percent. */
 export function knownShare(km: Report['km']): number {
-  const all = km.sign + km.road + km.street + km.unknown;
-  return all > 0 ? Math.round(100 * (km.sign + km.road + km.street) / all) : 0;
+  const known = km.sign + km.road + km.residential + km.street;
+  const all = known + km.unknown;
+  return all > 0 ? Math.round(100 * known / all) : 0;
 }
 
 /** Of the findings a manager checked, the share marked wrong (whole percent), or null before any check. */
@@ -36,8 +90,8 @@ export function wrongShare(r: Report['reviewed']): number | null {
   return all ? Math.round(100 * r.wrong / all) : null;
 }
 
-const ROAD: Record<string, [string, string]> = { street: ['Street', 'شارع'], main: ['Main road', 'طريق رئيسي'], highway: ['Highway', 'طريق سريع'] };
-const SOURCE: Record<string, [string, string]> = { sign: ['sign on the map', 'لوحة على الخريطة'], road: ['road type', 'نوع الطريق'], street: ['street', 'شارع'] };
+const ROAD: Record<string, [string, string]> = { residential: ['Neighbourhood street', 'شارع حي'], street: ['Street', 'شارع'], main: ['Main road', 'طريق رئيسي'], highway: ['Highway', 'طريق سريع'] };
+const SOURCE: Record<string, [string, string]> = { sign: ['sign on the map', 'لوحة على الخريطة'], road: ['company limit', 'حد الشركة'], residential: ['company limit', 'حد الشركة'], street: ['company limit', 'حد الشركة'] };
 
 export function line(f: Finding, lang: Lang): string {
   const en = lang === 'en';

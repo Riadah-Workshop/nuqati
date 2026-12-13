@@ -1,21 +1,23 @@
 """The road pieces Nuqati's speed rule needs, from OpenStreetMap: the pure rules (tested in backend/test_road_data_logic.py).
 road_data.py reads the map file with osmium and writes the pieces; the server loads them (backend/app/features/road_speed.py).
 
-Only main roads and highways are kept: a street is 80 km/h whatever its sign says (the owner's rule), so the server does not need
-streets at all: a point with no main road or highway near it is on a street.
+Kept, with the category the server gives its limit by (each company sets the numbers):
 
-* highway: motorway (and its ramps) everywhere; trunk (and its ramps) outside the big cities;
-* main: trunk inside the big cities, primary, secondary (and their ramps).
+* highway (3): motorway (and its ramps) everywhere; trunk (and its ramps) outside the big cities;
+* main (2): trunk inside the big cities, primary, secondary (and their ramps);
+* residential (1): residential and living streets, the streets inside neighbourhoods;
+* street (4): tertiary and unclassified roads (and tertiary ramps).
+Service roads, tracks and paths are left out: a point there is on "other streets" on the server.
 
 Each road is simplified (points closer than 5 m to the straight line are dropped) and cut into pieces of at most 800 m. One line per
-piece: `category,sign,one_way,lat1e5,lon1e5,lat2e5,lon2e5` (category 2 main, 3 highway; sign 0 when the map has none; one way 1 or 0;
+piece: `category,sign,one_way,lat1e5,lon1e5,lat2e5,lon2e5` (category 1 residential, 2 main, 3 highway, 4 street; sign 0 when the map has none; one way 1 or 0;
 coordinates in 1e-5 degrees, about a metre).
 """
 import math
 
 from coverage_logic import posted_limit, road_type
 
-MAIN, HIGHWAY = 2, 3
+RESIDENTIAL, MAIN, HIGHWAY, LOCAL = 1, 2, 3, 4
 SIMPLIFY_M = 5.0
 MAX_PIECE_M = 800.0
 
@@ -48,6 +50,10 @@ def category(highway, lat: float, lon: float) -> int | None:
         return MAIN if in_city(lat, lon) else HIGHWAY
     if kind in ('primary', 'secondary'):
         return MAIN
+    if kind in ('residential', 'living_street'):
+        return RESIDENTIAL
+    if kind in ('tertiary', 'unclassified'):
+        return LOCAL
     return None
 
 

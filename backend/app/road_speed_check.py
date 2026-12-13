@@ -24,6 +24,15 @@ WITHIN = timedelta(days=3)
 PER_ROUND = 20
 
 
+def company_rules(db: Session, company_id: int) -> dict:
+    """The company's own numbers (Road Speed page, Rules), or the defaults."""
+    value = db.execute(text('SELECT value FROM app_settings WHERE key = :k'), {'k': rules.rules_key(company_id)}).scalar()
+    try:
+        return rules.clean_rules(json.loads(value) if value else None)
+    except ValueError:
+        return rules.clean_rules(None)
+
+
 def active_version(db: Session) -> dict | None:
     value = db.execute(text('SELECT value FROM app_settings WHERE key = :k'), {'k': ACTIVE_KEY}).scalar()
     try:
@@ -49,7 +58,7 @@ def _pieces(db: Session, version: int, points: list) -> dict:
     return out
 
 
-def check_trip(db: Session, trip_id: int, mode: str, version: int, excessive_margin: float) -> int:
+def check_trip(db: Session, trip_id: int, mode: str, version: int, excessive_margin: float, company_rules: dict | None = None) -> int:
     trip = db.execute(text('''SELECT t.id, t.company_id, t.driver_id, COALESCE(v.vehicle_class, 'LV') FROM trips t
                               LEFT JOIN vehicles v ON v.id = t.vehicle_id WHERE t.id = :t'''), {'t': trip_id}).first()
     points = [tuple(r) for r in db.execute(text('''SELECT recorded_at, latitude, longitude, accuracy_m, speed_kmh FROM driver_locations
@@ -62,8 +71,8 @@ def check_trip(db: Session, trip_id: int, mode: str, version: int, excessive_mar
             found += pieces.get(cell, [])
         return found
 
-    judged = rules.judge(points, near, trip[3])
-    found = rules.stretches(judged, excessive_margin)
+    judged = rules.judge(points, near, trip[3], company_rules)
+    found = rules.stretches(judged, excessive_margin, company_rules)
     km = rules.coverage(judged)
     phone = [r[0] for r in db.execute(text('''SELECT recorded_at FROM driving_events WHERE trip_id = :t
                                               AND event_type IN ('speeding', 'excessive_speeding')'''), {'t': trip_id}).all()]
@@ -81,9 +90,11 @@ def check_trip(db: Session, trip_id: int, mode: str, version: int, excessive_mar
                    {'c': trip[1], 'd': trip[2], 't': trip_id, 'cls': trip[3], 'k': f['kind'], 's': f['started_at'], 'e': f['ended_at'],
                     'sec': f['seconds'], 'peak': f['peak_kmh'], 'lim': f['limit_kmh'], 'src': f['source'], 'cat': f['category'],
                     'la': f['latitude'], 'lo': f['longitude'], 'ph': flagged, 'm': mode, 'ev': event_id})
-    db.execute(text('''INSERT INTO road_speed_trips (trip_id, company_id, mode, road_data_version, km_sign, km_road, km_street, km_unknown, findings)
-                       VALUES (:t, :c, :m, :v, :a, :b, :s, :u, :n) ON CONFLICT (trip_id) DO NOTHING'''),
-               {'t': trip_id, 'c': trip[1], 'm': mode, 'v': version, 'a': km['sign'], 'b': km['road'], 's': km['street'], 'u': km['unknown'], 'n': len(found)})
+    db.execute(text('''INSERT INTO road_speed_trips (trip_id, company_id, mode, road_data_version, km_sign, km_road, km_residential, km_street,
+                           km_unknown, findings)
+                       VALUES (:t, :c, :m, :v, :a, :b, :r, :s, :u, :n) ON CONFLICT (trip_id) DO NOTHING'''),
+               {'t': trip_id, 'c': trip[1], 'm': mode, 'v': version, 'a': km['sign'], 'b': km['road'], 'r': km['residential'], 's': km['street'],
+                'u': km['unknown'], 'n': len(found)})
     return len(found)
 
 
@@ -100,15 +111,16 @@ def check_trips(db: Session, now: datetime | None = None, limit: int = PER_ROUND
                               WHERE t.status = 'completed' AND COALESCE(t.is_passenger, false) = false AND t.ended_at > :since
                                 AND NOT EXISTS (SELECT 1 FROM road_speed_trips r WHERE r.trip_id = t.id)
                               ORDER BY t.ended_at LIMIT 200'''), {'since': now - WITHIN}).all()
-    modes, margins, done = {}, {}, 0
+    modes, margins, numbers, done = {}, {}, {}, 0
     for trip_id, company_id in rows:
         if company_id not in modes:
             modes[company_id] = phase4_settings(db, company_id).get('road_speed', 'off')
             margins[company_id] = float(score_policy(db, company_id).get('excessive_speed_margin_kmh', 30) or 30)
+            numbers[company_id] = company_rules(db, company_id)
         if modes[company_id] not in ('trial', 'on'):
             continue
         try:
-            check_trip(db, trip_id, modes[company_id], active['version'], margins[company_id])
+            check_trip(db, trip_id, modes[company_id], active['version'], margins[company_id], numbers[company_id])
             db.commit()
         except Exception:
             db.rollback()

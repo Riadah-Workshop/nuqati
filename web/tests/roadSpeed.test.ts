@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { knownShare, line, mapLink, readReport, status, wrongShare } from '../src/roadSpeedUi.ts';
+import { DEFAULT_RULES, knownShare, line, mapLink, readReport, readRules, ruleText, rulesProblem, status, wrongShare } from '../src/roadSpeedUi.ts';
 
 const answer = { mode: 'trial', trips: 12, road_data: { loaded: true, built_at: '2026-12-13T02:00:00Z' }, km: { sign: 40, road: 100, street: 50, unknown: 10 },
   reviewed: { correct: 19, wrong: 1 }, findings: [
@@ -22,7 +22,7 @@ test('the answer is read safely and summed up', () => {
 test('each finding reads plainly', () => {
   const [a, b] = readReport(answer).findings;
   assert.equal(line(a, 'en'), '105 in 90 km/h · Main road (sign on the map) · 14 s');
-  assert.equal(line(b, 'ar'), '96 في 80 كم/س · طريق سريع (نوع الطريق) · 20 ث');
+  assert.equal(line(b, 'ar'), '96 في 80 كم/س · طريق سريع (حد الشركة) · 20 ث');
   assert.equal(status(a, 'en'), 'Trial only'); assert.equal(status(b, 'en'), 'Already flagged by the company rule');
   assert.equal(mapLink(a), 'https://www.openstreetmap.org/?mlat=24.71000&mlon=46.67000#map=17/24.71000/46.67000'); assert.equal(mapLink(b), '');
 });
@@ -33,4 +33,17 @@ test('the page is in the menu and the choice is on Configuration', () => {
   assert.match(app, /\['safety','driving-hours','road-speed','configuration','privacy-audit','recognition'\]/);
   assert.match(app, /<select data-road-speed value=\{phase4Settings\.road_speed\|\|'off'\}/);
   assert.match(app, /crash_detection:'trial' as 'off'\|'trial'\|'on',road_speed:'off'/);
+});
+
+test('the company numbers: defaults, reading, checking and the one-line rule', () => {
+  assert.equal(DEFAULT_RULES.residential_kmh, 20); assert.equal(DEFAULT_RULES.street_kmh, 80); assert.equal(DEFAULT_RULES.use_signs, true);
+  const r = readRules({ residential_kmh: 30, main_kmh: 5, use_signs: false, hold_seconds: '12' });
+  assert.equal(r.residential_kmh, 30); assert.equal(r.main_kmh, 110); assert.equal(r.use_signs, false); assert.equal(r.hold_seconds, 12);
+  assert.equal(rulesProblem(DEFAULT_RULES, 'en'), '');
+  assert.match(rulesProblem({ ...DEFAULT_RULES, residential_kmh: 5 }, 'en'), /Streets inside neighbourhoods: a whole number from 10 to 140/);
+  assert.match(rulesProblem({ ...DEFAULT_RULES, sign_min_kmh: 150, sign_max_kmh: 100 }, 'en'), /lowest sign/);
+  assert.match(ruleText(DEFAULT_RULES, 'en'), /^Neighbourhood streets 20 · other streets 80 · main roads 110 · highways 140 \(map signs 80–140 used\)/);
+  assert.equal(readReport({ km: { residential: 5, unknown: 5 } }).km.residential, 5);
+  const street = readReport({ findings: [{ id: 3, started_at: '2026-12-13T08:00:00Z', category: 'residential', source: 'residential', peak_kmh: 35, limit_kmh: 20, seconds: 12 }] }).findings[0];
+  assert.equal(line(street, 'en'), '35 in 20 km/h · Neighbourhood street (company limit) · 12 s');
 });

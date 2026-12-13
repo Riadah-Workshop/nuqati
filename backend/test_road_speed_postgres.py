@@ -27,6 +27,7 @@ HEAD = {'X-Nuqati-Roads-Token': TOKEN}
 # a main road with a 90 sign along latitude 24.21 (two-way), and a highway without a sign along 24.20 (one way, eastwards)
 MAIN = '2,90,0,2421000,4550000,2421000,4550800'
 HIGHWAY = '3,0,1,2420000,4550000,2420000,4550800'
+STREET = '1,0,0,2425000,4550000,2425000,4550800'          # a street inside a neighbourhood along latitude 24.25
 FILLER = [f'3,0,1,{2000000 + i},{4000000 + i},{2000000 + i},{4000050 + i}' for i in range(1200)]   # far away, to pass the minimum
 
 
@@ -41,7 +42,9 @@ def world(class_world, fresh_throttle, monkeypatch):  # noqa: F811
             db.execute(text('DELETE FROM driving_events WHERE company_id = :c'), {'c': class_world['company_a']})
             db.execute(text('DELETE FROM driver_locations WHERE company_id = :c'), {'c': class_world['company_a']})
             db.execute(text('DELETE FROM trips WHERE company_id = :c'), {'c': class_world['company_a']})
-            db.execute(text("DELETE FROM app_settings WHERE key LIKE 'road_data:%' OR key = :k"), {'k': f"phase4_settings:{class_world['company_a']}"})
+            db.execute(text("DELETE FROM app_settings WHERE key LIKE 'road_data:%' OR key IN (:k, :r)"),
+                       {'k': f"phase4_settings:{class_world['company_a']}", 'r': f"road_speed_rules:{class_world['company_a']}"})
+            db.execute(text("DELETE FROM security_audit WHERE action = 'road_speed.rules_update' AND company_id = :c"), {'c': class_world['company_a']})
             db.execute(text('DELETE FROM road_segments'))
             db.commit()
     clean()
@@ -50,12 +53,12 @@ def world(class_world, fresh_throttle, monkeypatch):  # noqa: F811
 
 
 def load_roads(client):
-    start = client.post('/api/v1/public/road-data/start', headers=HEAD, json={'pieces': 1202, 'built_at': '2026-12-13T00:00:00Z'})
+    start = client.post('/api/v1/public/road-data/start', headers=HEAD, json={'pieces': 1203, 'built_at': '2026-12-13T00:00:00Z'})
     assert start.status_code == 200, start.text
     version = start.json()['version']
-    body = gzip.compress(('\n'.join([MAIN, HIGHWAY] + FILLER) + '\n').encode())
+    body = gzip.compress(('\n'.join([MAIN, HIGHWAY, STREET] + FILLER) + '\n').encode())
     part = client.post(f'/api/v1/public/road-data/{version}/part', headers={**HEAD, 'Content-Type': 'application/gzip'}, content=body)
-    assert part.status_code == 200 and part.json()['received'] == 1202, part.text
+    assert part.status_code == 200 and part.json()['received'] == 1203, part.text
     done = client.post(f'/api/v1/public/road-data/{version}/finish', headers=HEAD)
     assert done.status_code == 200 and done.json()['active'] is True, done.text
     return version
@@ -134,3 +137,29 @@ def test_trial_lists_the_finding_and_on_counts_it(world):
         rows = {f['trip_id']: f for f in client.get('/api/v1/fleet/road-speed', headers=manager).json()['findings']}
         assert rows[counted]['counted'] is True and rows[flagged]['counted'] is False and rows[flagged]['phone_flagged'] is True
         assert on_highway not in rows
+
+
+def test_each_company_sets_its_numbers_and_a_neighbourhood_street_starts_at_20(world):
+    with TestClient(app) as client:
+        load_roads(client)
+        set_mode(world, 'trial')
+        manager, admin = staff(client, world['manager_a']), staff(client, world['admin_a'])
+        assert client.get('/api/v1/fleet/road-speed', headers=manager).json()['rules']['residential_kmh'] == 20
+        drive(world, 24.25, [35] * 15)                                     # 35 in a 20 street
+        with SessionLocal() as db:
+            assert check_trips(db) == 1
+        f = client.get('/api/v1/fleet/road-speed', headers=manager).json()['findings'][0]
+        assert (f['limit_kmh'], f['category'], f['source']) == (20, 'residential', 'residential')
+        # the company admin raises it to 30; a manager cannot; nonsense is refused
+        assert client.put('/api/v1/fleet/road-speed/rules', headers=manager, json={'rules': {'residential_kmh': 30}}).status_code == 403
+        assert client.put('/api/v1/fleet/road-speed/rules', headers=admin, json={'rules': {'residential_kmh': 5}}).status_code == 422
+        saved = client.put('/api/v1/fleet/road-speed/rules', headers=admin, json={'rules': {'residential_kmh': 30}})
+        assert saved.status_code == 200 and saved.json()['rules']['residential_kmh'] == 30 and saved.json()['rules']['main_kmh'] == 110
+        assert client.get('/api/v1/fleet/road-speed', headers=staff(client, world['admin_b'])).json()['rules']['residential_kmh'] == 20
+        drive(world, 24.25, [35] * 15)                                     # 35 in a 30 street: within the 10 km/h margin
+        with SessionLocal() as db:
+            assert check_trips(db) == 1
+        assert len(client.get('/api/v1/fleet/road-speed', headers=manager).json()['findings']) == 1
+    with SessionLocal() as db:
+        detail = db.execute(text("SELECT detail FROM security_audit WHERE action = 'road_speed.rules_update' AND company_id = :c"), {'c': world['company_a']}).scalar()
+    assert json.loads(detail)['changed'] == ['residential_kmh']
