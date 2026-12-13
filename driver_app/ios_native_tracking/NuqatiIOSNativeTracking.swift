@@ -740,7 +740,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         lastGpsState = "valid"
         lastAccepted = Date(); lastSpeedKmh = fix.speed * 3.6
         crashLat = fix.coordinate.latitude; crashLon = fix.coordinate.longitude
-        prefs.set("\(fix.coordinate.latitude),\(fix.coordinate.longitude)", forKey: "nuqati_last_position")   // the road's limit (main.dart)
+        prefs.set("\(fix.coordinate.latitude),\(fix.coordinate.longitude),\(fix.horizontalAccuracy)", forKey: "nuqati_last_position")   // the road's limit (main.dart)
         setCrashWatch(activeTrip != 0 && crashMode() != "off")
         if crashWatching { crashLock.lock(); crashJudge.speed(at: ProcessInfo.processInfo.systemUptime, kmh: lastSpeedKmh); crashLock.unlock() }
         let speed = lastSpeedKmh

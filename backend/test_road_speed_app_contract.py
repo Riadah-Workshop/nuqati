@@ -35,6 +35,6 @@ def test_the_driving_page_shows_the_limit_warns_and_counts():
 
 
 def test_both_phones_give_the_last_position_to_the_app():
-    assert 'putString("last_position", "${location.latitude},${location.longitude}")' in KOTLIN
+    assert 'putString("last_position", "${location.latitude},${location.longitude},${location.accuracy}")' in KOTLIN
     assert '"last_position" to (prefs.getString("last_position","") ?: "")' in ACTIVITY
-    assert 'forKey: "nuqati_last_position")' in SWIFT and 'result["last_position"] = prefs.string(forKey: "nuqati_last_position") ?? ""' in SWIFT
+    assert '\\(fix.coordinate.latitude),\\(fix.coordinate.longitude),\\(fix.horizontalAccuracy)", forKey: "nuqati_last_position")' in SWIFT and 'result["last_position"] = prefs.string(forKey: "nuqati_last_position") ?? ""' in SWIFT

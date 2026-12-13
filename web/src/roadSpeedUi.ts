@@ -103,9 +103,22 @@ export function status(f: Finding, lang: Lang): string {
   const en = lang === 'en';
   if (f.counted) return en ? 'Counted in the score' : 'محسوبة في النقاط';
   if (f.phone_flagged) return en ? 'Already flagged by the company rule' : 'مسجلة بقاعدة الشركة';
-  return en ? 'Trial only' : 'تجربة فقط';
+  return en ? 'Not in the score (Trial)' : 'خارج النقاط (تجربة)';
 }
 
 export function mapLink(f: Finding): string {
   return f.latitude !== null && f.longitude !== null ? `https://www.openstreetmap.org/?mlat=${f.latitude.toFixed(5)}&mlon=${f.longitude.toFixed(5)}#map=17/${f.latitude.toFixed(5)}/${f.longitude.toFixed(5)}` : '';
+}
+
+export type Filter = 'all' | 'review' | 'counted';
+/** The findings the list shows: all, those nobody has checked yet, or those counted in the score. */
+export function shown(findings: Finding[], filter: Filter): Finding[] {
+  if (filter === 'review') return findings.filter(f => !f.review);
+  if (filter === 'counted') return findings.filter(f => f.counted);
+  return findings;
+}
+
+export function roadName(f: Finding, lang: Lang): string { return ROAD[f.category][lang === 'en' ? 0 : 1]; }
+export function sourceName(f: Finding, lang: Lang): string {
+  return f.source === 'sign' ? (lang === 'en' ? 'speed sign on the map' : 'لوحة سرعة على الخريطة') : (lang === 'en' ? 'company limit' : 'حد الشركة');
 }
