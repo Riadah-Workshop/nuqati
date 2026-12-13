@@ -39,7 +39,7 @@ jobs:
           sudo apt-get install -y -qq osmium-tool
           python -m pip install --quiet osmium
       - name: Download the map of the Gulf states (Geofabrik)
-        run: curl --fail --location --retry 3 --silent --show-error -o gcc.osm.pbf https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf
+        run: curl --fail --location --retry 5 --retry-all-errors --retry-delay 20 -C - --silent --show-error -o gcc.osm.pbf https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf
       - name: Keep Saudi Arabia's main roads and highways
         run: |
           set -e
