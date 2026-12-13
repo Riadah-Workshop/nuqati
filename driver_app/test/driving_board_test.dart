@@ -142,6 +142,39 @@ void main() {
     }
   });
 
+  test('the road limit on the phone follows the same rule as the server', () {
+    final roads = NuqatiRoadLimits();
+    final keys = NuqatiRoadLimits.around(24.2, 45.504);
+    expect(keys.length, 9);
+    expect(roads.limitAt(24.2001, 45.504, 90, 8), isNull);                        // nothing loaded yet
+    roads.apply({
+      'version': 3, 'vehicle_class': 'LV', 'match_m': 30, 'near_main_m': 100, 'max_accuracy_m': 25,
+      'rules': {'residential_kmh': 20, 'street_kmh': 80, 'main_kmh': 110, 'highway_kmh': 140, 'sign_min_kmh': 80, 'sign_max_kmh': 140,
+                'ceiling_hv_kmh': 80, 'ceiling_mt_kmh': 100, 'ceiling_bu_kmh': 100, 'margin_kmh': 10, 'hold_seconds': 10, 'use_signs': true},
+      // every cell round the test points, each with the three roads (a road listed twice changes nothing: the highest limit wins)
+      'cells': {
+        for (final lat in [24.2, 24.205, 24.21])
+          for (final k in NuqatiRoadLimits.around(lat, 45.504))
+            k: [
+              [3, 0, 1, 24.2, 45.50, 24.2, 45.508],          // a one-way highway eastwards, no sign
+              [2, 90, 0, 24.21, 45.50, 24.21, 45.508],       // a main road with a 90 sign
+              [1, 0, 0, 24.205, 45.50, 24.205, 45.508],      // a neighbourhood street
+            ],
+      },
+    });
+    expect(roads.missing(24.2, 45.504), isEmpty);
+    expect(roads.limitAt(24.2001, 45.504, 90, 8), 140);                            // on the highway, going east
+    expect(roads.limitAt(24.2001, 45.504, 270, 8), isNull);                        // wrong way, next to a highway: unknown
+    expect(roads.limitAt(24.2101, 45.504, 270, 8), 90);                            // the signed main road, either way
+    expect(roads.limitAt(24.2051, 45.504, null, 8), 20);                           // the neighbourhood street
+    expect(roads.limitAt(24.2051, 45.504, null, 40), isNull);                      // a poor fix
+    expect(roads.limitAt(24.2075, 45.504, 90, 8), 80);                             // no road near, no main road within 100 m
+    roads.vehicleClass = 'HV';
+    expect(roads.limitAt(24.2001, 45.504, 90, 8), 80);                             // a heavy truck stays at 80
+    expect(roads.marginKmh, 10);
+    expect(roads.holdSeconds, 10);
+  });
+
   testWidgets('the driving-hours line fits one line on a small phone with a large font, in every language', (tester) async {
     for (final size in const [Size(280, 500), Size(393, 852)]) {
       for (final scale in const [1.0, 2.0]) {

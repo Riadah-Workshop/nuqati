@@ -11,6 +11,9 @@ The company's results:
 * `GET  /api/v1/fleet/road-speed?company_id=&days=`         kilometres by where the limit came from, and the findings
 * `POST /api/v1/fleet/road-speed/{finding_id}/review`      "correct" or "wrong" (audited)
 * `PUT  /api/v1/fleet/road-speed/rules`                    the company's own numbers (company admin; audited)
+
+The driver's app (only when the company's setting is 'on'):
+* `GET  /api/v1/mobile/road-speed/cells?cells=y:x,...`     the road pieces round him and the company's numbers
 """
 import gzip
 import hmac
@@ -30,8 +33,10 @@ from ..auth import allow, chosen_company, current_user, scope
 from ..auth_limits import enforce_auth_limit
 from ..db import get_db
 from ..models import User
+from ..rate_limits import limit
 from ..road_speed_check import ACTIVE_KEY, active_version, company_rules
 from .geofence_zones import phase4_settings
+from .shared import own_driver
 
 LOADING_KEY = 'road_data:loading'
 MAX_PART_BYTES = 8 * 1024 * 1024
@@ -213,3 +218,40 @@ def review_road_speed(finding_id: int, payload: ReviewIn, request: Request, db: 
           detail={'review': payload.review})
     db.commit()
     return {'id': finding_id, 'review': payload.review}
+
+
+MAX_CELLS = 9
+
+
+@app.get('/api/v1/mobile/road-speed/cells', dependencies=[Depends(limit('report'))])
+def mobile_road_speed_cells(cells: str = Query('', max_length=200), db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """The road pieces of a few grid cells round the driver, with his company's numbers, so the app shows the road's limit on the
+    Driving page and warns him when he is over it. Only when his company's setting is 'on' (Trial stays silent for drivers).
+    `cells`: up to 9 cells as `y:x` (road_speed_logic.cell_of); the app keeps what it already has and asks only for new cells."""
+    driver = own_driver(db, user)
+    mode = phase4_settings(db, driver.company_id).get('road_speed', 'off')
+    active = active_version(db)
+    if mode != 'on' or active is None or driver.kind != 'driver':
+        return {'enabled': False}
+    wanted = []
+    for part in cells.split(',')[:MAX_CELLS]:
+        try:
+            y, x = (int(v) for v in part.split(':'))
+        except ValueError:
+            continue
+        if 1500 <= y <= 3300 and 3300 <= x <= 5700:
+            wanted.append((y, x))
+    out = {f'{y}:{x}': [] for y, x in wanted}
+    if wanted:
+        ys, xs = [w[0] for w in wanted], [w[1] for w in wanted]
+        for row in db.execute(text('''SELECT cell_y, cell_x, category, sign, one_way, lat1, lon1, lat2, lon2 FROM road_segments
+                                      WHERE version = :v AND cell_y BETWEEN :y0 AND :y1 AND cell_x BETWEEN :x0 AND :x1'''),
+                              {'v': active['version'], 'y0': min(ys), 'y1': max(ys), 'x0': min(xs), 'x1': max(xs)}).all():
+            key = f'{row[0]}:{row[1]}'
+            if key in out:
+                out[key].append([row[2], row[3] or 0, 1 if row[4] else 0, round(row[5], 5), round(row[6], 5), round(row[7], 5), round(row[8], 5)])
+    vehicle_class = db.scalar(text('SELECT vehicle_class FROM vehicles WHERE assigned_driver_id = :d AND company_id = :c LIMIT 1'),
+                              {'d': driver.id, 'c': driver.company_id}) or 'LV'
+    return {'enabled': True, 'version': active['version'], 'vehicle_class': vehicle_class, 'rules': company_rules(db, driver.company_id),
+            'cell_size': rules.CELL, 'match_m': rules.MATCH_M, 'near_main_m': rules.NEAR_MAIN_M, 'max_accuracy_m': rules.MAX_ACCURACY_M,
+            'cells': out}

@@ -208,7 +208,7 @@ def test_driving_tab_is_the_one_page_board_and_not_a_scrolling_list():
     assert "child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(" in MAIN
     assert "if(tab==0)homeTab(),if(tab==2)settingsTab()" in MAIN and "if(tab==1)" not in MAIN.split("child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(")[1][:2000]
     # all four counters, the speed and the limit from the company, the acceleration and the severe count are on it
-    for needle in ("count:speedingCount", "count:brakingCount", "count:accelerationCount", "count:corneringCount", "speedKmh:speedKmh,limitKmh:speedLimit",
+    for needle in ("count:speedingCount", "count:brakingCount", "count:accelerationCount", "count:corneringCount", "speedKmh:speedKmh,limitKmh:roadSpeedOn&&roadLimitKmh!=null?roadLimitKmh!.toDouble():speedLimit,",
                    "severeCount:severeCount", "accelerationText:'${accelerationKmhS.toStringAsFixed(1)} km/h/s'", "status:status"):
         assert needle in page, needle
     assert "GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings." in page
