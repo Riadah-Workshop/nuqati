@@ -1,0 +1,33 @@
+/* Road Speed page (RoadSpeed.tsx, December 2026). Every rule starts with .nq-rs. */
+.nq-rs{display:grid;gap:12px}
+.nq-rs-rule{display:grid;gap:4px;padding:10px 12px;border-radius:12px;border:1px solid var(--nq-line-soft,#24384b);background:var(--nq-surface,#13243a);font-size:13px}
+.nq-rs-rule span{color:var(--nq-muted,#a9becd)}
+.nq-rs-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.nq-rs-tile{display:grid;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--nq-line-soft,#24384b);background:var(--nq-surface,#13243a)}
+.nq-rs-tile strong{font-size:20px}
+.nq-rs-tile span{color:var(--nq-muted,#a9becd);font-size:12px}
+.nq-rs-tile.is-warn{border-color:#e0a84a}
+.nq-rs-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.nq-rs-bar select,.nq-rs-actions button,.nq-rs-actions a{min-height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface-deep,#101e2e);color:var(--nq-text,#edf5f8);font-weight:700;display:inline-flex;align-items:center;text-decoration:none;cursor:pointer}
+.nq-rs-actions button[aria-pressed="true"]{border-color:var(--nq-lime,#b9eb61);color:var(--nq-lime-bright,#d2fa87)}
+.nq-rs-actions button.is-warn[aria-pressed="true"]{border-color:#e0675d;color:#ff9d94}
+.nq-rs-note{color:var(--nq-muted,#a9becd);font-size:12px}
+.nq-rs-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.nq-rs-list li{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface,#13243a)}
+.nq-rs-list li.is-done{opacity:.78}
+.nq-rs-main{display:grid;gap:3px;min-width:0;flex:1 1 320px;font-size:13px}
+.nq-rs-main span,.nq-rs-main small{color:var(--nq-muted,#a9becd)}
+.nq-rs-actions{display:flex;gap:6px;flex-wrap:wrap}
+.nq-rs-empty{margin:0;padding:18px;text-align:center;color:var(--nq-muted,#a9becd)}
+.nq-rs-rule{grid-template-columns:1fr auto;align-items:center}
+.nq-rs-rule strong{grid-column:1/-1}
+.nq-rs-rules-toggle,.nq-rs-rules-actions button{min-height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface-deep,#101e2e);color:var(--nq-text,#edf5f8);font-weight:700;cursor:pointer}
+.nq-rs-rules-actions button.primary{border-color:var(--nq-lime,#b9eb61);background:var(--nq-lime-dark,#193122);color:var(--nq-lime-bright,#d2fa87)}
+.nq-rs-rules{display:grid;gap:12px;padding:14px;border-radius:14px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface,#13243a)}
+.nq-rs-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.nq-rs-fields label{display:grid;gap:4px;font-size:13px}
+.nq-rs-input{display:flex;align-items:center;gap:6px}
+.nq-rs-input input{width:90px;min-height:36px;box-sizing:border-box;padding:0 10px;border-radius:8px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface-deep,#101e2e);color:var(--nq-text,#edf5f8);direction:ltr}
+.nq-rs-input small{color:var(--nq-muted,#a9becd)}
+.nq-rs-fields .nq-rs-check{display:flex;gap:8px;align-items:center;grid-column:1/-1}
+.nq-rs-rules-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}

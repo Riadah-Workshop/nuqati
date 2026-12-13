@@ -10,6 +10,7 @@ Road data (a machine, not a person: the monthly workflow .github/workflows/road-
 The company's results:
 * `GET  /api/v1/fleet/road-speed?company_id=&days=`         kilometres by where the limit came from, and the findings
 * `POST /api/v1/fleet/road-speed/{finding_id}/review`      "correct" or "wrong" (audited)
+* `PUT  /api/v1/fleet/road-speed/rules`                    the company's own numbers (company admin; audited)
 """
 import gzip
 import hmac
@@ -29,7 +30,7 @@ from ..auth import allow, chosen_company, current_user, scope
 from ..auth_limits import enforce_auth_limit
 from ..db import get_db
 from ..models import User
-from ..road_speed_check import ACTIVE_KEY, active_version
+from ..road_speed_check import ACTIVE_KEY, active_version, company_rules
 from .geofence_zones import phase4_settings
 
 LOADING_KEY = 'road_data:loading'
@@ -142,7 +143,7 @@ def fleet_road_speed(company_id: int | None = None, days: int = Query(14, ge=1, 
     scope(user, cid)
     since = datetime.now(timezone.utc) - timedelta(days=days)
     km = db.execute(text('''SELECT count(*), COALESCE(sum(km_sign), 0), COALESCE(sum(km_road), 0), COALESCE(sum(km_street), 0),
-                                   COALESCE(sum(km_unknown), 0) FROM road_speed_trips
+                                   COALESCE(sum(km_unknown), 0), COALESCE(sum(km_residential), 0) FROM road_speed_trips
                             WHERE company_id = :c AND checked_at > :s AND mode <> 'failed' '''), {'c': cid, 's': since}).first()
     rows = db.execute(text('''SELECT f.id, f.trip_id, f.kind, f.started_at, f.seconds, f.peak_kmh, f.limit_kmh, f.source, f.category,
                                      f.latitude, f.longitude, f.phone_flagged, f.mode, f.event_id IS NOT NULL, f.review, d.full_name,
@@ -160,11 +161,37 @@ def fleet_road_speed(company_id: int | None = None, days: int = Query(14, ge=1, 
     return {'company_id': cid, 'days': days, 'mode': phase4_settings(db, cid).get('road_speed', 'off'),
             'road_data': {'loaded': active is not None, 'pieces': active.get('pieces') if active else 0,
                           'built_at': active.get('built_at', '') if active else '', 'loaded_at': active.get('loaded_at', '') if active else ''},
-            'trips': km[0], 'km': {'sign': round(km[1], 1), 'road': round(km[2], 1), 'street': round(km[3], 1), 'unknown': round(km[4], 1)},
+            'trips': km[0], 'km': {'sign': round(km[1], 1), 'road': round(km[2], 1), 'residential': round(km[5], 1), 'street': round(km[3], 1),
+                                   'unknown': round(km[4], 1)},
             'findings': findings,
             'reviewed': {'correct': sum(f['review'] == 'correct' for f in reviewed), 'wrong': sum(f['review'] == 'wrong' for f in reviewed)},
-            'rule': {'street': rules.DEFAULT_LIMIT[rules.STREET], 'main': list(rules.RANGE[rules.MAIN]), 'highway': list(rules.RANGE[rules.HIGHWAY]),
-                     'margin_kmh': rules.MARGIN_KMH, 'hold_seconds': rules.HOLD_SECONDS, 'ceilings': rules.CLASS_CEILING}}
+            'rules': company_rules(db, cid), 'defaults': rules.DEFAULT_RULES, 'fields': {k: list(v) for k, v in rules.FIELDS.items()}}
+
+
+class RulesIn(BaseModel):
+    company_id: int | None = None
+    rules: dict
+
+
+@app.put('/api/v1/fleet/road-speed/rules')
+def put_road_speed_rules(payload: RulesIn, request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """The company admin (or the Super Admin) changes the company's numbers. What is not sent keeps its value. Trips already
+    checked keep their findings; the next trips use the new numbers."""
+    allow(user, 'super_admin', 'company_admin')
+    cid = chosen_company(user, payload.company_id)
+    if cid is None:
+        raise HTTPException(422, 'Select a company')
+    scope(user, cid)
+    why = rules.rules_problem(payload.rules)
+    if why:
+        raise HTTPException(422, why)
+    before = company_rules(db, cid)
+    after = rules.clean_rules({**before, **payload.rules})
+    _save(db, rules.rules_key(cid), after)
+    audit(db, 'road_speed.rules_update', actor=user, target_type='company', target_id=cid, company_id=cid, request=request,
+          detail={'changed': rules.rules_changed(before, after)})
+    db.commit()
+    return {'company_id': cid, 'rules': after}
 
 
 class ReviewIn(BaseModel):

@@ -19,13 +19,43 @@ def drive(lat, speeds, start_lon=45.5005, step_lon=0.0004, accuracy=8, every=1):
 
 
 def test_the_owners_limits():
-    assert s.limit_for(s.STREET, 40, 'LV') == (80, 'street')                    # a street is 80 whatever its sign
+    assert s.limit_for(s.STREET, 40, 'LV') == (80, 'street')                    # other streets are 80 whatever their sign
+    assert s.limit_for(s.RESIDENTIAL, 50, 'LV') == (20, 'residential')          # streets inside neighbourhoods: 20
     assert s.limit_for(s.MAIN, None, 'LV') == (110, 'road') and s.limit_for(s.HIGHWAY, None, 'LV') == (140, 'road')
     assert s.limit_for(s.MAIN, 90, 'LV') == (90, 'sign') and s.limit_for(s.HIGHWAY, 120, None) == (120, 'sign')
     assert s.limit_for(s.HIGHWAY, 100, 'LV') == (100, 'sign')                   # a believable sign is used
     assert s.limit_for(s.HIGHWAY, 18, 'LV') == (140, 'road') and s.limit_for(s.MAIN, 160, 'LV') == (110, 'road')   # map mistakes are not
     assert s.limit_for(s.HIGHWAY, None, 'HV') == (80, 'road') and s.limit_for(s.HIGHWAY, None, 'BU') == (100, 'road')
     assert s.limit_for(s.HIGHWAY, None, 'MT') == (100, 'road') and s.limit_for(s.STREET, None, 'HV') == (80, 'street')
+
+
+def test_each_company_sets_its_own_numbers():
+    mine = s.clean_rules({'residential_kmh': 30, 'main_kmh': 100, 'use_signs': False, 'ceiling_hv_kmh': 90, 'margin_kmh': 5, 'hold_seconds': 20})
+    assert s.limit_for(s.RESIDENTIAL, None, 'LV', mine) == (30, 'residential')
+    assert s.limit_for(s.MAIN, 90, 'LV', mine) == (100, 'road')                  # signs switched off
+    assert s.limit_for(s.HIGHWAY, None, 'HV', mine) == (90, 'road')
+    assert s.clean_rules(None) == s.DEFAULT_RULES and s.DEFAULT_RULES['residential_kmh'] == 20 and s.DEFAULT_RULES['street_kmh'] == 80
+    assert s.clean_rules({'residential_kmh': 5, 'street_kmh': '30', 'use_signs': 'no', 'sign_min_kmh': 150, 'sign_max_kmh': 100})['residential_kmh'] == 20
+    odd = s.clean_rules({'sign_min_kmh': 150, 'sign_max_kmh': 100})
+    assert (odd['sign_min_kmh'], odd['sign_max_kmh']) == (80, 140)
+    assert s.rules_problem({'residential_kmh': 30, 'use_signs': True}) is None
+    for bad in ('x', {'residential_kmh': 5}, {'nope': 3}, {'main_kmh': 100.5}, {'main_kmh': True}, {'use_signs': 1}, {'sign_min_kmh': 150, 'sign_max_kmh': 100}):
+        assert s.rules_problem(bad), bad
+    assert s.rules_changed(s.DEFAULT_RULES, mine) == ['residential_kmh', 'main_kmh', 'ceiling_hv_kmh', 'margin_kmh', 'hold_seconds', 'use_signs']
+    # margin and hold time come from the company too
+    judged = s.judge(drive(24.21, [96] * 25), near, 'LV')                              # 6 over a 90 sign for 24 s
+    assert s.stretches(judged, 30) == [] and len(s.stretches(judged, 30, {**s.DEFAULT_RULES, 'margin_kmh': 5})) == 1
+    assert s.stretches(judged, 30, {**s.DEFAULT_RULES, 'margin_kmh': 5, 'hold_seconds': 30}) == []
+
+
+def test_a_neighbourhood_street_is_twenty_and_a_poor_match_near_a_highway_stays_unknown():
+    street = (1, None, 0, 24.25, 45.50, 24.25, 45.508)
+    judged = s.judge(drive(24.25, [35] * 15), lambda lat, lon: [street], 'LV')
+    found = s.stretches(judged, 30)
+    assert found and found[0]['limit_kmh'] == 20 and found[0]['category'] == 'residential' and found[0]['source'] == 'residential'
+    # a residential street next to nothing else: matched; near a highway only a highway counts as "near a main road"
+    assert s.road_of(24.2502, 45.504, 90.0, [street], 'LV') == (20, 'residential', s.RESIDENTIAL)
+    assert s.road_of(24.2507, 45.504, 90.0, [street], 'LV') == (80, 'street', s.STREET)     # 78 m off a street, no main road near
 
 
 def test_a_point_is_put_on_the_right_road():
@@ -63,7 +93,7 @@ def test_kilometres_by_where_the_limit_came_from_and_the_phones_own_events():
     later = [(t + timedelta(seconds=11), lat, lon, acc, v) for t, lat, lon, acc, v in drive(24.23, [60] * 11, start_lon=45.6)]
     judged = s.judge(drive(24.2, [100] * 11) + later, near, 'LV')
     km = s.coverage(judged)
-    assert 0.35 < km['road'] < 0.45 and 0.35 < km['street'] < 0.45 and km['sign'] == 0
+    assert 0.35 < km['road'] < 0.45 and 0.35 < km['street'] < 0.45 and km['sign'] == 0 and km['residential'] == 0
     stretch = {'started_at': T0, 'ended_at': T0 + timedelta(seconds=12)}
     assert s.already_flagged(stretch, [T0 + timedelta(seconds=14)]) and not s.already_flagged(stretch, [T0 + timedelta(seconds=30)])
     assert s.cell_of(24.2, 45.5) == (2420, 4550) and len(s.cells_around(24.2, 45.5)) == 9

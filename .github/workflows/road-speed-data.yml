@@ -1,6 +1,6 @@
 name: Road speed data
 
-# The main roads and highways of Saudi Arabia from OpenStreetMap, for speeding judged by the road's own limit
+# The roads of Saudi Arabia (highways, main roads, streets) from OpenStreetMap, for speeding judged by the road's own limit
 # (rules: ops/roads/road_data_logic.py; server: backend/app/features/road_speed.py). Builds the road pieces and, on the monthly run
 # or a run by hand from main, loads them into the server. Reads public map data only; the upload needs two settings:
 #   secret   NUQATI_ROADS_TOKEN   the same value as the server's NUQATI_ROADS_TOKEN (Coolify), at least 32 characters
@@ -40,13 +40,13 @@ jobs:
           python -m pip install --quiet osmium
       - name: Download the map of the Gulf states (Geofabrik)
         run: curl --fail --location --retry 5 --retry-all-errors --retry-delay 20 -C - --silent --show-error -o gcc.osm.pbf https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf
-      - name: Keep Saudi Arabia's main roads and highways
+      - name: Keep Saudi Arabia's roads (highways, main roads, streets)
         run: |
           set -e
           osmium tags-filter gcc.osm.pbf r/ISO3166-1=SA -o border-all.osm.pbf --overwrite
           osmium tags-filter border-all.osm.pbf r/boundary=administrative -o border.osm --overwrite
           osmium extract --polygon border.osm gcc.osm.pbf -o sa.osm.pbf --overwrite
-          osmium tags-filter sa.osm.pbf w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link -o roads.osm.pbf --overwrite
+          osmium tags-filter sa.osm.pbf w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street -o roads.osm.pbf --overwrite
           ls -l gcc.osm.pbf sa.osm.pbf roads.osm.pbf
       - name: Build the pieces
         run: |

@@ -16,7 +16,9 @@ def test_only_main_roads_and_highways_are_kept_and_trunk_depends_on_the_city():
     assert r.category('motorway', *RIYADH) == r.HIGHWAY and r.category('motorway_link', *DESERT) == r.HIGHWAY
     assert r.category('trunk', *RIYADH) == r.MAIN and r.category('trunk', *DESERT) == r.HIGHWAY
     assert r.category('primary', *DESERT) == r.MAIN and r.category('secondary_link', *RIYADH) == r.MAIN
-    assert [r.category(k, *RIYADH) for k in ('tertiary', 'residential', 'service', 'footway', None)] == [None] * 5
+    assert r.category('residential', *RIYADH) == r.RESIDENTIAL and r.category('living_street', *RIYADH) == r.RESIDENTIAL
+    assert r.category('tertiary', *RIYADH) == r.LOCAL and r.category('unclassified', *DESERT) == r.LOCAL
+    assert [r.category(k, *RIYADH) for k in ('service', 'footway', 'track', None)] == [None] * 4
 
 
 def test_one_way_follows_the_map_and_motorways_are_one_way():
@@ -38,7 +40,9 @@ def test_the_lines_the_server_reads():
     out = r.lines({'highway': 'motorway', 'maxspeed': '120'}, [(24.2, 45.5), (24.2, 45.505)])
     assert out == ['3,120,1,2420000,4550000,2420000,4550500']
     assert r.lines({'highway': 'primary', 'oneway': '-1'}, [(24.2, 45.5), (24.2, 45.505)]) == ['2,0,1,2420000,4550500,2420000,4550000']
-    assert r.lines({'highway': 'residential', 'maxspeed': '40'}, [(24.2, 45.5), (24.2, 45.505)]) == []      # streets are 80 anyway
+    assert r.lines({'highway': 'residential', 'maxspeed': '40'}, [(24.2, 45.5), (24.2, 45.505)]) == ['1,40,0,2420000,4550000,2420000,4550500']
+    assert r.lines({'highway': 'service'}, [(24.2, 45.5), (24.2, 45.505)]) == []
     assert r.lines({'highway': 'primary', 'access': 'private'}, [(24.2, 45.5), (24.2, 45.505)]) == []
     # and the server reads them back
-    assert s.parse_rows('\n'.join(out) + '\nnonsense\n1,0,0,1,2,3,4\n2,0,0,0,0,0,0\n') == [(3, 120, 1, 24.2, 45.5, 24.2, 45.505)]
+    assert s.parse_rows('\n'.join(out) + '\nnonsense\n5,0,0,2420000,4550000,2420000,4550500\n2,0,0,0,0,0,0\n1,0,0,2420000,4550000,2420000,4550500\n') == \
+        [(3, 120, 1, 24.2, 45.5, 24.2, 45.505), (1, None, 0, 24.2, 45.5, 24.2, 45.505)]
