@@ -3578,47 +3578,6 @@ Future<void> checkTrackingRequirements() async {
     'اپنی کمپنی کے منتظم سے کہیں کہ نقاطی ڈیش بورڈ میں اسے ری سیٹ کرے۔ آپ کو عارضی پاس ورڈ ملے گا: اس سے سائن ان کریں، پھر سیٹنگز، پاس ورڈ تبدیل کریں میں اپنا پاس ورڈ منتخب کریں۔ نقاطی کا کوئی بھی شخص آپ سے پاس ورڈ نہیں مانگے گا۔')),
    actions:[FilledButton(onPressed:()=>Navigator.of(ctx).pop(),child:Text(say('OK','حسناً','ٹھیک ہے')))]));
  }
- // Delete my account: asks the company to delete it (they complete it within 30 days); an open request can be taken back.
- Future<void> deleteAccountTapped()async{
-  Map<String,dynamic>? open;
-  try{final r=await call('/api/v1/account/deletion-request');open=r['request'] is Map?Map<String,dynamic>.from(r['request'] as Map):null;}
-  catch(e){if(mounted)setState(()=>status=friendlyError(e));return;}
-  if(!mounted)return;
-  if(open!=null){
-   final takeBack=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-    title:Text(say('Your request to delete the account is open','طلب حذف حسابك قيد المعالجة','اکاؤنٹ حذف کرنے کی آپ کی درخواست زیرِ عمل ہے')),
-    content:Text(say('Your company completes it, normally within 30 days. You can take it back until then.','تُتم شركتك الطلب عادة خلال 30 يوماً، ويمكنك سحبه قبل ذلك.','آپ کی کمپنی اسے عام طور پر 30 دن میں مکمل کرتی ہے۔ تب تک آپ اسے واپس لے سکتے ہیں۔')),
-    actions:[TextButton(onPressed:()=>Navigator.of(ctx).pop(false),child:Text(say('Keep the request','إبقاء الطلب','درخواست رہنے دیں'))),
-     FilledButton(onPressed:()=>Navigator.of(ctx).pop(true),child:Text(say('Take it back','سحب الطلب','واپس لیں')))]));
-   if(takeBack!=true)return;
-   try{await call('/api/v1/account/deletion-request/cancel',method:'POST');if(mounted)setState(()=>status=say('Your request to delete the account was taken back.','تم سحب طلب حذف الحساب.','اکاؤنٹ حذف کرنے کی درخواست واپس لے لی گئی۔'));}
-   catch(e){if(mounted)setState(()=>status=friendlyError(e));}
-   return;
-  }
-  final typed=TextEditingController();
-  final entered=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
-   title:Text(say('Delete my account','حذف حسابي','میرا اکاؤنٹ حذف کریں')),
-   content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text(say('Your company completes the request, normally within 30 days, and you are told when it is done.','تُتم شركتك الطلب عادة خلال 30 يوماً، وتصلك رسالة عند ذلك.','آپ کی کمپنی درخواست عام طور پر 30 دن میں مکمل کرتی ہے اور آپ کو بتایا جاتا ہے۔')),
-    const SizedBox(height:8),
-    Text(say('Your name, phone, Iqama / ID number and photo are removed and you are signed out everywhere. The account cannot be restored.','يُزال اسمك ورقم هاتفك ورقم الإقامة / الهوية وصورتك، وتنتهي كل جلساتك. لا يمكن استعادة الحساب.','آپ کا نام، فون، اقامہ / شناختی نمبر اور تصویر ہٹا دی جاتی ہے اور ہر جگہ سے سائن آؤٹ ہو جاتا ہے۔ اکاؤنٹ بحال نہیں ہو سکتا۔')),
-    const SizedBox(height:8),
-    Text(say('Trip, score and vehicle records stay with the company without your name, for safety, insurance and legal reasons.','تبقى سجلات الرحلات والنقاط والمركبات لدى الشركة دون اسمك، لأسباب السلامة والتأمين والأنظمة.','سفر، پوائنٹس اور گاڑی کے ریکارڈ آپ کے نام کے بغیر کمپنی کے پاس رہتے ہیں، حفاظت، انشورنس اور قانونی وجوہات کی بنا پر۔')),
-    const SizedBox(height:12),
-    TextField(controller:typed,obscureText:true,autofillHints:const[AutofillHints.password],decoration:InputDecoration(labelText:say('Your password','كلمة المرور','آپ کا پاس ورڈ'))),
-   ])),
-   actions:[TextButton(onPressed:()=>Navigator.of(ctx).pop(),child:Text(say('Cancel','إلغاء','منسوخ'))),
-    FilledButton(style:FilledButton.styleFrom(backgroundColor:Colors.redAccent),onPressed:()=>Navigator.of(ctx).pop(typed.text),child:Text(say('Ask to delete','طلب الحذف','حذف کی درخواست')))]));
-  typed.dispose();
-  if(entered==null||entered.isEmpty)return;
-  try{
-   await call('/api/v1/account/deletion-request',method:'POST',body:{'current_password':entered,'reason':'','source':'app'});
-   if(mounted)setState(()=>status=say('We received your request to delete the account. Your company completes it within 30 days; you can take it back here until then.','استلمنا طلب حذف حسابك. تُتمه شركتك خلال 30 يوماً، ويمكنك سحبه من هنا قبل ذلك.','اکاؤنٹ حذف کرنے کی درخواست موصول ہو گئی۔ آپ کی کمپنی اسے 30 دن میں مکمل کرے گی؛ تب تک آپ اسے یہاں سے واپس لے سکتے ہیں۔'));
-  }catch(e){
-   final wrong=e is NuqatiApiException&&e.statusCode==400;
-   if(mounted)setState(()=>status=wrong?say('The password is not correct.','كلمة المرور غير صحيحة.','پاس ورڈ درست نہیں ہے۔'):friendlyError(e));
-  }
- }
  Future<void> changePassword()async{if(!nuqatiDriverPasswordOk(newPassword.text)){if(mounted)setState(()=>status=nuqatiDriverPasswordRule(language));return;}try{await call('/api/v1/mobile/change-password',method:'POST',body:{'current_password':oldPassword.text,'new_password':newPassword.text});final changedTo=newPassword.text;TextInput.finishAutofillContext();oldPassword.clear();newPassword.clear();await NuqatiBiometric.updatePassword(nuqatiSecureStorage,changedTo);if(mounted)setState(()=>status='Password changed');}catch(e){if(mounted)setState(()=>status=friendlyError(e));}}
  Future<void> uploadFix(Position pos) async {
    final id=tripId;
@@ -4958,9 +4917,6 @@ Future<void> checkTrackingRequirements() async {
     ],
     NuqatiActionTile(icon:Icons.lock_outline,title:tr('Change password','تغيير كلمة المرور'),onTap:()=>setState(()=>changePasswordExpanded=!changePasswordExpanded),trailing:Icon(changePasswordExpanded?Icons.expand_less:Icons.expand_more,color:Colors.white54)),
     if(changePasswordExpanded)...[const SizedBox(height:6),AutofillGroup(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[field(oldPassword,tr('Current password','كلمة المرور الحالية'),secret:true,hints:const[AutofillHints.password]),const SizedBox(height:10),field(newPassword,tr('New password (8+, letters and numbers)','كلمة المرور الجديدة (8 أحرف على الأقل، حروف وأرقام)'),secret:true,hints:const[AutofillHints.newPassword])])),const SizedBox(height:12),action(tr('Update password','تحديث كلمة المرور'),changePassword),SizedBox(height:screen.fit(10))],
-    hairline,
-    // Apple 5.1.1(v) / Google Play: the account can be deleted from inside the app (app/features/account_lifecycle.py).
-    NuqatiActionTile(key:const Key('delete-account'),icon:Icons.person_remove_outlined,title:say('Delete my account','حذف حسابي','میرا اکاؤنٹ حذف کریں'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(deleteAccountTapped())),
    ]),
    SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:logout,icon:const Icon(Icons.logout,size:20),label:Text(tr('LOG OUT','تسجيل الخروج'),style:const TextStyle(fontWeight:FontWeight.w800)),
     style:OutlinedButton.styleFrom(foregroundColor:Colors.redAccent,side:const BorderSide(color:Colors.redAccent,width:1.2),minimumSize:const Size(0,52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))))),

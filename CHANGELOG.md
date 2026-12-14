@@ -7,17 +7,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ### Added: account basics in the two apps
 
-Asked for (2026-12-14): sign-in, forgot password, change password, saving the sign-in on the phone and deleting the account, as in
-leading apps, in the driver app and Nuqati Manager too.
+Asked for (2026-12-14): sign-in, forgot password, change password and saving the sign-in on the phone, as in leading apps, in the
+driver app and Nuqati Manager too. Neither app offers account deletion (owner's decision, 2026-12-14): accounts are created and
+managed by the company, a Company Admin deactivates them, and erasure requests go to the company.
 
 - **Driver app:** the Iqama and password fields are one autofill group (the phone's password manager offers and saves them);
-  *Forgot password?* under Sign in says the company administrator resets it and hands over a temporary password;
-  Settings, *Delete my account* (with the password; an open request can be taken back). Change password fields carry autofill hints.
+  *Forgot password?* under Sign in says the company administrator resets it and hands over a temporary password.
+  Change password fields carry autofill hints.
 - **Nuqati Manager:** autofill on email and password; *Forgot password?* sends the same emailed one-time link as the dashboard;
   *My account* (app bar): name and email, *Change password* (signs out, as the server ends every session), *Sign out of all
-  devices* (`POST /api/v1/auth/logout`), *Delete my account*. Arabic labels for all of it.
-- `POST /api/v1/account/deletion-request/cancel`, the same as `DELETE`, because the apps' HTTP helpers send only GET and POST.
-- docs/IOS.md: the account deletion answer for App Store review.
+  devices* (`POST /api/v1/auth/logout`). Arabic labels for all of it.
+- docs/IOS.md: the account deletion answer for App Store review (not offered: no sign-up in the apps).
 - Tests: `backend/test_apps_account_basics_contract.py`.
 
 ### Added: download my data

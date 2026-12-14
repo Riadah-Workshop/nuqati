@@ -137,18 +137,6 @@ const Map<String,String> _arLabels = {
   'Signed out of all devices.': 'تم تسجيل الخروج من كل الأجهزة.',
   'Sign out of all': 'تسجيل الخروج من الكل',
   'Change your name or email address in the web dashboard, My account.': 'غيّر اسمك أو بريدك الإلكتروني من لوحة التحكم على الويب، حسابي.',
-  'Delete my account': 'حذف حسابي',
-  'Your request to delete the account is open': 'طلب حذف حسابك قيد المعالجة',
-  'It is completed within 30 days. You can take it back until then.': 'يُتم الطلب خلال 30 يوماً، ويمكنك سحبه قبل ذلك.',
-  'Keep the request': 'إبقاء الطلب',
-  'Take it back': 'سحب الطلب',
-  'Your request to delete the account was taken back.': 'تم سحب طلب حذف الحساب.',
-  'The request is completed within 30 days, and you are told when it is done.': 'يُتم الطلب عادة خلال 30 يوماً، وتصلك رسالة عند ذلك.',
-  'Your name and email address are removed and every session ends. The account cannot be restored.': 'يُزال اسمك وبريدك الإلكتروني وتنتهي كل جلساتك. لا يمكن استعادة الحساب.',
-  'Company, trip and vehicle records stay with the company without your name, for safety, insurance and legal reasons.': 'تبقى سجلات الشركة والرحلات والمركبات لدى الشركة دون اسمك، لأسباب السلامة والتأمين والأنظمة.',
-  'Your password': 'كلمة المرور',
-  'Ask to delete': 'طلب الحذف',
-  'We received your request to delete the account. It is completed within 30 days; you can take it back here until then.': 'استلمنا طلب حذف حسابك. يُتم خلال 30 يوماً، ويمكنك سحبه من هنا قبل ذلك.',
 };
 String tr(String input) {
   if (!managerArabic.value) return input;
@@ -626,8 +614,9 @@ class _ManagerHomeState extends State<ManagerHome> {
     }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
   }
   Future<void> logout() async { managerErrorToken = ''; alertsTimer?.cancel(); playbackTimer?.cancel(); await storage.delete(key:'nuqati_manager_token'); if(mounted) setState(() { token=''; companyId=0; userName=''; userEmail=''; companyName=''; vehicles=[]; drivers=[]; maintenance=[]; report={}; summary={}; page=0; search=''; message=''; }); }
-  // ---- My account (December 2026): forgot password, change password, sign out everywhere, delete the account. ----
-  // The same routes as the web dashboard's My account (backend app/features/auth_accounts.py and account_lifecycle.py).
+  // ---- My account (December 2026): forgot password, change password, sign out everywhere. ----
+  // The same routes as the web dashboard's My account (backend app/features/auth_accounts.py). No self-service deletion:
+  // accounts are created and managed by the company, and a Company Admin deactivates them.
   Future<void> forgotPassword() async {
     final address=TextEditingController(text:email.text.trim());
     final send=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -656,7 +645,6 @@ class _ManagerHomeState extends State<ManagerHome> {
       const Divider(color:Colors.white12),
       ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.lock_outline,color:lime),title:const LText('Change password'),onTap:(){Navigator.pop(ctx);unawaited(changePassword());}),
       ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.devices_other,color:lime),title:const LText('Sign out of all devices'),subtitle:const LText('Ends every sign-in of this account: this phone, other phones and the web dashboard.',style:TextStyle(color:dim,fontSize:11)),onTap:(){Navigator.pop(ctx);unawaited(signOutEverywhere());}),
-      ListTile(key:const Key('delete-account'),contentPadding:EdgeInsets.zero,leading:const Icon(Icons.person_remove_outlined,color:Colors.redAccent),title:const LText('Delete my account',style:TextStyle(color:Colors.redAccent)),onTap:(){Navigator.pop(ctx);unawaited(deleteAccount());}),
     ])));
   }
   Future<void> changePassword() async {
@@ -693,39 +681,6 @@ class _ManagerHomeState extends State<ManagerHome> {
       await request('/api/v1/auth/logout',method:'POST');
       await logout();
       if(mounted)setState(()=>message='Signed out of all devices.');
-    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
-  }
-  Future<void> deleteAccount() async {
-    Map<String,dynamic> open={};
-    try{open=jsonMap(jsonMap(await request('/api/v1/account/deletion-request'))['request']);}
-    catch(e){if(mounted)setState(()=>message=managerUserMessage(e));return;}
-    if(!mounted)return;
-    if(open.isNotEmpty){
-      final takeBack=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-        title:const LText('Your request to delete the account is open'),
-        content:const LText('It is completed within 30 days. You can take it back until then.'),
-        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const LText('Keep the request')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const LText('Take it back'))]));
-      if(takeBack!=true)return;
-      try{await request('/api/v1/account/deletion-request/cancel',method:'POST');if(mounted)setState(()=>message='Your request to delete the account was taken back.');}
-      catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
-      return;
-    }
-    final typed=TextEditingController();
-    final entered=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
-      title:const LText('Delete my account'),
-      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-        const LText('The request is completed within 30 days, and you are told when it is done.'),const SizedBox(height:8),
-        const LText('Your name and email address are removed and every session ends. The account cannot be restored.'),const SizedBox(height:8),
-        const LText('Company, trip and vehicle records stay with the company without your name, for safety, insurance and legal reasons.'),const SizedBox(height:12),
-        TextField(controller:typed,obscureText:true,autofillHints:const[AutofillHints.password],decoration:InputDecoration(labelText:tr('Your password')))])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const LText('Cancel')),
-        FilledButton(style:FilledButton.styleFrom(backgroundColor:Colors.redAccent),onPressed:()=>Navigator.pop(ctx,typed.text),child:const LText('Ask to delete'))]));
-    typed.dispose();
-    if(entered==null||entered.isEmpty)return;
-    try{
-      await request('/api/v1/account/deletion-request',method:'POST',body:{'current_password':entered,'reason':'','source':'app'});
-      if(mounted)setState(()=>message='We received your request to delete the account. It is completed within 30 days; you can take it back here until then.');
     }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
   }
   String driverName(dynamic id) { if(id==null) return 'Unassigned'; for (final d in drivers) {if(d['id']==id) return asText(d['full_name']);} return 'Unassigned'; }
