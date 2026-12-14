@@ -96,7 +96,8 @@ def test_the_dashboard_names_the_company_on_every_request_in_one_place():
 def test_the_scope_is_set_before_anything_is_loaded_and_a_switch_starts_again():
     assert "function adoptUser(user:Me){scopeForUser(user);setMe(user);}" in APP
     assert "setMe(data.user)" not in APP and ".then(setMe)" not in APP, "the signed-in user is only ever set through adoptUser"
-    assert "request('/api/v1/auth/me').then(adoptUser).then(()=>load())" in APP
+    # the user is adopted (and the scope set) before anything is loaded; nothing is loaded while a temporary password must be replaced
+    assert "request('/api/v1/auth/me').then((user:Me)=>{adoptUser(user);if(!mustChooseOwnPassword(user))return load();})" in APP
     choose = APP[APP.index("function chooseActiveCompany(companyId:string){"):]
     choose = choose[:choose.index("\n  }")]
     assert choose.index("setCompanyScope(companyId||'none');") < choose.index("onCompanyChanged(me);")

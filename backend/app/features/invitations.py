@@ -124,6 +124,7 @@ def accept_invitation(payload:AcceptInvitationIn,db:Session=Depends(get_db)):
     weak=dashboard_password.problem(payload.password,target.email)
     if weak: raise HTTPException(422,weak)
     target.password_hash=hash_password(payload.password);target.is_active=True;row.used_at=now
+    target.must_change_password=False   # the person chose it
     audit(db,'invitation.accept',actor=target,target_type='user',target_id=target.id,company_id=target.company_id)
     db.commit()
     return {'status':'activated'}

@@ -3280,6 +3280,7 @@ Future<void> checkTrackingRequirements() async {
   }
   final r=await call('/api/v1/auth/driver-iqama-login',method:'POST',body:{'iqama':iqama.text.trim(),'password':password.text,'device_id':await nuqatiDeviceId()});
   if(r['user']['role']!='driver')throw Exception('This account is not a driver');
+  final typedPassword=password.text;   // kept for the one case below: the password an administrator chose must be replaced
   final verifiedToken=r['access_token'].toString();
   // Verify identity with the new token without replacing the existing local
   // credentials. A second driver's login must never alter the first driver's data.
@@ -3301,6 +3302,8 @@ Future<void> checkTrackingRequirements() async {
   await queueLifecycleEvent('login');await markFirstAuthenticatedLaunch();unawaited(syncLifecycleEvents());unawaited(call('/api/v1/mobile/login-ack',method:'POST').catchError((Object e)=> <String,dynamic>{}));
   Map<String,dynamic> branding={};try{branding=await call('/api/v1/mobile/branding');}catch(_){}
   if(mounted)setState((){name=me['full_name']??r['user']['full_name']??'Driver';plate=me['vehicle']?['plate_number']??'Not assigned';company=(me['company_name']??branding['company_name']??'').toString();vehicleModel=(me['vehicle']?['make_model']??'').toString();vehicleDoor=(me['vehicle']?['door_number']??'').toString();vehicleYear=(me['vehicle']?['year']??'').toString();phone=(me['phone']??me['phone_number']??'').toString();logoData=branding['logo_data']??'';status='Signed in successfully';password.clear();});
+  // An administrator chose this password (users.must_change_password): the driver chooses their own before using the app.
+  if(r['user']['must_change_password']==true&&mounted)await requireOwnPassword(typedPassword);
   if(rememberMe)await saveOfflineProfile();
   final signedInIqama=iqama.text.trim(),signedInPassword=password.text;
   await _secureStore.write(key:'nuqati_last_iqama',value:signedInIqama);
@@ -3568,6 +3571,31 @@ Future<void> checkTrackingRequirements() async {
   ...careReminders.map((item){final m=Map<String,dynamic>.from(item as Map);final overdue=m['status']=='OVERDUE';return Padding(padding:const EdgeInsets.only(top:10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text('${m['service_type']} · ${overdue?tr('OVERDUE','متأخرة'):tr('DUE SOON','قريبة الاستحقاق')} · ${m['remaining_km']} km',style:const TextStyle(color:Colors.redAccent,fontSize:12,fontWeight:FontWeight.bold)),Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>confirmServiceCompletion(m),child:Text(tr('Done — confirm service','تم — تأكيد الصيانة'),style:const TextStyle(color:lime))))]));}),
  ]));
  Future<void> refresh()async{if(token.isEmpty)return;try{final r=await call('/api/v1/fleet/report?period=daily');if(mounted)setState(()=>report=r);}catch(_){}}
+ // The required step after signing in with a password an administrator chose (a new account or a reset). The server is not asked to
+ // refuse anything meanwhile (trips and GPS must always upload); the app asks here, and the dialog cannot be closed until it is done.
+ Future<void> requireOwnPassword(String currentPassword)async{
+  final chosen=TextEditingController();String? problem;bool sending=false;
+  await showDialog<void>(context:context,barrierDismissible:false,builder:(context)=>StatefulBuilder(builder:(ctx,update)=>PopScope(canPop:false,child:AlertDialog(
+   title:Text(tr('Choose your own password','اختر كلمة مرور خاصة بك')),
+   content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text(tr('Your company gave you a temporary password. Choose your own to continue.','أعطتك الشركة كلمة مرور مؤقتة. اختر كلمة مرور خاصة بك للمتابعة.')),
+    const SizedBox(height:12),
+    TextField(controller:chosen,obscureText:true,decoration:InputDecoration(labelText:tr('New password (8+, letters and numbers)','كلمة المرور الجديدة (8 أحرف على الأقل، حروف وأرقام)'))),
+    if(problem!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(problem!,style:const TextStyle(color:Colors.redAccent))),
+   ])),
+   actions:[FilledButton(onPressed:sending?null:()async{
+    final next=chosen.text;
+    if(!nuqatiDriverPasswordOk(next)){update(()=>problem=nuqatiDriverPasswordRule(language));return;}
+    update((){sending=true;problem=null;});
+    try{
+     await call('/api/v1/mobile/change-password',method:'POST',body:{'current_password':currentPassword,'new_password':next});
+     await NuqatiBiometric.updatePassword(nuqatiSecureStorage,next);
+     if(ctx.mounted)Navigator.pop(ctx);
+    }catch(e){update((){sending=false;problem=friendlyError(e);});}
+   },child:Text(tr('Save my password','حفظ كلمة المرور')))],
+  ))));
+  chosen.dispose();
+ }
  // Forgot password: a driver has no email on file and the company made the account, so the company resets it
  // (dashboard, the driver's page, Reset password) and hands over a temporary password, which the driver then changes here.
  Future<void> forgotPassword()async{

@@ -24,8 +24,10 @@ type Props = {
   // Sign-in controls: only passed for super admins and company admins (the server enforces the same rule).
   canManageAccess?:boolean; deviceSession?:DriverDeviceSession|null;
   onReleaseDevice?:()=>Promise<void>; onResetPassword?:(options:{newPassword?:string;releaseDevice:boolean})=>Promise<DriverPasswordResult>;
+  // Lifts the block that too many sign-in attempts set (backend: POST /api/v1/drivers/{id}/unlock-sign-in); answers how many were removed.
+  onUnlockSignIn?:()=>Promise<number>;
 };
-export default function DriverEditPage({driver,details,companyId,companyName,needsSite,vehicles,lastLogin,lang,onClose,onSave,onCreate,photo,initialKind,canManageAccess,deviceSession,onReleaseDevice,onResetPassword}:Props){
+export default function DriverEditPage({driver,details,companyId,companyName,needsSite,vehicles,lastLogin,lang,onClose,onSave,onCreate,photo,initialKind,canManageAccess,deviceSession,onReleaseDevice,onResetPassword,onUnlockSignIn}:Props){
   const ar=lang==='ar';const t=(en:string,arabic:string)=>ar?arabic:en;
   const creating=driver===null||details===null;
   const words=modeText(creating?'create':'edit',lang);
@@ -66,6 +68,12 @@ export default function DriverEditPage({driver,details,companyId,companyName,nee
       setAccessNote(result.temporary_password?t('New temporary password created. It is shown once, below.','تم إنشاء كلمة مرور مؤقتة جديدة. تظهر مرة واحدة فقط أدناه.'):t('Password changed. Tell the driver the new password privately.','تم تغيير كلمة المرور. أبلغ السائق بها بشكل خاص.'));
     }catch(err){setAccessError(err instanceof Error?err.message:String(err));}finally{setAccessBusy(false);}
   }
+  async function unlockSignIn(){
+    if(!onUnlockSignIn||accessBusy)return;
+    setAccessBusy(true);setAccessError('');setAccessNote('');
+    try{const cleared=await onUnlockSignIn();setAccessNote(cleared>0?t('Sign-in unlocked. The driver can try again now.','تم فك حظر الدخول. يستطيع السائق المحاولة الآن.'):t('Nothing was blocking this driver\'s sign-in.','لم يكن هناك حظر على دخول السائق.'));}
+    catch(err){setAccessError(err instanceof Error?err.message:String(err));}finally{setAccessBusy(false);}
+  }
   async function copyIssued(){try{await navigator.clipboard.writeText(issued);setCopied(true);}catch{setCopied(false);}}
   function close(){if(busy)return;if(changed&&!window.confirm(words.discard))return;onClose();}
   async function save(e:FormEvent<HTMLFormElement>){
@@ -94,9 +102,10 @@ export default function DriverEditPage({driver,details,companyId,companyName,nee
           <div className="nq-da-actions">
             <button type="button" className="nq-ve-cancel nq-da-danger" disabled={!sessionActive||accessBusy} onClick={releasePhone}><LogOut size={16}/>{t("Sign out driver's phone",'تسجيل خروج هاتف السائق')}</button>
             <button type="button" className="nq-ve-cancel" disabled={!sessionLinked||accessBusy} aria-expanded={resetOpen} onClick={()=>{setResetOpen(open=>!open);setAccessError('');}}><KeyRound size={16}/>{t('Reset password','إعادة تعيين كلمة المرور')}</button>
+            {onUnlockSignIn&&<button type="button" className="nq-ve-cancel" disabled={!sessionLinked||accessBusy} onClick={unlockSignIn} title={t('After too many wrong attempts the sign-in waits up to 5 minutes; this lets the driver try again now.','بعد محاولات خاطئة كثيرة ينتظر الدخول حتى 5 دقائق؛ هذا يتيح للسائق المحاولة الآن.')}><ShieldCheck size={16}/>{t('Unlock sign-in','فك حظر الدخول')}</button>}
           </div>
           {resetOpen&&<div className="nq-da-panel">
-            <label className="nq-da-choice"><input type="radio" name="nq-da-mode" checked={resetMode==='generate'} onChange={()=>setResetMode('generate')}/><span><strong>{t('Create a temporary password (recommended)','إنشاء كلمة مرور مؤقتة (موصى به)')}</strong><small>{t('You see it once and give it to the driver, who then changes it in the app.','تظهر لك مرة واحدة وتسلّمها للسائق ليغيّرها من التطبيق.')}</small></span></label>
+            <label className="nq-da-choice"><input type="radio" name="nq-da-mode" checked={resetMode==='generate'} onChange={()=>setResetMode('generate')}/><span><strong>{t('Create a temporary password (recommended)','إنشاء كلمة مرور مؤقتة (موصى به)')}</strong><small>{t('You see it once and give it to the driver; the app asks the driver to choose their own at the next sign-in.','تظهر لك مرة واحدة وتسلّمها للسائق؛ ويطلب التطبيق منه اختيار كلمة مرور خاصة به عند الدخول التالي.')}</small></span></label>
             <label className="nq-da-choice"><input type="radio" name="nq-da-mode" checked={resetMode==='type'} onChange={()=>setResetMode('type')}/><span><strong>{t('I will type a password','سأكتب كلمة المرور بنفسي')}</strong><small>{t('8 or more characters, with letters and numbers.','8 أحرف أو أكثر، حروف وأرقام.')}</small></span></label>
             {resetMode==='type'&&<div className="nq-ve-fields nq-da-one"><label>{t('New password','كلمة المرور الجديدة')}<input type="password" autoComplete="new-password" minLength={MIN_PASSWORD} maxLength={MAX_PASSWORD} value={typedPassword} onChange={e=>setTypedPassword(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/></label></div>}
             <label className="nq-da-choice"><input type="checkbox" checked={alsoRelease} onChange={e=>setAlsoRelease(e.target.checked)}/><span><strong>{t("Also sign out the driver's phone",'تسجيل خروج هاتف السائق أيضاً')}</strong><small>{t('Needed when the phone was lost or the app was reinstalled.','مطلوب عند فقدان الهاتف أو إعادة تثبيت التطبيق.')}</small></span></label>

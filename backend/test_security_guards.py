@@ -182,6 +182,7 @@ AUDITED_HANDLERS = {
     "admin_release_driver_device": "driver.device_release",
     "admin_reset_driver_password": "driver.password_reset",
     "driver_change_password": "account.password_changed",
+    "admin_send_password_reset": "auth.password_reset_sent",
     "add_user": "user.create",
     "save_safety_target": "overview.safety_target",  # features/overview_insights.py
     "update_assistance_request": "assistance.update",  # features/assistance.py: workshop requests as tickets
@@ -297,6 +298,7 @@ AUDIT_HELPERS = {
     "_clear_rule": "event_rules.rule_clear",
     "_save_document": "document.save",  # features/fleet_documents.py: the driver's and the manager's "save a document" routes
     "close_stale_trips": "trip.system_end",  # app/passenger_trips.py: the server ends a trip left active for more than a day
+    "_unlock": "auth.sign_in_unlocked",  # features/auth_accounts.py: "Unlock sign-in" of a dashboard account and of a driver
 }
 
 
