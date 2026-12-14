@@ -140,6 +140,17 @@ Send me the diagnostics and screenshots of anything odd. iOS background behaviou
 * **Distribution choices**: a normal public App Store listing; *Unlisted App Distribution* (only people with the link); *Custom Apps* through
   Apple Business Manager (private to named organizations); or TestFlight only. A fleet app for your own customers' drivers usually fits
   *unlisted* or *custom*; decide before filling the listing.
+* **Nuqati is for client companies' staff only.** There is no sign-up in the driver or manager app: a Super Admin invites each company's
+  administrators and they add their drivers and staff (the dashboard and the API have no way for a stranger to make an account). So use
+  **Unlisted App Distribution** (request it from Apple for the app; the link is then shared only with client companies) or **Custom Apps**
+  (in App Store Connect, *Pricing and Availability*, choose private distribution and enter each client company's Apple Business Manager
+  Organization ID; the company gets the app in its own Apple Business Manager and hands it to its people through device management or
+  redemption codes). A Custom App cannot later be made public, so decide before the first submission. The Android counterpart (a
+  private app in Managed Google Play) is in `docs/OPERATIONS.md` section 20.
+* **Review notes** (*App Review Information > Notes*), to adapt: *"Nuqati is used only by employees of our client companies (fleet
+  drivers, bus passengers and their managers). Accounts are created by each company's administrator; there is no sign-up. Demo company:
+  …; demo driver Iqama/ID and password: …; demo company admin (manager app) e-mail and password: …"* Keep those demo logins valid and
+  give them a password the reviewer does not have to change (an administrator-set temporary password makes the app ask for a new one).
 * **Review needs a demo login.** Apple tests the app with real credentials: prepare a demo company and driver account that stays valid and
   put the Iqama/ID and password in *App Review Information*. Without it the app is rejected.
 * **Why the app asks for Always location** (paste into *App Review Information > Notes*, adjust as needed): *"Nuqati Driver is used by drivers of

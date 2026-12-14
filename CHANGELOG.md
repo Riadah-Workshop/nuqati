@@ -5,6 +5,32 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: Nuqati is for client companies' staff only; administrators control every account
+
+Asked for (2026-12-14): Khotwa and Nuqati are not public apps, only for people working in the client companies. There is still no
+sign-up anywhere: an administrator creates every account, and these changes give administrators the rest of the control.
+
+- **Taking access away signs the person out everywhere at once.** Deactivating a user (Users & Access, or the user editor), setting
+  a driver to Inactive or Archived, or changing a driver's Iqama / ID number ends every session: dashboard tokens, the "keep me
+  signed in" cookie and the driver's phone session. Switching the account back on later does not bring the old sessions back.
+  The audit row says how many sessions ended.
+- **Send password reset link** (Users & Access, row menu): emails the person a reset link without the administrator seeing or
+  choosing a password. `POST /api/v1/users/{id}/send-password-reset`, at most one every 2 minutes, audited as
+  `auth.password_reset_sent`. Needs the e-mail settings that "Forgot password" already uses.
+- **Unlock sign-in** (Users & Access, row menu, and the driver editor): lifts the "too many attempts" block for that person.
+  `POST /api/v1/users/{id}/unlock-sign-in` and `POST /api/v1/drivers/{id}/unlock-sign-in`, audited as `auth.sign_in_unlocked`.
+- **A password an administrator chose must be replaced.** New accounts, accepted invitations aside, and passwords set by an
+  administrator are marked `must_change_password` (migration `0030`). Sign-in and `/api/v1/auth/me` return the mark. On the
+  dashboard the server answers everything else with 403 `password_change_required` until the person chooses their own password,
+  and the web dashboard shows that form first. Drivers are not refused by the server: the driver app asks for a new password
+  right after sign-in. The manager app has no change-password screen yet, so it shows the server's sentence.
+- Company admins can send reset links and unlock their own company's managers, representatives and drivers (by the API; the
+  Users & Access page is Super Admin only).
+- Docs: docs/OPERATIONS.md section 10 (accounts) and the new section 20 (App Store Unlisted / Custom App, Google Play private app,
+  review notes with a demo login); docs/IOS.md section 6.
+- Tests: `backend/test_staff_only_accounts_contract.py`, `backend/test_staff_accounts_postgres.py` (live),
+  `web/tests/accountHelp.test.ts`.
+
 ### Added: download my data
 
 Asked for (2026-12-14): the basics leading apps have. Saudi PDPL gives a right of access. Account deletion is **not** offered (owner's

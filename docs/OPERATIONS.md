@@ -243,7 +243,8 @@ fix this in the platform, with no server access:
 | Situation | What to do |
 |---|---|
 | Lost or replaced phone, or the app was reinstalled, and the driver sees "already signed in on another device" | **Sign out driver's phone.** The old session ends at once; the driver signs in again on any phone. |
-| The driver forgot the password | **Reset password**, "Create a temporary password". It is shown **once**: give it to the driver privately (a call or in person, not a group chat). The driver signs in and changes it in the app under **Change password**. |
+| The driver forgot the password | **Reset password**, "Create a temporary password". It is shown **once**: give it to the driver privately (a call or in person, not a group chat). Right after signing in with it, the app asks the driver to choose their own password (it cannot be skipped). |
+| "Too many attempts" after wrong passwords | **Unlock sign-in.** The driver can try again at once instead of waiting (up to 5 minutes). |
 | Phone lost and the password may be known to someone else | **Reset password** with "Also sign out the driver's phone" ticked (it is by default). |
 
 Notes:
@@ -251,8 +252,28 @@ Notes:
 - Resetting a password ends the driver's current sign-in immediately (every token stops working).
 - Both actions are in the security audit trail (`driver.device_release`, `driver.password_reset`). The password itself is never stored there.
 - A driver with no app login yet shows "no app login"; create the login first (Add driver, or link an existing one).
+- Every password an administrator chooses (a new driver, a reset, a typed one) is temporary: the app asks for the driver's own at the
+  next sign-in. The server does not refuse the driver's uploads meanwhile, so trips and GPS are never lost.
+- Making a driver **inactive** or **archived**, or changing the Iqama the driver signs in with, signs the phone out at once. Making the
+  driver active again does not bring the old sign-in back: the driver signs in again.
 - Same actions by API: `GET /api/v1/drivers/{id}/device-session`, `POST /api/v1/drivers/{id}/release-device-session`,
-  `POST /api/v1/drivers/{id}/reset-password` (body `{}` for a generated password, or `{"new_password": "...", "release_device": true}`).
+  `POST /api/v1/drivers/{id}/reset-password` (body `{}` for a generated password, or `{"new_password": "...", "release_device": true}`),
+  `POST /api/v1/drivers/{id}/unlock-sign-in`.
+
+**Dashboard accounts** (Users & Access, the row's menu; a company admin may do the same for the fleet managers and representatives of
+the company, by API):
+
+| Situation | What to do |
+|---|---|
+| Forgot the password | **Send password reset link.** The account's e-mail gets the same one-time link as "Forgot password?" (30 minutes). The link is never shown to the administrator. Needs the e-mail settings (`NUQATI_SMTP_*`, `NUQATI_PUBLIC_ORIGIN`). |
+| "Too many attempts" | **Unlock sign-in.** |
+| Someone left the company | **Deactivate.** Every sign-in ends at once, including "Keep me signed in"; turning the account on again later needs a new sign-in. |
+
+An account an administrator made with a password (`POST /api/v1/users`) must choose its own password before anything else: the
+dashboard shows only that form, and the API answers `403` with `password_change_required` (also in the `X-Nuqati-Code` header) to
+everything except `POST /api/v1/account/password`, `GET /api/v1/auth/me` and `POST /api/v1/auth/logout`. An invitation does not need
+this: the person chooses the password in the invitation link. By API: `POST /api/v1/users/{id}/send-password-reset`,
+`POST /api/v1/users/{id}/unlock-sign-in`. Audit trail: `auth.password_reset_sent`, `auth.sign_in_unlocked`.
 
 ## 11. A trip has gaps or a jump (reading App Diagnostics)
 
@@ -599,6 +620,23 @@ check that the service account is a user of the issuer), `GOOGLE_WALLET_NOT_REAC
 A wrong setup is written once in the API log as `WALLET_CARD_NOT_AVAILABLE` with what to correct, and the card is then simply not
 offered. The `.p12`, its password and `pass.key` are secrets: keep them out of the repository and out of chats. The certificate
 lasts one year; renew it under the same Pass Type ID before it ends, or cards stop being made.
+
+## 20. Who the apps are for: client companies' staff only (store listings)
+
+Nuqati is for the staff of the companies that use it (drivers, passengers on company buses, managers), not for the public. There is
+**no sign-up** in the apps or on the dashboard: a Super Admin invites a company's administrators, and they add their drivers and staff.
+So the store listings should not be public either:
+
+- **Apple:** *Unlisted App Distribution* (the app is reached only through its link, and searching the App Store does not find it), or
+  *Custom Apps* through Apple Business Manager (each client company gets the app privately in its own Apple Business Manager). Details
+  and the review notes: `docs/IOS.md` section 6.
+- **Google Play:** a **private app** for each client's **Managed Google Play** (Play Console, *Advanced settings > Managed Google Play*,
+  add the organization ID of each client company). The client's IT team then makes the app available to its people through its Android
+  device management. Google does not review private apps for the public store, and they do not show in Play search. If a client has no
+  device management, an internal or closed testing track with that company's Google accounts is the alternative.
+- **Review notes for both stores:** say that the app is for employees of our client companies and has no sign-up; give a demo company
+  and a demo driver login that stay valid (Iqama/ID and password), and a demo company admin e-mail and password for the manager app.
+  Do not give that demo driver a temporary password: the app would ask the reviewer to choose a new one.
 
 ## Road speed data (speeding by the road's own limit)
 
