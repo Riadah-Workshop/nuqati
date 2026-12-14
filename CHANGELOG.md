@@ -5,6 +5,22 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: security emails, your own name and a stronger password rule on the dashboard
+
+Asked for (2026-12-14): review the sign-in, password and account basics of every app against the standard of leading apps.
+
+- **Security emails** (`backend/app/account_notices.py`), in English and Arabic, sent after the reply and never failing it:
+  password changed (in My account or by reset link); sign-in email changed, sent to the **old** address with the new one
+  masked; a dashboard sign-in (web or Nuqati Manager) from an address the account has not used in 90 days
+  (`NUQATI_SIGN_IN_ALERTS=0` turns only this one off). They use the existing SMTP settings.
+- **My account: your name.** `PATCH /api/v1/account/profile` (audited as `account.profile_changed`). A driver's name stays the
+  company's record.
+- **Password rule** (`backend/app/dashboard_password.py`, mirrored in `web/src/accountUi.ts`): 12 to 128 characters as before,
+  and not the email name, not one or two characters repeated, not digits only, not a common word with numbers ("Password2026!").
+  Applied to the change in My account, the reset link and the invitation. Changing the password is now rate limited.
+- **Sign-in page:** show / hide password button; the invitation and recovery fields carry password-manager hints.
+- Tests: `backend/test_account_notices_logic.py`, `backend/test_account_basics_contract.py`, `web/tests/account.test.ts`.
+
 ### Changed: the wallet card says "Nuqati from Al-Riadah Workshop"
 
 Asked for (2026-12-10): the card should mention the workshop, that Nuqati is from Al-Riadah Workshop.
