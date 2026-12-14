@@ -105,6 +105,7 @@ def test_yesterday_runs_from_5_am_to_5_am_and_the_widget_pass_reads_it(world):
         assert client.get('/api/v1/mobile/me', headers=w).status_code == 401
         assert client.get('/api/v1/mobile/score-widget-pass', headers=staff(client, world['manager_a'])).status_code == 403
         with SessionLocal() as db:                                 # the phone's session ends (sign-out, another phone, released)
-            db.execute(text('DELETE FROM driver_device_sessions WHERE user_id = :u'), {'u': world['user_ids'][0]})
+            db.execute(text('DELETE FROM driver_device_sessions WHERE user_id = (SELECT user_id FROM driver_accounts WHERE driver_id = :d)'),
+                       {'d': world['lv']['id']})
             db.commit()
         assert client.get('/api/v1/mobile/score-widget', headers=w).status_code == 401
