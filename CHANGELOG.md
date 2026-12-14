@@ -5,6 +5,23 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: delete my account and download my data
+
+Asked for (2026-12-14): the basics leading apps have, including deleting an account. Apple (guideline 5.1.1(v)) asks for deletion
+inside the app and Google Play for it in the app and on the web; Saudi PDPL gives a right of access.
+
+- **Ask to delete:** any signed-in account, with its password: `POST /api/v1/account/deletion-request` (and `GET`, `DELETE` to see
+  or take it back). One open request per account. The company's admins (or the Super Admins) and the person are emailed.
+- **Public page `/delete-account`** for someone without the app (`POST /api/v1/public/account-deletion-request`, throttled, the same
+  reply whatever is sent). Use this address as the "delete account" link in Google Play Console.
+- **Handling:** Company Admin on *Drivers*, Super Admin on *Users & Access*: *Delete account* anonymises the account at once (name,
+  email, phone, Iqama / ID, photo, secrets, sessions) and keeps trips without the name; *Decline* needs a reason, which is emailed.
+- **Download my data** in My account: `GET /api/v1/account/export`, a JSON file (profile, driver record, a year of trips,
+  90 days of sign-ins).
+- Migration `0030_account_deletion_requests` (left out of the change log, see docs/CHANGE_LOG.md section 4); CI pins moved to 0030.
+- Docs: docs/compliance/DATA_SUBJECT_REQUESTS.md sections 3 and 5.
+- Tests: `backend/test_account_deletion_logic.py`, `backend/test_account_deletion_contract.py`, `web/tests/accountDeletion.test.ts`.
+
 ### Changed: the wallet card says "Nuqati from Al-Riadah Workshop"
 
 Asked for (2026-12-10): the card should mention the workshop, that Nuqati is from Al-Riadah Workshop.

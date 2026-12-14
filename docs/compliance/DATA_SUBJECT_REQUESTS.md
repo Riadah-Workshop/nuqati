@@ -58,7 +58,10 @@ Other places a person can appear:
 1. Export for the person: profile (name, phone, ID number, site), their trips and driving events (time, type, speed, score), their location points if requested, handover inspections and photos, Privacy Mode requests, and the security-audit rows about their own sign-ins.
 2. Provide it as CSV files plus the photos, in a password-protected archive; send the password by a different channel.
 3. Exclude data about other people (a co-driver, a manager's notes about someone else). If a row mixes people, remove the other person's fields.
-4. There is no export tool yet; the technical lead runs the queries above. Writing a small export script is proposed for Phase 2.2.
+4. **The person can take a copy themselves** (December 2026): My account, *Download my data* (`GET /api/v1/account/export`, recorded as
+   `account.data_exported`) gives the profile, the driver record with the Iqama / ID number, trips of the last 365 days with their
+   distance and number of safety events, and sign-ins of the last 90 days. Routes, GPS points, photos and older trips are not in it:
+   for those the technical lead still runs the queries above.
 
 ## 4. Correction
 
@@ -68,7 +71,17 @@ Other places a person can appear:
 
 ## 5. Deletion
 
-What the product allows today:
+**Requests in the product (December 2026, `app/features/account_lifecycle.py`).** A signed-in person asks in the driver app or
+Nuqati Manager (*Delete my account*) or in My account; someone without the app asks on the public page `/delete-account` (the web
+link Google Play asks for). Requests are listed for a Company Admin on *Drivers* and for a Super Admin on *Users & Access*, each with
+*Delete account* and *Decline* (the reason is emailed to the person). Before pressing *Delete account*, do steps 1 and 2 below.
+*Delete account* does step 3 for the account in one transaction: name, email, phone and Iqama / ID number replaced, password replaced
+by a random one, account disabled, two-step secrets, reset links, invitations, the phone session, the driver's photo and push
+addresses removed, every session ended, the driver archived. It does **not** delete GPS points, safety events, handover photos or
+trips: do that by hand, as below, only when no hold applies. A request from the public page names no account: confirm who the person
+is, find the account, and use the steps below or the account's own request.
+
+What the product allows besides:
 
 - A driver **without** trip history can be deleted (`DELETE /api/v1/drivers/{id}`, Super Admin).
 - A driver **with** trip history cannot be deleted: the call is refused and says to archive. Archive by setting the status to inactive and removing the login (deactivate the user).
