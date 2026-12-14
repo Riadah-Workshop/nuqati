@@ -185,3 +185,30 @@ def fleet_overview_daily(days: int = 7, company_id: int | None = None,
                        'drivers_active': len({t.driver_id for t in trips}),
                        'vehicles_with_trips': len({t.vehicle_id for t in trips}),
                        'violations': len(events)}}
+
+
+@app.get('/api/v1/fleet/overview/vehicle-use')
+def fleet_overview_vehicle_use(company_id: int | None = None,
+                               db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Vehicles used in the last 7 days, the idle ones (longest first) and the busiest three. Always "now":
+    the Overview's date range does not change it."""
+    from .. import vehicle_use_logic as use
+    from ..models import Driver
+    company_id = _overview_company_scope(user, company_id)
+    now = datetime.now(timezone.utc)
+    vehicle_filter = [Vehicle.company_id == company_id] if company_id is not None else []
+    vehicles = list(db.scalars(select(Vehicle).where(*vehicle_filter).order_by(Vehicle.plate_number)).all())
+    ids = [v.id for v in vehicles]
+    if not ids:
+        return use.summarise([], {}, {}, now)
+    last_trip = dict(db.execute(select(Trip.vehicle_id, func.max(Trip.started_at))
+                                .where(Trip.vehicle_id.in_(ids), REAL_TRIP).group_by(Trip.vehicle_id)).all())
+    since = now - timedelta(days=use.IDLE_DAYS)
+    recent = {vid: (float(km or 0), int(n)) for vid, km, n in db.execute(
+        select(Trip.vehicle_id, func.sum(func.greatest(Trip.distance_km, 0)), func.count(Trip.id))
+        .where(Trip.vehicle_id.in_(ids), Trip.started_at >= since, REAL_TRIP).group_by(Trip.vehicle_id)).all()}
+    names = dict(db.execute(select(Driver.id, Driver.full_name)
+                            .where(Driver.id.in_([v.assigned_driver_id for v in vehicles if v.assigned_driver_id]))).all())
+    rows = [{'id': v.id, 'plate': v.plate_number, 'make_model': v.make_model or '',
+             'driver': names.get(v.assigned_driver_id)} for v in vehicles]
+    return use.summarise(rows, last_trip, recent, now)
