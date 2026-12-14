@@ -76,7 +76,8 @@ def test_the_driver_sees_his_own_last_seven_days_and_newest_trip(world):
         assert got['score_model'] == 'legacy_100' and got['score_direction'] == 'higher_is_better'
         assert got['last_trip']['trip_id'] == newest and got['last_trip']['score'] == 98 and got['last_trip']['rag'] == 'green'
         assert got['score'] is not None and got['score'] <= 98 and got['rag'] in ('green', 'amber', 'red')
-        assert set(got) == {'period', 'days', 'score', 'rag', 'score_model', 'score_direction', 'trips', 'distance_km', 'last_trip'}
+        assert set(got) == {'period', 'days', 'score', 'rag', 'score_model', 'score_direction', 'trips', 'distance_km', 'last_trip',
+                        'yesterday', 'daily', 'next_refresh_at', 'minimum_distance_km'}
 
         # only a driver's phone: a manager has no score of his own, and nobody reads without signing in
         assert client.get(SUMMARY, headers=staff(client, world['manager_a'])).status_code in (403, 404)
