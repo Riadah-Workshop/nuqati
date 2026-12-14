@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -114,6 +115,40 @@ const Map<String,String> _arLabels = {
   'RED': 'أحمر',
   'GREEN': 'أخضر',
   'AMBER': 'أصفر',
+  // My account (December 2026)
+  'Forgot password?': 'نسيت كلمة المرور؟',
+  'Reset your password': 'إعادة تعيين كلمة المرور',
+  'Enter the email address of your account. If it can be reset, a one-time link valid for 30 minutes is emailed to you; open it on this phone or a computer.': 'أدخل البريد الإلكتروني لحسابك. إن أمكن إعادة تعيينها فسيصلك رابط لمرة واحدة صالح 30 دقيقة؛ افتحه على هذا الهاتف أو على حاسوب.',
+  'Send the link': 'إرسال الرابط',
+  'Cancel': 'إلغاء',
+  'If an eligible account exists, a reset link will be emailed.': 'إن وُجد حساب مؤهل فسيصلك رابط إعادة التعيين بالبريد الإلكتروني.',
+  'My account': 'حسابي',
+  'Change password': 'تغيير كلمة المرور',
+  'Current password': 'كلمة المرور الحالية',
+  'New password (12+ characters)': 'كلمة المرور الجديدة (12 حرفاً على الأقل)',
+  'Confirm new password': 'تأكيد كلمة المرور الجديدة',
+  'Use at least 12 characters.': 'استخدم 12 حرفاً على الأقل.',
+  'The two new passwords do not match.': 'كلمتا المرور الجديدتان غير متطابقتين.',
+  'Password changed. Sign in again with the new password.': 'تم تغيير كلمة المرور. سجّل الدخول مجدداً بكلمة المرور الجديدة.',
+  'Current password is incorrect': 'كلمة المرور الحالية غير صحيحة',
+  'Choose a different password': 'اختر كلمة مرور مختلفة',
+  'Sign out of all devices': 'تسجيل الخروج من كل الأجهزة',
+  'Ends every sign-in of this account: this phone, other phones and the web dashboard.': 'ينهي كل جلسات هذا الحساب: هذا الهاتف والهواتف الأخرى ولوحة التحكم على الويب.',
+  'Signed out of all devices.': 'تم تسجيل الخروج من كل الأجهزة.',
+  'Sign out of all': 'تسجيل الخروج من الكل',
+  'Change your name or email address in the web dashboard, My account.': 'غيّر اسمك أو بريدك الإلكتروني من لوحة التحكم على الويب، حسابي.',
+  'Delete my account': 'حذف حسابي',
+  'Your request to delete the account is open': 'طلب حذف حسابك قيد المعالجة',
+  'It is completed within 30 days. You can take it back until then.': 'يُتم الطلب خلال 30 يوماً، ويمكنك سحبه قبل ذلك.',
+  'Keep the request': 'إبقاء الطلب',
+  'Take it back': 'سحب الطلب',
+  'Your request to delete the account was taken back.': 'تم سحب طلب حذف الحساب.',
+  'The request is completed within 30 days, and you are told when it is done.': 'يُتم الطلب عادة خلال 30 يوماً، وتصلك رسالة عند ذلك.',
+  'Your name and email address are removed and every session ends. The account cannot be restored.': 'يُزال اسمك وبريدك الإلكتروني وتنتهي كل جلساتك. لا يمكن استعادة الحساب.',
+  'Company, trip and vehicle records stay with the company without your name, for safety, insurance and legal reasons.': 'تبقى سجلات الشركة والرحلات والمركبات لدى الشركة دون اسمك، لأسباب السلامة والتأمين والأنظمة.',
+  'Your password': 'كلمة المرور',
+  'Ask to delete': 'طلب الحذف',
+  'We received your request to delete the account. It is completed within 30 days; you can take it back here until then.': 'استلمنا طلب حذف حسابك. يُتم خلال 30 يوماً، ويمكنك سحبه من هنا قبل ذلك.',
 };
 String tr(String input) {
   if (!managerArabic.value) return input;
@@ -366,7 +401,7 @@ class _ManagerHomeState extends State<ManagerHome> {
   final email = TextEditingController(); final password = TextEditingController();
   // Two-step sign-in: the short-lived token of the password step while the code is asked for (see docs/OPERATIONS.md section 9).
   final mfaCode = TextEditingController(); String mfaToken = '';
-  String token = '', userName = '', companyName = '', message = '', search = '';
+  String token = '', userName = '', userEmail = '', companyName = '', message = '', search = '';
   int companyId = 0, page = 0; bool busy = false, showPassword = false, rememberMe = true;
   final alertPlugin = FlutterLocalNotificationsPlugin();
   Timer? alertsTimer;
@@ -531,6 +566,7 @@ class _ManagerHomeState extends State<ManagerHome> {
     await storage.write(key:'nuqati_manager_remember',value:rememberMe?'true':'false');
     await storage.write(key:'nuqati_manager_email',value:email.text.trim());
     if(rememberMe) { await storage.write(key:'nuqati_manager_token',value:token); } else { await storage.delete(key:'nuqati_manager_token'); }
+    TextInput.finishAutofillContext();   // the phone's password manager offers to save the email and password
     password.clear();
   }
   Future<void> _initialize() async {
@@ -538,7 +574,7 @@ class _ManagerHomeState extends State<ManagerHome> {
     if (me['role'] != 'company_admin' || me['company_id'] == null) throw ManagerNotice('Company Admin permission required.');
     final id = (me['company_id'] as num).toInt();
     final companies = jsonList(await request('/api/v1/companies'));
-    if(mounted) setState(() { companyId = id; userName = asText(me['full_name']); companyName = companies.where((c)=> c['id']==id).map((c)=>asText(c['name'])).firstOrNull ?? 'Company #$id'; });
+    if(mounted) setState(() { companyId = id; userName = asText(me['full_name']); userEmail = asText(me['email']); companyName = companies.where((c)=> c['id']==id).map((c)=>asText(c['name'])).firstOrNull ?? 'Company #$id'; });
     await loadData();
     _startTrackingRefresh();
     _startAlerts();
@@ -589,7 +625,109 @@ class _ManagerHomeState extends State<ManagerHome> {
       if(mounted)setState(()=>report=data);
     }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
   }
-  Future<void> logout() async { managerErrorToken = ''; alertsTimer?.cancel(); playbackTimer?.cancel(); await storage.delete(key:'nuqati_manager_token'); if(mounted) setState(() { token=''; companyId=0; userName=''; companyName=''; vehicles=[]; drivers=[]; maintenance=[]; report={}; summary={}; page=0; search=''; message=''; }); }
+  Future<void> logout() async { managerErrorToken = ''; alertsTimer?.cancel(); playbackTimer?.cancel(); await storage.delete(key:'nuqati_manager_token'); if(mounted) setState(() { token=''; companyId=0; userName=''; userEmail=''; companyName=''; vehicles=[]; drivers=[]; maintenance=[]; report={}; summary={}; page=0; search=''; message=''; }); }
+  // ---- My account (December 2026): forgot password, change password, sign out everywhere, delete the account. ----
+  // The same routes as the web dashboard's My account (backend app/features/auth_accounts.py and account_lifecycle.py).
+  Future<void> forgotPassword() async {
+    final address=TextEditingController(text:email.text.trim());
+    final send=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const LText('Reset your password'),
+      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        const LText('Enter the email address of your account. If it can be reset, a one-time link valid for 30 minutes is emailed to you; open it on this phone or a computer.'),
+        const SizedBox(height:12),
+        TextField(controller:address,keyboardType:TextInputType.emailAddress,autocorrect:false,autofillHints:const[AutofillHints.email],decoration:InputDecoration(labelText:tr('Email address')))]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const LText('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const LText('Send the link'))]));
+    final target=address.text.trim().toLowerCase();
+    address.dispose();
+    if(send!=true||!target.contains('@'))return;
+    try{
+      await request('/api/v1/auth/password-reset/request',method:'POST',body:{'email':target});
+      // the same reply whether or not the address has an account
+      if(mounted)setState(()=>message='If an eligible account exists, a reset link will be emailed.');
+    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
+  }
+  Future<void> openAccount() async {
+    await showModalBottomSheet<void>(context:context,backgroundColor:blue,showDragHandle:true,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,padding:const EdgeInsets.fromLTRB(18,0,18,18),children:[
+      title('My account',size:19),const SizedBox(height:6),
+      Text(userName,style:const TextStyle(color:white,fontWeight:FontWeight.w700)),
+      Text(userEmail,textDirection:TextDirection.ltr,style:const TextStyle(color:dim,fontSize:12)),
+      const SizedBox(height:4),const LText('Change your name or email address in the web dashboard, My account.',style:TextStyle(color:dim,fontSize:11)),
+      const Divider(color:Colors.white12),
+      ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.lock_outline,color:lime),title:const LText('Change password'),onTap:(){Navigator.pop(ctx);unawaited(changePassword());}),
+      ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.devices_other,color:lime),title:const LText('Sign out of all devices'),subtitle:const LText('Ends every sign-in of this account: this phone, other phones and the web dashboard.',style:TextStyle(color:dim,fontSize:11)),onTap:(){Navigator.pop(ctx);unawaited(signOutEverywhere());}),
+      ListTile(key:const Key('delete-account'),contentPadding:EdgeInsets.zero,leading:const Icon(Icons.person_remove_outlined,color:Colors.redAccent),title:const LText('Delete my account',style:TextStyle(color:Colors.redAccent)),onTap:(){Navigator.pop(ctx);unawaited(deleteAccount());}),
+    ])));
+  }
+  Future<void> changePassword() async {
+    final current=TextEditingController(),fresh=TextEditingController(),again=TextEditingController();
+    final go=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const LText('Change password'),
+      content:AutofillGroup(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:current,obscureText:true,autofillHints:const[AutofillHints.password],decoration:InputDecoration(labelText:tr('Current password'))),
+        TextField(controller:fresh,obscureText:true,autofillHints:const[AutofillHints.newPassword],decoration:InputDecoration(labelText:tr('New password (12+ characters)'))),
+        TextField(controller:again,obscureText:true,autofillHints:const[AutofillHints.newPassword],decoration:InputDecoration(labelText:tr('Confirm new password')))])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const LText('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const LText('Change password'))]));
+    final was=current.text,next=fresh.text,repeat=again.text;
+    current.dispose();fresh.dispose();again.dispose();
+    if(go!=true||was.isEmpty)return;
+    if(next.length<12||next.length>128){if(mounted)setState(()=>message='Use at least 12 characters.');return;}
+    if(next!=repeat){if(mounted)setState(()=>message='The two new passwords do not match.');return;}
+    try{
+      await request('/api/v1/account/password',method:'POST',body:{'current_password':was,'new_password':next});
+      TextInput.finishAutofillContext();
+      // the server ended every session of the account, this one too
+      await logout();
+      if(mounted)setState(()=>message='Password changed. Sign in again with the new password.');
+    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
+  }
+  Future<void> signOutEverywhere() async {
+    final sure=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const LText('Sign out of all devices'),
+      content:const LText('Ends every sign-in of this account: this phone, other phones and the web dashboard.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const LText('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const LText('Sign out of all'))]));
+    if(sure!=true)return;
+    try{
+      await request('/api/v1/auth/logout',method:'POST');
+      await logout();
+      if(mounted)setState(()=>message='Signed out of all devices.');
+    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
+  }
+  Future<void> deleteAccount() async {
+    Map<String,dynamic> open={};
+    try{open=jsonMap(jsonMap(await request('/api/v1/account/deletion-request'))['request']);}
+    catch(e){if(mounted)setState(()=>message=managerUserMessage(e));return;}
+    if(!mounted)return;
+    if(open.isNotEmpty){
+      final takeBack=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const LText('Your request to delete the account is open'),
+        content:const LText('It is completed within 30 days. You can take it back until then.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const LText('Keep the request')),
+          FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const LText('Take it back'))]));
+      if(takeBack!=true)return;
+      try{await request('/api/v1/account/deletion-request/cancel',method:'POST');if(mounted)setState(()=>message='Your request to delete the account was taken back.');}
+      catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
+      return;
+    }
+    final typed=TextEditingController();
+    final entered=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+      title:const LText('Delete my account'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const LText('The request is completed within 30 days, and you are told when it is done.'),const SizedBox(height:8),
+        const LText('Your name and email address are removed and every session ends. The account cannot be restored.'),const SizedBox(height:8),
+        const LText('Company, trip and vehicle records stay with the company without your name, for safety, insurance and legal reasons.'),const SizedBox(height:12),
+        TextField(controller:typed,obscureText:true,autofillHints:const[AutofillHints.password],decoration:InputDecoration(labelText:tr('Your password')))])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const LText('Cancel')),
+        FilledButton(style:FilledButton.styleFrom(backgroundColor:Colors.redAccent),onPressed:()=>Navigator.pop(ctx,typed.text),child:const LText('Ask to delete'))]));
+    typed.dispose();
+    if(entered==null||entered.isEmpty)return;
+    try{
+      await request('/api/v1/account/deletion-request',method:'POST',body:{'current_password':entered,'reason':'','source':'app'});
+      if(mounted)setState(()=>message='We received your request to delete the account. It is completed within 30 days; you can take it back here until then.');
+    }catch(e){if(mounted)setState(()=>message=managerUserMessage(e));}
+  }
   String driverName(dynamic id) { if(id==null) return 'Unassigned'; for (final d in drivers) {if(d['id']==id) return asText(d['full_name']);} return 'Unassigned'; }
   String plate(dynamic id) { for(final v in vehicles) {if(v['id']==id) return asText(v['plate_number']);} return '#$id'; }
   Widget title(String text, {double size=17,Color color=white}) => LText(text, style:TextStyle(fontSize:size,fontWeight:FontWeight.w800,color:color));
@@ -611,11 +749,14 @@ class _ManagerHomeState extends State<ManagerHome> {
     const NuqatiMark(size:90,color:lime),const SizedBox(height:15),title('NUQATI MANAGER',size:28,color:lime),
     const LText('By Al-Riadah Workshop',style:TextStyle(color:dim)),const SizedBox(height:25),
     panel(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[title('Company Admin Sign In',size:19),const SizedBox(height:7),const LText('Use the same email and password as the web dashboard.',style:TextStyle(color:dim,fontSize:12)),const SizedBox(height:20),
-    TextField(controller:email,keyboardType:TextInputType.emailAddress,autocorrect:false,decoration:InputDecoration(labelText:tr('Email address'),prefixIcon:Icon(Icons.email_outlined))),const SizedBox(height:10),
-    TextField(controller:password,obscureText:!showPassword,onSubmitted:(_)=>login(),decoration:InputDecoration(labelText:tr('Password'),prefixIcon:const Icon(Icons.lock_outline),suffixIcon:IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)))),const SizedBox(height:8),
+    AutofillGroup(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    TextField(controller:email,keyboardType:TextInputType.emailAddress,autocorrect:false,autofillHints:const[AutofillHints.username,AutofillHints.email],decoration:InputDecoration(labelText:tr('Email address'),prefixIcon:Icon(Icons.email_outlined))),const SizedBox(height:10),
+    TextField(controller:password,obscureText:!showPassword,autofillHints:const[AutofillHints.password],onSubmitted:(_)=>login(),decoration:InputDecoration(labelText:tr('Password'),prefixIcon:const Icon(Icons.lock_outline),suffixIcon:IconButton(onPressed:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility)))),
+    ])),const SizedBox(height:8),
     CheckboxListTile(contentPadding:EdgeInsets.zero,title:const LText('Remember me · automatic sign in'),value:rememberMe,activeColor:lime,onChanged:(v)=>setState(()=>rememberMe=v??false)),
     const SizedBox(height:10),
     FilledButton(onPressed:busy?null:login,style:FilledButton.styleFrom(backgroundColor:lime,foregroundColor:navy,minimumSize:const Size.fromHeight(50)),child:LText(busy?'Signing in…':'Sign in',style:const TextStyle(fontWeight:FontWeight.bold))),
+    TextButton(key:const Key('forgot-password'),onPressed:busy?null:()=>unawaited(forgotPassword()),child:const LText('Forgot password?',style:TextStyle(color:lime))),
     ])), if(message.isNotEmpty)Padding(padding:const EdgeInsets.all(10),child:LText(message,style:const TextStyle(color:Colors.orangeAccent),textAlign:TextAlign.center)),
     const LText('Fleet & maintenance access for authorized company admins.',style:TextStyle(fontSize:11,color:dim),textAlign:TextAlign.center),
   ]))));
@@ -824,7 +965,7 @@ class _ManagerHomeState extends State<ManagerHome> {
     ]);
   }
   @override Widget build(BuildContext context) => Directionality(textDirection:managerArabic.value?TextDirection.rtl:TextDirection.ltr,child:Scaffold(
-    appBar: token.isEmpty ? null : AppBar(backgroundColor:navy,toolbarHeight:77,title:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const LText('NUQATI MANAGER',style:TextStyle(fontWeight:FontWeight.w900,fontSize:20)),LText(companyName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:lime,fontSize:12)),const LText('By Al-Riadah Workshop',style:TextStyle(color:dim,fontSize:10))]),actions:[languageButton(),IconButton(onPressed:busy?null:loadData,icon:const Icon(Icons.refresh),tooltip:'Refresh'),IconButton(onPressed:logout,icon:const Icon(Icons.logout),tooltip:'Sign out')]),
+    appBar: token.isEmpty ? null : AppBar(backgroundColor:navy,toolbarHeight:77,title:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const LText('NUQATI MANAGER',style:TextStyle(fontWeight:FontWeight.w900,fontSize:20)),LText(companyName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:lime,fontSize:12)),const LText('By Al-Riadah Workshop',style:TextStyle(color:dim,fontSize:10))]),actions:[languageButton(),IconButton(onPressed:busy?null:loadData,icon:const Icon(Icons.refresh),tooltip:'Refresh'),IconButton(key:const Key('my-account'),onPressed:()=>unawaited(openAccount()),icon:const Icon(Icons.account_circle_outlined),tooltip:tr('My account')),IconButton(onPressed:logout,icon:const Icon(Icons.logout),tooltip:'Sign out')]),
     bottomNavigationBar: token.isEmpty ? null : SafeArea(child:Container(color:blue,padding:const EdgeInsets.symmetric(vertical:7,horizontal:14),child:Row(children:[Expanded(child:_nav(Icons.directions_car_filled_outlined,'Fleet',0)),Expanded(child:_nav(Icons.build_circle_outlined,'Maintenance',1)),Expanded(child:_nav(Icons.map_outlined,'Live',2)),Expanded(child:_nav(Icons.history,'History',3))]))),
     body: token.isEmpty ? (mfaToken.isNotEmpty ? mfaView() : loginView()) : RefreshIndicator(color:lime,onRefresh:loadData,child:ListView(padding:const EdgeInsets.fromLTRB(16,14,16,25),children:[
       if(busy)const LinearProgressIndicator(minHeight:2,color:lime),

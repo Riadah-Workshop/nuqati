@@ -4,6 +4,7 @@ The person (any signed-in account: driver, passenger, dashboard):
 * `GET    /api/v1/account/deletion-request`     their open request, or null
 * `POST   /api/v1/account/deletion-request`     ask, with their password (driver app, Nuqati Manager, My account)
 * `DELETE /api/v1/account/deletion-request`     take the request back while it is open
+  (`POST /api/v1/account/deletion-request/cancel` does the same, for the apps)
 * `GET    /api/v1/account/export`               a copy of their own data as a JSON file (PDPL right of access)
 
 Without an account or the app (Google Play's web deletion link):
@@ -136,6 +137,12 @@ def cancel_account_deletion(request: Request, db: Session = Depends(get_db), use
           detail={'request_id': existing['id']})
     db.commit()
     return {'status': 'cancelled'}
+
+
+@app.post('/api/v1/account/deletion-request/cancel')
+def cancel_account_deletion_from_app(request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """The same as DELETE, for the apps' HTTP helpers, which send only GET and POST."""
+    return cancel_account_deletion(request, db, user)
 
 
 class PublicDeletionIn(BaseModel):
