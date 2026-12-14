@@ -87,7 +87,8 @@ def test_the_dashboard_shows_the_strip_first_on_the_overview():
     web = ROOT.parent / "web" / "src"
     app = (web / "App.tsx").read_text(encoding="utf-8")
     page = app.split("{tab==='overview' && <>")[1]
-    assert page.index("<OverviewInsights key={activeCompanyId}") < page.index('<section className="nuqati-intelligence-hero">'), "what needs attention comes before anything else"
+    # December 2026: the owner put the band with the live motion first, what needs attention right under it
+    assert page.index("<OverviewHero lang={lang}") < page.index("<OverviewInsights key={activeCompanyId}"), "the band with the live motion comes first"
     assert "canOpen={page=>Boolean(document.querySelector(`[data-nav=\"${page}\"]`))}" in page, "a line opens its page only for someone who has that page"
     view = (web / "OverviewInsights.tsx").read_text(encoding="utf-8")
     assert "`/api/v1/fleet/overview/insights${query}`" in view and "'/api/v1/fleet/overview/safety-target',{method:'PUT'" in view

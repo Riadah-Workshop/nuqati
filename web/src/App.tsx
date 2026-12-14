@@ -73,6 +73,7 @@ import { Activity, CarFront, Users, Route, Gauge, Wrench, Plus, Search, RefreshC
 import AccountMenu from './AccountMenu';
 import InfoTip from './InfoTip';
 import ChangeLog from './ChangeLog';
+import { OverviewHero, VehicleUseCard } from './OverviewHero';
 import { scopeForUser, setCompanyScope, storedCompany } from './companyScope';
 import { canSendResetLink, canUnlock, mustChooseOwnPassword, resetSentText, unlockedText } from './accountHelpUi';
 
@@ -104,30 +105,6 @@ function OverviewBars({title,rows,series}:{title:string;rows:any[];series:Overvi
  return <article className="nuqati-chart-card"><h3>{title}</h3><div className="nuqati-chart-legend">{series.map(s=><span key={s.key}><i style={{background:s.color}}/>{s.label}</span>)}</div><div className="nuqati-chart-bars">{rows.map((r,i)=><div key={r.date||i} className="nuqati-bar-column" title={`${r.date}: ${series.map(s=>`${s.label} ${Number(r[s.key]||0).toFixed(1)}`).join(' · ')}`}><div className="nuqati-bar-track">{series.map(s=><div key={s.key} style={{height:`${100*Math.max(0,Number(r[s.key]||0))/max}%`,background:s.color}}/>)}</div><small>{String(r.date||'').slice(5)}</small></div>)}</div></article>;
 }
 
-function OverviewMotionDonut({moving,stationary,unknown,asOf,lang,error}:{moving:number;stationary:number;unknown:number;asOf?:string;lang:'en'|'ar';error?:string}){
-  const total=Math.max(0,moving)+Math.max(0,stationary)+Math.max(0,unknown);
-  const movingPercent=total>0?100*Math.max(0,moving)/total:0;
-  const stationaryPercent=total>0?100*Math.max(0,stationary)/total:0;
-  const unknownPercent=total>0?100*Math.max(0,unknown)/total:0;
-  const updatedAt=asOf?new Date(asOf).toLocaleTimeString(lang==='ar'?'ar-SA':'en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit',second:'2-digit'}):null;
-  return <article className="nuqati-chart-card nuqati-motion-chart">
-    <h3>{lang==='en'?'Live vehicle motion — Moving vs Stationary':'حركة المركبات المباشرة — متحركة مقابل متوقفة'}</h3>
-    {error?<p role="alert" className="notice">{lang==='en'?'Live motion unavailable: check connectivity and refresh.':'حالة الحركة المباشرة غير متاحة: تحقق من الاتصال وأعد التحديث.'}</p>:<>
-      <div className="nuqati-motion-chart-body">
-        <div className="nuqati-motion-donut" role="img" aria-label={lang==='en'?`Moving ${moving}, stationary ${stationary}, unknown ${unknown}`:`متحركة ${moving}، متوقفة ${stationary}، غير معروفة ${unknown}`}
-             style={{background:total>0?`conic-gradient(#a5d84c 0 ${movingPercent}%, #f0ac4d ${movingPercent}% ${movingPercent+stationaryPercent}%, #667b89 ${movingPercent+stationaryPercent}% 100%)`:'conic-gradient(#364d5b 0 100%)'}}>
-          <div className="nuqati-motion-donut-center"><strong>{total}</strong><small>{lang==='en'?'fleet vehicles':'مركبات الأسطول'}</small></div>
-        </div>
-        <div className="nuqati-motion-breakdown">
-          <div><span><i className="nuqati-motion-dot moving"/>{lang==='en'?'Moving':'متحركة'}</span><strong>{moving}</strong><small>{Math.round(movingPercent)}%</small></div>
-          <div><span><i className="nuqati-motion-dot stationary"/>{lang==='en'?'Stationary':'متوقفة'}</span><strong>{stationary}</strong><small>{Math.round(stationaryPercent)}%</small></div>
-          <div><span><i className="nuqati-motion-dot unknown"/>{lang==='en'?'Unknown / offline':'غير معروفة / غير متصلة'}</span><strong>{unknown}</strong><small>{Math.round(unknownPercent)}%</small></div>
-        </div>
-      </div>
-      <p className="nuqati-motion-caption">{lang==='en'?`Live GPS (last 5 min): moving ≥5 km/h, stationary ≤2 km/h. Intermediate, stale, private or missing GPS = unknown. Auto-refreshes every 30s.`:`GPS مباشر (آخر 5 دقائق): متحركة بسرعة 5 كم/س فأكثر، متوقفة بسرعة 2 كم/س فأقل. القراءة غير المؤكدة أو القديمة أو الخاصة أو المفقودة = غير معروفة. تحديث تلقائي كل 30 ثانية.`} {updatedAt?(lang==='en'?`Updated ${updatedAt} (Saudi time).`:`آخر تحديث ${updatedAt} (بتوقيت السعودية).`):''}</p>
-    </>}
-  </article>;
-}
 
 
 type OrganizedPageSection={id:string;en:string;ar:string};
@@ -530,11 +507,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const overviewWidgetOptions=[
     {id:'kpis',en:'Fleet KPI cards',ar:'مؤشرات الأسطول'},
     {id:'distance',en:'Daily distance',ar:'المسافة اليومية'},
-    {id:'activity',en:'Trips & driver activity',ar:'الرحلات ونشاط السائقين'},
     {id:'violations',en:'Driving violations',ar:'مخالفات القيادة'},
-    {id:'utilization',en:'Vehicle utilization',ar:'استخدام المركبات'},
-    {id:'vehicleTrips',en:'Vehicles with/without trips',ar:'المركبات برحلات أو بدون رحلات'},
-    {id:'motion',en:'Moving vs stationary vehicles',ar:'المركبات المتحركة والمتوقفة'},
+    {id:'vehicleUse',en:'Vehicle use (idle and busiest)',ar:'استخدام المركبات (المتوقفة والأكثر استخداماً)'},
     {id:'insights',en:'Fleet insights',ar:'ملخص الأسطول'},
   ];
   const [overviewVisible,setOverviewVisible]=useState<Record<string,boolean>>({});
@@ -2030,17 +2004,11 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
       {tab==='overview' && <>
         {/* December 2026: what needs attention today, and the fleet's safety score with its trend, target, behaviours and drivers.
             Always "now": the date range under it is for the charts that follow. */}
+        {/* December 2026: the platform's promise next to the fleet's live motion, at the very top (OverviewHero.tsx) */}
+        <OverviewHero lang={lang} motion={overviewData?.motion} error={overviewMotionError}
+          onOpenLive={document.querySelector('[data-nav="live-tracking"]')?()=>setTab('live-tracking'):undefined}/>
         <OverviewInsights key={activeCompanyId} lang={lang} companyId={me.role==='super_admin'?activeCompanyId:''} load={request}
           openPage={page=>setTab(page as typeof tab)} canOpen={page=>Boolean(document.querySelector(`[data-nav="${page}"]`))}/>
-        <section className="nuqati-intelligence-hero">
-          <div className="nuqati-intelligence-copy"><span className="hero-pill">NUQATI · DRIVER PERFORMANCE PLATFORM</span>
-            <h2>{lang==='en'?'Smarter Driving. Safer Behavior. Better Fleet Performance.':'قيادة أذكى. سلوك أكثر أماناً. أداء أفضل للأسطول.'}</h2>
-            <p>{lang==='en'?'Track driver motion, safety points, fleet activity and maintenance insights in one place.':'تابع حركة السائقين ونقاط السلامة ونشاط الأسطول ومؤشرات الصيانة في مكان واحد.'}</p>
-            <div className="nuqati-intelligence-tags"><span><Gauge size={15}/> {lang==='en'?'Driver Scores':'نقاط السائقين'}</span><span><Route size={15}/> {lang==='en'?'Motion Monitoring':'مراقبة الحركة'}</span><span><ShieldCheck size={15}/> {lang==='en'?'Safety Insights':'مؤشرات السلامة'}</span><span><Wrench size={15}/> {lang==='en'?'Fleet Maintenance':'صيانة الأسطول'}</span></div>
-            <div className="hero-branding">{lang==='en'?'By Al-Riadah Workshop':'من ورشة حلول الريادة'}</div>
-          </div>
-          <div className="nuqati-intelligence-visual" aria-hidden="true"><div className="nuqati-motion-track"/><div className="nuqati-motion-car"><CarFront size={65}/></div><div className="nuqati-motion-score"><Gauge size={20}/><strong>100</strong><small>PTS</small></div><div className="nuqati-motion-shield"><ShieldCheck size={33}/></div></div>
-        </section>
         <div className="nuqati-overview-range nq-overview-filters" aria-label={lang==='en'?'Overview date and time':'تاريخ ووقت النظرة العامة'}>
           <div className="nuqati-overview-presets"><strong className="nq-range-label">{lang==='en'?'Quick range':'فترة سريعة'}</strong>{[[1,'Today','اليوم'],[2,'Yesterday','أمس'],[7,'Week','أسبوع'],[30,'Month','شهر']].map(([days,en,ar])=><button key={String(en)} type="button" className={overviewDays===Number(days)?'is-active':''} aria-pressed={overviewDays===Number(days)} onClick={()=>{if(days===2){const d=new Date();d.setUTCDate(d.getUTCDate()-1);const date=d.toISOString().slice(0,10);setOverviewDays(2);setOverviewFrom(date);setOverviewTo(date);setOverviewFromTime('00:00');setOverviewToTime('23:59');setOverviewApplied({from:date,to:date,fromTime:'00:00',toTime:'23:59'});}else overviewPreset(Number(days));}}>{lang==='en'?en:ar}</button>)}</div>
           <label><span className="nq-overview-date-label">{lang==='en'?'From':'من'}</span> <input type="date" value={overviewFrom} onChange={e=>setOverviewFrom(e.target.value)}/><input type="time" value={overviewFromTime} onChange={e=>setOverviewFromTime(e.target.value)}/></label>
@@ -2060,15 +2028,14 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
               [lang==='en'?'Driving-behavior events':'أحداث سلوك القيادة',overviewData.totals.violations]
             ].map(([name,value])=><article key={String(name)}><small>{name}</small><strong>{Number(value).toLocaleString()}</strong></article>)}</div>}
             <div className="nuqati-overview-grid">
-              {showOverviewWidget('distance')&&<OverviewBars title={lang==='en'?'Distance of trips started each day (km)':'مسافة الرحلات التي بدأت يومياً (كم)'} rows={overviewData.days} series={[{key:'distance_km',label:lang==='en'?'Km':'كم',color:'#5b9de3'}]}/>}
-              {showOverviewWidget('activity')&&<OverviewBars title={lang==='en'?'Daily trips & driver activity':'الرحلات ونشاط السائقين يومياً'} rows={overviewData.days} series={[{key:'trips',label:lang==='en'?'Trips':'رحلات',color:'#5b9de3'},{key:'drivers_active',label:lang==='en'?'Active drivers':'سائقون نشطون',color:'#a5d84c'}]}/>}
-              {showOverviewWidget('violations')&&<OverviewBars title={lang==='en'?'Daily driving-behavior events':'أحداث سلوك القيادة اليومية'} rows={overviewData.days} series={[{key:'speeding',label:lang==='en'?'Speeding':'السرعة',color:'#ef7777'},{key:'harsh_braking',label:lang==='en'?'Braking':'فرملة',color:'#e6ab57'},{key:'harsh_acceleration',label:lang==='en'?'Acceleration':'تسارع',color:'#5baee2'},{key:'harsh_cornering',label:lang==='en'?'Cornering':'انعطاف',color:'#ab87e3'}]}/>}
-              {showOverviewWidget('utilization')&&<OverviewBars title={lang==='en'?'Daily vehicle utilization (% with trips)':'استخدام المركبات اليومي (% لديها رحلات)'} rows={(overviewData.days||[]).map((d:any)=>({...d,utilization_pct:overviewData.vehicle_count>0?Math.round(1000*Number(d.vehicles_with_trips||0)/Number(overviewData.vehicle_count))/10:0}))} series={[{key:'utilization_pct',label:lang==='en'?'Utilization %':'نسبة الاستخدام %',color:'#a5d84c'}]}/>}
-              {showOverviewWidget('vehicleTrips')&&<OverviewBars title={lang==='en'?'Vehicles with trips vs without trips':'سيارات لديها رحلات مقابل دون رحلات'} rows={overviewData.days} series={[{key:'vehicles_with_trips',label:lang==='en'?'With trips':'لديها رحلات',color:'#5b9de3'},{key:'vehicles_without_trips',label:lang==='en'?'No trips':'دون رحلات',color:'#95a2b1'}]}/>}
-              {showOverviewWidget('motion')&&<OverviewMotionDonut moving={Number(overviewData.motion?.moving||0)} stationary={Number(overviewData.motion?.stationary||0)} unknown={Number(overviewData.motion?.unknown||0)} asOf={overviewData.motion?.as_of} lang={lang} error={overviewMotionError}/>}
+              {showOverviewWidget('vehicleUse')&&<VehicleUseCard key={activeCompanyId} lang={lang} companyId={me.role==='super_admin'?activeCompanyId:''} load={request}
+                onOpenVehicle={id=>{const v=vehicles.find(x=>x.id===id);if(v)beginVehicleEdit(v);else setTab('vehicles');}}
+                onOpenBoard={document.querySelector('[data-nav="assignment-board"]')?()=>setTab('assignment-board'):undefined}/>}
+                            {showOverviewWidget('distance')&&<OverviewBars title={lang==='en'?'Distance of trips started each day (km)':'مسافة الرحلات التي بدأت يومياً (كم)'} rows={overviewData.days} series={[{key:'distance_km',label:lang==='en'?'Km':'كم',color:'#5b9de3'}]}/>}
+{showOverviewWidget('violations')&&<OverviewBars title={lang==='en'?'Daily driving-behavior events':'أحداث سلوك القيادة اليومية'} rows={overviewData.days} series={[{key:'speeding',label:lang==='en'?'Speeding':'السرعة',color:'#ef7777'},{key:'harsh_braking',label:lang==='en'?'Braking':'فرملة',color:'#e6ab57'},{key:'harsh_acceleration',label:lang==='en'?'Acceleration':'تسارع',color:'#5baee2'},{key:'harsh_cornering',label:lang==='en'?'Cornering':'انعطاف',color:'#ab87e3'}]}/>}
             </div>
             {showOverviewWidget('insights')&&<div className="nuqati-overview-insights"><article><small>{lang==='en'?'Fleet vehicles':'مركبات الأسطول'}</small><strong>{Number(overviewData.vehicle_count||0).toLocaleString()}</strong></article><article><small>{lang==='en'?'Unique vehicles with trips in period':'المركبات الفريدة ذات الرحلات خلال الفترة'}</small><strong>{Number(overviewData.totals.vehicles_with_trips||0)}</strong></article><article><small>{lang==='en'?'Driving-behavior events':'أحداث سلوك القيادة'}</small><strong>{overviewData.totals.violations}</strong></article></div>}
-            <InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'All daily figures use UTC trip-start dates. Trip distance includes active and completed trips and is assigned to the day the trip started. Utilization = vehicles with trips started that day ÷ current fleet vehicles. No trips does not imply stationary; offline journeys may not be uploaded yet. Activity means drivers with recorded trips. Driving-behavior events include severe variants but exclude GPS speeding-session and geofence notification records.':'تعتمد الأرقام اليومية على تاريخ بدء الرحلة بتوقيت UTC. تشمل المسافة الرحلات الجارية والمكتملة وتُنسب إلى يوم بدء الرحلة. الاستخدام = المركبات ذات الرحلات التي بدأت في اليوم ÷ إجمالي المركبات الحالي. غياب الرحلات لا يعني توقف السيارة؛ وقد تتأخر مزامنة الرحلات. السائق النشط هو من لديه رحلة مسجلة. تشمل أحداث سلوك القيادة الحالات الشديدة وتستثني سجلات جلسات السرعة وإشعارات النطاق الجغرافي.'}/>
+            <InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'All daily figures use UTC trip-start dates. Trip distance includes active and completed trips and is assigned to the day the trip started. Vehicle use counts a vehicle as used when a real trip started in the last 7 days; trips not yet uploaded from a phone without signal are not counted. Driving-behavior events include severe variants but exclude GPS speeding-session and geofence notification records.':'تعتمد الأرقام اليومية على تاريخ بدء الرحلة بتوقيت UTC. تشمل المسافة الرحلات الجارية والمكتملة وتُنسب إلى يوم بدء الرحلة. تُعد المركبة مستخدمة إذا بدأت لها رحلة فعلية خلال آخر 7 أيام؛ الرحلات التي لم تُرفع بعد من جوال بلا إشارة لا تُحسب. تشمل أحداث سلوك القيادة الحالات الشديدة وتستثني سجلات جلسات السرعة وإشعارات النطاق الجغرافي.'}/>
           </>}
         </section>
 

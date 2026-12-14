@@ -67,5 +67,6 @@ def test_the_tip_is_accessible_and_checked_in_a_browser():
 
 def test_the_overview_banner_and_form_hints_are_left_for_their_own_items():
     # item 10 replaces the Overview banner; short form hints stay because they prevent a mistake
-    assert "Smarter Driving. Safer Behavior. Better Fleet Performance." in APP
+    # December 2026: the banner moved to the top of the Overview, in its own file
+    assert "Smarter Driving. Safer Behavior. Better Fleet Performance." in (WEB / "src" / "OverviewHero.tsx").read_text(encoding="utf-8")
     assert "Use at least 12 characters for your new password." in APP
