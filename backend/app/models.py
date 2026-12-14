@@ -113,6 +113,9 @@ class User(Base):
     is_root: Mapped[bool] = mapped_column(default=False, server_default=sql_text('false'), nullable=False)
     # the custom role this user holds (table company_roles, app/access_control.py); empty = everything the account type allows
     custom_role_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # set when an administrator chose the password (a new account, a driver's reset); cleared when the person sets their own
+    # (revision 0030). A dashboard account can do nothing else until then (auth.current_user); the driver app asks at sign-in.
+    must_change_password: Mapped[bool] = mapped_column(default=False, server_default=sql_text('false'), nullable=False)
     __table_args__ = (Index('uq_users_single_root', 'is_root', unique=True, postgresql_where=sql_text('is_root'), sqlite_where=sql_text('is_root')),)
 
 

@@ -45,7 +45,7 @@ from ..models import (
     Vehicle,
 )
 from ..schemas import CompanyOut, DriverOut, VehicleOut
-from .auth_accounts import normalize_phone, user_view
+from .auth_accounts import driver_login_user_id, end_sessions, normalize_phone, user_view
 from .shared import _company_logo_setting
 
 def _validate_company_driver_logo(value: str):
@@ -239,7 +239,11 @@ def edit_user(user_id:int,payload:UserEdit,db:Session=Depends(get_db),user:User=
         if cid is not None: raise HTTPException(422,'Super Admin cannot belong to a client company')
     elif cid is None or not db.get(Company,cid): raise HTTPException(422,'Valid company required')
     for k,v in changes.items(): setattr(target,k,v)
-    audit(db,'user.update',actor=user,target_type='user',target_id=user_id,company_id=target.company_id,detail={'fields':sorted(changes),'role':target.role})
+    detail={'fields':sorted(changes),'role':target.role}
+    if changes.get('is_active') is False:
+        # deactivated: every sign-in ends now, so turning the account on again later does not revive an old session
+        detail.update(sessions_ended=True,had_phone_session=end_sessions(db,target.id))
+    audit(db,'user.update',actor=user,target_type='user',target_id=user_id,company_id=target.company_id,detail=detail)
     db.commit();db.refresh(target);return user_view(target)
 
 @app.delete('/api/v1/users/{user_id}')
@@ -310,6 +314,7 @@ def edit_driver(driver_id:int,payload:DriverEdit,db:Session=Depends(get_db),user
         id_number=changes['id_number'].strip()
         if db.scalar(select(DriverMetadata).where(DriverMetadata.id_number==id_number,DriverMetadata.driver_id!=driver_id)):raise HTTPException(409,'ID/Iqama already in use')
     meta=db.get(DriverMetadata,driver_id)
+    id_number_before=meta.id_number if meta else None
     if ('id_number' in changes or 'site_name' in changes) and not meta:
         if not changes.get('id_number') or not changes.get('site_name'):raise HTTPException(422,'ID and site required for legacy drivers')
         meta=DriverMetadata(driver_id=driver_id,id_number=changes['id_number'],site_name=changes['site_name']);db.add(meta)
@@ -339,7 +344,17 @@ def edit_driver(driver_id:int,payload:DriverEdit,db:Session=Depends(get_db),user
         if account:
             linked=db.get(User,account.user_id)
             if linked:linked.full_name=row.full_name
-    audit(db,'driver.update',actor=user,target_type='driver',target_id=driver_id,company_id=row.company_id,detail={'kind_from':kind_before,'kind_to':kind_after} if kind_after!=kind_before else None)
+    detail={'kind_from':kind_before,'kind_to':kind_after} if kind_after!=kind_before else {}
+    # Made inactive or archived, or the Iqama the driver signs in with changed: the driver's sign-in ends now (tokens and the phone
+    # reservation), so making the driver active again later does not bring the old session back.
+    switched_off=changes.get('status') in ('inactive','archived')
+    new_sign_in_id=bool(changes.get('id_number')) and changes['id_number'].strip()!=(id_number_before or '')
+    if switched_off or new_sign_in_id:
+        login_id=driver_login_user_id(db,driver_id)
+        if login_id is not None:
+            detail.update(sessions_ended=True,had_phone_session=end_sessions(db,login_id),
+                          reason='status' if switched_off else 'id_number')
+    audit(db,'driver.update',actor=user,target_type='driver',target_id=driver_id,company_id=row.company_id,detail=detail or None)
     try:db.commit()
     except IntegrityError:db.rollback();raise HTTPException(409,'Update conflicts with another record')
     db.refresh(row)

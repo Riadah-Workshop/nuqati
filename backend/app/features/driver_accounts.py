@@ -39,7 +39,8 @@ def create_driver_account(data:DriverCredentials, db:Session=Depends(get_db), us
     d=db.get(Driver,data.driver_id)
     if not d: raise HTTPException(404,'Driver not found')
     if db.scalar(select(DriverAccount).where(DriverAccount.driver_id==d.id)): raise HTTPException(409,'Driver already has an account')
-    u=User(email=data.email.strip().lower(),full_name=data.full_name,password_hash=hash_password(data.password),role='driver',company_id=d.company_id)
+    u=User(email=data.email.strip().lower(),full_name=data.full_name,password_hash=hash_password(data.password),role='driver',company_id=d.company_id,
+           must_change_password=True)   # chosen by the administrator: the app asks for the driver's own at sign-in
     db.add(u)
     try:
         db.flush(); db.add(DriverAccount(driver_id=d.id,user_id=u.id))

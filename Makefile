@@ -27,7 +27,7 @@ test: ## Backend unit/contract/layout tests (SQLite, no server needed)
 
 test-pg: ## API integration tests; needs NUQATI_TEST_DATABASE_URL (a DISPOSABLE db whose name contains "test")
 	@test -n "$$NUQATI_TEST_DATABASE_URL" || { echo "Set NUQATI_TEST_DATABASE_URL, e.g. postgresql+psycopg2://user:pass@localhost:5432/nuqati_test"; exit 1; }
-	PYTHONPATH=backend NUQATI_AUTH_SECRET=$(SECRET) $(PY) -m pytest -q backend/test_auth_runtime_postgres.py backend/test_security_audit_postgres.py backend/test_mfa_postgres.py backend/test_announcements_postgres.py backend/test_recognition_postgres.py backend/test_service_records_postgres.py
+	PYTHONPATH=backend NUQATI_AUTH_SECRET=$(SECRET) $(PY) -m pytest -q backend/test_auth_runtime_postgres.py backend/test_security_audit_postgres.py backend/test_mfa_postgres.py backend/test_announcements_postgres.py backend/test_recognition_postgres.py backend/test_service_records_postgres.py backend/test_staff_accounts_postgres.py
 
 hygiene: ## Fast repository-layout checks only
 	$(UNIT_ENV) $(PY) -m pytest -q backend/test_repo_hygiene.py
