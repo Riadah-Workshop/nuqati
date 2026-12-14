@@ -58,7 +58,10 @@ Other places a person can appear:
 1. Export for the person: profile (name, phone, ID number, site), their trips and driving events (time, type, speed, score), their location points if requested, handover inspections and photos, Privacy Mode requests, and the security-audit rows about their own sign-ins.
 2. Provide it as CSV files plus the photos, in a password-protected archive; send the password by a different channel.
 3. Exclude data about other people (a co-driver, a manager's notes about someone else). If a row mixes people, remove the other person's fields.
-4. There is no export tool yet; the technical lead runs the queries above. Writing a small export script is proposed for Phase 2.2.
+4. **The person can take a copy themselves** (December 2026): My account, *Download my data* (`GET /api/v1/account/export`, recorded as
+   `account.data_exported`) gives the profile, the driver record with the Iqama / ID number, trips of the last 365 days with their
+   distance and number of safety events, and sign-ins of the last 90 days. Routes, GPS points, photos and older trips are not in it:
+   for those the technical lead still runs the queries above.
 
 ## 4. Correction
 
@@ -67,6 +70,12 @@ Other places a person can appear:
 - A correction the product cannot make is done in the database by the technical lead with a second person present, and written into the register.
 
 ## 5. Deletion
+
+**No self-service deletion (decided December 2026).** The apps and the dashboard do not let anyone delete their own account:
+accounts are created and managed by the company (there is no sign-up in the apps), and a driver's trips and safety events are the
+company's safety and audit records. A person who wants their data erased writes to their company (the data controller) by email;
+the company, with Nuqati's help, follows the steps below, and trip and safety records are kept for as long as
+[RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md) says. A Company Admin can stop an account at any time by deactivating it.
 
 What the product allows today:
 

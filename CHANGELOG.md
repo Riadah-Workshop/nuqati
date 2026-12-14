@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: download my data
+
+Asked for (2026-12-14): the basics leading apps have. Saudi PDPL gives a right of access. Account deletion is **not** offered (owner's
+decision, 2026-12-14): accounts are created and managed by the company and drivers' trips and safety events are company safety and
+audit records, so a Company Admin deactivates an account and erasure requests go to the company (docs/compliance/DATA_SUBJECT_REQUESTS.md
+section 5).
+
+- **Download my data** in My account: `GET /api/v1/account/export`, a JSON file (profile, driver record, a year of trips,
+  90 days of sign-ins). Throttled and recorded as `account.data_exported`; refused while a Super Admin is signed in as someone.
+- Docs: docs/compliance/DATA_SUBJECT_REQUESTS.md sections 3 and 5.
+- Tests: `backend/test_account_export_logic.py`, `backend/test_account_export_contract.py`, `web/tests/myData.test.ts`.
+
 ### Changed: the wallet card says "Nuqati from Al-Riadah Workshop"
 
 Asked for (2026-12-10): the card should mention the workshop, that Nuqati is from Al-Riadah Workshop.
