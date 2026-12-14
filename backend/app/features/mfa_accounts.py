@@ -6,7 +6,7 @@ password: the first step (`POST /api/v1/auth/login`, in auth_accounts.py) answer
 """
 from datetime import datetime, timezone
 
-from fastapi import Depends, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -18,7 +18,7 @@ from ..auth import allow, current_user, encode_token, security, set_keep_cookie,
 from ..auth_limits import enforce_auth_limit
 from ..db import get_db
 from ..models import User
-from .auth_accounts import _dashboard_account, user_view
+from .auth_accounts import _dashboard_account, note_new_sign_in, user_view
 
 
 class MfaLoginIn(BaseModel):
@@ -77,7 +77,7 @@ def _session_reply(user: User, **extra) -> dict:
 
 
 @app.post("/api/v1/auth/login/mfa")
-def login_mfa(payload: MfaLoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+def login_mfa(payload: MfaLoginIn, request: Request, response: Response, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Second step of the sign-in: the token from the password step plus a 6-digit code or a recovery code."""
     claims = mfa.decode_step_token(payload.challenge, ("mfa",))
     user = db.get(User, int(claims["sub"])) if claims else None
@@ -85,6 +85,7 @@ def login_mfa(payload: MfaLoginIn, request: Request, response: Response, db: Ses
         raise HTTPException(401, "The sign-in expired. Enter your password again.")
     enforce_auth_limit(db, request, "dashboard-mfa", f"user:{user.id}")
     result = mfa_db.verify_second_factor(db, user, payload.code, request)
+    note_new_sign_in(db, user, request, background)
     audit(db, "auth.login", actor=user, request=request, detail={"second_step": result["method"]})
     db.commit()
     if payload.remember:
