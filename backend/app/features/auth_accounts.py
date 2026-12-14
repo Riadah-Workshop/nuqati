@@ -1,24 +1,24 @@
-"""Dashboard and driver authentication: login, password reset, e-mail change, driver phone/Iqama login, refresh, logout, device sessions."""
+"""Dashboard and driver authentication: login, password reset, e-mail change, name, driver phone/Iqama login, refresh, logout, device sessions.
+
+Security notices (app/account_notices.py) are sent after the reply: password changed, sign-in email changed (to the old address)
+and a dashboard sign-in from an address the account has not used in 90 days."""
 
 import base64
 import hashlib
 import json
 import os
 import secrets
-import smtplib
-import ssl
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
 
-from fastapi import Depends, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from .. import driver_password, mfa, mfa_db, root_account
+from .. import account_notices, dashboard_password, driver_password, mfa, mfa_db, root_account
 from ..api_app import app
-from ..audit import audit, audit_commit
+from ..audit import audit, audit_commit, client_ip
 from ..auth import limited, tenant
 from ..auth import (
     KEEP_COOKIE,
@@ -62,8 +62,27 @@ def user_view(u):
             # an administrator chose the password: the dashboard asks for a new one before anything else, the driver app at sign-in
             'must_change_password':bool(getattr(u,'must_change_password',False))}
 
+def note_new_sign_in(db:Session,user:User,request:Request,background:BackgroundTasks|None):
+    """Before the sign-in is written to the audit trail: when this account has signed in before, but never from this address
+    in the last 90 days, the owner gets a "new sign-in" notice after the reply (app/account_notices.py). Never fails a sign-in."""
+    if background is None or not account_notices.sign_in_alerts_on() or not account_notices.is_mailbox(user.email): return
+    try:
+        ip=client_ip(request)
+        # a savepoint, so that a failed read cannot undo what the caller has not committed yet (the second step's replay guard)
+        conn=db.connection()
+        with conn.begin_nested():
+            row=conn.execute(text("""SELECT count(*) AS earlier, count(*) FILTER (WHERE ip IS NOT DISTINCT FROM :ip) AS here
+                FROM security_audit WHERE actor_user_id=:uid AND action='auth.login' AND outcome='ok'
+                AND created_at > now() - make_interval(days => :days)"""),
+                {'uid':user.id,'ip':ip,'days':account_notices.NEW_SIGN_IN_DAYS}).mappings().one()
+        if account_notices.is_new_sign_in(int(row['earlier']),int(row['here'])):
+            background.add_task(account_notices.send_quietly,user.email,
+                                account_notices.new_sign_in(ip,request.headers.get('user-agent')))
+    except Exception:  # noqa: BLE001 - a notice never blocks a sign-in
+        return
+
 @app.post('/api/v1/auth/login')
-def login(payload:LoginIn, request:Request, response:Response, db:Session=Depends(get_db)):
+def login(payload:LoginIn, request:Request, response:Response, background:BackgroundTasks, db:Session=Depends(get_db)):
     email=payload.email.strip().lower()
     enforce_auth_limit(db,request,'dashboard-login',email)
     user=db.scalar(select(User).where(User.email==email))
@@ -81,6 +100,7 @@ def login(payload:LoginIn, request:Request, response:Response, db:Session=Depend
     if step=='setup':
         audit_commit(db,'auth.login',outcome='pending',actor=user,request=request,detail={'second_step':'setup'})
         return {'mfa_setup_required':True,'mfa_token':mfa.encode_step_token(user,'mfa_setup'),'token_type':'mfa','expires_in':mfa.SETUP_MINUTES*60}
+    note_new_sign_in(db,user,request,background)
     audit_commit(db,'auth.login',actor=user,request=request,detail={'keep_signed_in':payload.remember} if payload.remember else None)
     if payload.remember: set_keep_cookie(response,user)
     else: clear_keep_cookie(response)   # unticked: an older cookie on this browser stops too
@@ -107,23 +127,10 @@ def _dashboard_account(u:User):
         raise HTTPException(403,'Dashboard account required')
 
 def _send_account_mail(to_address:str,subject:str,body:str):
-    host=os.environ.get('NUQATI_SMTP_HOST','')
-    username=os.environ.get('NUQATI_SMTP_USER','')
-    password=os.environ.get('NUQATI_SMTP_PASSWORD','')
-    if not host or not username or not password:
-        raise HTTPException(503,'Email delivery is not configured')
-    msg=EmailMessage()
-    msg['Subject']=subject
-    msg['From']=f'Nuqati <{os.environ.get("NUQATI_EMAIL_FROM", "noreply@al-riadah.sa")}> '
-    msg['To']=to_address
-    msg.set_content(body)
     try:
-        with smtplib.SMTP(host,int(os.environ.get('NUQATI_SMTP_PORT','587')),timeout=15) as smtp:
-            smtp.starttls(context=ssl.create_default_context())
-            smtp.login(username,password)
-            smtp.send_message(msg)
-    except (OSError,smtplib.SMTPException) as exc:
-        raise HTTPException(502,'Email delivery is unavailable. Please try later.') from exc
+        account_notices.deliver(to_address,subject,body)
+    except account_notices.DeliveryError as exc:
+        raise HTTPException(503 if not exc.configured else 502,str(exc)) from exc
 
 def _account_origin():
     origin=os.environ.get('NUQATI_PUBLIC_ORIGIN','').rstrip('/')
@@ -180,7 +187,7 @@ class PasswordResetConfirm(BaseModel):
     new_password:str=Field(min_length=12,max_length=128)
 
 @app.post('/api/v1/auth/password-reset/confirm')
-def confirm_dashboard_password_reset(payload:PasswordResetConfirm,request:Request,db:Session=Depends(get_db)):
+def confirm_dashboard_password_reset(payload:PasswordResetConfirm,request:Request,background:BackgroundTasks,db:Session=Depends(get_db)):
     enforce_auth_limit(db,request,'password-reset-confirm',hashlib.sha256(payload.token.encode()).hexdigest())
     now=datetime.now(timezone.utc)
     token_hash=hashlib.sha256(payload.token.encode()).hexdigest()
@@ -190,12 +197,15 @@ def confirm_dashboard_password_reset(payload:PasswordResetConfirm,request:Reques
         raise HTTPException(400,'Invalid or expired reset link')
     user=db.get(User,row['user_id'])
     if not user or not user.is_active or user.role=='driver':raise HTTPException(400,'Invalid or expired reset link')
+    weak=dashboard_password.problem(payload.new_password,user.email)
+    if weak:raise HTTPException(422,weak)
     user.password_hash=hash_password(payload.new_password)
     user.must_change_password=False   # the person chose it
     db.execute(text('UPDATE users SET auth_version=auth_version+1 WHERE id=:id'),{'id':user.id})
     db.execute(text('UPDATE dashboard_account_tokens SET used_at=:now WHERE user_id=:uid AND used_at IS NULL'),{'now':now,'uid':user.id})
     audit(db,'auth.password_reset_completed',actor=user,request=request)
     db.commit()
+    background.add_task(account_notices.send_quietly,user.email,account_notices.password_changed(now,by_reset=True))
     return {'status':'password_changed'}
 
 class ChangePasswordIn(BaseModel):
@@ -203,17 +213,21 @@ class ChangePasswordIn(BaseModel):
     new_password:str=Field(min_length=12,max_length=128)
 
 @app.post('/api/v1/account/password')
-def change_dashboard_password(payload:ChangePasswordIn,db:Session=Depends(get_db),user:User=Depends(current_user)):
+def change_dashboard_password(payload:ChangePasswordIn,request:Request,background:BackgroundTasks,db:Session=Depends(get_db),user:User=Depends(current_user)):
     _dashboard_account(user)
+    enforce_auth_limit(db,request,'dashboard-password-change',f'user:{user.id}')
     if not verify_password(payload.current_password,user.password_hash):raise HTTPException(400,'Current password is incorrect')
     if verify_password(payload.new_password,user.password_hash):raise HTTPException(400,'Choose a different password')
+    weak=dashboard_password.problem(payload.new_password,user.email)
+    if weak:raise HTTPException(422,weak)
     user.password_hash=hash_password(payload.new_password)
     user.must_change_password=False   # the person chose it
     now=datetime.now(timezone.utc)
     db.execute(text('UPDATE users SET auth_version=auth_version+1 WHERE id=:id'),{'id':user.id})
     db.execute(text('UPDATE dashboard_account_tokens SET used_at=:now WHERE user_id=:uid AND used_at IS NULL'),{'now':now,'uid':user.id})
-    audit(db,'account.password_changed',actor=user)
+    audit(db,'account.password_changed',actor=user,request=request)
     db.commit()
+    background.add_task(account_notices.send_quietly,user.email,account_notices.password_changed(now))
     return {'status':'password_changed','sign_in_again':True}
 
 class EmailChangeRequest(BaseModel):
@@ -254,7 +268,7 @@ class EmailChangeConfirm(BaseModel):
     token:str=Field(min_length=30,max_length=200)
 
 @app.post('/api/v1/auth/email-change/confirm')
-def confirm_dashboard_email_change(payload:EmailChangeConfirm,request:Request,db:Session=Depends(get_db)):
+def confirm_dashboard_email_change(payload:EmailChangeConfirm,request:Request,background:BackgroundTasks,db:Session=Depends(get_db)):
     enforce_auth_limit(db,request,'email-change-confirm',hashlib.sha256(payload.token.encode()).hexdigest())
     now=datetime.now(timezone.utc)
     row=db.execute(text("""SELECT id,user_id,new_email,expires_at,used_at FROM dashboard_account_tokens
@@ -265,12 +279,32 @@ def confirm_dashboard_email_change(payload:EmailChangeConfirm,request:Request,db
     user=db.get(User,row['user_id'])
     if not user or not user.is_active or user.role=='driver':raise HTTPException(400,'Invalid confirmation link')
     if db.scalar(select(User).where(User.email==row['new_email'])):raise HTTPException(409,'Email already in use')
+    old_email=user.email
     user.email=row['new_email']
     db.execute(text('UPDATE users SET auth_version=auth_version+1 WHERE id=:id'),{'id':user.id})
     db.execute(text('UPDATE dashboard_account_tokens SET used_at=:now WHERE user_id=:uid AND used_at IS NULL'),{'now':now,'uid':user.id})
     audit(db,'account.email_changed',actor=user,request=request)
     db.commit()
+    # the old address hears of it: if someone else made the change, the owner still learns (as the large account services do)
+    background.add_task(account_notices.send_quietly,old_email,account_notices.email_changed(row['new_email'],now))
     return {'status':'email_changed','sign_in_again':True}
+
+class ProfileIn(BaseModel):
+    full_name:str=Field(min_length=2,max_length=160)
+
+@app.patch('/api/v1/account/profile')
+def update_own_profile(payload:ProfileIn,request:Request,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    """A dashboard account changes the name it is shown by. A driver's or passenger's name is part of the company's driver
+    record and is changed by the company (Drivers page), as in other fleet apps."""
+    _dashboard_account(user)
+    name=' '.join(payload.full_name.split())
+    if len(name)<2:raise HTTPException(422,'Enter your name')
+    if name!=user.full_name:
+        before=user.full_name
+        user.full_name=name
+        audit(db,'account.profile_changed',actor=user,request=request,detail={'field':'full_name','before':before,'after':name})
+        db.commit()
+    return user_view(user)
 
 @app.post('/api/v1/auth/logout')
 def dashboard_logout(request:Request,response:Response,db:Session=Depends(get_db),user:User=Depends(current_user)):

@@ -44,6 +44,8 @@ services:
       NUQATI_SMTP_PORT: ${NUQATI_SMTP_PORT:-587}
       NUQATI_SMTP_USER: ${NUQATI_SMTP_USER:-}
       NUQATI_SMTP_PASSWORD: ${NUQATI_SMTP_PASSWORD:-}
+      # security emails: a dashboard sign-in from an address not used in 90 days (backend/app/account_notices.py); 0 = off
+      NUQATI_SIGN_IN_ALERTS: ${NUQATI_SIGN_IN_ALERTS:-1}
       NUQATI_RUN_MIGRATIONS: ${NUQATI_RUN_MIGRATIONS:-1}
       NUQATI_RATE_LIMIT_INGEST: ${NUQATI_RATE_LIMIT_INGEST:-log}
       NUQATI_RATE_LIMIT_REPORTS: ${NUQATI_RATE_LIMIT_REPORTS:-enforce}

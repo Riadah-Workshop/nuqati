@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import dashboard_password
 from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import allow, current_user, hash_password
@@ -120,6 +121,8 @@ def accept_invitation(payload:AcceptInvitationIn,db:Session=Depends(get_db)):
         raise HTTPException(400,'Invalid or expired invitation')
     target=db.get(User,row.user_id)
     if not target or target.is_active: raise HTTPException(400,'Invitation no longer valid')
+    weak=dashboard_password.problem(payload.password,target.email)
+    if weak: raise HTTPException(422,weak)
     target.password_hash=hash_password(payload.password);target.is_active=True;row.used_at=now
     target.must_change_password=False   # the person chose it
     audit(db,'invitation.accept',actor=target,target_type='user',target_id=target.id,company_id=target.company_id)
