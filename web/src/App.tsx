@@ -43,6 +43,7 @@ import AppErrors from './AppErrors';
 import { phoneUseCounts, phoneUseHelp, phoneUseKindText, phoneUseText } from './phoneUseUi';
 import { ZONE_KINDS, filterZones, kindColour, kindCounts, kindIcon, kindText, limitProblem, limitText, zoneColour, zoneKind, zoneKindText } from './geofenceZonesUi';
 import { cleanName, nameProblem, passwordProblem, problemText, serverText } from './accountUi';
+import { MyData } from './MyData';
 import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs, typeOfClass, typeText } from './eventRulesUi';
 import CompanyAppFeatures, { FeatureSwitches, ScorePeriodChoice } from './CompanyAppFeatures';
 import WalletCardDesk from './WalletCardDesk';
@@ -1499,6 +1500,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
           </form>
         </div>
         {me.role!=='driver'&&<div className="nuqati-account-grid"><TwoStepPanel lang={lang} api={API} token={token} onSessionsEnded={signOut}/></div>}
+        {!me.impersonated_by&&<MyData lang={lang} api={API} token={token}/>}
         {accountStatus&&<div className="notice nuqati-account-status" role="status">{accountStatus}</div>}
       </section>}
 

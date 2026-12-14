@@ -168,6 +168,7 @@ AUDITED_HANDLERS = {
     "request_dashboard_email_change": "account.email_change_requested",
     "confirm_dashboard_email_change": "account.email_changed",
     "update_own_profile": "account.profile_changed",  # a dashboard account changes the name it is shown by
+    "export_my_data": "account.data_exported",  # features/account_export.py
     "dashboard_logout": "auth.logout",
     "login_mfa": "auth.login",
     "mfa_enroll": "auth.mfa_enroll",

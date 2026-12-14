@@ -637,3 +637,5 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .nq-password-field .nq-password-eye:focus-visible{outline:2px solid currentColor;border-radius:6px}
 .nuqati-account-grid .nuqati-account-notices{display:flex;flex-direction:column;gap:12px;background:#152737;border:1px solid #365162;padding:18px;border-radius:14px}
 .nq-keep-signed-in small{opacity:.75;font-weight:400}
+/* My account: download my data (December 2026, MyData.tsx) */
+.nuqati-account-grid .nq-account-plain{display:flex;flex-direction:column;align-items:stretch;gap:12px;background:#152737;border:1px solid #365162;padding:18px;border-radius:14px}
