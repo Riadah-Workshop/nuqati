@@ -163,8 +163,11 @@ Send me the diagnostics and screenshots of anything odd. iOS background behaviou
   not used for tracking, purpose App Functionality); Photos (vehicle handover photos: same answers); Contact/Identifier info (name, Iqama/ID,
   phone as used for sign-in); Device ID (the app's installation id and the notification address Apple gives the phone: collected, linked to the
   user, not used for tracking, purpose App Functionality); Diagnostics (App Diagnostics, if uploaded). The app does not track users across other companies' apps or websites.
-* **Account deletion.** Apple requires in-app account deletion only for apps where people create accounts in the app. Here managers create the
-  driver accounts, so it is not triggered; if you add self-registration it will be.
+* **Account deletion.** Not offered in either app. Apple requires in-app account deletion only for apps where people create accounts in the
+  app; here there is no sign-up in the apps: every account (driver or Company Admin) is created and managed by the company. A Company Admin
+  deactivates an account in the dashboard, and a person who wants their data erased asks their company, which handles it as in
+  `docs/compliance/DATA_SUBJECT_REQUESTS.md` section 5 (trip and safety records are company records kept per the retention schedule). If
+  you add self-registration, in-app deletion becomes required.
 * **Encryption export question**: answered by `ITSAppUsesNonExemptEncryption = false` in the app (only standard HTTPS is used).
 * Apple requires builds made with the current Xcode / iOS SDK (the GitHub macOS runner image provides it) and, from iOS 27 builds on, the UIScene
   lifecycle, which this project already uses.
