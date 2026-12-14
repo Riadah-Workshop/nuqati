@@ -631,7 +631,5 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .nq-keep-signed-in input{width:18px;height:18px;margin-top:2px;flex:none}
 .nq-keep-signed-in span{display:flex;flex-direction:column;gap:3px}
 .nq-keep-signed-in small{opacity:.75;font-weight:400}
-/* My account: download my data, delete my account; the public deletion page (December 2026, AccountDeletion.tsx) */
+/* My account: download my data (December 2026, MyData.tsx) */
 .nuqati-account-grid .nq-account-plain{display:flex;flex-direction:column;align-items:stretch;gap:12px;background:#152737;border:1px solid #365162;padding:18px;border-radius:14px}
-.nuqati-account-grid .nq-account-danger{border-color:#a36468}
-.nq-account-list{margin:0;padding-inline-start:18px;display:grid;gap:6px;font-size:13px;line-height:1.5;text-align:start}
