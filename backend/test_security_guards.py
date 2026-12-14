@@ -51,7 +51,9 @@ PUBLIC_ROUTES = {
     ("features/auth_accounts.py", "POST", "/api/v1/auth/driver-phone-login"),
     ("features/auth_accounts.py", "POST", "/api/v1/auth/driver-iqama-login"),
     ("features/auth_accounts.py", "POST", "/api/v1/auth/driver-refresh"),
-    ("features/auth_accounts.py", "POST", "/api/v1/auth/web/refresh"),  # "keep me signed in": the HttpOnly cookie is the credential
+    ("features/auth_accounts.py", "POST", "/api/v1/auth/web/refresh"),
+    # Google Play's web route to ask for an account's deletion without the app: throttled, the same reply whatever is sent
+    ("features/account_lifecycle.py", "POST", "/api/v1/public/account-deletion-request"),  # "keep me signed in": the HttpOnly cookie is the credential
     ("features/branding.py", "GET", "/api/v1/public/branding"),
     ("features/branding.py", "GET", "/api/v1/public/label-defaults"),
     ("features/health.py", "GET", "/api/v1/health"),
@@ -72,7 +74,7 @@ PUBLIC_ROUTES = {
 # Public routes that take a secret or an identifier must be throttled.
 THROTTLED_PUBLIC_HANDLERS = {
     "login", "request_dashboard_password_reset", "confirm_dashboard_password_reset", "confirm_dashboard_email_change",
-    "driver_phone_login", "driver_iqama_login", "login_mfa", "check_certificate",
+    "driver_phone_login", "driver_iqama_login", "login_mfa", "check_certificate", "public_account_deletion_request",
 }
 
 
@@ -109,6 +111,7 @@ def test_api_docs_are_off_unless_explicitly_enabled():
 REVIEWED_SQL_INTERPOLATIONS = {
     # change_log.read: the WHERE clause is joined from fixed predicates in the same function; every value is a bound parameter
     "change_log.py": {"where"},
+    "features/account_lifecycle.py": {"where"},  # the deletion requests list: fixed predicates, bound values
     "features/assistance.py": {"where"},
     "features/maintenance.py": {"where"},
     "features/mobile_audit.py": {"clause", "where"},
@@ -167,6 +170,12 @@ AUDITED_HANDLERS = {
     "change_dashboard_password": "account.password_changed",
     "request_dashboard_email_change": "account.email_change_requested",
     "confirm_dashboard_email_change": "account.email_changed",
+    "request_account_deletion": "account.deletion_requested",  # features/account_lifecycle.py
+    "cancel_account_deletion": "account.deletion_cancelled",
+    "public_account_deletion_request": "account.deletion_requested",
+    "complete_deletion_request": "account.deletion_completed",
+    "decline_deletion_request": "account.deletion_declined",
+    "export_my_data": "account.data_exported",
     "dashboard_logout": "auth.logout",
     "login_mfa": "auth.login",
     "mfa_enroll": "auth.mfa_enroll",

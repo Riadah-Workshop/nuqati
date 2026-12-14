@@ -24,7 +24,7 @@ DASHBOARD = (WEB / "App.tsx").read_text(encoding="utf-8")
 
 
 def excluded_tables() -> set[str]:
-    """The list as the newest revision that replaces it leaves it (0017 made it; 0028 made it longer)."""
+    """The list as the newest revision that replaces it leaves it (0017 made it; 0028 and 0030 made it longer)."""
     body = SQL[SQL.index("CREATE FUNCTION nuqati_change_log_excluded()"):]
     body = body[:body.index("$$;")]
     names = set(re.findall(r"'([a-z_]+)'", body))
@@ -51,10 +51,10 @@ def documented(heading: str) -> set[str]:
 
 def test_this_is_the_newest_revision_and_ci_expects_it():
     newest = sorted(p.name[:4] for p in VERSIONS.glob("0*.py"))[-1]
-    assert newest == "0029", "a new revision was added: move the pins in ci.yml and the expectations of this test"
+    assert newest == "0030", "a new revision was added: move the pins in ci.yml and the expectations of this test"
     assert 'revision = "0017"' in MIGRATION and 'down_revision = "0016"' in MIGRATION
     assert CI.count(f'= "{newest}"') >= 3
-    assert "|change_log|road_' added.txt" in CI, "the log's table, functions and triggers are on the list of objects an adopted database may gain"
+    assert "|change_log|road_|account_deletion' added.txt" in CI, "the log's table, functions and triggers are on the list of objects an adopted database may gain"
     assert "backend/test_change_log_postgres.py" in CI
     probe = f"{int(newest) + 1:04d}"
     assert f'down_revision = "{newest}"' in CI and f'revision = "{probe}"' in CI

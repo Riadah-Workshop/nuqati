@@ -95,6 +95,8 @@ RULES = (
     ('/api/v1/fleet/overview', ('overview',), (), False),
     ('/api/v1/dashboard', ('overview',), (), False),
     ('/api/v1/users', ('users',), (), False),
+    # requests to delete an account: on Users & Access for a Super Admin, on Drivers for a Company Admin
+    ('/api/v1/account-deletion-requests', ('users', 'drivers'), (), False),
     ('/api/v1/invitations', ('users',), (), False),
     ('/api/v1/roles', ('users',), (), False),
     ('/api/v1/change-log', ('change-log',), (), False),
