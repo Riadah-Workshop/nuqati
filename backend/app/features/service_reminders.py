@@ -387,3 +387,59 @@ def apply_service_program(program_id: int, db: Session = Depends(get_db), user: 
           detail={'name': program['name'], 'vehicles': len(vehicles), 'added': added, 'changed': changed})
     db.commit()
     return {'vehicles': len(vehicles), 'added': added, 'changed': changed}
+
+
+# ---- telling the driver -----------------------------------------------------------------------------------------------------------------
+
+def send_service_reminders(db: Session, now: datetime | None = None) -> int:
+    """Tells each driver about the services of the vehicle he holds that are due soon or overdue: a message in the app's Messages
+    with a phone notification (rules.notice_due: once a week, sooner only when something became overdue). Called every few minutes
+    by the monitor (app/connectivity_alerts.py); sends only during the day in Riyadh. Returns how many drivers were told. Safe with
+    several server processes: one at a time, and each driver's latest service message is looked for before one is written."""
+    import json
+    from .. import fleet_documents_logic as day_rules
+    from .announcements import reachable_drivers
+    from .push import notify_drivers
+    now = now or datetime.now(timezone.utc)
+    if not day_rules.reminder_hours(now):
+        return 0
+    today = day_rules.riyadh_day(now)
+    due: dict = {}
+    for cid in [row[0] for row in db.execute(text('SELECT DISTINCT company_id FROM maintenance_schedules')).all()]:
+        vehicles = {v.id: v for v in db.scalars(select(Vehicle).where(Vehicle.company_id == cid, Vehicle.assigned_driver_id.is_not(None))).all()}
+        if not vehicles:
+            continue
+        daily = _daily_km(db, cid)
+        for row in db.scalars(select(MaintenanceSchedule).where(MaintenanceSchedule.company_id == cid,
+                                                                MaintenanceSchedule.vehicle_id.in_(list(vehicles)))).all():
+            vehicle = vehicles[row.vehicle_id]
+            item = _reminder_view(row, vehicle, today, daily, {})
+            if item['status'] in ('OVERDUE', 'DUE_SOON'):
+                due.setdefault((cid, vehicle.assigned_driver_id), []).append(item)
+    db.rollback()
+    told = []
+    reachable: dict = {}
+    for (company_id, driver_id), items in sorted(due.items(), key=lambda pair: pair[0]):
+        if company_id not in reachable:
+            reachable[company_id] = {r[0] for r in reachable_drivers(db, company_id)}
+        if driver_id not in reachable[company_id]:
+            continue
+        # one process at a time, so two of them cannot both find "not told yet" (the lock ends with this transaction)
+        db.execute(text('SELECT pg_advisory_xact_lock(815002)'))
+        last = db.execute(text('''SELECT title, created_at FROM announcements WHERE link_kind = :k AND link_id = :d
+                                   ORDER BY created_at DESC LIMIT 1'''), {'k': rules.NOTICE_LINK, 'd': driver_id}).first()
+        last_day = day_rules.riyadh_day(last[1]) if last else None
+        if not rules.notice_due(items, last[0] if last else None, last_day, today):
+            db.rollback()
+            continue
+        announcement_id = db.execute(text("""INSERT INTO announcements (company_id, created_by, category, title, body, audience_kind, audience, link_kind, link_id)
+                                             VALUES (:c, NULL, 'other', :t, :b, 'drivers', :a, :k, :d) RETURNING id"""),
+                                     {'c': company_id, 't': rules.notice_title(items), 'b': rules.notice_body(items),
+                                      'a': json.dumps({'driver_ids': [driver_id]}), 'k': rules.NOTICE_LINK, 'd': driver_id}).scalar_one()
+        db.execute(text('INSERT INTO announcement_recipients (announcement_id, driver_id) VALUES (:a, :d)'), {'a': announcement_id, 'd': driver_id})
+        db.commit()
+        told.append(driver_id)
+    db.rollback()
+    if told:
+        notify_drivers(told)
+    return len(told)

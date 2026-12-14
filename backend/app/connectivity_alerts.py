@@ -216,6 +216,16 @@ def install_connection_monitor(app) -> None:
                         log.info('NUQATI_DOCUMENT_REMINDERS_SENT drivers=%s', reminded)
                 except Exception:
                     log.exception('NUQATI_DOCUMENT_REMINDERS_FAILED')
+                # and tell drivers about services of their vehicle that are due soon or overdue (features/service_reminders.py)
+                try:
+                    from .db import SessionLocal
+                    from .features.service_reminders import send_service_reminders
+                    with SessionLocal() as session:
+                        reminded = send_service_reminders(session)
+                    if reminded:
+                        log.info('NUQATI_SERVICE_REMINDERS_SENT drivers=%s', reminded)
+                except Exception:
+                    log.exception('NUQATI_SERVICE_REMINDERS_FAILED')
             if _monitor_stop.wait(POLL_SECONDS):
                 break
 

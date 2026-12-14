@@ -151,3 +151,60 @@ def target_problem(kind, target_class, group_id) -> str:
     if kind == 'group' and not group_id:
         return 'Choose the vehicle group'
     return ''
+
+
+# ---- telling the driver (December 2026): a message in the app's Messages, with a phone notification ----------------------------------
+# The vehicle's driver is told when a service of the vehicle he holds is due soon or overdue: one message lists them all, with the plate.
+# At most one a week; sooner (once a day at most) only when something has become overdue since a "due soon" message. All services are
+# named, not only the four the app's maintenance page shows, so the driver knows what the company will arrange.
+
+NOTICE_LINK = 'service_reminder'
+NOTICE_TITLE_SOON = 'Service due soon · صيانة قريبة'
+NOTICE_TITLE_OVERDUE = 'Service overdue · صيانة متأخرة'
+NOTICE_EVERY_DAYS = 7
+
+
+def notice_line(item: dict) -> tuple:
+    """(English, Arabic) line for one reminder that is due soon or overdue: the plate, the service and what is left or how late."""
+    plate = item.get('plate') or ''
+    km, days = item.get('remaining_km'), item.get('days_left')
+    if item['status'] == 'OVERDUE':
+        if km is not None and km <= 0:
+            en, ar = f'overdue by {round(-km):,} km', f'متأخرة {round(-km):,} كم'
+        elif days is not None and days <= 0:
+            en, ar = ('due today', 'مستحقة اليوم') if days == 0 else (f'overdue by {-days} days', f'متأخرة {-days} يوم')
+        else:
+            en, ar = 'overdue', 'متأخرة'
+    else:
+        parts_en, parts_ar = [], []
+        if km is not None:
+            parts_en.append(f'{round(km):,} km left')
+            parts_ar.append(f'باقي {round(km):,} كم')
+        if days is not None:
+            parts_en.append(f'{days} days left')
+            parts_ar.append(f'باقي {days} يوم')
+        en, ar = (', '.join(parts_en) or 'due soon'), ('، '.join(parts_ar) or 'قريبة')
+    return f"{plate}: {item['name_en']}, {en}.", f"{plate}: {item['name_ar']}، {ar}."
+
+
+def notice_body(items) -> str:
+    """The message the driver reads: overdue first, the English lines, then the Arabic ones, then what to do."""
+    ordered = sorted(items, key=urgency)
+    lines = [notice_line(item) for item in ordered]
+    english = [en for en, _ in lines] + ['Your company will arrange the service. Tell your manager if the vehicle needs it sooner.']
+    arabic = [ar for _, ar in lines] + ['ستقوم شركتك بترتيب الصيانة. أبلغ مديرك إذا احتاجت المركبة الصيانة قبل ذلك.']
+    return '\n'.join(english) + '\n\n' + '\n'.join(arabic)
+
+
+def notice_title(items) -> str:
+    return NOTICE_TITLE_OVERDUE if any(item['status'] == 'OVERDUE' for item in items) else NOTICE_TITLE_SOON
+
+
+def notice_due(items, last_title: str | None, last_day: date | None, today: date) -> bool:
+    """Whether to tell the driver today. `last_title` / `last_day`: his latest service message (None when there is none)."""
+    if not items:
+        return False
+    if last_day is None or (today - last_day).days >= NOTICE_EVERY_DAYS:
+        return True
+    became_overdue = last_title == NOTICE_TITLE_SOON and notice_title(items) == NOTICE_TITLE_OVERDUE
+    return became_overdue and last_day < today
