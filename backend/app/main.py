@@ -58,7 +58,7 @@ from .features import impersonation  # noqa: F401  (a Super Admin signs in as a 
 from .features import passenger_accounts  # noqa: F401  (passenger accounts: boarding, attendance sheet, SOS)
 from .features import connection_alerts  # noqa: F401  (unreachable-driver alerts)
 from .features import security_audit_log  # noqa: F401  (read access to the security audit trail)
-from .features import account_lifecycle  # noqa: F401  (deleting an account on request, a copy of one's own data)
+from .features import account_export  # noqa: F401  (a copy of one's own data, "Download my data")
 from .features import announcements  # noqa: F401  (manager messages to drivers and the driver inbox)
 from .features import recognition  # noqa: F401  (monthly driver recognition: ranking, awards, honour roll)
 from .features import recognition_challenges  # noqa: F401  (challenges, live leaderboard, badges, cleanest vehicle)

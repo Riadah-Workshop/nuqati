@@ -71,17 +71,13 @@ Other places a person can appear:
 
 ## 5. Deletion
 
-**Requests in the product (December 2026, `app/features/account_lifecycle.py`).** A signed-in person asks in the driver app or
-Nuqati Manager (*Delete my account*) or in My account; someone without the app asks on the public page `/delete-account` (the web
-link Google Play asks for). Requests are listed for a Company Admin on *Drivers* and for a Super Admin on *Users & Access*, each with
-*Delete account* and *Decline* (the reason is emailed to the person). Before pressing *Delete account*, do steps 1 and 2 below.
-*Delete account* does step 3 for the account in one transaction: name, email, phone and Iqama / ID number replaced, password replaced
-by a random one, account disabled, two-step secrets, reset links, invitations, the phone session, the driver's photo and push
-addresses removed, every session ended, the driver archived. It does **not** delete GPS points, safety events, handover photos or
-trips: do that by hand, as below, only when no hold applies. A request from the public page names no account: confirm who the person
-is, find the account, and use the steps below or the account's own request.
+**No self-service deletion (decided December 2026).** The apps and the dashboard do not let anyone delete their own account:
+accounts are created and managed by the company (there is no sign-up in the apps), and a driver's trips and safety events are the
+company's safety and audit records. A person who wants their data erased writes to their company (the data controller) by email;
+the company, with Nuqati's help, follows the steps below, and trip and safety records are kept for as long as
+[RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md) says. A Company Admin can stop an account at any time by deactivating it.
 
-What the product allows besides:
+What the product allows today:
 
 - A driver **without** trip history can be deleted (`DELETE /api/v1/drivers/{id}`, Super Admin).
 - A driver **with** trip history cannot be deleted: the call is refused and says to archive. Archive by setting the status to inactive and removing the login (deactivate the user).
