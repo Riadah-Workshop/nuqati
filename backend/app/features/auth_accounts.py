@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from .. import driver_password, mfa, mfa_db
+from .. import driver_password, mfa, mfa_db, root_account
 from ..api_app import app
 from ..audit import audit, audit_commit
 from ..auth import limited, tenant
@@ -35,7 +35,7 @@ from ..auth import (
     set_keep_cookie,
     verify_password,
 )
-from ..auth_limits import enforce_auth_limit, verify_or_dummy
+from ..auth_limits import clear_sign_in_blocks, enforce_auth_limit, verify_or_dummy
 from ..db import engine, get_db
 from ..models import AppSetting, Driver, DriverAccount, DriverDeviceSession, DriverMetadata, User
 
@@ -58,7 +58,9 @@ def user_view(u):
             'impersonated_by':{'id':by.id,'full_name':by.full_name} if by is not None else None,
             # a custom role (app/access_control.py): the level of each page for this user, or None when he holds no custom role
             'custom_role_id':getattr(u,'custom_role_id',None),'custom_role_name':getattr(u,'custom_role_name','') or None,
-            'permissions':getattr(u,'permissions',None)}
+            'permissions':getattr(u,'permissions',None),
+            # an administrator chose the password: the dashboard asks for a new one before anything else, the driver app at sign-in
+            'must_change_password':bool(getattr(u,'must_change_password',False))}
 
 @app.post('/api/v1/auth/login')
 def login(payload:LoginIn, request:Request, response:Response, db:Session=Depends(get_db)):
@@ -189,6 +191,7 @@ def confirm_dashboard_password_reset(payload:PasswordResetConfirm,request:Reques
     user=db.get(User,row['user_id'])
     if not user or not user.is_active or user.role=='driver':raise HTTPException(400,'Invalid or expired reset link')
     user.password_hash=hash_password(payload.new_password)
+    user.must_change_password=False   # the person chose it
     db.execute(text('UPDATE users SET auth_version=auth_version+1 WHERE id=:id'),{'id':user.id})
     db.execute(text('UPDATE dashboard_account_tokens SET used_at=:now WHERE user_id=:uid AND used_at IS NULL'),{'now':now,'uid':user.id})
     audit(db,'auth.password_reset_completed',actor=user,request=request)
@@ -205,6 +208,7 @@ def change_dashboard_password(payload:ChangePasswordIn,db:Session=Depends(get_db
     if not verify_password(payload.current_password,user.password_hash):raise HTTPException(400,'Current password is incorrect')
     if verify_password(payload.new_password,user.password_hash):raise HTTPException(400,'Choose a different password')
     user.password_hash=hash_password(payload.new_password)
+    user.must_change_password=False   # the person chose it
     now=datetime.now(timezone.utc)
     db.execute(text('UPDATE users SET auth_version=auth_version+1 WHERE id=:id'),{'id':user.id})
     db.execute(text('UPDATE dashboard_account_tokens SET used_at=:now WHERE user_id=:uid AND used_at IS NULL'),{'now':now,'uid':user.id})
@@ -309,6 +313,20 @@ def reserve_driver_device(db:Session, user:User, device_id:str) -> str:
     db.commit()
     return sid
 
+def end_sessions(db:Session, user_id:int) -> bool:
+    """Ends every sign-in of an account when an administrator takes its access away (deactivated, a driver made inactive or
+    archived, a driver's sign-in Iqama changed): access, refresh and upload tokens and the dashboard's "Keep me signed in" cookie stop
+    working (auth_version), and a driver's phone reservation is removed. So turning the account on again later does not bring an
+    old session back: the person signs in again. Returns whether a phone was signed in. The caller audits and commits."""
+    db.execute(text('UPDATE users SET auth_version=auth_version+1 WHERE id=:id'),{'id':user_id})
+    reserved=db.get(DriverDeviceSession,user_id)
+    if reserved: db.delete(reserved)
+    return reserved is not None
+
+def driver_login_user_id(db:Session, driver_id:int) -> int | None:
+    """The login account linked to a driver record, if any."""
+    return db.scalar(select(DriverAccount.user_id).where(DriverAccount.driver_id==driver_id))
+
 @app.post('/api/v1/auth/driver-phone-login')
 def driver_phone_login(payload:DriverPhoneLogin,request:Request,db:Session=Depends(get_db)):
     phone=normalize_phone(payload.phone)
@@ -328,7 +346,9 @@ def driver_phone_login(payload:DriverPhoneLogin,request:Request,db:Session=Depen
     matches=[u for d,u in candidates if verify_password(payload.password,u.password_hash)]
     if not candidates: verify_or_dummy(payload.password,None)
     if not matches:
-        audit_commit(db,'auth.driver_login',outcome='failed',request=request,detail={'method':'phone','known_account':bool(candidates)})
+        # filed under the account when only one matches, as a dashboard's failed sign-in is: "Unlock sign-in" finds its address here
+        audit_commit(db,'auth.driver_login',outcome='failed',actor=candidates[0][1] if len(candidates)==1 else None,request=request,
+                     detail={'method':'phone','known_account':bool(candidates)})
         raise HTTPException(401,'Invalid phone or password')
     if len(matches)!=1:
         raise HTTPException(409,'Multiple driver accounts match. Provide your company ID to sign in.')
@@ -360,7 +380,9 @@ def driver_iqama_login(payload:DriverIqamaLogin,request:Request,db:Session=Depen
     matches=[u for d,u in candidates if verify_password(payload.password,u.password_hash)]
     if not candidates: verify_or_dummy(payload.password,None)
     if not matches:
-        audit_commit(db,'auth.driver_login',outcome='failed',request=request,detail={'method':'iqama','known_account':bool(candidates)})
+        # filed under the account when only one matches, as a dashboard's failed sign-in is: "Unlock sign-in" finds its address here
+        audit_commit(db,'auth.driver_login',outcome='failed',actor=candidates[0][1] if len(candidates)==1 else None,request=request,
+                     detail={'method':'iqama','known_account':bool(candidates)})
         raise HTTPException(401,'Invalid Iqama or password')
     if len(matches)!=1: raise HTTPException(409,'Multiple driver accounts match. Provide your company ID to sign in.')
     u=matches[0]
@@ -478,6 +500,7 @@ def admin_reset_driver_password(driver_id:int,payload:DriverPasswordResetIn,requ
     if not generated and driver_password.problem(payload.new_password): raise HTTPException(422,driver_password.MESSAGE)
     new_password=payload.new_password or _temporary_password()
     account.password_hash=hash_password(new_password)
+    account.must_change_password=True   # an administrator chose it: the app asks the driver for their own at the next sign-in
     db.execute(text('UPDATE users SET auth_version=auth_version+1 WHERE id=:id'),{'id':account.id})
     released=False
     if payload.release_device:
@@ -507,6 +530,7 @@ def driver_change_password(payload:DriverChangePasswordIn,request:Request,db:Ses
     if verify_password(payload.new_password,user.password_hash): raise HTTPException(400,'Choose a different password')
     if driver_password.problem(payload.new_password): raise HTTPException(422,driver_password.MESSAGE)
     user.password_hash=hash_password(payload.new_password)
+    user.must_change_password=False   # the driver chose it
     audit(db,'account.password_changed',actor=user,request=request,detail={'by':'driver'})
     db.commit()
     return {'status':'password_changed'}
@@ -538,6 +562,92 @@ def driver_login_acknowledgments(db:Session=Depends(get_db),user:User=Depends(cu
         except ValueError: continue
         if driver_id in ids: result[str(driver_id)]=entry.value
     return {'last_logins':result}
+
+# ---- An administrator helps someone who cannot sign in (December 2026) -------------------------------------------------------
+# The accounts are made by administrators (there is no sign-up), so an administrator is who helps: a Super Admin for any account; a
+# Company Admin for the fleet managers, representatives and (to unlock) drivers of their own company, as for deactivation.
+def _account_for_admin(db:Session, admin:User, user_id:int, *, drivers:bool) -> User:
+    allow(admin,'super_admin','company_admin')
+    target=db.get(User,user_id)
+    if not target: raise HTTPException(404,'User not found')
+    root_account.guard(db,admin,target)
+    if admin.role!='super_admin':
+        scope(admin,target.company_id)
+        if target.role not in ({'fleet_manager','representative','driver'} if drivers else {'fleet_manager','representative'}):
+            raise HTTPException(403,'Cannot manage this role')
+    return target
+
+@app.post('/api/v1/users/{user_id}/send-password-reset')
+def admin_send_password_reset(user_id:int,request:Request,db:Session=Depends(get_db),admin:User=Depends(current_user)):
+    """E-mails a dashboard account the same one-time reset link as "Forgot password?" (30 minutes). The link is never returned:
+    only the person who reads that mailbox can use it. Drivers have no e-mail: their password is reset in the driver's page."""
+    target=_account_for_admin(db,admin,user_id,drivers=False)
+    if target.role=='driver' or target.email.endswith('@login.nuqati.invalid'):
+        raise HTTPException(422,"A driver signs in with the Iqama: reset the driver's password on the driver's page")
+    if not target.is_active: raise HTTPException(409,'This account is not active: send the invitation again instead')
+    latest=db.execute(text("""SELECT created_at FROM dashboard_account_tokens
+      WHERE user_id=:uid AND purpose='password_reset' ORDER BY id DESC LIMIT 1"""),{'uid':target.id}).scalar()
+    if latest:
+        if latest.tzinfo is None:latest=latest.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc)-latest<timedelta(minutes=2):raise HTTPException(429,'A reset link was sent less than 2 minutes ago')
+    origin=_account_origin()
+    token=_create_account_token(db,target.id,'password_reset')
+    from urllib.parse import quote
+    url=origin+'/?reset='+quote(token)
+    try:
+        _send_account_mail(target.email,'Nuqati password reset | إعادة تعيين كلمة المرور',
+            'Your Nuqati administrator sent you a link to choose a new password for your dashboard account.\n'
+            'Use this one-time link within 30 minutes: '+url+'\n\n'
+            'If you did not expect it, ignore this email and tell your administrator.\n\n'
+            'أرسل لك مسؤول نقاطي رابطاً لاختيار كلمة مرور جديدة. الرابط صالح لمدة 30 دقيقة: '+url)
+    except HTTPException:
+        db.rollback();raise
+    audit(db,'auth.password_reset_sent',actor=admin,target_type='user',target_id=target.id,company_id=target.company_id,
+          request=request,detail={'role':target.role})
+    db.commit()
+    return {'status':'sent','email':target.email}
+
+def _unlock(db:Session, admin:User, target:User, request:Request, *, driver_id:int | None=None) -> dict:
+    """Removes the sign-in throttle counters (app/auth_limits.py) kept on this account's identifiers."""
+    identities=[]
+    if target.role=='driver':
+        identities.append(('driver-password',str(target.id)))
+        link=db.scalar(select(DriverAccount).where(DriverAccount.user_id==target.id))
+        driver=db.get(Driver,link.driver_id) if link else None
+        if driver:
+            driver_id=driver.id
+            meta=db.get(DriverMetadata,driver.id)
+            if meta and meta.id_number: identities.append(('driver-iqama',meta.id_number.strip()))
+            phone=normalize_phone(driver.phone or '')
+            # the forms the phone may have been typed in, as the sign-in normalises them (normalize_phone)
+            for typed in {phone, phone[4:] if phone.startswith('+966') and len(phone)==13 else ''}:
+                if typed: identities.append(('driver-phone',typed))
+    else:
+        identities += [('dashboard-login',target.email),('password-reset-request',target.email),
+                       ('dashboard-mfa',f'user:{target.id}'),('dashboard-mfa-manage',f'user:{target.id}')]
+    # the addresses this account failed to sign in from lately (the pair counters are keyed on the address as well)
+    ips=[row[0] for row in db.execute(text("""SELECT DISTINCT ip FROM security_audit WHERE actor_user_id=:uid AND ip IS NOT NULL
+        AND action IN ('auth.login','auth.driver_login') AND outcome IN ('failed','denied') AND created_at > :since"""),
+        {'uid':target.id,'since':datetime.now(timezone.utc)-timedelta(days=1)})]
+    cleared=clear_sign_in_blocks(db,identities,ips)
+    audit(db,'auth.sign_in_unlocked',actor=admin,target_type='driver' if driver_id is not None else 'user',
+          target_id=driver_id if driver_id is not None else target.id,company_id=target.company_id,request=request,detail={'cleared':cleared})
+    db.commit()
+    return {'status':'unlocked','cleared':cleared}
+
+@app.post('/api/v1/users/{user_id}/unlock-sign-in')
+def admin_unlock_sign_in(user_id:int,request:Request,db:Session=Depends(get_db),admin:User=Depends(current_user)):
+    """Lets someone who tried too many times sign in again at once instead of waiting (up to 5 minutes)."""
+    return _unlock(db,admin,_account_for_admin(db,admin,user_id,drivers=True),request)
+
+@app.post('/api/v1/drivers/{driver_id}/unlock-sign-in')
+def admin_unlock_driver_sign_in(driver_id:int,request:Request,db:Session=Depends(get_db),admin:User=Depends(current_user)):
+    """The same, from the driver's page (by driver record)."""
+    driver,link=_admin_driver_link(db,admin,driver_id)
+    if not link: raise HTTPException(404,'Driver login not linked')
+    account=db.get(User,link.user_id)
+    if not account or account.role!='driver': raise HTTPException(404,'Driver login not linked')
+    return _unlock(db,admin,account,request,driver_id=driver.id)
 
 @app.get('/api/v1/auth/me')
 def me(user:User=Depends(current_user)):

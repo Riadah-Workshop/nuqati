@@ -37,7 +37,7 @@ from ..schemas import (
     VehicleOut,
 )
 from ..rider_rules import clean_kind
-from .auth_accounts import normalize_phone, user_view, UserIn
+from .auth_accounts import end_sessions, normalize_phone, user_view, UserIn
 
 @app.get('/api/v1/users')
 def users(db:Session=Depends(get_db),user:User=Depends(current_user)):
@@ -59,7 +59,9 @@ def add_user(payload:UserIn,db:Session=Depends(get_db),user:User=Depends(current
     if role=='super_admin': company_id=None
     elif company_id is None or not db.get(Company,company_id): raise HTTPException(422,'Valid company required')
     if user.role!='super_admin': scope(user,company_id)
-    row=User(email=payload.email.strip().lower(),full_name=payload.full_name.strip(),password_hash=hash_password(payload.password),role=role,company_id=company_id)
+    # the administrator chose this password: the person is asked for their own before anything else (must_change_password)
+    row=User(email=payload.email.strip().lower(),full_name=payload.full_name.strip(),password_hash=hash_password(payload.password),role=role,company_id=company_id,
+             must_change_password=True)
     db.add(row)
     try: db.commit()
     except IntegrityError: db.rollback();raise HTTPException(409,'Email already exists')
@@ -78,7 +80,10 @@ def deactivate_user(user_id:int,db:Session=Depends(get_db),user:User=Depends(cur
         scope(user,target.company_id)
         if target.role in {'super_admin','company_admin','workshop_staff'}: raise HTTPException(403,'Cannot deactivate this role')
     target.is_active=False
-    audit(db,'user.deactivate',actor=user,target_type='user',target_id=target.id,company_id=target.company_id,detail={'role':target.role})
+    # every sign-in ends now, so turning the account on again later does not revive an old session
+    had_phone=end_sessions(db,target.id)
+    audit(db,'user.deactivate',actor=user,target_type='user',target_id=target.id,company_id=target.company_id,
+          detail={'role':target.role,'sessions_ended':True,'had_phone_session':had_phone})
     db.commit();return {'status':'deactivated'}
 
 @app.get("/api/v1/dashboard")
@@ -160,7 +165,9 @@ def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=
     # Internal unique identifier: drivers are never required to provide an email.
     email=f'driver-{secrets.token_hex(16)}@login.nuqati.invalid'
     d=Driver(company_id=data.company_id,full_name=data.full_name.strip(),phone=phone,status='active',kind=kind)
-    u=User(company_id=data.company_id,full_name=data.full_name.strip(),email=email,role='driver',password_hash=hash_password(data.initial_password),is_active=True)
+    # the administrator chose the first password: the app asks the driver for their own at the first sign-in
+    u=User(company_id=data.company_id,full_name=data.full_name.strip(),email=email,role='driver',password_hash=hash_password(data.initial_password),is_active=True,
+           must_change_password=True)
     try:
         db.add(d);db.add(u);db.flush()
         db.add(DriverAccount(driver_id=d.id,user_id=u.id))

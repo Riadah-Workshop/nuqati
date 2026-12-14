@@ -58,6 +58,11 @@ def encode_impersonation(actor: User, target: User) -> str:
     body = base64.urlsafe_b64encode(data).rstrip(b'=').decode()
     return body+'.'+hmac.new(secret(),body.encode(),hashlib.sha256).hexdigest()
 
+# A temporary password (users.must_change_password): what a dashboard account may still do until it has chosen its own.
+PASSWORD_CHANGE_CODE = 'password_change_required'
+PASSWORD_CHANGE_MESSAGE = 'Password change required (password_change_required): choose your own password in My account on the web dashboard first.'
+PASSWORD_CHANGE_PATHS = frozenset({'/api/v1/account/password', '/api/v1/auth/logout', '/api/v1/auth/me'})
+
 def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security), db:Session=Depends(get_db), request: Request = None) -> User:
     if creds is None: raise HTTPException(401, 'Login required', headers={'WWW-Authenticate':'Bearer'})
     try:
@@ -80,6 +85,11 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(security),
             if request is not None and impersonation.blocked(request.method,request.url.path):
                 raise HTTPException(403,'Not available while signed in as another user: this is for the user to do himself')
             user.impersonator=actor
+        elif user.role!='driver' and getattr(user,'must_change_password',False) and request is not None \
+                and request.url.path not in PASSWORD_CHANGE_PATHS:
+            # An administrator chose this password: nothing else until the person chooses their own. Not for a driver (the app asks
+            # at sign-in, and trip and GPS uploads must never be refused), nor while a Super Admin is signed in as this user.
+            raise HTTPException(403,PASSWORD_CHANGE_MESSAGE,headers={'X-Nuqati-Code':PASSWORD_CHANGE_CODE})
         # A custom role (app/access_control.py) only reduces: it is judged first, on the path, and every check below still runs.
         user.permissions=None;user.custom_role_name=''
         if getattr(user,'custom_role_id',None) is not None:

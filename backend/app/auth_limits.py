@@ -10,7 +10,7 @@ import ipaddress
 import os
 from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, Request
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 from .auth import secret, hash_password, verify_password
 from .db import engine
@@ -49,6 +49,14 @@ def _key(value: str) -> str:
     return hmac.new(secret(), value.encode(), hashlib.sha256).hexdigest()
 
 
+def _identity_label(endpoint: str, identity: str) -> str:
+    return f'identity:{endpoint}:{identity.strip().lower()}'
+
+
+def _pair_label(endpoint: str, ip: str, identity: str) -> str:
+    return f'pair:{endpoint}:{ip}:{identity.strip().lower()}'
+
+
 def enforce_auth_limit(db: Session, request: Request, endpoint: str, identity: str):
     """Count attempts *before* costly password checks. Durable atomic rows under FOR UPDATE."""
     now = datetime.now(timezone.utc)
@@ -56,8 +64,8 @@ def enforce_auth_limit(db: Session, request: Request, endpoint: str, identity: s
     identity = identity.strip().lower()
     buckets = [
         (f'ip:{ip}', 60, 60, 120),
-        (f'identity:{endpoint}:{identity}', 40, 300, 300),
-        (f'pair:{endpoint}:{ip}:{identity}', 10, 120, 180),
+        (_identity_label(endpoint, identity), 40, 300, 300),
+        (_pair_label(endpoint, ip, identity), 10, 120, 180),
     ]
     blocked_seconds = 0
     for label, maximum, window_seconds, block_seconds in buckets:
@@ -87,3 +95,25 @@ def enforce_auth_limit(db: Session, request: Request, endpoint: str, identity: s
     if blocked_seconds:
         raise HTTPException(429, 'Too many attempts. Please try again later.',
                             headers={'Retry-After':str(blocked_seconds)})
+
+
+def clear_sign_in_blocks(db: Session, identities, ips=()) -> int:
+    """An administrator's "unlock sign-in": removes the counters of these (endpoint, identity) pairs, and of each pair together with
+    each of `ips` (the addresses the account recently failed from). Returns how many counters were removed.
+
+    The counter of an address alone (`ip:`) is left as it is: it is shared by everyone behind that address and blocks for 2 minutes
+    at most. A pair counter of an address that is not in `ips` cannot be found (the keys are HMACs) and ends by itself within
+    3 minutes. The caller commits."""
+    labels = set()
+    for endpoint, identity in identities:
+        if not identity:
+            continue
+        labels.add(_identity_label(endpoint, identity))
+        for ip in ips:
+            if ip:
+                labels.add(_pair_label(endpoint, ip, identity))
+    if not labels:
+        return 0
+    statement = text('DELETE FROM auth_attempt_buckets WHERE key_hash IN :keys').bindparams(bindparam('keys', expanding=True))
+    result = db.execute(statement, {'keys': sorted(_key(label) for label in labels)})
+    return int(result.rowcount or 0)
