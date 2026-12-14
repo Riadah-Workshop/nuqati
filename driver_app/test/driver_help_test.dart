@@ -363,6 +363,33 @@ void main() {
       expect(nuqatiScoreWidgetData('x', 'en', now)['trips'], isNull);
     });
 
+    test('score widget: yesterday from 5 AM to 5 AM, the 7 bars, and the pass for the 5 AM refresh', () {
+      final now = DateTime.utc(2026, 12, 15, 6, 0);
+      final summary = {'period': 'weekly', 'score': 0, 'rag': 'red', 'score_direction': 'higher_is_better', 'trips': 26, 'distance_km': 111.0,
+        'minimum_distance_km': 20,
+        'yesterday': {'date': '2026-12-14', 'score': 84, 'rag': 'amber', 'trips': 5, 'distance_km': 62.4, 'reason': null},
+        'daily': [for (var i = 0; i < 6; i++) {'score': null, 'rag': null, 'trips': 0}, {'score': 84, 'rag': 'amber'}],
+        'next_refresh_at': '2026-12-16T02:00:00+00:00'};
+      final data = nuqatiScoreWidgetData(summary, 'en', now, pass: 'abc.def', api: 'https://nuqati.al-riadah.sa');
+      expect(data['score'], 84.0);
+      expect(data['period'], 'daily');
+      expect(data['trips'], 5);
+      expect(data['distanceKm'], 62.4);
+      expect(data['day'], '2026-12-14');
+      expect((data['bars'] as List).length, 7);
+      expect((data['bars'] as List).last, {'s': 84.0, 'r': 'amber'});
+      expect(data['nextRefresh'], DateTime.utc(2026, 12, 16, 2).millisecondsSinceEpoch / 1000);
+      expect(data['pass'], 'abc.def');
+      expect(data['minKm'], 20.0);
+      // too little driving yesterday: no number, the reason is passed on
+      final short = nuqatiScoreWidgetData({...summary, 'yesterday': {'date': '2026-12-14', 'score': null, 'trips': 2, 'distance_km': 8.0, 'reason': 'insufficient_distance'}}, 'ar', now);
+      expect(short['score'], isNull);
+      expect(short['dayReason'], 'insufficient_distance');
+      expect(short.containsKey('pass'), isFalse, reason: 'no pass given: the widget waits for the app');
+      // never a pass for an address that is not https
+      expect(nuqatiScoreWidgetData(summary, 'en', now, pass: 'abc', api: 'http://x').containsKey('pass'), isFalse);
+    });
+
     test('company features: everything is on until the server says a real false', () {
       expect(nuqatiFeatureKeys.length, 9);
       for (final nothing in [null, 'x', 5, <String, dynamic>{}, <dynamic>[]]) {

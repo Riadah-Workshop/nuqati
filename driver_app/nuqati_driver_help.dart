@@ -353,22 +353,41 @@ class NuqatiPhoneUseWatch {
 // ---- iPhone score widget (December 2026) -------------------------------------------------------------------------------------
 // What the app hands to the Home Screen / Lock Screen widget (driver_app/ios_score_widget/NuqatiScoreWidget.swift reads these same
 // names) from GET /api/v1/mobile/score-summary. Numbers only: nothing that names the driver, the vehicle or a place.
-Map<String, dynamic> nuqatiScoreWidgetData(dynamic summary, String language, DateTime now) {
+// The Home Screen widgets (December 2026, the owner: "the score of the day ... refreshed every day at 5 AM"): yesterday's score,
+// a day being 05:00 to 05:00 in Riyadh with all its trips scored together (server: daily_score_logic.py), yesterday's trips and
+// kilometres and the last 7 days as bars. `pass` and `api` let the widgets read the next day's numbers by themselves at 5 AM
+// (/api/v1/mobile/score-widget); the pass reads nothing else. A server without "yesterday" still gives the 7-day score.
+Map<String, dynamic> nuqatiScoreWidgetData(dynamic summary, String language, DateTime now, {String? pass, String? api}) {
   final map = summary is Map ? summary : const <String, dynamic>{};
   double? number(dynamic value) => value is num && value.isFinite ? value.toDouble() : null;
+  String? colour(dynamic rag) => rag == 'green' || rag == 'amber' || rag == 'red' ? rag as String : null;
   final last = map['last_trip'];
-  final rag = map['rag'];
-  return <String, dynamic>{
-    'score': number(map['score']),
-    'period': map['period'] == 'monthly' ? 'monthly' : 'weekly',
-    'rag': rag == 'green' || rag == 'amber' || rag == 'red' ? rag : null,
+  final day = map['yesterday'];
+  final daily = map['daily'];
+  final next = map['next_refresh_at'] is String ? DateTime.tryParse(map['next_refresh_at'] as String) : null;
+  final out = <String, dynamic>{
+    'score': number(day is Map ? day['score'] : map['score']),
+    'period': day is Map ? 'daily' : (map['period'] == 'monthly' ? 'monthly' : 'weekly'),
+    'rag': colour(day is Map ? day['rag'] : map['rag']),
     'higherIsBetter': map['score_direction'] != 'lower_is_better',
-    'trips': map['trips'] is num ? (map['trips'] as num).toInt() : null,
-    'distanceKm': number(map['distance_km']),
+    'trips': (day is Map ? day['trips'] : map['trips']) is num ? ((day is Map ? day['trips'] : map['trips']) as num).toInt() : null,
+    'distanceKm': number(day is Map ? day['distance_km'] : map['distance_km']),
     'lastTrip': last is Map ? number(last['score']) : null,
     'language': language == 'ar' || language == 'ur' ? language : 'en',
     'updatedAt': now.millisecondsSinceEpoch / 1000,
   };
+  if (day is Map) {
+    out['day'] = day['date'] is String ? day['date'] : null;
+    out['dayReason'] = day['reason'] is String ? day['reason'] : null;
+    out['minKm'] = number(map['minimum_distance_km']);
+    out['bars'] = daily is List ? [for (final d in daily) if (d is Map) {'s': number(d['score']), 'r': colour(d['rag'])}] : <Map<String, dynamic>>[];
+    out['nextRefresh'] = next == null ? null : next.millisecondsSinceEpoch / 1000;
+  }
+  if (pass != null && pass.isNotEmpty && api != null && api.startsWith('https://')) {
+    out['pass'] = pass;
+    out['api'] = api;
+  }
+  return out;
 }
 
 // ---- Company features (December 2026) ---------------------------------------------------------------------------------------

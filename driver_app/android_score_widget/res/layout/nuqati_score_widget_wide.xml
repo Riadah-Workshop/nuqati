@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Wide: the ring, and beside it the level, last trip, trips and distance of the last 7 days, and when it was updated. -->
+<!-- Wide: the ring, and beside it the level, yesterday's trips and distance (or, without the day score, last trip and the last 7 days),
+     the last 7 days as bars, and when it was updated. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/nuqati_widget_root"
     android:layout_width="match_parent"
@@ -46,6 +47,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:id="@+id/nuqati_widget_last_row"
             android:layout_marginTop="3dp"
             android:orientation="horizontal">
 
@@ -120,6 +122,15 @@
                 android:textSize="13sp"
                 android:textStyle="bold"/>
         </LinearLayout>
+
+        <ImageView
+            android:id="@+id/nuqati_widget_bars"
+            android:layout_width="match_parent"
+            android:layout_height="22dp"
+            android:layout_marginTop="5dp"
+            android:contentDescription="@null"
+            android:scaleType="fitStart"
+            android:visibility="gone"/>
 
         <TextView
             android:id="@+id/nuqati_widget_updated"

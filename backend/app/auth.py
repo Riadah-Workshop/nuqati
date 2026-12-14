@@ -169,6 +169,29 @@ def trip_upload_user(creds: HTTPAuthorizationCredentials | None = Depends(securi
         user.upload_pass_issued_at=int(payload['iat'])
         return user
     except (ValueError, KeyError, TypeError): raise HTTPException(401,'Upload pass expired or revoked')
+# A widget pass (December 2026): what the Home Screen widgets keep so they can read the driver's own score at 5 AM without the app
+# being opened. It reads one thing, the driver's score (features/scoring.py, /api/v1/mobile/score-widget), and nothing else; it is
+# bound to the phone's session, so signing out, signing in on another phone, a disabled account or a reset password end it at once.
+WIDGET_PASS_SECONDS = 30*24*3600
+def encode_widget_pass(user: User, session_id: str) -> str:
+    now = int(time.time())
+    claims = {'sub': user.id, 'exp': now+WIDGET_PASS_SECONDS, 'iat': now, 'ver': int(getattr(user,'auth_version',0)), 'sid': session_id, 'typ': 'widget'}
+    body = base64.urlsafe_b64encode(json.dumps(claims, separators=(',',':')).encode()).rstrip(b'=').decode()
+    return body+'.'+hmac.new(secret(),body.encode(),hashlib.sha256).hexdigest()
+def widget_user(creds: HTTPAuthorizationCredentials | None = Depends(security), db:Session=Depends(get_db)) -> User:
+    if creds is None: raise HTTPException(401, 'Login required', headers={'WWW-Authenticate':'Bearer'})
+    try:
+        body,sig=creds.credentials.split('.')
+        if not signature_valid(body,sig): raise ValueError()
+        payload=json.loads(base64.urlsafe_b64decode(body+'='*(-len(body)%4)))
+        if not isinstance(payload,dict) or payload.get('typ')!='widget' or payload['exp']<time.time(): raise ValueError()
+        user=db.get(User,int(payload['sub']))
+        if not user or not user.is_active or user.role!='driver': raise ValueError()
+        if int(payload.get('ver',0))!=int(getattr(user,'auth_version',0)): raise ValueError()
+        locked=db.get(DriverDeviceSession,user.id)
+        if not locked or not hmac.compare_digest(str(payload.get('sid','')),locked.session_id): raise ValueError()
+        return user
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError): raise HTTPException(401,'Widget pass expired or revoked')
 def allow(user:User, *roles):
     if user.role not in roles: raise HTTPException(403,'Insufficient permissions')
 # ---- Company isolation for a Super Admin (December 2026) --------------------------------------------------------------------------------

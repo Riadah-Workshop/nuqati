@@ -1,9 +1,11 @@
 // Nuqati Driver: the score on the iPhone Home Screen and Lock Screen (the owner, 2026-12-10: "show him his score, a number").
 //
-// Three sizes: small (the ring), wide (the ring with three facts beside it) and the round Lock Screen gauge. The widget has no
-// network and no sign-in of its own: the app writes what it last heard from the server (JSON) into a keychain item in the group the
-// two share ("<team>.<the app's bundle id>.widget", service "nuqati.score.widget") and asks WidgetKit to redraw
-// (NuqatiIOSNativeTracking.swift, "updateScoreWidget"). Signed out, or nothing written yet: "Open Nuqati".
+// Three sizes: small (the ring), wide (the ring with trips, distance and the last 7 days) and the round Lock Screen gauge. Since
+// December 2026 the number is yesterday's score (05:00 to 05:00 Riyadh), new every morning at 5 AM. The app writes what it last
+// heard from the server (JSON) into a keychain item in the group the two share ("<team>.<the app's bundle id>.widget", service
+// "nuqati.score.widget") with a widget pass, and asks WidgetKit to redraw (NuqatiIOSNativeTracking.swift, "updateScoreWidget").
+// Just after 5 AM the widget asks the server itself with that pass (/api/v1/mobile/score-widget), which reads only this driver's
+// score. Signed out, or nothing written yet: "Open Nuqati".
 // A keychain group and not an App Group: automatic signing cannot create an App Group, and every profile allows the team's own
 // keychain groups.
 //
@@ -23,6 +25,15 @@ struct NuqatiScore: Codable {
     var lastTrip: Double?
     var language: String?       // "en", "ar", "ur": the app's own language choice
     var updatedAt: Double?      // seconds since 1970
+    // December 2026, the day score: "period" is then "daily" and score, rag, trips and distanceKm are yesterday's (05:00 to 05:00
+    // Riyadh). bars: the last 7 days, oldest first. pass + api: the widget reads the next day's numbers by itself at 5 AM.
+    var day: String?
+    var dayReason: String?      // "insufficient_distance" or "no_trips" when yesterday has no score
+    var minKm: Double?
+    var bars: [NuqatiBar]?
+    var nextRefresh: Double?    // seconds since 1970: the next 5 AM in Riyadh
+    var pass: String?
+    var api: String?
 
     static let service = "nuqati.score.widget"
     static let account = "score"
@@ -49,6 +60,56 @@ struct NuqatiScore: Codable {
                                     updatedAt: Date().timeIntervalSince1970)
 }
 
+struct NuqatiBar: Codable {
+    var s: Double?
+    var r: String?
+}
+
+extension NuqatiScore {
+    /// The server's answer (/api/v1/mobile/score-widget) in the widget's own shape: the same choices as nuqatiScoreWidgetData in
+    /// the app (driver_app/nuqati_driver_help.dart). Keeps the language, the pass and the address it already had.
+    static func from(server: [String: Any], keeping old: NuqatiScore) -> NuqatiScore {
+        func num(_ v: Any?) -> Double? { (v as? NSNumber).map { $0.doubleValue }.flatMap { $0.isFinite ? $0 : nil } }
+        func colour(_ v: Any?) -> String? { let r = v as? String; return ["green", "amber", "red"].contains(r ?? "") ? r : nil }
+        var out = old
+        let day = server["yesterday"] as? [String: Any]
+        out.score = num(day?["score"] ?? server["score"])
+        out.rag = colour(day?["rag"] ?? server["rag"])
+        out.period = day == nil ? ((server["period"] as? String) == "monthly" ? "monthly" : "weekly") : "daily"
+        out.higherIsBetter = (server["score_direction"] as? String) != "lower_is_better"
+        out.trips = (day?["trips"] ?? server["trips"]) as? Int
+        out.distanceKm = num(day?["distance_km"] ?? server["distance_km"])
+        out.lastTrip = num((server["last_trip"] as? [String: Any])?["score"])
+        out.day = day?["date"] as? String
+        out.dayReason = day?["reason"] as? String
+        out.minKm = num(server["minimum_distance_km"])
+        out.bars = (server["daily"] as? [[String: Any]])?.map { NuqatiBar(s: num($0["score"]), r: colour($0["rag"])) }
+        if let text = server["next_refresh_at"] as? String, let at = ISO8601DateFormatter().date(from: text) { out.nextRefresh = at.timeIntervalSince1970 }
+        out.updatedAt = Date().timeIntervalSince1970
+        return out
+    }
+
+    /// Asks the server with the widget's pass. nil when there is no pass, no internet or the pass was refused (signed out).
+    static func fetch(_ old: NuqatiScore) async -> NuqatiScore? {
+        guard let pass = old.pass, let base = old.api, base.hasPrefix("https://"),
+              let url = URL(string: base + "/api/v1/mobile/score-widget") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        request.setValue("Bearer " + pass, forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return from(server: json, keeping: old)
+    }
+
+    /// Keeps what the widget read, so the next snapshot shows it too (the same keychain item the app writes).
+    static func store(_ value: NuqatiScore) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        let item: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                   kSecAttrAccount as String: account, kSecAttrAccessGroup as String: keychainGroup]
+        SecItemUpdate(item as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+    }
+}
+
 struct NuqatiScoreEntry: TimelineEntry {
     let date: Date
     let value: NuqatiScore?
@@ -62,9 +123,20 @@ struct NuqatiScoreProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<NuqatiScoreEntry>) -> Void) {
-        // The app reloads the timeline whenever it writes a new score; this is only so "updated" never looks frozen for long.
-        let entry = NuqatiScoreEntry(date: Date(), value: NuqatiScore.read())
-        completion(Timeline(entries: [entry], policy: .after(Date().addingTimeInterval(30 * 60))))
+        // The app reloads the timeline whenever it writes a new score. By itself the widget asks the server just after 5 AM in
+        // Riyadh, when yesterday's score is new; if that fails (no internet) it tries again in 20 minutes.
+        Task {
+            var value = NuqatiScore.read()
+            var failed = false
+            if let stored = value, stored.pass != nil, (stored.nextRefresh ?? 0) <= Date().timeIntervalSince1970 {
+                if let fresh = await NuqatiScore.fetch(stored) { value = fresh; NuqatiScore.store(fresh) } else { failed = true }
+            }
+            let next: Date
+            if failed { next = Date().addingTimeInterval(20 * 60) }
+            else if let at = value?.nextRefresh, at > Date().timeIntervalSince1970 { next = Date(timeIntervalSince1970: at + 60) }
+            else { next = Date().addingTimeInterval(30 * 60) }
+            completion(Timeline(entries: [NuqatiScoreEntry(date: Date(), value: value)], policy: .after(next)))
+        }
     }
 }
 
@@ -75,8 +147,16 @@ struct NuqatiWords {
     private func pick(_ en: String, _ ar: String, _ ur: String) -> String { language == "ar" ? ar : (language == "ur" ? ur : en) }
     var rightToLeft: Bool { language == "ar" || language == "ur" }
     func period(_ period: String?) -> String {
-        period == "monthly" ? pick("This month", "هذا الشهر", "اس مہینے") : pick("Last 7 days", "آخر 7 أيام", "پچھلے 7 دن")
+        if period == "daily" { return pick("Yesterday", "أمس", "کل") }
+        return period == "monthly" ? pick("This month", "هذا الشهر", "اس مہینے") : pick("Last 7 days", "آخر 7 أيام", "پچھلے 7 دن")
     }
+    /// Why yesterday has no number: no trips, or too little driving for the company's minimum.
+    func noDayScore(_ value: NuqatiScore) -> String {
+        if value.dayReason == "no_trips" || (value.trips ?? 0) == 0 { return pick("No trips yesterday", "لا رحلات أمس", "کل کوئی سفر نہیں") }
+        let km = Int((value.distanceKm ?? 0).rounded())
+        return pick("Not enough driving (\(km) km)", "قيادة غير كافية (\(km) كم)", "ناکافی ڈرائیونگ (\(km) کلومیٹر)")
+    }
+    var lastDays: String { pick("Last 7 days", "آخر 7 أيام", "پچھلے 7 دن") }
     var open: String { pick("Open Nuqati", "افتح نقاطي", "نقاطی کھولیں") }
     var noScore: String { pick("Drive more to get a score", "قُد أكثر لتحصل على درجة", "اسکور کے لیے مزید ڈرائیو کریں") }
     var trips: String { pick("Trips", "الرحلات", "سفر") }
@@ -146,7 +226,7 @@ struct NuqatiSmallView: View {
             VStack(spacing: 6) {
                 HStack { Text("Nuqati").font(.caption2).bold(); Spacer(); Text(words.period(value.period)).font(.caption2).foregroundStyle(.secondary) }
                 NuqatiRing(value: value)
-                Text(value.score == nil ? words.noScore : words.level(value.rag))
+                Text(value.score == nil ? (value.period == "daily" ? words.noDayScore(value) : words.noScore) : words.level(value.rag))
                     .font(.caption2).foregroundStyle(value.score == nil ? Color.secondary : nuqatiColor(value.rag))
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
@@ -154,6 +234,26 @@ struct NuqatiSmallView: View {
         } else {
             NuqatiSignedOutView(words: words)
         }
+    }
+}
+
+/// The last 7 days, oldest first: a bar's height is the day's score out of 100 (full under "lower is better", the colour says the
+/// level); a day without a score is a short grey stub.
+struct NuqatiBars: View {
+    let bars: [NuqatiBar]
+    let higherIsBetter: Bool
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(Array(bars.suffix(7).enumerated()), id: \.offset) { _, bar in
+                let fill: CGFloat = bar.s == nil ? 0.08 : (higherIsBetter ? CGFloat(min(1, max(0.08, (bar.s ?? 0) / 100))) : 1)
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(bar.s == nil ? Color.primary.opacity(0.18) : nuqatiColor(bar.r))
+                    .frame(height: 22 * fill)
+                    .frame(maxWidth: .infinity, maxHeight: 22, alignment: .bottom)
+            }
+        }
+        .frame(height: 22)
+        .environment(\.layoutDirection, .leftToRight)   // time runs left to right in every language
     }
 }
 
@@ -176,9 +276,13 @@ struct NuqatiMediumView: View {
                 NuqatiRing(value: value, line: 10).frame(maxWidth: 108)
                 VStack(alignment: .leading, spacing: 7) {
                     HStack { Text("Nuqati").font(.caption).bold(); Spacer(); Text(words.period(value.period)).font(.caption).foregroundStyle(.secondary) }
-                    NuqatiFact(label: words.lastTrip, text: nuqatiNumber(value.lastTrip))
+                    if value.period != "daily" { NuqatiFact(label: words.lastTrip, text: nuqatiNumber(value.lastTrip)) }
                     NuqatiFact(label: words.trips, text: value.trips.map(String.init) ?? "—")
                     NuqatiFact(label: words.distance, text: value.distanceKm.map { "\(Int($0.rounded())) \(words.km)" } ?? "—")
+                    if value.period == "daily" && value.score == nil {
+                        Text(words.noDayScore(value)).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    if let bars = value.bars, !bars.isEmpty { NuqatiBars(bars: bars, higherIsBetter: value.higherIsBetter ?? true) }
                     if let stamp = value.updatedAt {
                         (Text(words.updated + " ") + Text(Date(timeIntervalSince1970: stamp), style: .time))
                             .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -235,7 +339,7 @@ struct NuqatiScoreWidget: Widget {
             NuqatiScoreView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName("Nuqati score")
-        .description("Your safety score for the last 7 days or this month.")
+        .description("Yesterday's safety score, new every morning at 5 AM, with the last 7 days.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular])
     }
 }

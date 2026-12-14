@@ -4472,7 +4472,10 @@ Future<void> checkTrackingRequirements() async {
   if(!(Platform.isIOS||Platform.isAndroid)||token.isEmpty||isPassenger)return;
   try{
    final summary=await call('/api/v1/mobile/score-summary');
-   await nuqatiNative.invokeMethod('updateScoreWidget',<String,dynamic>{'json':jsonEncode(nuqatiScoreWidgetData(summary,language,DateTime.now()))});
+   // the widgets' own pass, so they read yesterday's score by themselves at 5 AM; a server without it: the app keeps them current
+   String? pass;
+   try{final p=await call('/api/v1/mobile/score-widget-pass');if(p is Map&&p['pass'] is String)pass=p['pass'] as String;}catch(_){}
+   await nuqatiNative.invokeMethod('updateScoreWidget',<String,dynamic>{'json':jsonEncode(nuqatiScoreWidgetData(summary,language,DateTime.now(),pass:pass,api:api))});
   }catch(e){
    // no internet, or a server not yet updated: the widget keeps the last score it was given
    if(!nuqatiIsNetworkFailure(e))await nuqatiLog('SCORE_WIDGET_REFRESH_FAILED',e);
