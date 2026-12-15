@@ -12,13 +12,14 @@ RIYADH = (24.7136, 46.6753)
 DESERT = (24.2000, 45.5000)
 
 
-def test_only_main_roads_and_highways_are_kept_and_trunk_depends_on_the_city():
+def test_roads_sorted_by_the_map_colours_and_trunk_has_its_own():
     assert r.category('motorway', *RIYADH) == r.HIGHWAY and r.category('motorway_link', *DESERT) == r.HIGHWAY
-    assert r.category('trunk', *RIYADH) == r.MAIN and r.category('trunk', *DESERT) == r.HIGHWAY
+    assert r.category('trunk', *RIYADH) == r.TRUNK == 5 and r.category('trunk_link', *DESERT) == r.TRUNK
     assert r.category('primary', *DESERT) == r.MAIN and r.category('secondary_link', *RIYADH) == r.MAIN
     assert r.category('residential', *RIYADH) == r.RESIDENTIAL and r.category('living_street', *RIYADH) == r.RESIDENTIAL
     assert r.category('tertiary', *RIYADH) == r.LOCAL and r.category('unclassified', *DESERT) == r.LOCAL
     assert [r.category(k, *RIYADH) for k in ('service', 'footway', 'track', None)] == [None] * 4
+    assert r.category('service', *RIYADH, True) == r.LOCAL and r.category('footway', *RIYADH, True) is None   # a one-way frontage road
 
 
 def test_one_way_follows_the_map_and_motorways_are_one_way():
@@ -42,7 +43,10 @@ def test_the_lines_the_server_reads():
     assert r.lines({'highway': 'primary', 'oneway': '-1'}, [(24.2, 45.5), (24.2, 45.505)]) == ['2,0,1,2420000,4550500,2420000,4550000']
     assert r.lines({'highway': 'residential', 'maxspeed': '40'}, [(24.2, 45.5), (24.2, 45.505)]) == ['1,40,0,2420000,4550000,2420000,4550500']
     assert r.lines({'highway': 'service'}, [(24.2, 45.5), (24.2, 45.505)]) == []
+    assert r.lines({'highway': 'service', 'oneway': 'yes'}, [(24.2, 45.5), (24.2, 45.505)]) == ['4,0,1,2420000,4550000,2420000,4550500']
+    assert r.lines({'highway': 'trunk'}, [(24.2, 45.5), (24.2, 45.505)]) == ['5,0,0,2420000,4550000,2420000,4550500']
     assert r.lines({'highway': 'primary', 'access': 'private'}, [(24.2, 45.5), (24.2, 45.505)]) == []
     # and the server reads them back
-    assert s.parse_rows('\n'.join(out) + '\nnonsense\n5,0,0,2420000,4550000,2420000,4550500\n2,0,0,0,0,0,0\n1,0,0,2420000,4550000,2420000,4550500\n') == \
+    assert s.parse_rows('\n'.join(out) + '\nnonsense\n6,0,0,2420000,4550000,2420000,4550500\n2,0,0,0,0,0,0\n1,0,0,2420000,4550000,2420000,4550500\n') == \
         [(3, 120, 1, 24.2, 45.5, 24.2, 45.505), (1, None, 0, 24.2, 45.5, 24.2, 45.505)]
+    assert s.parse_rows('5,0,0,2420000,4550000,2420000,4550500') == [(5, None, 0, 24.2, 45.5, 24.2, 45.505)]

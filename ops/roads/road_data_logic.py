@@ -1,27 +1,30 @@
 """The road pieces Nuqati's speed rule needs, from OpenStreetMap: the pure rules (tested in backend/test_road_data_logic.py).
 road_data.py reads the map file with osmium and writes the pieces; the server loads them (backend/app/features/road_speed.py).
 
-Kept, with the category the server gives its limit by (each company sets the numbers):
+Kept, with the category the server gives its limit by; since 15 December 2026 the categories follow the map's colours (each company
+sets the number and the name of each colour):
 
-* highway (3): motorway (and its ramps) everywhere; trunk (and its ramps) outside the big cities;
-* main (2): trunk inside the big cities, primary, secondary (and their ramps);
-* residential (1): residential and living streets, the streets inside neighbourhoods;
-* street (4): tertiary and unclassified roads (and tertiary ramps).
-Service roads, tracks and paths are left out: a point there is on "other streets" on the server.
+* highway (3), dark yellow: motorway (and its ramps);
+* trunk (5), less dark yellow: trunk (and its ramps), in the cities and between them;
+* main (2), yellow: primary, secondary (and their ramps);
+* residential (1): residential and living streets; street (4): tertiary and unclassified roads (and tertiary ramps), and service roads
+  marked one way (the frontage roads beside the highways). White on the map: the server's number follows the one-way arrows.
+Other service roads (car parks, yards), tracks and paths are left out: a point there is on "other streets" (white) on the server.
 
 Each road is simplified (points closer than 5 m to the straight line are dropped) and cut into pieces of at most 800 m. One line per
-piece: `category,sign,one_way,lat1e5,lon1e5,lat2e5,lon2e5` (category 1 residential, 2 main, 3 highway, 4 street; sign 0 when the map has none; one way 1 or 0;
+piece: `category,sign,one_way,lat1e5,lon1e5,lat2e5,lon2e5` (category 1 residential, 2 main, 3 highway, 4 street, 5 trunk; sign 0 when the map has none; one way 1 or 0;
 coordinates in 1e-5 degrees, about a metre).
 """
 import math
 
 from coverage_logic import posted_limit, road_type
 
-RESIDENTIAL, MAIN, HIGHWAY, LOCAL = 1, 2, 3, 4
+RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK = 1, 2, 3, 4, 5
 SIMPLIFY_M = 5.0
 MAX_PIECE_M = 800.0
 
-# The big cities, as boxes (south, west, north, east): a trunk road inside one is a city main road, outside it a highway.
+# The big cities, as boxes (south, west, north, east). Until December 2026 a trunk road inside one was a city main road; trunk roads
+# now have their own colour everywhere, and the boxes stay for in_city().
 CITY_BOXES = (
     (24.40, 46.40, 25.05, 47.05),   # Riyadh
     (21.25, 39.05, 21.90, 39.40),   # Jeddah
@@ -42,18 +45,20 @@ def in_city(lat: float, lon: float) -> bool:
     return any(s <= lat <= n and w <= lon <= e for s, w, n, e in CITY_BOXES)
 
 
-def category(highway, lat: float, lon: float) -> int | None:
+def category(highway, lat: float, lon: float, one_way_road: bool = False) -> int | None:
     kind = road_type(highway)
     if kind == 'motorway':
         return HIGHWAY
     if kind == 'trunk':
-        return MAIN if in_city(lat, lon) else HIGHWAY
+        return TRUNK
     if kind in ('primary', 'secondary'):
         return MAIN
     if kind in ('residential', 'living_street'):
         return RESIDENTIAL
     if kind in ('tertiary', 'unclassified'):
         return LOCAL
+    if kind == 'service' and one_way_road:
+        return LOCAL          # a frontage road beside a highway: white with arrows on the map
     return None
 
 
@@ -123,10 +128,10 @@ def lines(tags: dict, points: list) -> list:
     if len(points) < 2 or tags.get('access') in ('private', 'no'):
         return []
     lat, lon = points[len(points) // 2]
-    cat = category(tags.get('highway'), lat, lon)
+    single, backwards = one_way(tags)
+    cat = category(tags.get('highway'), lat, lon, single)
     if cat is None:
         return []
-    single, backwards = one_way(tags)
     if backwards:
         points = list(reversed(points))
     sign = posted_limit(tags.get('maxspeed')) or 0

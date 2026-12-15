@@ -128,7 +128,7 @@ def test_trial_lists_the_finding_and_on_counts_it(world):
         set_mode(world, 'on')
         counted = drive(world, 24.21, [106] * 15)
         flagged = drive(world, 24.21, [106] * 15, phone_event_at=5)
-        on_highway = drive(world, 24.20, [135] * 15)                        # 135 on a 140 highway: fine
+        on_highway = drive(world, 24.20, [118] * 15)                        # 118 on a 110 highway: within the margin
         with SessionLocal() as db:
             assert check_trips(db) == 3
             events = db.execute(text("SELECT trip_id, event_type, value FROM driving_events WHERE company_id = :c ORDER BY id"), {'c': world['company_a']}).all()
@@ -139,30 +139,31 @@ def test_trial_lists_the_finding_and_on_counts_it(world):
         assert on_highway not in rows
 
 
-def test_each_company_sets_its_numbers_and_a_neighbourhood_street_starts_at_20(world):
+def test_each_company_sets_its_numbers_and_a_white_street_starts_at_40(world):
     with TestClient(app) as client:
         load_roads(client)
         set_mode(world, 'trial')
         manager, admin = staff(client, world['manager_a']), staff(client, world['admin_a'])
-        assert client.get('/api/v1/fleet/road-speed', headers=manager).json()['rules']['residential_kmh'] == 20
-        drive(world, 24.25, [35] * 15)                                     # 35 in a 20 street
+        assert client.get('/api/v1/fleet/road-speed', headers=manager).json()['rules']['street_kmh'] == 40
+        drive(world, 24.25, [55] * 15)                                     # 55 in a 40 street
         with SessionLocal() as db:
             assert check_trips(db) == 1
         f = client.get('/api/v1/fleet/road-speed', headers=manager).json()['findings'][0]
-        assert (f['limit_kmh'], f['category'], f['source']) == (20, 'residential', 'residential')
+        assert (f['limit_kmh'], f['category'], f['source']) == (40, 'street', 'street')
         # the company admin raises it to 30; a manager cannot; nonsense is refused
-        assert client.put('/api/v1/fleet/road-speed/rules', headers=manager, json={'rules': {'residential_kmh': 30}}).status_code == 403
-        assert client.put('/api/v1/fleet/road-speed/rules', headers=admin, json={'rules': {'residential_kmh': 5}}).status_code == 422
-        saved = client.put('/api/v1/fleet/road-speed/rules', headers=admin, json={'rules': {'residential_kmh': 30}})
-        assert saved.status_code == 200 and saved.json()['rules']['residential_kmh'] == 30 and saved.json()['rules']['main_kmh'] == 110
-        assert client.get('/api/v1/fleet/road-speed', headers=staff(client, world['admin_b'])).json()['rules']['residential_kmh'] == 20
-        drive(world, 24.25, [35] * 15)                                     # 35 in a 30 street: within the 10 km/h margin
+        assert client.put('/api/v1/fleet/road-speed/rules', headers=manager, json={'rules': {'street_kmh': 50}}).status_code == 403
+        assert client.put('/api/v1/fleet/road-speed/rules', headers=admin, json={'rules': {'street_kmh': 5}}).status_code == 422
+        saved = client.put('/api/v1/fleet/road-speed/rules', headers=admin, json={'rules': {'street_kmh': 50, 'names': {'street': {'ar': 'شارع داخلي'}}}})
+        assert saved.status_code == 200 and saved.json()['rules']['street_kmh'] == 50 and saved.json()['rules']['main_kmh'] == 60
+        assert saved.json()['rules']['names']['street'] == {'en': 'Street', 'ar': 'شارع داخلي'}
+        assert client.get('/api/v1/fleet/road-speed', headers=staff(client, world['admin_b'])).json()['rules']['street_kmh'] == 40
+        drive(world, 24.25, [55] * 15)                                     # 55 in a 50 street: within the 10 km/h margin
         with SessionLocal() as db:
             assert check_trips(db) == 1
         assert len(client.get('/api/v1/fleet/road-speed', headers=manager).json()['findings']) == 1
     with SessionLocal() as db:
         detail = db.execute(text("SELECT detail FROM security_audit WHERE action = 'road_speed.rules_update' AND company_id = :c"), {'c': world['company_a']}).scalar()
-    assert json.loads(detail)['changed'] == ['residential_kmh']
+    assert json.loads(detail)['changed'] == ['street_kmh', 'names']
 
 
 def test_the_drivers_app_gets_the_roads_round_him_unless_the_company_has_it_off(world):
@@ -178,10 +179,10 @@ def test_the_drivers_app_gets_the_roads_round_him_unless_the_company_has_it_off(
         set_mode(world, 'on')
         with SessionLocal() as db:
             db.execute(text("INSERT INTO app_settings (key, value) VALUES (:k, :v) ON CONFLICT (key) DO UPDATE SET value = :v"),
-                       {'k': f"road_speed_rules:{world['company_a']}", 'v': json.dumps({'residential_kmh': 30})})
+                       {'k': f"road_speed_rules:{world['company_a']}", 'v': json.dumps({'scheme': 2, 'street_kmh': 30})})
             db.commit()
         body = client.get('/api/v1/mobile/road-speed/cells?cells=2421:4550,2420:4550,2425:4550,9999:1,x', headers=lv).json()
-        assert body['enabled'] is True and body['rules']['residential_kmh'] == 30 and body['vehicle_class'] == 'LV'
+        assert body['enabled'] is True and body['rules']['street_kmh'] == 30 and body['vehicle_class'] == 'LV'
         assert set(body['cells']) == {'2421:4550', '2420:4550', '2425:4550'}                   # nonsense cells are left out
         assert body['cells']['2421:4550'] == [[2, 90, 0, 24.21, 45.5, 24.21, 45.508]]
         assert body['cells']['2425:4550'] == [[1, 0, 0, 24.25, 45.5, 24.25, 45.508]]

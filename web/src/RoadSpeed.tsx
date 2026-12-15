@@ -3,7 +3,7 @@
 // ("Change the numbers"). What is read and shown: roadSpeedUi.ts. The server: backend/app/features/road_speed.py, road_speed_check.py.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LiveFleetMap from './LiveFleetMap';
-import { DEFAULT_RULES, FIELDS, FIELD_TEXT, knownShare, line, mapLink, readReport, readRules, roadName, ruleText, rulesProblem, shown, sourceName, status, wrongShare,
+import { CLASSES, CLASS_LOOK, DEFAULT_RULES, FIELDS, FIELD_TEXT, NAME_MAX, ROAD_FIELDS, knownShare, line, mapLink, readReport, readRules, roadName, ruleText, rulesProblem, shown, sourceName, status, wrongShare,
   type Field, type Filter, type Lang, type Report, type Rules } from './roadSpeedUi';
 import './road-speed.css';
 
@@ -36,7 +36,7 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
   const open = report?.findings.find(f => f.id === selected) ?? null;
   // every finding with a place is a mark on the map; the chosen one gets the pin and the map flies to it
   const marks = useMemo(() => list.filter(f => f.latitude !== null && f.longitude !== null).map(f => ({ id: f.id, driver_id: 0, type: f.kind, latitude: f.latitude as number,
-    longitude: f.longitude as number, recorded_at: f.started_at, value: f.peak_kmh, layer: 'active' as const, label: line(f, lang), detail: `${f.driver} · ${f.plate_number}` })), [list, lang]);
+    longitude: f.longitude as number, recorded_at: f.started_at, value: f.peak_kmh, layer: 'active' as const, label: line(f, lang, report?.rules.names), detail: `${f.driver} · ${f.plate_number}` })), [list, lang]);
   const pin: [number, number] | null = open && open.latitude !== null && open.longitude !== null ? [open.latitude, open.longitude] : null;
   const focus = pin ? { latitude: pin[0], longitude: pin[1], key: `rs-${open!.id}` } : null;
 
@@ -76,14 +76,28 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
       </div>
     </div>
     {rulesOpen && draft && <div className="nq-rs-rules">
-      <div className="nq-rs-fields">{(Object.keys(FIELDS) as Field[]).map(k => <label key={k}>
+      <div className="nq-rs-roads" role="group" aria-label={en ? 'Roads by their colour on the map' : 'الطرق حسب لونها على الخريطة'}>
+        <p className="nq-rs-note">{en ? 'Each road as the map colours it: its speed and the name your team sees.' : 'كل طريق حسب لونه على الخريطة: سرعته والاسم الذي يراه فريقك.'}</p>
+        {CLASSES.map(c => { const k = `${c}_kmh` as Field; const look = CLASS_LOOK[c]; return <div key={c} className="nq-rs-road">
+          <span className={`nq-rs-swatch${look.arrows ? ' has-arrows' : ''}`} style={{ background: look.colour }} aria-hidden="true">{look.arrows ? '→' : ''}</span>
+          <span className="nq-rs-road-map">{look.map[en ? 0 : 1]}</span>
+          <label className="nq-rs-input" title={FIELD_TEXT[k][en ? 0 : 1]}>
+            <input inputMode="numeric" disabled={!canChange} value={texts[k] ?? String(draft[k])} aria-label={`${draft.names[c][en ? 'en' : 'ar']} km/h`}
+              onChange={e => { const t = e.target.value; setTexts(x => ({ ...x, [k]: t })); setDraft({ ...draft, [k]: t.trim() === '' ? NaN : Number(t) }); }}/>
+            <small>{en ? 'km/h' : 'كم/س'}</small></label>
+          {(['en', 'ar'] as const).map(l => <input key={l} className="nq-rs-name" dir={l === 'ar' ? 'rtl' : 'ltr'} maxLength={NAME_MAX} disabled={!canChange}
+            aria-label={l === 'en' ? (en ? 'Name in English' : 'الاسم بالإنجليزية') : (en ? 'Name in Arabic' : 'الاسم بالعربية')} value={draft.names[c][l]}
+            onChange={e => setDraft({ ...draft, names: { ...draft.names, [c]: { ...draft.names[c], [l]: e.target.value } } })}/>)}
+        </div>; })}
+      </div>
+      <div className="nq-rs-fields">{(Object.keys(FIELDS) as Field[]).filter(k => !ROAD_FIELDS.includes(k)).map(k => <label key={k}>
         <span>{FIELD_TEXT[k][en ? 0 : 1]}</span>
         <span className="nq-rs-input"><input inputMode="numeric" disabled={!canChange} value={texts[k] ?? String(draft[k])}
           onChange={e => { const t = e.target.value; setTexts(x => ({ ...x, [k]: t })); setDraft({ ...draft, [k]: t.trim() === '' ? NaN : Number(t) }); }}/>
           <small>{FIELD_TEXT[k][2] === 's' ? (en ? 's' : 'ث') : (en ? 'km/h' : 'كم/س')}</small></span>
       </label>)}
         <label className="nq-rs-check"><input type="checkbox" disabled={!canChange} checked={draft.use_signs} onChange={e => setDraft({ ...draft, use_signs: e.target.checked })}/>
-          <span>{en ? 'Use speed signs from the map on main roads and highways' : 'استخدام لوحات السرعة من الخريطة على الطرق الرئيسية والسريعة'}</span></label>
+          <span>{en ? 'Use speed signs from the map on the yellow roads' : 'استخدام لوحات السرعة من الخريطة على الطرق الصفراء'}</span></label>
       </div>
       {canChange ? <div className="nq-rs-rules-actions">
         <button type="button" className="nq-rs-button" onClick={() => { setDraft({ ...DEFAULT_RULES }); setTexts({}); }}>{en ? 'Back to the defaults' : 'العودة للقيم الافتراضية'}</button>
@@ -110,7 +124,7 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
             <span className={`nq-rs-sign${f.kind === 'excessive_speeding' ? ' is-severe' : ''}${f.review ? ' is-done' : ''}`} aria-label={en ? `limit ${f.limit_kmh}` : `الحد ${f.limit_kmh}`}>{f.limit_kmh}</span>
             <span className="nq-lt-row-text">
               <span className="nq-lt-row-line"><strong dir="auto">{f.driver}</strong><span className="nq-rs-peak">{Math.round(f.peak_kmh)} {en ? 'km/h' : 'كم/س'}</span></span>
-              <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{f.plate_number} · {roadName(f, lang)}</span><span className="nq-lt-age">{when(f.started_at)}</span></span>
+              <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{f.plate_number} · {roadName(f, lang, report?.rules.names)}</span><span className="nq-lt-age">{when(f.started_at)}</span></span>
             </span>
           </button>)}
           {report && !list.length && <div className="nq-lt-none"><strong>{report.mode === 'off' && !report.findings.length ? (en ? 'Off for this company' : 'متوقف لهذه الشركة') : (en ? 'Nothing here' : 'لا شيء هنا')}</strong>
@@ -134,7 +148,7 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
           <div><span>{en ? 'Vehicle' : 'المركبة'}</span><b dir="auto">{open.plate_number || '—'}</b></div>
           <div><span>{en ? 'Lasted' : 'المدة'}</span><b>{open.seconds} {en ? 's' : 'ث'}</b></div>
           <div className="is-wide"><span>{en ? 'When' : 'الوقت'}</span><b>{when(open.started_at)}</b></div>
-          <div className="is-wide"><span>{en ? 'Road' : 'الطريق'}</span><b>{roadName(open, lang)} · {sourceName(open, lang)}</b></div>
+          <div className="is-wide"><span>{en ? 'Road' : 'الطريق'}</span><b>{roadName(open, lang, report?.rules.names)} · {sourceName(open, lang)}</b></div>
           {mapLink(open) && <div className="is-wide"><span>{en ? 'Place' : 'المكان'}</span><b><a href={`https://maps.google.com/?q=${open.latitude},${open.longitude}`} target="_blank" rel="noreferrer">{en ? 'Open in Google Maps' : 'فتح في خرائط Google'}</a> · <a href={mapLink(open)} target="_blank" rel="noreferrer">OpenStreetMap</a></b></div>}
         </div>
         {canReview && <div className="nq-rs-review">

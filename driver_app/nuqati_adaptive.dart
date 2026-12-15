@@ -3218,9 +3218,11 @@ class _NuqatiAreYouOkState extends State<NuqatiAreYouOk> {
 /// road pieces of the grid cells round the driver come from /api/v1/mobile/road-speed/cells with the company's numbers; a point is
 /// matched to the roads within 30 m whose direction agrees with the travel direction, the highest limit wins; no road near and no
 /// main road or highway within 100 m means "other streets"; near a main road or highway but not matched means unknown (no limit shown).
+/// Since 15 December 2026 the roads follow the map's colours: highway (dark yellow) 110, trunk (less dark) 80, main (yellow) 60,
+/// white streets 60 with one-way arrows and 40 both ways (the company's numbers; old servers send the old ones, read the same way).
 class NuqatiRoadLimits {
   static const double cellSize = 0.01;
-  static const int residential = 1, main = 2, highway = 3, street = 4;
+  static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5;
   final Map<String, List<List<double>>> _cells = {};
   final List<String> _order = [];
   Map<String, dynamic> rules = const {};
@@ -3241,10 +3243,10 @@ class NuqatiRoadLimits {
   int get marginKmh => _n('margin_kmh', 10);
   int get holdSeconds => _n('hold_seconds', 10);
 
-  /// Takes the server's answer: the company's numbers, and the pieces of the cells asked for (at most 60 cells kept).
   /// The company's setting: 'on' (a stretch costs points like any speeding) or 'trial' (counted and warned, no points).
   String mode = 'trial';
 
+  /// Takes the server's answer: the company's numbers, and the pieces of the cells asked for (at most 60 cells kept).
   void apply(Map<String, dynamic> answer) {
     final v = (answer['version'] as num?)?.toInt() ?? 0;
     if (v != version) { _cells.clear(); _order.clear(); version = v; }
@@ -3271,16 +3273,16 @@ class NuqatiRoadLimits {
     while (_order.length > 60) { _cells.remove(_order.removeAt(0)); }
   }
 
-  int limitFor(int category, int sign) {
+  static bool yellow(int category) => category == main || category == highway || category == trunk;
+
+  int limitFor(int category, int sign, [bool oneWay = false]) {
     int limit;
-    if (category == residential) {
-      limit = _n('residential_kmh', 20);
-    } else if (category == main || category == highway) {
+    if (yellow(category)) {
       final useSigns = rules['use_signs'] != false;
       limit = useSigns && sign > 0 && sign >= _n('sign_min_kmh', 80) && sign <= _n('sign_max_kmh', 140)
-          ? sign : (category == main ? _n('main_kmh', 110) : _n('highway_kmh', 140));
+          ? sign : (category == main ? _n('main_kmh', 60) : category == trunk ? _n('trunk_kmh', 80) : _n('highway_kmh', 110));
     } else {
-      limit = _n('street_kmh', 80);
+      limit = oneWay ? _n('oneway_kmh', 60) : _n('street_kmh', 40);
     }
     final ceiling = {'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}[vehicleClass];
     if (ceiling != null) limit = math.min(limit, _n(ceiling, limit));
@@ -3320,9 +3322,9 @@ class NuqatiRoadLimits {
       for (final p in _cells[k]!) {
         final far = distanceTo(lat, lon, p);
         final cat = p[0].toInt();
-        if (far <= nearMainM && (cat == main || cat == highway)) nearMain = true;
+        if (far <= nearMainM && yellow(cat)) nearMain = true;
         if (far <= matchM && agrees(heading, p)) {
-          final l = limitFor(cat, p[1].toInt());
+          final l = limitFor(cat, p[1].toInt(), p[2] == 1);
           if (best == null || l > best) best = l;
         }
       }
