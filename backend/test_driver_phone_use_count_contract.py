@@ -44,10 +44,10 @@ def test_each_phone_use_takes_two_points_off_the_trips_hundred():
     take = MAIN[MAIN.index(" Future<void> takePhoneUsePoints(String kind) async {"):MAIN.index(" // Android: whether the driver allowed")]
     assert "await nuqatiRecordPhoneUsePoints(db,id,kind,DateTime.now());" in take
     assert "nuqatiPointsFromCounts(await nuqatiCountLocalEvents(db,id))" in take, "the points shown at once are worked out the same way"
-    assert MAIN.count("unawaited(takePhoneUsePoints(") == 2
+    assert MAIN.count("unawaited(takePhoneUsePoints(") == 3, "phone use twice, and speeding by the road's own limit"
     assert "unawaited(takePhoneUsePoints(kind));" in MAIN and "unawaited(takePhoneUsePoints('possible_camera_use_driving'));" in MAIN
     # the live refresh does not put the two points back
-    assert "if(phoneUses>0)nuqatiPhoneUsePointsKey:phoneUses}).toDouble();" in MAIN and "||points!=score){" in MAIN
+    assert "if(phoneUses>0)nuqatiPhoneUsePointsKey:phoneUses,if(road.on>0)nuqatiRoadSpeedingKey:road.on}).toDouble();" in MAIN and "||points!=score){" in MAIN
     # kept apart from the driving events that are uploaded: the server knows phone use by its own route
     record = MAIN[MAIN.index("Future<void> nuqatiRecordPhoneUsePoints("):MAIN.index("Future<int> nuqatiCountPhoneUse(")]
     assert "db.insert('phone_use_events'" in record and "safety_live_events" not in record
