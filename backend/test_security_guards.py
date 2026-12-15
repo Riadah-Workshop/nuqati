@@ -34,7 +34,7 @@ def _routes():
                         and deco.args and isinstance(deco.args[0], ast.Constant) and isinstance(deco.args[0].value, str)):
                     yield {
                         "file": rel, "method": deco.func.attr.upper(), "path": deco.args[0].value, "name": node.name,
-                        "needs_login": "current_user" in ast.unparse(node.args) or "trip_upload_user" in ast.unparse(node.args),
+                        "needs_login": any(name in ast.unparse(node.args) for name in ("current_user", "trip_upload_user", "widget_user")),
                         "source": ast.get_source_segment(source, node) or "",
                     }
 
@@ -400,3 +400,11 @@ def test_audit_writes_are_isolated_from_the_callers_session_state():
     assert "conn.begin_nested()" in source and "db.begin_nested()" not in source, (
         "Use a connection-level savepoint: Session.begin_nested() flushes the caller's pending changes first")
     assert "except Exception" in source, "audit() must never raise into the request"
+
+
+def test_the_widget_pass_reads_only_the_drivers_own_score():
+    """December 2026: the Home Screen widgets read the score at 5 AM with a pass bound to the phone's session (auth.widget_user)."""
+    users = [(r["file"], r["method"], r["path"]) for r in _routes() if "widget_user" in r["source"].split(")", 1)[0] or "Depends(widget_user)" in r["source"]]
+    assert users == [("features/scoring.py", "GET", "/api/v1/mobile/score-widget")], users
+    auth = (APP / "auth.py").read_text(encoding="utf-8").split("def widget_user")[1].split("\ndef ")[0]
+    assert "payload.get('typ')!='widget'" in auth and "user.role!='driver'" in auth and "locked.session_id" in auth and "auth_version" in auth

@@ -38,12 +38,18 @@ def test_the_app_and_the_widget_use_the_same_place_key_and_names():
     assert 'kSecAttrService as String: "nuqati.score.widget"' in NATIVE and 'kSecAttrAccount as String: "score"' in NATIVE
     # the names: what Dart writes is what Swift decodes
     swift = set(re.findall(r"^    var (\w+): ", WIDGET[WIDGET.index("struct NuqatiScore: Codable {"):WIDGET.index("static let service")], re.M))
-    dart = set(re.findall(r"^    '(\w+)': ", HELP[HELP.index("Map<String, dynamic> nuqatiScoreWidgetData("):HELP.index("// ---- Company features")], re.M))
-    assert swift == dart == {"score", "period", "rag", "higherIsBetter", "trips", "distanceKm", "lastTrip", "language", "updatedAt"}
+    dart = set(re.findall(r"^    '(\w+)': |^    out\['(\w+)'\] = ", HELP[HELP.index("Map<String, dynamic> nuqatiScoreWidgetData("):HELP.index("// ---- Company features")], re.M))
+    dart = {a or b for a, b in dart}
+    assert swift == dart == {"score", "period", "rag", "higherIsBetter", "trips", "distanceKm", "lastTrip", "language", "updatedAt",
+                             "day", "dayReason", "minKm", "bars", "nextRefresh", "pass", "api"}
 
 
-def test_the_widget_has_no_network_and_nothing_personal():
-    for word in ("URLSession", "URLRequest", "http", "token", "CLLocation", "driver_id", "plate"):
+def test_the_widgets_only_network_is_its_own_score_with_its_own_pass_and_nothing_personal():
+    # at 5 AM it asks for yesterday's score: one GET, its 30-day widget pass (not the app's sign-in), https only
+    assert WIDGET.count("URLSession.shared.data(for: request)") == 1 and WIDGET.count("URLRequest(") == 1
+    assert '"/api/v1/mobile/score-widget"' in WIDGET and '"Bearer " + pass' in WIDGET
+    assert 'base.hasPrefix("https://")' in WIDGET
+    for word in ("token", "CLLocation", "driver_id", "plate", "httpMethod = \"POST"):
         assert word not in WIDGET, word
     data = HELP[HELP.index("Map<String, dynamic> nuqatiScoreWidgetData("):HELP.index("// ---- Company features")]
     for word in ("name", "plate", "iqama", "phone", "latitude", "trip_id"):
@@ -53,7 +59,8 @@ def test_the_widget_has_no_network_and_nothing_personal():
 def test_the_app_refreshes_the_widget_and_clears_it_at_sign_out():
     refresh = MAIN[MAIN.index(" Future<void> refreshScoreWidget() async {"):MAIN.index(" Future<void> clearScoreWidget() async {")]
     assert "if(!(Platform.isIOS||Platform.isAndroid)||token.isEmpty||isPassenger)return;" in refresh, "both phones have a widget"
-    assert "call('/api/v1/mobile/score-summary')" in refresh and "invokeMethod('updateScoreWidget',<String,dynamic>{'json':jsonEncode(nuqatiScoreWidgetData(summary,language,DateTime.now()))})" in refresh
+    assert "call('/api/v1/mobile/score-summary')" in refresh and "invokeMethod('updateScoreWidget',<String,dynamic>{'json':jsonEncode(nuqatiScoreWidgetData(summary,language,DateTime.now(),pass:pass,api:api))})" in refresh
+    assert "call('/api/v1/mobile/score-widget-pass')" in refresh, "the widgets' own pass for the 5 AM refresh"
     assert MAIN.count("unawaited(refreshScoreWidget())") == 3, "when the app opens, every ten minutes, when it comes back"
     assert "refreshScoreWidget));if(mounted)setState(" in MAIN, "and when the language changes"
     clear = MAIN[MAIN.index(" Future<void> clearLocalSession() async {"):]
@@ -111,7 +118,7 @@ def test_three_languages_and_western_digits():
 
 
 def test_the_servers_summary_is_the_drivers_own_month_by_the_official_function():
-    body = SCORING[SCORING.index("@app.get('/api/v1/mobile/score-summary')"):SCORING.index("@app.get('/api/v1/fleet/safety-score/policy')")]
+    body = SCORING[SCORING.index("@app.get('/api/v1/mobile/score-summary')"):SCORING.index("def driver_day_scores(")]
     assert "d=own_driver(db,user)" in body and "Trip.driver_id==d.id,Trip.company_id==d.company_id" in body
     assert "Trip.started_at>=start" in body and "REAL_TRIP" in body, "the real trips of the window, not passenger trips"
     assert "SCORE_SUMMARY_DAYS = 7" in SCORING and "period=company_score_period(db,d.company_id)" in body, "weekly unless the company is set to monthly"

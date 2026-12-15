@@ -10,7 +10,7 @@ from sqlalchemy import bindparam, select, text
 from sqlalchemy.orm import Session
 
 from ..api_app import app
-from ..auth import allow, current_user
+from ..auth import allow, current_user, widget_user
 from ..db import get_db
 from ..models import AppSetting, Driver, DriverLocation, DrivingEvent, Trip, User
 from ..passenger_trips import REAL_TRIP
@@ -269,6 +269,22 @@ def _rag(result):
     score=result['score']
     return None if score is None else (result.get('rag') or ('green' if score>=90 else 'amber' if score>=60 else 'red'))
 
+@app.get('/api/v1/mobile/score-widget-pass')
+def mobile_score_widget_pass(db:Session=Depends(get_db),user:User=Depends(current_user)):
+    """A pass the phone gives its Home Screen widgets so they can read this driver's score at 5 AM (auth.widget_user). Only drivers;
+    bound to this phone's session."""
+    from ..auth import encode_widget_pass, WIDGET_PASS_SECONDS
+    own_driver(db,user)
+    from ..models import DriverDeviceSession
+    locked=db.get(DriverDeviceSession,user.id)
+    if not locked: raise HTTPException(401,'Sign in again')
+    return {'pass':encode_widget_pass(user,locked.session_id),'expires_in':WIDGET_PASS_SECONDS}
+
+@app.get('/api/v1/mobile/score-widget')
+def mobile_score_widget(db:Session=Depends(get_db),user:User=Depends(widget_user)):
+    """What the widgets read by themselves at 5 AM: the same answer as /mobile/score-summary, for the pass's own driver only."""
+    return mobile_score_summary(db=db,user=user)
+
 @app.get('/api/v1/mobile/score-summary')
 def mobile_score_summary(db:Session=Depends(get_db),user:User=Depends(current_user)):
     """The driver's own safety score for the last 7 days (or this month, when his company is set to monthly), for the phone's home
@@ -290,7 +306,32 @@ def mobile_score_summary(db:Session=Depends(get_db),user:User=Depends(current_us
         last={'trip_id':newest.id,'ended_at':newest.ended_at.isoformat() if newest.ended_at else None,'score':result['score'],'rag':_rag(result)}
     return {'period':period,'days':SCORE_SUMMARY_DAYS if period=='weekly' else None,'score':week['score'],'rag':_rag(week),
             'score_model':week.get('score_model','legacy_100'),'score_direction':week.get('score_direction','higher_is_better'),
-            'trips':len(trips),'distance_km':round(distance,1),'last_trip':last}
+            'trips':len(trips),'distance_km':round(distance,1),'last_trip':last,**driver_day_scores(db,d,now)}
+
+
+def driver_day_scores(db, d, now):
+    """Yesterday's score and the last 7 days, each day from 05:00 to 05:00 Riyadh (daily_score_logic), all trips of the day scored
+    together. For the widgets (refreshed at 5 AM) and the app."""
+    from .. import daily_score_logic as day
+    spans=day.windows(now)
+    trips=list(db.scalars(select(Trip).where(Trip.driver_id==d.id,Trip.company_id==d.company_id,Trip.status=='completed',REAL_TRIP,
+                                              Trip.started_at>=spans[0][0],Trip.started_at<spans[-1][1])).all())
+    policy=score_policy(db,d.company_id); flexible=flexible_rag_policy(db,d.company_id)
+    speed_limit=speed_limits_for_trips(db,d.company_id,trips) if trips else None
+    events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.trip_id.in_([t.id for t in trips]))).all()) if trips else []
+    daily=[]
+    for start,end,label in spans:
+        mine=[t for t in trips if day.in_window(t.started_at,start,end)]
+        ids={t.id for t in mine}
+        km=sum(max(0.0,t.distance_km or 0.0) for t in mine)
+        if mine:
+            result=calculate_safety_score([e for e in events if e.trip_id in ids],km,policy,speed_limit,db=db,trips=mine,flexible_policy=flexible)
+        else:
+            result={'score':None,'reason':'no_trips'}
+        daily.append({'date':label,'from':start.isoformat(),'to':end.isoformat(),'score':result['score'],'rag':_rag(result),
+                      'trips':len(mine),'distance_km':round(km,1),'reason':result.get('reason') if result['score'] is None else None})
+    return {'yesterday':daily[-1],'daily':daily,'next_refresh_at':day.next_refresh(now).isoformat(),
+            'minimum_distance_km':(flexible if flexible and flexible.get('enabled') else policy).get('minimum_distance_km')}
 
 @app.get('/api/v1/fleet/safety-score/policy')
 def get_score_policy(company_id:int|None=None,db:Session=Depends(get_db),user:User=Depends(current_user)):

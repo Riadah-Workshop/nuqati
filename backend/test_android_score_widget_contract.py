@@ -71,13 +71,21 @@ def test_the_app_hands_it_the_same_numbers_as_the_iphone_widget():
     save = PROVIDER[PROVIDER.index("fun save(context: Context, json: String?) {"):PROVIDER.index("private fun read(")]
     assert "if (json.isNullOrEmpty()) edit.remove(KEY) else edit.putString(KEY, json)" in save, "signed out: forgotten"
     assert "Context.MODE_PRIVATE" in save and "draw(context, manager, id)" in save
-    dart = set(re.findall(r"^    '(\w+)': ", HELP[HELP.index("Map<String, dynamic> nuqatiScoreWidgetData("):HELP.index("// ---- Company features")], re.M))
-    read = set(re.findall(r'(?:number\(data, |optString\(|optBoolean\(|isNull\(|optInt\()"(\w+)"', PROVIDER))
-    assert read == dart, read ^ dart
+    dart = set(re.findall(r"^    '(\w+)': |^    out\['(\w+)'\] = ", HELP[HELP.index("Map<String, dynamic> nuqatiScoreWidgetData("):HELP.index("// ---- Company features")], re.M))
+    dart = {a or b for a, b in dart}
+    drawn = PROVIDER[:PROVIDER.index("private fun fetch(")] + PROVIDER[PROVIDER.index("private fun bars("):]
+    read = set(re.findall(r'(?:number\(data, |optString\(|optBoolean\(|isNull\(|optInt\(|optJSONArray\()"(\w+)"', drawn)) | {"pass", "api"}
+    read -= {"s", "r"}   # inside each bar
+    assert read <= dart and dart - read == {"day", "minKm"}, read ^ dart   # the date and the minimum are the iPhone's words only
 
 
-def test_no_network_nothing_personal_and_a_tap_opens_the_app():
-    for word in ("HttpURLConnection", "java.net", "okhttp", "token", "Location", "plate", "driver_id"):
+def test_only_its_own_score_with_its_own_pass_nothing_personal_and_a_tap_opens_the_app():
+    # at 5 AM (an inexact alarm, no permission) it asks for yesterday's score with its widget pass, https only
+    assert PROVIDER.count(".openConnection()") == 1 and 'URL("$base/api/v1/mobile/score-widget")' in PROVIDER
+    assert '"Authorization", "Bearer $pass"' in PROVIDER and 'base.startsWith("https://")' in PROVIDER
+    assert "alarms.setWindow(AlarmManager.RTC," in PROVIDER and "setExact" not in PROVIDER
+    assert "goAsync()" in PROVIDER, "the network is never on the main thread"
+    for word in ("okhttp", "token", "Location", "plate", "driver_id", "requestMethod"):
         assert word not in PROVIDER, word
     assert "getLaunchIntentForPackage(context.packageName)" in PROVIDER
     assert "PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE" in PROVIDER, "required from Android 12"

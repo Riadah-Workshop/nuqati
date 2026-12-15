@@ -76,8 +76,36 @@ def test_the_driver_sees_his_own_last_seven_days_and_newest_trip(world):
         assert got['score_model'] == 'legacy_100' and got['score_direction'] == 'higher_is_better'
         assert got['last_trip']['trip_id'] == newest and got['last_trip']['score'] == 98 and got['last_trip']['rag'] == 'green'
         assert got['score'] is not None and got['score'] <= 98 and got['rag'] in ('green', 'amber', 'red')
-        assert set(got) == {'period', 'days', 'score', 'rag', 'score_model', 'score_direction', 'trips', 'distance_km', 'last_trip'}
+        assert set(got) == {'period', 'days', 'score', 'rag', 'score_model', 'score_direction', 'trips', 'distance_km', 'last_trip',
+                        'yesterday', 'daily', 'next_refresh_at', 'minimum_distance_km'}
 
         # only a driver's phone: a manager has no score of his own, and nobody reads without signing in
         assert client.get(SUMMARY, headers=staff(client, world['manager_a'])).status_code in (403, 404)
         assert client.get(SUMMARY).status_code == 401
+
+
+def test_yesterday_runs_from_5_am_to_5_am_and_the_widget_pass_reads_it(world):
+    from app import daily_score_logic as day
+    now = datetime.now(timezone.utc)
+    start, end, label = day.windows(now)[-1]
+    drive(world, 'lv', start + timedelta(hours=1), km=60)          # both in yesterday's 5 AM to 5 AM
+    drive(world, 'lv', end - timedelta(hours=1), km=40)
+    drive(world, 'lv', start - timedelta(hours=2), km=500)         # the day before
+    with TestClient(app) as client:
+        lv = driver_login(client, world, 'lv')
+        body = client.get(SUMMARY, headers=lv).json()
+        assert body['yesterday']['date'] == label and len(body['daily']) == 7
+        assert body['yesterday']['trips'] >= 2 and body['yesterday']['distance_km'] >= 100 and body['yesterday']['score'] is not None
+        assert body['daily'][-2]['distance_km'] >= 500 and body['next_refresh_at'] == day.next_refresh(now).isoformat()
+        # the widgets' own pass: reads the same answer, nothing else, and stops at sign-out
+        widget_pass = client.get('/api/v1/mobile/score-widget-pass', headers=lv).json()['pass']
+        w = {'Authorization': 'Bearer ' + widget_pass}
+        assert client.get('/api/v1/mobile/score-widget', headers=w).json()['yesterday'] == body['yesterday']
+        assert client.get(SUMMARY, headers=w).status_code == 401, 'not a session'
+        assert client.get('/api/v1/mobile/me', headers=w).status_code == 401
+        assert client.get('/api/v1/mobile/score-widget-pass', headers=staff(client, world['manager_a'])).status_code == 403
+        with SessionLocal() as db:                                 # the phone's session ends (sign-out, another phone, released)
+            db.execute(text('DELETE FROM driver_device_sessions WHERE user_id = (SELECT user_id FROM driver_accounts WHERE driver_id = :d)'),
+                       {'d': world['lv']['id']})
+            db.commit()
+        assert client.get('/api/v1/mobile/score-widget', headers=w).status_code == 401

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Starts two cells by two; dragged wider it becomes the wide layout. The app redraws it when it has a new score; the half-hour
-     refresh only redraws what is already saved (the widget has no network). -->
+     refresh redraws what is saved and sets the 5 AM alarm again, when the widget asks the server for yesterday's score itself. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/nuqati_score_widget"
     android:minWidth="110dp"
