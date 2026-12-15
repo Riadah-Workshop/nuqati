@@ -2,19 +2,18 @@
 The road data is loaded by features/road_speed.py; the trips are checked by road_speed_check.py.
 
 Every number, and the name of each road class, is the company's own (Road Speed page, "Rules"; stored in app_settings
-`road_speed_rules:<company>`). Since 15 December 2026 the roads are sorted as the map colours them (the owner's request: "dark yellow
-110, less dark 80, normal yellow 60, white with arrows 60, white 40, keeping the others as they are"). A new company has:
-* highway, dark yellow (motorway and its ramps): 110 km/h where the map has no sign;
-* trunk, less dark yellow (trunk and its ramps): 80 where the map has no sign;
-* main, yellow (primary, secondary and their ramps): 60 where the map has no sign;
+`road_speed_rules:<company>`). Since 15 December 2026 the limit comes from the road's colour on the map alone, with its own numbers for
+each vehicle category (the owner: "just make based on colour, and make category Light vehicles, Heavy vehicles, Buses, Motorcycles,
+along with over the limit by more than and for at least for each category"; map speed signs and the ceilings are gone).
+A new company has, light vehicles and motorcycles / heavy vehicles (and medium trucks) / buses:
+* highway, dark yellow (motorway and its ramps): 110 / 80 / 100;
+* trunk, less dark yellow (trunk and its ramps): 80;
+* main, yellow (primary, secondary and their ramps): 60;
 * divided street, white with arrows and another one going the other way beside it (two carriageways): 60;
 * one-way street, white with arrows alone (tertiary, unclassified, residential, living and service roads marked one way): 40;
-* street, white without arrows (the same roads in both directions, and any road not in the map data): 30
-  (the owner's update the same evening: "white arrow with another white arrow opposite 60, one arrow only 40, no arrow 30");
-* a speed sign in OpenStreetMap is used on the yellow roads when it is between 80 and 140 (other values in the map, 6, 18,
-  36 km/h..., are mistakes); white streets keep the company's number whatever their sign says;
-* ceilings by vehicle class, even on a 140 highway: heavy truck 80, medium truck 100, bus 100;
-* a violation: more than 10 km/h over the limit for 10 seconds or more ("excessive" when the company's excessive margin is passed).
+* street, white without arrows (the same roads in both directions, and any road not in the map data): 30;
+* a violation, for each category: more than 10 km/h over the limit for at least 10 seconds ("excessive" past the company's excessive
+  margin).
 
 Finding the road of a GPS point: only points with accuracy of 25 m or better; the roads within 30 m whose direction agrees with the
 direction of travel; where several match (a highway and its ramp, two streets at a corner), the highest limit is taken, so the doubt
@@ -28,7 +27,7 @@ CELL = 0.01                         # degrees; about 1.1 km. A road piece is at 
 RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED = 1, 2, 3, 4, 5, 6   # a piece's category in the road data (ops/roads/road_data_logic.py)
 STREET = LOCAL                      # "other streets": also any road that is not in the map data
 CATEGORIES = (RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED)
-YELLOW = (HIGHWAY, TRUNK, MAIN)     # the roads a map sign is believed on, and the ones a poor fix must not be judged next to
+YELLOW = (HIGHWAY, TRUNK, MAIN)     # the yellow roads: a poor fix must not be judged as a street next to one
 # The road classes, as the map colours them, each with the company's number and name
 CLASSES = ('highway', 'trunk', 'main', 'divided', 'oneway', 'street')
 DEFAULT_NAMES = {
@@ -40,7 +39,7 @@ DEFAULT_NAMES = {
     'street': {'en': 'Street', 'ar': 'شارع'},
 }
 NAME_MAX = 40
-SCHEME = 3                          # rules saved before (scheme 1: road types, 2: the first colours) keep their other numbers, not the roads'
+SCHEME = 4                          # rules saved before (1: road types, 2-3: colours for all vehicles) keep their margin and time only
 MAX_GAP_SECONDS = 15
 MAX_ACCURACY_M = 25
 MATCH_M = 30
@@ -49,25 +48,30 @@ HEADING_MIN_MOVE_M = 15
 MODES = ('off', 'trial', 'on')
 REVIEWS = ('correct', 'wrong')
 
-# The company's numbers: (default, smallest, largest).
-FIELDS = {
-    'highway_kmh': (110, 30, 160),
-    'trunk_kmh': (80, 30, 160),
-    'main_kmh': (60, 20, 160),
-    'divided_kmh': (60, 10, 140),
-    'oneway_kmh': (40, 10, 140),
-    'street_kmh': (30, 10, 140),
-    'sign_min_kmh': (80, 10, 160),
-    'sign_max_kmh': (140, 10, 160),
-    'ceiling_hv_kmh': (80, 30, 160),
-    'ceiling_mt_kmh': (100, 30, 160),
-    'ceiling_bu_kmh': (100, 30, 160),
-    'margin_kmh': (10, 0, 40),
-    'hold_seconds': (10, 3, 60),
+# The vehicle categories, each with its own number for every road and its own margin and time (the vehicle classes of the fleet:
+# MT, medium trucks, go with heavy vehicles; a vehicle without a class is a light vehicle).
+GROUPS = ('lv', 'hv', 'bu', 'mc')
+GROUP_OF = {'LV': 'lv', 'HV': 'hv', 'MT': 'hv', 'BU': 'bu', 'MC': 'mc'}
+GROUP_ROADS = {
+    'lv': {'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'hv': {'highway': 80, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'bu': {'highway': 100, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'mc': {'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
 }
-ROAD_FIELDS = tuple(f'{c}_kmh' for c in CLASSES)
-DEFAULT_RULES = {**{k: v[0] for k, v in FIELDS.items()}, 'use_signs': True, 'scheme': SCHEME,
+# The company's numbers: (default, smallest, largest).
+FIELDS = {}
+for _g in GROUPS:
+    for _c in CLASSES:
+        FIELDS[f'{_g}_{_c}_kmh'] = (GROUP_ROADS[_g][_c], 10, 160)
+    FIELDS[f'{_g}_margin_kmh'] = (10, 0, 40)
+    FIELDS[f'{_g}_hold_seconds'] = (10, 3, 60)
+ROAD_FIELDS = tuple(f'{g}_{c}_kmh' for g in GROUPS for c in CLASSES)
+DEFAULT_RULES = {**{k: v[0] for k, v in FIELDS.items()}, 'scheme': SCHEME,
                  'names': {c: dict(n) for c, n in DEFAULT_NAMES.items()}}
+
+
+def group_of(vehicle_class) -> str:
+    return GROUP_OF.get(vehicle_class or '', 'lv')
 
 
 def class_of(category: int, one_way) -> str:
@@ -88,7 +92,6 @@ def _name(value) -> str | None:
         return None                   # a line break or a control character
     value = ' '.join(value.split())
     return value if 0 < len(value) <= NAME_MAX else None
-CEILING_FIELD = {'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}
 
 
 def rules_key(company_id: int) -> str:
@@ -100,17 +103,20 @@ def clean_rules(stored) -> dict:
     out = {**DEFAULT_RULES, 'names': {c: dict(n) for c, n in DEFAULT_NAMES.items()}}
     if not isinstance(stored, dict):
         return out
-    current = stored.get('scheme') == SCHEME
-    for key, (_, low, high) in FIELDS.items():
-        if key in ROAD_FIELDS and not current:
-            continue              # a number saved for the old road types: the map colours start from their own defaults
-        value = stored.get(key)
-        if isinstance(value, int) and not isinstance(value, bool) and low <= value <= high:
-            out[key] = value
-    if isinstance(stored.get('use_signs'), bool):
-        out['use_signs'] = stored['use_signs']
-    if out['sign_min_kmh'] > out['sign_max_kmh']:
-        out['sign_min_kmh'], out['sign_max_kmh'] = DEFAULT_RULES['sign_min_kmh'], DEFAULT_RULES['sign_max_kmh']
+    def whole(value, low, high):
+        return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+    if stored.get('scheme') == SCHEME:
+        for key, (_, low, high) in FIELDS.items():
+            if whole(stored.get(key), low, high):
+                out[key] = stored[key]
+    else:
+        # saved before the vehicle categories: the road numbers start from the defaults, the one margin and time go to every category
+        for g in GROUPS:
+            if whole(stored.get('margin_kmh'), 0, 40):
+                out[f'{g}_margin_kmh'] = stored['margin_kmh']
+            if whole(stored.get('hold_seconds'), 3, 60):
+                out[f'{g}_hold_seconds'] = stored['hold_seconds']
     names = stored.get('names') if isinstance(stored.get('names'), dict) else {}
     for c in CLASSES:
         given = names.get(c) if isinstance(names.get(c), dict) else {}
@@ -126,10 +132,6 @@ def rules_problem(payload) -> str | None:
     if not isinstance(payload, dict):
         return 'Rules must be an object'
     for key, value in payload.items():
-        if key == 'use_signs':
-            if not isinstance(value, bool):
-                return 'use_signs must be true or false'
-            continue
         if key == 'scheme':
             if value != SCHEME:
                 return f'scheme must be {SCHEME}'
@@ -149,14 +151,11 @@ def rules_problem(payload) -> str | None:
         _, low, high = FIELDS[key]
         if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
             return f'{key} must be a whole number from {low} to {high}'
-    merged = {**DEFAULT_RULES, **{k: v for k, v in payload.items() if k != 'names'}}
-    if merged['sign_min_kmh'] > merged['sign_max_kmh']:
-        return 'The lowest believable sign cannot be above the highest'
     return None
 
 
 def rules_changed(before: dict, after: dict) -> list:
-    return [k for k in list(FIELDS) + ['use_signs', 'names'] if before.get(k) != after.get(k)]
+    return [k for k in list(FIELDS) + ['names'] if before.get(k) != after.get(k)]
 
 
 def cell_of(lat: float, lon: float) -> tuple:
@@ -169,19 +168,11 @@ def cells_around(lat: float, lon: float) -> list:
 
 
 def limit_for(category: int, posted, one_way, vehicle_class: str | None, rules: dict | None = None) -> tuple:
-    """(limit km/h, where it comes from): 'sign' (a believable sign in the map), 'road' (the company's number for a yellow road)
-    or 'street' (the company's number for a white street, one way or both ways)."""
+    """(limit km/h, where it comes from): the company's number for the road's colour and the vehicle's category; 'road' on a yellow
+    road, 'street' on a white one. A speed sign in the map (`posted`) is not used (the owner, 15 December 2026)."""
     r = rules or DEFAULT_RULES
-    road = class_of(category, one_way)
-    if category in YELLOW:
-        if r['use_signs'] and posted and r['sign_min_kmh'] <= posted <= r['sign_max_kmh']:
-            limit, source = int(posted), 'sign'
-        else:
-            limit, source = r[f'{road}_kmh'], 'road'
-    else:
-        limit, source = r[f'{road}_kmh'], 'street'
-    field = CEILING_FIELD.get(vehicle_class or '')
-    return (min(limit, r[field]) if field else limit), source
+    limit = r[f'{group_of(vehicle_class)}_{class_of(category, one_way)}_kmh']
+    return limit, ('road' if category in YELLOW else 'street')
 
 
 def _xy(lat0: float, lat: float, lon: float) -> tuple:
@@ -258,11 +249,12 @@ def judge(points: list, pieces_near, vehicle_class: str | None, rules: dict | No
     return out
 
 
-def stretches(judged: list, excessive_margin: float, rules: dict | None = None) -> list:
+def stretches(judged: list, excessive_margin: float, rules: dict | None = None, vehicle_class: str | None = None) -> list:
     """Stretches of speeding: over the limit by more than the company's margin for its hold time or longer, points at most
     MAX_GAP_SECONDS apart. An unknown point or a gap ends a stretch."""
     r = rules or DEFAULT_RULES
-    margin, hold = r['margin_kmh'], r['hold_seconds']
+    g = group_of(vehicle_class)
+    margin, hold = r[f'{g}_margin_kmh'], r[f'{g}_hold_seconds']
     found, run = [], []
 
     def close():

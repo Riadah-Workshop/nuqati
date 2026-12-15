@@ -3241,8 +3241,17 @@ class NuqatiRoadLimits {
   List<String> missing(double lat, double lon) => around(lat, lon).where((k) => !_cells.containsKey(k)).toList();
 
   int _n(String key, int fallback) => (rules[key] is num) ? (rules[key] as num).toInt() : fallback;
-  int get marginKmh => _n('margin_kmh', 10);
-  int get holdSeconds => _n('hold_seconds', 10);
+  /// The vehicle's category (the owner, 15 December 2026): light vehicles, heavy vehicles (medium trucks with them), buses,
+  /// motorcycles; each has its own number for every road colour and its own margin and time.
+  String get group => const {'HV': 'hv', 'MT': 'hv', 'BU': 'bu', 'MC': 'mc'}[vehicleClass] ?? 'lv';
+  static const Map<String, Map<String, int>> groupRoads = {
+    'lv': {'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'hv': {'highway': 80, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'bu': {'highway': 100, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'mc': {'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+  };
+  int get marginKmh => _n('${group}_margin_kmh', 10);
+  int get holdSeconds => _n('${group}_hold_seconds', 10);
 
   /// The company's setting: 'on' (a stretch costs points like any speeding) or 'trial' (counted and warned, no points).
   String mode = 'trial';
@@ -3276,18 +3285,14 @@ class NuqatiRoadLimits {
 
   static bool yellow(int category) => category == main || category == highway || category == trunk;
 
+  /// The road's colour: the yellow roads, then the white ones by their arrows (as the server's class_of).
+  static String roadClass(int category, bool oneWay) => category == highway ? 'highway' : category == trunk ? 'trunk'
+      : category == main ? 'main' : category == divided ? 'divided' : oneWay ? 'oneway' : 'street';
+
+  /// The company's number for the road's colour and the vehicle's category; map speed signs are not used.
   int limitFor(int category, int sign, [bool oneWay = false]) {
-    int limit;
-    if (yellow(category)) {
-      final useSigns = rules['use_signs'] != false;
-      limit = useSigns && sign > 0 && sign >= _n('sign_min_kmh', 80) && sign <= _n('sign_max_kmh', 140)
-          ? sign : (category == main ? _n('main_kmh', 60) : category == trunk ? _n('trunk_kmh', 80) : _n('highway_kmh', 110));
-    } else {
-      limit = category == divided ? _n('divided_kmh', 60) : oneWay ? _n('oneway_kmh', 40) : _n('street_kmh', 30);
-    }
-    final ceiling = {'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}[vehicleClass];
-    if (ceiling != null) limit = math.min(limit, _n(ceiling, limit));
-    return limit;
+    final road = roadClass(category, oneWay);
+    return _n('${group}_${road}_kmh', groupRoads[group]![road]!);
   }
 
   static List<double> _xy(double lat0, double lat, double lon) => [lon * 111320.0 * math.cos(lat0 * math.pi / 180), lat * 110540.0];

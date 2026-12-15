@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_RULES, knownShare, line, mapLink, readReport, readRules, roadName, ruleText, rulesProblem, shown, sourceName, status, wrongShare } from '../src/roadSpeedUi.ts';
+import { DEFAULT_RULES, FIELDS, GROUPS, example, fieldText, knownShare, line, mapLink, readReport, readRules, roadName, ruleText, rulesProblem, shown, sourceName, status, wrongShare } from '../src/roadSpeedUi.ts';
 
 const answer = { mode: 'trial', trips: 12, road_data: { loaded: true, built_at: '2026-12-13T02:00:00Z' }, km: { sign: 40, road: 100, street: 50, unknown: 10 },
   reviewed: { correct: 19, wrong: 1 }, findings: [
@@ -35,18 +35,24 @@ test('the page is in the menu and the choice is on Configuration', () => {
   assert.match(app, /crash_detection:'trial' as 'off'\|'trial'\|'on',road_speed:'off'/);
 });
 
-test('the company numbers: the map colours, reading, checking and the one-line rule', () => {
-  assert.deepEqual([DEFAULT_RULES.highway_kmh, DEFAULT_RULES.trunk_kmh, DEFAULT_RULES.main_kmh, DEFAULT_RULES.divided_kmh, DEFAULT_RULES.oneway_kmh, DEFAULT_RULES.street_kmh], [110, 80, 60, 60, 40, 30]);
-  assert.equal(DEFAULT_RULES.use_signs, true); assert.equal(DEFAULT_RULES.names.oneway.ar, 'شارع باتجاه واحد');
-  const r = readRules({ street_kmh: 25, main_kmh: 5, use_signs: false, hold_seconds: '12', names: { trunk: { en: '  Ring   road ', ar: 'الدائري' }, main: { en: 'a\nb' } } });
-  assert.equal(r.street_kmh, 25); assert.equal(r.main_kmh, 60); assert.equal(r.use_signs, false); assert.equal(r.hold_seconds, 12);
+test('the company numbers: by road colour for each vehicle category, no map signs', () => {
+  const lv = ['highway', 'trunk', 'main', 'divided', 'oneway', 'street'].map(c => (DEFAULT_RULES as any)[`lv_${c}_kmh`]);
+  assert.deepEqual(lv, [110, 80, 60, 60, 40, 30]);
+  assert.deepEqual([DEFAULT_RULES.hv_highway_kmh, DEFAULT_RULES.bu_highway_kmh, DEFAULT_RULES.mc_highway_kmh], [80, 100, 110]);
+  assert.deepEqual(GROUPS.map(g => [DEFAULT_RULES[`${g}_margin_kmh`], DEFAULT_RULES[`${g}_hold_seconds`]]), [[10, 10], [10, 10], [10, 10], [10, 10]]);
+  assert.equal(Object.keys(FIELDS).length, 32); assert.ok(!Object.keys(FIELDS).some(k => /sign|ceiling/.test(k)));
+  assert.equal(DEFAULT_RULES.names.oneway.ar, 'شارع باتجاه واحد');
+  const r = readRules({ lv_street_kmh: 25, lv_main_kmh: 5, bu_hold_seconds: '12', use_signs: false, names: { trunk: { en: '  Ring   road ', ar: 'الدائري' }, main: { en: 'a\nb' } } });
+  assert.equal(r.lv_street_kmh, 25); assert.equal(r.lv_main_kmh, 60); assert.equal(r.bu_hold_seconds, 12); assert.equal((r as any).use_signs, undefined);
   assert.deepEqual(r.names.trunk, { en: 'Ring road', ar: 'الدائري' }); assert.equal(r.names.main.en, 'Main road');
   assert.equal(rulesProblem(DEFAULT_RULES, 'en'), '');
-  assert.match(rulesProblem({ ...DEFAULT_RULES, street_kmh: 5 }, 'en'), /Street: a whole number from 10 to 140/);
-  assert.match(rulesProblem({ ...DEFAULT_RULES, sign_min_kmh: 150, sign_max_kmh: 100 }, 'en'), /lowest sign/);
+  assert.equal(rulesProblem({ ...DEFAULT_RULES, bu_main_kmh: 5 }, 'en'), 'Buses · Main road: a whole number from 10 to 160');
+  assert.match(rulesProblem({ ...DEFAULT_RULES, hv_margin_kmh: 50 }, 'ar'), /^المركبات الثقيلة · تجاوز الحد بأكثر من: رقم صحيح من 0 إلى 40/);
   assert.match(rulesProblem({ ...DEFAULT_RULES, names: { ...DEFAULT_RULES.names, street: { en: '', ar: 'شارع' } } }, 'en'), /needs a name/);
-  assert.match(ruleText(DEFAULT_RULES, 'en'), /^Highway 110 · Expressway 80 · Main road 60 · Divided street 60 · One-way street 40 · Street 30 \(map signs 80–140 used\)/);
-  assert.match(ruleText(r, 'ar'), /^طريق سريع 110 · الدائري 80 · طريق رئيسي 60 · شارع مزدوج 60 · شارع باتجاه واحد 40 · شارع 25/);
+  assert.equal(fieldText('mc_hold_seconds', 'en'), 'Motorcycles · for at least');
+  assert.equal(ruleText(DEFAULT_RULES, 'en'), 'Light vehicles: Highway 110 · Expressway 80 · Main road 60 · Divided street 60 · One-way street 40 · Street 30 · a violation is more than 10 km/h over for at least 10 seconds.');
+  assert.match(ruleText(r, 'ar', 'bu'), /^الحافلات: طريق سريع 100 · الدائري 80 · طريق رئيسي 60/);
+  assert.equal(example(DEFAULT_RULES, 'en', 'hv', 'highway'), 'Example: 91 km/h on a 80 Highway for 10 seconds is a violation.');
   assert.equal(readReport({ km: { residential: 5, unknown: 5 } }).km.residential, 5);
   const street = readReport({ findings: [{ id: 3, started_at: '2026-12-13T08:00:00Z', category: 'oneway', source: 'street', peak_kmh: 55, limit_kmh: 40, seconds: 12 }] }).findings[0];
   assert.equal(line(street, 'en'), '55 in 40 km/h · One-way street (company limit) · 12 s');
@@ -55,8 +61,10 @@ test('the company numbers: the map colours, reading, checking and the one-line r
   const old = readReport({ findings: [{ id: 4, started_at: '2026-12-13T08:00:00Z', category: 'residential', source: 'residential', peak_kmh: 35, limit_kmh: 20, seconds: 12 }] }).findings[0];
   assert.equal(roadName(old, 'en'), 'Street');                                   // checked before the colours
   const page = readFileSync(new URL('../src/RoadSpeed.tsx', import.meta.url), 'utf8');
-  assert.match(page, /CLASSES\.map\(c => \{ const k = `\$\{c\}_kmh` as Field; const look = CLASS_LOOK\[c\];/);
-  assert.match(page, /className="nq-rs-name" dir=\{l === 'ar' \? 'rtl' : 'ltr'\} maxLength=\{NAME_MAX\}/);
+  assert.match(page, /role="tablist" aria-label=\{en \? 'Vehicle category' : 'فئة المركبة'\}/);
+  assert.match(page, /const GROUP_ICON = \{ lv: CarFront, hv: Truck, bu: BusFront, mc: Bike \} as const;/);
+  assert.match(page, /\{stepper\(`\$\{g\}_margin_kmh` as Field/); assert.match(page, /\{stepper\(`\$\{g\}_hold_seconds` as Field/);
+  assert.doesNotMatch(page, /use_signs|sign_min|ceiling_/);
 });
 
 test('the list can show all, those to review, or those counted', () => {

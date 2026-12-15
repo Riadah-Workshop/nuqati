@@ -3,11 +3,13 @@
 // ("Change the numbers"). What is read and shown: roadSpeedUi.ts. The server: backend/app/features/road_speed.py, road_speed_check.py.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LiveFleetMap from './LiveFleetMap';
-import { CLASSES, CLASS_LOOK, DEFAULT_RULES, FIELDS, FIELD_TEXT, NAME_MAX, ROAD_FIELDS, knownShare, line, mapLink, readReport, readRules, roadName, ruleText, rulesProblem, shown, sourceName, status, wrongShare,
-  type Field, type Filter, type Lang, type Report, type Rules } from './roadSpeedUi';
+import { Bike, BusFront, CarFront, ChevronDown, Minus, Plus, Truck } from 'lucide-react';
+import { CLASSES, CLASS_LOOK, DEFAULT_RULES, FIELDS, GROUPS, GROUP_TEXT, NAME_MAX, STEP, example, knownShare, line, mapLink, readReport, readRules, roadName, ruleText, rulesProblem, shown, sourceName, status, wrongShare,
+  type Field, type Filter, type Group, type Lang, type Report, type Rules } from './roadSpeedUi';
 import './road-speed.css';
 
 type Request = (path: string, options?: RequestInit) => Promise<any>;
+const GROUP_ICON = { lv: CarFront, hv: Truck, bu: BusFront, mc: Bike } as const;
 
 export default function RoadSpeed({ companyId, lang, canReview, canChange, request }: { companyId: string; lang: Lang; canReview: boolean; canChange: boolean; request: Request }) {
   const en = lang === 'en';
@@ -21,6 +23,8 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
   const [rulesOpen, setRulesOpen] = useState(false);
   const [draft, setDraft] = useState<Rules | null>(null);
   const [texts, setTexts] = useState<Partial<Record<Field, string>>>({});
+  const [group, setGroup] = useState<Group>('lv');
+  const [namesOpen, setNamesOpen] = useState(false);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const when = (iso: string) => new Date(iso).toLocaleString(en ? 'en-GB' : 'ar-SA', { timeZone: 'Asia/Riyadh', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -71,39 +75,61 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
         <div className={`nq-rs-tile${wrong !== null && wrong > 5 ? ' is-warn' : ''}`}><strong>{wrong === null ? '–' : `${wrong}%`}</strong><span>{en ? 'marked wrong (go live at 5% or less)' : 'خاطئة (التفعيل عند 5% أو أقل)'}</span></div>
       </div>
       <div className="nq-rs-rule">
-        <span>{ruleText(report?.rules ?? DEFAULT_RULES, lang)}</span>
+        <span>{ruleText(report?.rules ?? DEFAULT_RULES, lang)}{en ? ' Heavy vehicles, buses and motorcycles have their own numbers.' : ' وللمركبات الثقيلة والحافلات والدراجات النارية أرقامها الخاصة.'}</span>
         <button type="button" className="nq-rs-button" aria-expanded={rulesOpen} onClick={() => setRulesOpen(o => !o)}>{rulesOpen ? (en ? 'Close' : 'إغلاق') : (canChange ? (en ? 'Change the numbers' : 'تغيير الأرقام') : (en ? 'Show the numbers' : 'عرض الأرقام'))}</button>
       </div>
     </div>
-    {rulesOpen && draft && <div className="nq-rs-rules">
-      <div className="nq-rs-roads" role="group" aria-label={en ? 'Roads by their colour on the map' : 'الطرق حسب لونها على الخريطة'}>
-        <p className="nq-rs-note">{en ? 'Each road as the map colours it: its speed and the name your team sees.' : 'كل طريق حسب لونه على الخريطة: سرعته والاسم الذي يراه فريقك.'}</p>
-        {CLASSES.map(c => { const k = `${c}_kmh` as Field; const look = CLASS_LOOK[c]; return <div key={c} className="nq-rs-road">
-          <span className={`nq-rs-swatch${look.arrows ? ' has-arrows' : ''}`} style={{ background: look.colour }} aria-hidden="true">{c === 'divided' ? '⇄' : look.arrows ? '→' : ''}</span>
-          <span className="nq-rs-road-map">{look.map[en ? 0 : 1]}</span>
-          <label className="nq-rs-input" title={FIELD_TEXT[k][en ? 0 : 1]}>
-            <input inputMode="numeric" disabled={!canChange} value={texts[k] ?? String(draft[k])} aria-label={`${draft.names[c][en ? 'en' : 'ar']} km/h`}
-              onChange={e => { const t = e.target.value; setTexts(x => ({ ...x, [k]: t })); setDraft({ ...draft, [k]: t.trim() === '' ? NaN : Number(t) }); }}/>
-            <small>{en ? 'km/h' : 'كم/س'}</small></label>
-          {(['en', 'ar'] as const).map(l => <input key={l} className="nq-rs-name" dir={l === 'ar' ? 'rtl' : 'ltr'} maxLength={NAME_MAX} disabled={!canChange}
-            aria-label={l === 'en' ? (en ? 'Name in English' : 'الاسم بالإنجليزية') : (en ? 'Name in Arabic' : 'الاسم بالعربية')} value={draft.names[c][l]}
-            onChange={e => setDraft({ ...draft, names: { ...draft.names, [c]: { ...draft.names[c], [l]: e.target.value } } })}/>)}
-        </div>; })}
-      </div>
-      <div className="nq-rs-fields">{(Object.keys(FIELDS) as Field[]).filter(k => !ROAD_FIELDS.includes(k)).map(k => <label key={k}>
-        <span>{FIELD_TEXT[k][en ? 0 : 1]}</span>
-        <span className="nq-rs-input"><input inputMode="numeric" disabled={!canChange} value={texts[k] ?? String(draft[k])}
-          onChange={e => { const t = e.target.value; setTexts(x => ({ ...x, [k]: t })); setDraft({ ...draft, [k]: t.trim() === '' ? NaN : Number(t) }); }}/>
-          <small>{FIELD_TEXT[k][2] === 's' ? (en ? 's' : 'ث') : (en ? 'km/h' : 'كم/س')}</small></span>
-      </label>)}
-        <label className="nq-rs-check"><input type="checkbox" disabled={!canChange} checked={draft.use_signs} onChange={e => setDraft({ ...draft, use_signs: e.target.checked })}/>
-          <span>{en ? 'Use speed signs from the map on the yellow roads' : 'استخدام لوحات السرعة من الخريطة على الطرق الصفراء'}</span></label>
-      </div>
-      {canChange ? <div className="nq-rs-rules-actions">
-        <button type="button" className="nq-rs-button" onClick={() => { setDraft({ ...DEFAULT_RULES }); setTexts({}); }}>{en ? 'Back to the defaults' : 'العودة للقيم الافتراضية'}</button>
-        <button type="button" className="nq-rs-button is-primary" disabled={saving} onClick={() => void saveRules()}>{saving ? (en ? 'Saving…' : 'جارٍ الحفظ…') : (en ? 'Save' : 'حفظ')}</button>
-      </div> : <p className="nq-rs-note">{en ? 'Only the company admin changes the numbers.' : 'مدير الشركة فقط يغيّر الأرقام.'}</p>}
-    </div>}
+    {rulesOpen && draft && (() => {
+      const set = (k: Field, value: number) => { setTexts(x => { const { [k]: _, ...rest } = x; return rest; }); setDraft({ ...draft, [k]: value }); };
+      // A number with − and + (5 km/h or 1 second a step), typed freely too; checked on Save (rulesProblem) and by the server.
+      const stepper = (k: Field, label: string, unit: 'kmh' | 'seconds') => {
+        const [, lo, hi] = FIELDS[k], v = draft[k], step = STEP[unit];
+        return <div className="nq-rs-stepper">
+          <button type="button" disabled={!canChange || !(v > lo)} aria-label={`${label} −${step}`} onClick={() => set(k, Math.max(lo, (Number.isFinite(v) ? v : lo) - step))}><Minus size={16}/></button>
+          <input inputMode="numeric" disabled={!canChange} aria-label={label} value={texts[k] ?? String(v)}
+            onChange={e => { const t = e.target.value; setTexts(x => ({ ...x, [k]: t })); setDraft({ ...draft, [k]: t.trim() === '' ? NaN : Number(t) }); }}/>
+          <button type="button" disabled={!canChange || !(v < hi)} aria-label={`${label} +${step}`} onClick={() => set(k, Math.min(hi, (Number.isFinite(v) ? v : lo) + step))}><Plus size={16}/></button>
+          <small>{unit === 'kmh' ? (en ? 'km/h' : 'كم/س') : (en ? 'sec' : 'ث')}</small>
+        </div>;
+      };
+      const g = group, gName = GROUP_TEXT[g][en ? 0 : 1];
+      return <div className="nq-rs-rules">
+        <div className="nq-rs-groups" role="tablist" aria-label={en ? 'Vehicle category' : 'فئة المركبة'}>
+          {GROUPS.map(x => { const Icon = GROUP_ICON[x]; return <button key={x} type="button" role="tab" aria-selected={g === x} className={g === x ? 'is-on' : ''} onClick={() => setGroup(x)}>
+            <Icon size={18} aria-hidden="true"/><span>{GROUP_TEXT[x][en ? 0 : 1]}</span></button>; })}
+        </div>
+        <section className="nq-rs-card" aria-label={`${gName} · ${en ? 'speed by road' : 'السرعة حسب الطريق'}`}>
+          <header><h3>{en ? 'Speed limit by road colour' : 'حد السرعة حسب لون الطريق'}</h3><span>{gName}</span></header>
+          {CLASSES.map(c => { const look = CLASS_LOOK[c]; const name = draft.names[c][en ? 'en' : 'ar']; return <div key={c} className="nq-rs-road">
+            <span className={`nq-rs-swatch${look.arrows ? ' has-arrows' : ''}`} style={{ background: look.colour }} aria-hidden="true">{c === 'divided' ? '⇄' : look.arrows ? '→' : ''}</span>
+            <span className="nq-rs-road-text"><b>{name}</b><small>{look.map[en ? 0 : 1]}</small></span>
+            {stepper(`${g}_${c}_kmh` as Field, `${gName} · ${name}`, 'kmh')}
+          </div>; })}
+        </section>
+        <section className="nq-rs-card" aria-label={`${gName} · ${en ? 'when it is a violation' : 'متى تكون مخالفة'}`}>
+          <header><h3>{en ? 'When it is a violation' : 'متى تكون مخالفة'}</h3><span>{gName}</span></header>
+          <div className="nq-rs-road"><span className="nq-rs-road-text"><b>{en ? 'Over the limit by more than' : 'تجاوز الحد بأكثر من'}</b></span>
+            {stepper(`${g}_margin_kmh` as Field, `${gName} · ${en ? 'over the limit by more than' : 'تجاوز الحد بأكثر من'}`, 'kmh')}</div>
+          <div className="nq-rs-road"><span className="nq-rs-road-text"><b>{en ? 'For at least' : 'لمدة لا تقل عن'}</b></span>
+            {stepper(`${g}_hold_seconds` as Field, `${gName} · ${en ? 'for at least' : 'لمدة لا تقل عن'}`, 'seconds')}</div>
+          {rulesProblem(draft, lang) === '' && <p className="nq-rs-example">{example(draft, lang, g)}</p>}
+        </section>
+        <section className="nq-rs-card">
+          <button type="button" className="nq-rs-names-toggle" aria-expanded={namesOpen} onClick={() => setNamesOpen(o => !o)}>
+            <span>{en ? 'Road names' : 'أسماء الطرق'}</span><small>{en ? 'What drivers and managers see, for every category' : 'ما يراه السائقون والمدراء، لكل الفئات'}</small><ChevronDown size={18} aria-hidden="true"/></button>
+          {namesOpen && CLASSES.map(c => { const look = CLASS_LOOK[c]; return <div key={c} className="nq-rs-name-row">
+            <span className={`nq-rs-swatch${look.arrows ? ' has-arrows' : ''}`} style={{ background: look.colour }} aria-hidden="true">{c === 'divided' ? '⇄' : look.arrows ? '→' : ''}</span>
+            {(['en', 'ar'] as const).map(l => <input key={l} className="nq-rs-name" dir={l === 'ar' ? 'rtl' : 'ltr'} maxLength={NAME_MAX} disabled={!canChange}
+              aria-label={`${look.map[en ? 0 : 1]} · ${l === 'en' ? (en ? 'name in English' : 'الاسم بالإنجليزية') : (en ? 'name in Arabic' : 'الاسم بالعربية')}`} value={draft.names[c][l]}
+              onChange={e => setDraft({ ...draft, names: { ...draft.names, [c]: { ...draft.names[c], [l]: e.target.value } } })}/>)}
+          </div>; })}
+        </section>
+        {canChange ? <div className="nq-rs-rules-actions">
+          <button type="button" className="nq-rs-button" onClick={() => { setDraft({ ...DEFAULT_RULES, names: draft.names }); setTexts({}); }}>{en ? 'Back to the default numbers' : 'العودة للأرقام الافتراضية'}</button>
+          <button type="button" className="nq-rs-button is-primary" disabled={saving} onClick={() => void saveRules()}>{saving ? (en ? 'Saving…' : 'جارٍ الحفظ…') : (en ? 'Save' : 'حفظ')}</button>
+        </div> : <p className="nq-rs-note">{en ? 'Only the company admin changes the numbers.' : 'مدير الشركة فقط يغيّر الأرقام.'}</p>}
+      </div>;
+    })()}
     {note && <div className="notice" role="status">{note}</div>}
     {error && <div className="notice error" role="alert">{error}</div>}
     {report && !report.loaded && <div className="notice">{en ? 'Road data is not loaded yet: trips are checked once it is.' : 'بيانات الطرق لم تُحمّل بعد: تُفحص الرحلات بعد تحميلها.'}</div>}

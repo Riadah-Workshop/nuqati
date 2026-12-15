@@ -16,14 +16,18 @@ def test_the_phone_uses_the_same_numbers_and_defaults_as_the_server():
     assert 'static const double cellSize = 0.01;' in phone and rules.CELL == 0.01
     assert 'static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5, divided = 6;' in phone
     assert (rules.RESIDENTIAL, rules.MAIN, rules.HIGHWAY, rules.LOCAL, rules.TRUNK, rules.DIVIDED) == (1, 2, 3, 4, 5, 6)
-    for key in ('highway_kmh', 'trunk_kmh', 'main_kmh', 'divided_kmh', 'oneway_kmh', 'street_kmh', 'sign_min_kmh', 'sign_max_kmh', 'margin_kmh', 'hold_seconds'):
-        assert f"_n('{key}', {rules.DEFAULT_RULES[key]})" in phone, key
-    assert "{'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}" in phone and rules.CEILING_FIELD == {'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}
+    # the same categories and defaults as the server, and no map signs or ceilings
+    assert "String get group => const {'HV': 'hv', 'MT': 'hv', 'BU': 'bu', 'MC': 'mc'}[vehicleClass] ?? 'lv';" in phone
+    assert rules.GROUP_OF == {'LV': 'lv', 'HV': 'hv', 'MT': 'hv', 'BU': 'bu', 'MC': 'mc'}
+    for g, roads in rules.GROUP_ROADS.items():
+        assert f"'{g}': {{" + ", ".join(f"'{c}': {v}" for c, v in roads.items()) + "}," in phone, g
+    assert "return _n('${group}_${road}_kmh', groupRoads[group]![road]!);" in phone
+    assert "_n('${group}_margin_kmh', 10)" in phone and "_n('${group}_hold_seconds', 10)" in phone
+    assert 'sign_min_kmh' not in phone and 'ceiling_' not in phone and 'use_signs' not in phone
     assert "return p[2] == 1 ? d <= 45 : (d <= 45 || d >= 135);" in phone
     assert "return nearMain ? null : limitFor(street, 0);" in phone
     assert "static bool yellow(int category) => category == main || category == highway || category == trunk;" in phone and rules.YELLOW == (3, 5, 2)
-    assert "limit = category == divided ? _n('divided_kmh', 60) : oneWay ? _n('oneway_kmh', 40) : _n('street_kmh', 30);" in phone
-    assert all(f"_n('{k}', {rules.FIELDS[k][0]})" in phone for k in ('divided_kmh', 'oneway_kmh', 'street_kmh', 'trunk_kmh', 'highway_kmh', 'main_kmh')) and "final l = limitFor(cat, p[1].toInt(), p[2] == 1);" in phone
+    assert "category == main ? 'main' : category == divided ? 'divided' : oneWay ? 'oneway' : 'street';" in phone and "final l = limitFor(cat, p[1].toInt(), p[2] == 1);" in phone
     assert phone.index('class NuqatiRoadLimits') < WIDGETS.index('class NuqatiMarkPainter')
 
 
