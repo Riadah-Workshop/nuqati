@@ -14,6 +14,12 @@
 .nq-rs .nq-rs-button.is-danger{border-color:#e0675d;background:#3a1714;color:#ff9d94}
 .nq-rs .nq-rs-button:disabled{opacity:.5;cursor:default}
 .nq-rs .nq-rs-rules{display:grid;gap:12px;padding:14px;border-radius:14px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface,#13243a)}
+.nq-rs .nq-rs-roads{display:grid;gap:8px;margin-bottom:12px}
+.nq-rs .nq-rs-road{display:grid;grid-template-columns:28px minmax(140px,1.4fr) auto minmax(110px,1fr) minmax(110px,1fr);gap:8px;align-items:center;font-size:13px}
+.nq-rs .nq-rs-swatch{width:28px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.35);color:#5b6670;font-size:11px;line-height:12px;text-align:center;font-weight:700}
+.nq-rs .nq-rs-road-map{color:var(--nq-muted,#a9becd)}
+.nq-rs .nq-rs-name{min-height:34px;box-sizing:border-box;padding:0 10px;border-radius:8px;border:1px solid var(--nq-line,#30465b);background:var(--nq-surface-deep,#101e2e);color:var(--nq-text,#edf5f8);min-width:0}
+@media (max-width:760px){.nq-rs .nq-rs-road{grid-template-columns:28px 1fr auto}.nq-rs .nq-rs-name{grid-column:2/-1}}
 .nq-rs .nq-rs-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
 .nq-rs .nq-rs-fields label{display:grid;gap:4px;font-size:13px}
 .nq-rs .nq-rs-input{display:flex;align-items:center;gap:6px}

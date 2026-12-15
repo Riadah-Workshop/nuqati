@@ -2,26 +2,48 @@
 // web/tests/roadSpeed.test.ts runs it with plain Node. The server: backend/app/features/road_speed.py.
 export type Lang = 'en' | 'ar';
 export type Finding = { id: number; trip_id: number; kind: string; started_at: string; seconds: number; peak_kmh: number; limit_kmh: number;
-  source: 'sign' | 'road' | 'residential' | 'street'; category: 'residential' | 'street' | 'main' | 'highway'; latitude: number | null; longitude: number | null;
+  source: 'sign' | 'road' | 'residential' | 'street'; category: RoadClass; latitude: number | null; longitude: number | null;
   phone_flagged: boolean; mode: string; counted: boolean; review: 'correct' | 'wrong' | null; driver: string; plate_number: string; vehicle_class: string };
 export type Report = { mode: 'off' | 'trial' | 'on'; loaded: boolean; builtAt: string; trips: number;
   km: { sign: number; road: number; residential: number; street: number; unknown: number }; findings: Finding[]; reviewed: { correct: number; wrong: number };
   rules: Rules };
 
+// The road classes as the map colours them (15 December 2026; backend/app/road_speed_logic.py CLASSES), each with the company's
+// number and name. `colour` is the swatch beside the number, as the map draws the road.
+export const CLASSES = ['highway', 'trunk', 'main', 'oneway', 'street'] as const;
+export type RoadClass = typeof CLASSES[number];
+export type Names = Record<RoadClass, { en: string; ar: string }>;
+export const DEFAULT_NAMES: Names = {
+  highway: { en: 'Highway', ar: 'طريق سريع' }, trunk: { en: 'Expressway', ar: 'طريق شرياني' }, main: { en: 'Main road', ar: 'طريق رئيسي' },
+  oneway: { en: 'One-way street', ar: 'شارع باتجاه واحد' }, street: { en: 'Street', ar: 'شارع' },
+};
+export const CLASS_LOOK: Record<RoadClass, { colour: string; arrows: boolean; map: [string, string] }> = {
+  highway: { colour: '#e8a317', arrows: false, map: ['Dark yellow on the map (motorway)', 'أصفر داكن على الخريطة (طريق سريع)'] },
+  trunk: { colour: '#f2c443', arrows: false, map: ['Less dark yellow (trunk road)', 'أصفر أقل دكانة (طريق شرياني)'] },
+  main: { colour: '#f8e08a', arrows: false, map: ['Yellow (primary and secondary roads)', 'أصفر (طرق رئيسية وثانوية)'] },
+  oneway: { colour: '#ffffff', arrows: true, map: ['White with arrows (one-way streets)', 'أبيض مع أسهم (شوارع باتجاه واحد)'] },
+  street: { colour: '#ffffff', arrows: false, map: ['White (streets both ways, and roads not on the map)', 'أبيض (شوارع باتجاهين وطرق غير مرسومة)'] },
+};
+export const NAME_MAX = 40;
+
 // The company's own numbers (backend/app/road_speed_logic.py FIELDS): [default, smallest, largest].
 export const FIELDS = {
-  residential_kmh: [20, 10, 140], street_kmh: [80, 10, 140], main_kmh: [110, 30, 160], highway_kmh: [140, 40, 160],
+  highway_kmh: [110, 30, 160], trunk_kmh: [80, 30, 160], main_kmh: [60, 20, 160], oneway_kmh: [60, 10, 140], street_kmh: [40, 10, 140],
   sign_min_kmh: [80, 10, 160], sign_max_kmh: [140, 10, 160], ceiling_hv_kmh: [80, 30, 160], ceiling_mt_kmh: [100, 30, 160],
   ceiling_bu_kmh: [100, 30, 160], margin_kmh: [10, 0, 40], hold_seconds: [10, 3, 60],
 } as const;
 export type Field = keyof typeof FIELDS;
-export type Rules = Record<Field, number> & { use_signs: boolean };
-export const DEFAULT_RULES: Rules = { ...Object.fromEntries(Object.entries(FIELDS).map(([k, v]) => [k, v[0]])) as Record<Field, number>, use_signs: true };
+export type Rules = Record<Field, number> & { use_signs: boolean; scheme: 2; names: Names };
+const copyNames = (n: Names): Names => Object.fromEntries(CLASSES.map(c => [c, { ...n[c] }])) as Names;
+export const DEFAULT_RULES: Rules = { ...Object.fromEntries(Object.entries(FIELDS).map(([k, v]) => [k, v[0]])) as Record<Field, number>, use_signs: true,
+  scheme: 2, names: copyNames(DEFAULT_NAMES) };
+export const ROAD_FIELDS = CLASSES.map(c => `${c}_kmh`) as Field[];
 export const FIELD_TEXT: Record<Field, [string, string, string]> = {
-  residential_kmh: ['Streets inside neighbourhoods', 'الشوارع داخل الأحياء', 'km/h'],
-  street_kmh: ['Other streets', 'الشوارع الأخرى', 'km/h'],
-  main_kmh: ['Main roads without a sign', 'الطرق الرئيسية بدون لوحة', 'km/h'],
-  highway_kmh: ['Highways without a sign', 'الطرق السريعة بدون لوحة', 'km/h'],
+  highway_kmh: ['Highway, without a sign', 'الطريق السريع، بدون لوحة', 'km/h'],
+  trunk_kmh: ['Expressway, without a sign', 'الطريق الشرياني، بدون لوحة', 'km/h'],
+  main_kmh: ['Main road, without a sign', 'الطريق الرئيسي، بدون لوحة', 'km/h'],
+  oneway_kmh: ['One-way street', 'شارع باتجاه واحد', 'km/h'],
+  street_kmh: ['Street', 'شارع', 'km/h'],
   sign_min_kmh: ['Lowest sign believed', 'أدنى لوحة معتمدة', 'km/h'],
   sign_max_kmh: ['Highest sign believed', 'أعلى لوحة معتمدة', 'km/h'],
   ceiling_hv_kmh: ['Heavy trucks at most', 'الشاحنات الثقيلة كحد أقصى', 'km/h'],
@@ -39,7 +61,19 @@ export function readRules(value: unknown): Rules {
     if (v[k] !== null && v[k] !== '' && Number.isInteger(n) && n >= lo && n <= hi) out[k] = n;
   }
   if (typeof v.use_signs === 'boolean') out.use_signs = v.use_signs;
+  out.names = copyNames(DEFAULT_NAMES);
+  for (const c of CLASSES) for (const l of ['en', 'ar'] as const) {
+    const t = cleanName(v.names?.[c]?.[l]);
+    if (t) out.names[c][l] = t;
+  }
   return out;
+}
+
+/** A road's name as kept: spaces tidied, 1 to 40 characters, no line breaks; '' when it cannot be kept. */
+export function cleanName(value: unknown): string {
+  if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value)) return '';
+  const t = value.split(/\s+/).filter(Boolean).join(' ');
+  return t.length <= NAME_MAX ? t : '';
 }
 
 /** Why typed rules cannot be saved, or ''. The server checks the same. */
@@ -49,6 +83,9 @@ export function rulesProblem(r: Rules, lang: Lang): string {
     if (!Number.isInteger(r[k]) || r[k] < lo || r[k] > hi) return lang === 'en' ? `${FIELD_TEXT[k][0]}: a whole number from ${lo} to ${hi}` : `${FIELD_TEXT[k][1]}: رقم صحيح من ${lo} إلى ${hi}`;
   }
   if (r.sign_min_kmh > r.sign_max_kmh) return lang === 'en' ? 'The lowest sign believed cannot be above the highest' : 'أدنى لوحة لا تكون أعلى من أعلى لوحة';
+  for (const c of CLASSES) for (const l of ['en', 'ar'] as const) {
+    if (!cleanName(r.names[c][l])) return lang === 'en' ? `Each road needs a name of 1 to ${NAME_MAX} characters, in English and Arabic` : `لكل طريق اسم من 1 إلى ${NAME_MAX} حرفاً بالعربية والإنجليزية`;
+  }
   return '';
 }
 
@@ -56,8 +93,9 @@ export function rulesProblem(r: Rules, lang: Lang): string {
 export function ruleText(r: Rules, lang: Lang): string {
   const en = lang === 'en';
   const signs = r.use_signs ? (en ? ` (map signs ${r.sign_min_kmh}–${r.sign_max_kmh} used)` : ` (تُعتمد لوحات الخريطة ${r.sign_min_kmh}–${r.sign_max_kmh})`) : '';
-  return en ? `Neighbourhood streets ${r.residential_kmh} · other streets ${r.street_kmh} · main roads ${r.main_kmh} · highways ${r.highway_kmh}${signs} · heavy trucks ≤ ${r.ceiling_hv_kmh}, medium trucks ≤ ${r.ceiling_mt_kmh}, buses ≤ ${r.ceiling_bu_kmh} · a violation is more than ${r.margin_kmh} km/h over for ${r.hold_seconds} seconds.`
-    : `شوارع الأحياء ${r.residential_kmh} · الشوارع الأخرى ${r.street_kmh} · الطرق الرئيسية ${r.main_kmh} · الطرق السريعة ${r.highway_kmh}${signs} · الشاحنات الثقيلة ≤ ${r.ceiling_hv_kmh}، المتوسطة ≤ ${r.ceiling_mt_kmh}، الحافلات ≤ ${r.ceiling_bu_kmh} · المخالفة أكثر من ${r.margin_kmh} كم/س لمدة ${r.hold_seconds} ثانية.`;
+  const roads = CLASSES.map(c => `${r.names[c][en ? 'en' : 'ar']} ${r[`${c}_kmh` as Field]}`).join(' · ');
+  return en ? `${roads}${signs} · heavy trucks ≤ ${r.ceiling_hv_kmh}, medium trucks ≤ ${r.ceiling_mt_kmh}, buses ≤ ${r.ceiling_bu_kmh} · a violation is more than ${r.margin_kmh} km/h over for ${r.hold_seconds} seconds.`
+    : `${roads}${signs} · الشاحنات الثقيلة ≤ ${r.ceiling_hv_kmh}، المتوسطة ≤ ${r.ceiling_mt_kmh}، الحافلات ≤ ${r.ceiling_bu_kmh} · المخالفة أكثر من ${r.margin_kmh} كم/س لمدة ${r.hold_seconds} ثانية.`;
 }
 
 const num = (v: unknown, d = 0) => { const n = Number(v); return v !== null && v !== '' && Number.isFinite(n) ? n : d; };
@@ -67,7 +105,8 @@ export function readReport(value: unknown): Report {
   const findings = (Array.isArray(v.findings) ? v.findings : []).filter((f: any) => f && Number.isInteger(Number(f.id)) && typeof f.started_at === 'string')
     .map((f: any) => ({ id: Number(f.id), trip_id: num(f.trip_id), kind: String(f.kind || 'speeding'), started_at: f.started_at, seconds: num(f.seconds),
       peak_kmh: num(f.peak_kmh), limit_kmh: num(f.limit_kmh), source: ['sign', 'road', 'residential', 'street'].includes(f.source) ? f.source : 'road',
-      category: ['residential', 'street', 'main', 'highway'].includes(f.category) ? f.category : 'street', latitude: Number.isFinite(Number(f.latitude)) && f.latitude !== null ? Number(f.latitude) : null,
+      // trips checked before the map colours said 'residential': a street now
+      category: (CLASSES as readonly string[]).includes(f.category) ? f.category : 'street', latitude: Number.isFinite(Number(f.latitude)) && f.latitude !== null ? Number(f.latitude) : null,
       longitude: Number.isFinite(Number(f.longitude)) && f.longitude !== null ? Number(f.longitude) : null, phone_flagged: f.phone_flagged === true,
       mode: String(f.mode || ''), counted: f.counted === true, review: f.review === 'correct' || f.review === 'wrong' ? f.review : null,
       driver: String(f.driver || ''), plate_number: String(f.plate_number || ''), vehicle_class: String(f.vehicle_class || '') }));
@@ -90,13 +129,12 @@ export function wrongShare(r: Report['reviewed']): number | null {
   return all ? Math.round(100 * r.wrong / all) : null;
 }
 
-const ROAD: Record<string, [string, string]> = { residential: ['Neighbourhood street', 'شارع حي'], street: ['Street', 'شارع'], main: ['Main road', 'طريق رئيسي'], highway: ['Highway', 'طريق سريع'] };
 const SOURCE: Record<string, [string, string]> = { sign: ['sign on the map', 'لوحة على الخريطة'], road: ['company limit', 'حد الشركة'], residential: ['company limit', 'حد الشركة'], street: ['company limit', 'حد الشركة'] };
 
-export function line(f: Finding, lang: Lang): string {
+export function line(f: Finding, lang: Lang, names: Names = DEFAULT_NAMES): string {
   const en = lang === 'en';
   const what = `${Math.round(f.peak_kmh)} ${en ? 'in' : 'في'} ${f.limit_kmh} ${en ? 'km/h' : 'كم/س'}`;
-  return [what, `${ROAD[f.category][en ? 0 : 1]} (${SOURCE[f.source][en ? 0 : 1]})`, en ? `${f.seconds} s` : `${f.seconds} ث`].join(' · ');
+  return [what, `${roadName(f, lang, names)} (${SOURCE[f.source][en ? 0 : 1]})`, en ? `${f.seconds} s` : `${f.seconds} ث`].join(' · ');
 }
 
 export function status(f: Finding, lang: Lang): string {
@@ -118,7 +156,8 @@ export function shown(findings: Finding[], filter: Filter): Finding[] {
   return findings;
 }
 
-export function roadName(f: Finding, lang: Lang): string { return ROAD[f.category][lang === 'en' ? 0 : 1]; }
+/** The company's own name of the road class (Road Speed page, Rules). */
+export function roadName(f: Finding, lang: Lang, names: Names = DEFAULT_NAMES): string { return (names[f.category] ?? DEFAULT_NAMES.street)[lang === 'en' ? 'en' : 'ar']; }
 export function sourceName(f: Finding, lang: Lang): string {
   return f.source === 'sign' ? (lang === 'en' ? 'speed sign on the map' : 'لوحة سرعة على الخريطة') : (lang === 'en' ? 'company limit' : 'حد الشركة');
 }

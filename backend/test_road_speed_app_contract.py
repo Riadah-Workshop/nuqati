@@ -14,13 +14,15 @@ SWIFT = (ROOT / 'driver_app' / 'ios_native_tracking' / 'NuqatiIOSNativeTracking.
 def test_the_phone_uses_the_same_numbers_and_defaults_as_the_server():
     phone = WIDGETS[WIDGETS.index('class NuqatiRoadLimits'):WIDGETS.index('class NuqatiMarkPainter')]
     assert 'static const double cellSize = 0.01;' in phone and rules.CELL == 0.01
-    assert 'static const int residential = 1, main = 2, highway = 3, street = 4;' in phone
-    assert (rules.RESIDENTIAL, rules.MAIN, rules.HIGHWAY, rules.LOCAL) == (1, 2, 3, 4)
-    for key in ('residential_kmh', 'street_kmh', 'main_kmh', 'highway_kmh', 'sign_min_kmh', 'sign_max_kmh', 'margin_kmh', 'hold_seconds'):
+    assert 'static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5;' in phone
+    assert (rules.RESIDENTIAL, rules.MAIN, rules.HIGHWAY, rules.LOCAL, rules.TRUNK) == (1, 2, 3, 4, 5)
+    for key in ('highway_kmh', 'trunk_kmh', 'main_kmh', 'oneway_kmh', 'street_kmh', 'sign_min_kmh', 'sign_max_kmh', 'margin_kmh', 'hold_seconds'):
         assert f"_n('{key}', {rules.DEFAULT_RULES[key]})" in phone, key
     assert "{'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}" in phone and rules.CEILING_FIELD == {'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}
     assert "return p[2] == 1 ? d <= 45 : (d <= 45 || d >= 135);" in phone
     assert "return nearMain ? null : limitFor(street, 0);" in phone
+    assert "static bool yellow(int category) => category == main || category == highway || category == trunk;" in phone and rules.YELLOW == (3, 5, 2)
+    assert "limit = oneWay ? _n('oneway_kmh', 60) : _n('street_kmh', 40);" in phone and "final l = limitFor(cat, p[1].toInt(), p[2] == 1);" in phone
     assert phone.index('class NuqatiRoadLimits') < WIDGETS.index('class NuqatiMarkPainter')
 
 
