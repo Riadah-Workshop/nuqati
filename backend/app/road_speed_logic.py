@@ -7,8 +7,10 @@ Every number, and the name of each road class, is the company's own (Road Speed 
 * highway, dark yellow (motorway and its ramps): 110 km/h where the map has no sign;
 * trunk, less dark yellow (trunk and its ramps): 80 where the map has no sign;
 * main, yellow (primary, secondary and their ramps): 60 where the map has no sign;
-* one-way street, white with arrows (tertiary, unclassified, residential, living and one-way service roads marked one way): 60;
-* street, white (the same roads in both directions, and any road not in the map data): 40;
+* divided street, white with arrows and another one going the other way beside it (two carriageways): 60;
+* one-way street, white with arrows alone (tertiary, unclassified, residential, living and service roads marked one way): 40;
+* street, white without arrows (the same roads in both directions, and any road not in the map data): 30
+  (the owner's update the same evening: "white arrow with another white arrow opposite 60, one arrow only 40, no arrow 30");
 * a speed sign in OpenStreetMap is used on the yellow roads when it is between 80 and 140 (other values in the map, 6, 18,
   36 km/h..., are mistakes); white streets keep the company's number whatever their sign says;
 * ceilings by vehicle class, even on a 140 highway: heavy truck 80, medium truck 100, bus 100;
@@ -23,21 +25,22 @@ a street-speed violation.
 import math
 
 CELL = 0.01                         # degrees; about 1.1 km. A road piece is at most 800 m long, so the 3 x 3 cells round a point hold it
-RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK = 1, 2, 3, 4, 5     # the category of a piece in the road data (ops/roads/road_data_logic.py)
+RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED = 1, 2, 3, 4, 5, 6   # a piece's category in the road data (ops/roads/road_data_logic.py)
 STREET = LOCAL                      # "other streets": also any road that is not in the map data
-CATEGORIES = (RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK)
+CATEGORIES = (RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED)
 YELLOW = (HIGHWAY, TRUNK, MAIN)     # the roads a map sign is believed on, and the ones a poor fix must not be judged next to
 # The road classes, as the map colours them, each with the company's number and name
-CLASSES = ('highway', 'trunk', 'main', 'oneway', 'street')
+CLASSES = ('highway', 'trunk', 'main', 'divided', 'oneway', 'street')
 DEFAULT_NAMES = {
     'highway': {'en': 'Highway', 'ar': 'طريق سريع'},
     'trunk': {'en': 'Expressway', 'ar': 'طريق شرياني'},
     'main': {'en': 'Main road', 'ar': 'طريق رئيسي'},
+    'divided': {'en': 'Divided street', 'ar': 'شارع مزدوج'},
     'oneway': {'en': 'One-way street', 'ar': 'شارع باتجاه واحد'},
     'street': {'en': 'Street', 'ar': 'شارع'},
 }
 NAME_MAX = 40
-SCHEME = 2                          # rules saved before the map colours (scheme 1) keep their other numbers, not their road numbers
+SCHEME = 3                          # rules saved before (scheme 1: road types, 2: the first colours) keep their other numbers, not the roads'
 MAX_GAP_SECONDS = 15
 MAX_ACCURACY_M = 25
 MATCH_M = 30
@@ -51,8 +54,9 @@ FIELDS = {
     'highway_kmh': (110, 30, 160),
     'trunk_kmh': (80, 30, 160),
     'main_kmh': (60, 20, 160),
-    'oneway_kmh': (60, 10, 140),
-    'street_kmh': (40, 10, 140),
+    'divided_kmh': (60, 10, 140),
+    'oneway_kmh': (40, 10, 140),
+    'street_kmh': (30, 10, 140),
     'sign_min_kmh': (80, 10, 160),
     'sign_max_kmh': (140, 10, 160),
     'ceiling_hv_kmh': (80, 30, 160),
@@ -74,6 +78,8 @@ def class_of(category: int, one_way) -> str:
         return 'trunk'
     if category == MAIN:
         return 'main'
+    if category == DIVIDED:
+        return 'divided'
     return 'oneway' if one_way else 'street'
 
 

@@ -10,38 +10,40 @@ export type Report = { mode: 'off' | 'trial' | 'on'; loaded: boolean; builtAt: s
 
 // The road classes as the map colours them (15 December 2026; backend/app/road_speed_logic.py CLASSES), each with the company's
 // number and name. `colour` is the swatch beside the number, as the map draws the road.
-export const CLASSES = ['highway', 'trunk', 'main', 'oneway', 'street'] as const;
+export const CLASSES = ['highway', 'trunk', 'main', 'divided', 'oneway', 'street'] as const;
 export type RoadClass = typeof CLASSES[number];
 export type Names = Record<RoadClass, { en: string; ar: string }>;
 export const DEFAULT_NAMES: Names = {
   highway: { en: 'Highway', ar: 'طريق سريع' }, trunk: { en: 'Expressway', ar: 'طريق شرياني' }, main: { en: 'Main road', ar: 'طريق رئيسي' },
-  oneway: { en: 'One-way street', ar: 'شارع باتجاه واحد' }, street: { en: 'Street', ar: 'شارع' },
+  divided: { en: 'Divided street', ar: 'شارع مزدوج' }, oneway: { en: 'One-way street', ar: 'شارع باتجاه واحد' }, street: { en: 'Street', ar: 'شارع' },
 };
 export const CLASS_LOOK: Record<RoadClass, { colour: string; arrows: boolean; map: [string, string] }> = {
   highway: { colour: '#e8a317', arrows: false, map: ['Dark yellow on the map (motorway)', 'أصفر داكن على الخريطة (طريق سريع)'] },
   trunk: { colour: '#f2c443', arrows: false, map: ['Less dark yellow (trunk road)', 'أصفر أقل دكانة (طريق شرياني)'] },
   main: { colour: '#f8e08a', arrows: false, map: ['Yellow (primary and secondary roads)', 'أصفر (طرق رئيسية وثانوية)'] },
-  oneway: { colour: '#ffffff', arrows: true, map: ['White with arrows (one-way streets)', 'أبيض مع أسهم (شوارع باتجاه واحد)'] },
-  street: { colour: '#ffffff', arrows: false, map: ['White (streets both ways, and roads not on the map)', 'أبيض (شوارع باتجاهين وطرق غير مرسومة)'] },
+  divided: { colour: '#ffffff', arrows: true, map: ['White, arrows both sides (a one-way street with another going back beside it)', 'أبيض بأسهم في الجهتين (شارع باتجاه واحد بجانبه شارع عكسه)'] },
+  oneway: { colour: '#ffffff', arrows: true, map: ['White with arrows, alone (one-way street)', 'أبيض بأسهم، وحده (شارع باتجاه واحد)'] },
+  street: { colour: '#ffffff', arrows: false, map: ['White without arrows (streets both ways, and roads not on the map)', 'أبيض بدون أسهم (شوارع باتجاهين وطرق غير مرسومة)'] },
 };
 export const NAME_MAX = 40;
 
 // The company's own numbers (backend/app/road_speed_logic.py FIELDS): [default, smallest, largest].
 export const FIELDS = {
-  highway_kmh: [110, 30, 160], trunk_kmh: [80, 30, 160], main_kmh: [60, 20, 160], oneway_kmh: [60, 10, 140], street_kmh: [40, 10, 140],
+  highway_kmh: [110, 30, 160], trunk_kmh: [80, 30, 160], main_kmh: [60, 20, 160], divided_kmh: [60, 10, 140], oneway_kmh: [40, 10, 140], street_kmh: [30, 10, 140],
   sign_min_kmh: [80, 10, 160], sign_max_kmh: [140, 10, 160], ceiling_hv_kmh: [80, 30, 160], ceiling_mt_kmh: [100, 30, 160],
   ceiling_bu_kmh: [100, 30, 160], margin_kmh: [10, 0, 40], hold_seconds: [10, 3, 60],
 } as const;
 export type Field = keyof typeof FIELDS;
-export type Rules = Record<Field, number> & { use_signs: boolean; scheme: 2; names: Names };
+export type Rules = Record<Field, number> & { use_signs: boolean; scheme: 3; names: Names };
 const copyNames = (n: Names): Names => Object.fromEntries(CLASSES.map(c => [c, { ...n[c] }])) as Names;
 export const DEFAULT_RULES: Rules = { ...Object.fromEntries(Object.entries(FIELDS).map(([k, v]) => [k, v[0]])) as Record<Field, number>, use_signs: true,
-  scheme: 2, names: copyNames(DEFAULT_NAMES) };
+  scheme: 3, names: copyNames(DEFAULT_NAMES) };
 export const ROAD_FIELDS = CLASSES.map(c => `${c}_kmh`) as Field[];
 export const FIELD_TEXT: Record<Field, [string, string, string]> = {
   highway_kmh: ['Highway, without a sign', 'الطريق السريع، بدون لوحة', 'km/h'],
   trunk_kmh: ['Expressway, without a sign', 'الطريق الشرياني، بدون لوحة', 'km/h'],
   main_kmh: ['Main road, without a sign', 'الطريق الرئيسي، بدون لوحة', 'km/h'],
+  divided_kmh: ['Divided street', 'شارع مزدوج', 'km/h'],
   oneway_kmh: ['One-way street', 'شارع باتجاه واحد', 'km/h'],
   street_kmh: ['Street', 'شارع', 'km/h'],
   sign_min_kmh: ['Lowest sign believed', 'أدنى لوحة معتمدة', 'km/h'],

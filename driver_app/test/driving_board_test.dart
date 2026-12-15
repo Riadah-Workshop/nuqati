@@ -149,11 +149,11 @@ void main() {
     expect(roads.limitAt(24.2001, 45.504, 90, 8), isNull);                        // nothing loaded yet
     roads.apply({
       'version': 3, 'vehicle_class': 'LV', 'match_m': 30, 'near_main_m': 100, 'max_accuracy_m': 25,
-      'rules': {'highway_kmh': 110, 'trunk_kmh': 80, 'main_kmh': 60, 'oneway_kmh': 60, 'street_kmh': 40, 'sign_min_kmh': 80, 'sign_max_kmh': 140,
+      'rules': {'highway_kmh': 110, 'trunk_kmh': 80, 'main_kmh': 60, 'divided_kmh': 60, 'oneway_kmh': 40, 'street_kmh': 30, 'sign_min_kmh': 80, 'sign_max_kmh': 140,
                 'ceiling_hv_kmh': 80, 'ceiling_mt_kmh': 100, 'ceiling_bu_kmh': 100, 'margin_kmh': 10, 'hold_seconds': 10, 'use_signs': true},
       // every cell round the test points, each with the roads (a road listed twice changes nothing: the highest limit wins)
       'cells': {
-        for (final lat in [24.2, 24.205, 24.21, 24.22, 24.23])
+        for (final lat in [24.2, 24.205, 24.21, 24.22, 24.23, 24.24])
           for (final k in NuqatiRoadLimits.around(lat, 45.504))
             k: [
               [3, 0, 1, 24.2, 45.50, 24.2, 45.508],          // a one-way highway eastwards, no sign (dark yellow)
@@ -161,6 +161,7 @@ void main() {
               [1, 0, 0, 24.205, 45.50, 24.205, 45.508],      // a neighbourhood street both ways (white)
               [4, 0, 1, 24.22, 45.50, 24.22, 45.508],        // a one-way street eastwards (white with arrows)
               [5, 0, 0, 24.23, 45.50, 24.23, 45.508],        // a trunk road, no sign (less dark yellow)
+              [6, 0, 1, 24.24, 45.50, 24.24, 45.508],        // one side of a divided street, eastwards (white, arrows both ways)
             ],
       },
     });
@@ -168,11 +169,12 @@ void main() {
     expect(roads.limitAt(24.2001, 45.504, 90, 8), 110);                            // on the highway, going east
     expect(roads.limitAt(24.2001, 45.504, 270, 8), isNull);                        // wrong way, next to a highway: unknown
     expect(roads.limitAt(24.2101, 45.504, 270, 8), 90);                            // the signed main road, either way
-    expect(roads.limitAt(24.2051, 45.504, null, 8), 40);                           // the white street
-    expect(roads.limitAt(24.2201, 45.504, 90, 8), 60);                             // the one-way white street
+    expect(roads.limitAt(24.2051, 45.504, null, 8), 30);                           // the white street, both ways
+    expect(roads.limitAt(24.2201, 45.504, 90, 8), 40);                             // the one-way white street alone
+    expect(roads.limitAt(24.2401, 45.504, 90, 8), 60);                             // the divided street
     expect(roads.limitAt(24.2301, 45.504, 270, 8), 80);                            // the trunk road
     expect(roads.limitAt(24.2051, 45.504, null, 40), isNull);                      // a poor fix
-    expect(roads.limitAt(24.2075, 45.504, 90, 8), 40);                             // no road near, no yellow road within 100 m
+    expect(roads.limitAt(24.2075, 45.504, 90, 8), 30);                             // no road near, no yellow road within 100 m
     roads.vehicleClass = 'HV';
     expect(roads.limitAt(24.2001, 45.504, 90, 8), 80);                             // a heavy truck stays at 80
     expect(roads.marginKmh, 10);

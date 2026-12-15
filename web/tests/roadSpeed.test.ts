@@ -36,21 +36,22 @@ test('the page is in the menu and the choice is on Configuration', () => {
 });
 
 test('the company numbers: the map colours, reading, checking and the one-line rule', () => {
-  assert.deepEqual([DEFAULT_RULES.highway_kmh, DEFAULT_RULES.trunk_kmh, DEFAULT_RULES.main_kmh, DEFAULT_RULES.oneway_kmh, DEFAULT_RULES.street_kmh], [110, 80, 60, 60, 40]);
+  assert.deepEqual([DEFAULT_RULES.highway_kmh, DEFAULT_RULES.trunk_kmh, DEFAULT_RULES.main_kmh, DEFAULT_RULES.divided_kmh, DEFAULT_RULES.oneway_kmh, DEFAULT_RULES.street_kmh], [110, 80, 60, 60, 40, 30]);
   assert.equal(DEFAULT_RULES.use_signs, true); assert.equal(DEFAULT_RULES.names.oneway.ar, 'شارع باتجاه واحد');
-  const r = readRules({ street_kmh: 30, main_kmh: 5, use_signs: false, hold_seconds: '12', names: { trunk: { en: '  Ring   road ', ar: 'الدائري' }, main: { en: 'a\nb' } } });
-  assert.equal(r.street_kmh, 30); assert.equal(r.main_kmh, 60); assert.equal(r.use_signs, false); assert.equal(r.hold_seconds, 12);
+  const r = readRules({ street_kmh: 25, main_kmh: 5, use_signs: false, hold_seconds: '12', names: { trunk: { en: '  Ring   road ', ar: 'الدائري' }, main: { en: 'a\nb' } } });
+  assert.equal(r.street_kmh, 25); assert.equal(r.main_kmh, 60); assert.equal(r.use_signs, false); assert.equal(r.hold_seconds, 12);
   assert.deepEqual(r.names.trunk, { en: 'Ring road', ar: 'الدائري' }); assert.equal(r.names.main.en, 'Main road');
   assert.equal(rulesProblem(DEFAULT_RULES, 'en'), '');
   assert.match(rulesProblem({ ...DEFAULT_RULES, street_kmh: 5 }, 'en'), /Street: a whole number from 10 to 140/);
   assert.match(rulesProblem({ ...DEFAULT_RULES, sign_min_kmh: 150, sign_max_kmh: 100 }, 'en'), /lowest sign/);
   assert.match(rulesProblem({ ...DEFAULT_RULES, names: { ...DEFAULT_RULES.names, street: { en: '', ar: 'شارع' } } }, 'en'), /needs a name/);
-  assert.match(ruleText(DEFAULT_RULES, 'en'), /^Highway 110 · Expressway 80 · Main road 60 · One-way street 60 · Street 40 \(map signs 80–140 used\)/);
-  assert.match(ruleText(r, 'ar'), /^طريق سريع 110 · الدائري 80 · طريق رئيسي 60 · شارع باتجاه واحد 60 · شارع 30/);
+  assert.match(ruleText(DEFAULT_RULES, 'en'), /^Highway 110 · Expressway 80 · Main road 60 · Divided street 60 · One-way street 40 · Street 30 \(map signs 80–140 used\)/);
+  assert.match(ruleText(r, 'ar'), /^طريق سريع 110 · الدائري 80 · طريق رئيسي 60 · شارع مزدوج 60 · شارع باتجاه واحد 40 · شارع 25/);
   assert.equal(readReport({ km: { residential: 5, unknown: 5 } }).km.residential, 5);
-  const street = readReport({ findings: [{ id: 3, started_at: '2026-12-13T08:00:00Z', category: 'oneway', source: 'street', peak_kmh: 75, limit_kmh: 60, seconds: 12 }] }).findings[0];
-  assert.equal(line(street, 'en'), '75 in 60 km/h · One-way street (company limit) · 12 s');
-  assert.equal(line(street, 'ar', r.names), '75 في 60 كم/س · شارع باتجاه واحد (حد الشركة) · 12 ث');
+  const street = readReport({ findings: [{ id: 3, started_at: '2026-12-13T08:00:00Z', category: 'oneway', source: 'street', peak_kmh: 55, limit_kmh: 40, seconds: 12 }] }).findings[0];
+  assert.equal(line(street, 'en'), '55 in 40 km/h · One-way street (company limit) · 12 s');
+  assert.equal(line(street, 'ar', r.names), '55 في 40 كم/س · شارع باتجاه واحد (حد الشركة) · 12 ث');
+  assert.equal(roadName({ ...street, category: 'divided' }, 'ar'), 'شارع مزدوج');
   const old = readReport({ findings: [{ id: 4, started_at: '2026-12-13T08:00:00Z', category: 'residential', source: 'residential', peak_kmh: 35, limit_kmh: 20, seconds: 12 }] }).findings[0];
   assert.equal(roadName(old, 'en'), 'Street');                                   // checked before the colours
   const page = readFileSync(new URL('../src/RoadSpeed.tsx', import.meta.url), 'utf8');

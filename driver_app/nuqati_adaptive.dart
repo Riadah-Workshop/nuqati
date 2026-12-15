@@ -3219,10 +3219,11 @@ class _NuqatiAreYouOkState extends State<NuqatiAreYouOk> {
 /// matched to the roads within 30 m whose direction agrees with the travel direction, the highest limit wins; no road near and no
 /// main road or highway within 100 m means "other streets"; near a main road or highway but not matched means unknown (no limit shown).
 /// Since 15 December 2026 the roads follow the map's colours: highway (dark yellow) 110, trunk (less dark) 80, main (yellow) 60,
-/// white streets 60 with one-way arrows and 40 both ways (the company's numbers; old servers send the old ones, read the same way).
+/// white streets 60 when divided (one way, with one going the other way beside it), 40 one way alone, 30 both ways (the company's numbers).
+/// Category 6 marks a divided street in the road data.
 class NuqatiRoadLimits {
   static const double cellSize = 0.01;
-  static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5;
+  static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5, divided = 6;
   final Map<String, List<List<double>>> _cells = {};
   final List<String> _order = [];
   Map<String, dynamic> rules = const {};
@@ -3282,7 +3283,7 @@ class NuqatiRoadLimits {
       limit = useSigns && sign > 0 && sign >= _n('sign_min_kmh', 80) && sign <= _n('sign_max_kmh', 140)
           ? sign : (category == main ? _n('main_kmh', 60) : category == trunk ? _n('trunk_kmh', 80) : _n('highway_kmh', 110));
     } else {
-      limit = oneWay ? _n('oneway_kmh', 60) : _n('street_kmh', 40);
+      limit = category == divided ? _n('divided_kmh', 60) : oneWay ? _n('oneway_kmh', 40) : _n('street_kmh', 30);
     }
     final ceiling = {'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}[vehicleClass];
     if (ceiling != null) limit = math.min(limit, _n(ceiling, limit));

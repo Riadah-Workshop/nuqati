@@ -22,35 +22,38 @@ def test_the_owners_limits():
     # the map's colours (15 December 2026): dark yellow 110, less dark 80, yellow 60, white with arrows 60, white 40
     assert s.limit_for(s.HIGHWAY, None, 1, 'LV') == (110, 'road') and s.limit_for(s.TRUNK, None, 0, 'LV') == (80, 'road')
     assert s.limit_for(s.MAIN, None, 0, 'LV') == (60, 'road')
-    assert s.limit_for(s.STREET, 40, 1, 'LV') == (60, 'street') and s.limit_for(s.RESIDENTIAL, 50, 1, 'LV') == (60, 'street')   # one way
-    assert s.limit_for(s.STREET, 80, 0, 'LV') == (40, 'street') and s.limit_for(s.RESIDENTIAL, None, 0, 'LV') == (40, 'street')  # both ways
+    assert s.limit_for(s.DIVIDED, 40, 1, 'LV') == (60, 'street')                                                                 # divided
+    assert s.limit_for(s.STREET, 50, 1, 'LV') == (40, 'street') and s.limit_for(s.RESIDENTIAL, 50, 1, 'LV') == (40, 'street')   # one way alone
+    assert s.limit_for(s.STREET, 80, 0, 'LV') == (30, 'street') and s.limit_for(s.RESIDENTIAL, None, 0, 'LV') == (30, 'street')  # no arrows
     assert s.limit_for(s.MAIN, 90, 0, 'LV') == (90, 'sign') and s.limit_for(s.HIGHWAY, 120, 1, None) == (120, 'sign')
     assert s.limit_for(s.TRUNK, 100, 0, 'LV') == (100, 'sign')                     # a believable sign is used on the yellow roads
     assert s.limit_for(s.HIGHWAY, 18, 1, 'LV') == (110, 'road') and s.limit_for(s.MAIN, 160, 0, 'LV') == (60, 'road')   # map mistakes are not
     assert s.limit_for(s.HIGHWAY, None, 1, 'HV') == (80, 'road') and s.limit_for(s.HIGHWAY, None, 1, 'BU') == (100, 'road')
-    assert s.limit_for(s.HIGHWAY, None, 1, 'MT') == (100, 'road') and s.limit_for(s.STREET, None, 0, 'HV') == (40, 'street')
-    assert [s.class_of(c, w) for c, w in ((3, 1), (5, 0), (2, 0), (4, 1), (1, 1), (4, 0), (1, 0))] == \
-        ['highway', 'trunk', 'main', 'oneway', 'oneway', 'street', 'street']
+    assert s.limit_for(s.HIGHWAY, None, 1, 'MT') == (100, 'road') and s.limit_for(s.STREET, None, 0, 'HV') == (30, 'street')
+    assert [s.class_of(c, w) for c, w in ((3, 1), (5, 0), (2, 0), (6, 1), (4, 1), (1, 1), (4, 0), (1, 0))] == \
+        ['highway', 'trunk', 'main', 'divided', 'oneway', 'oneway', 'street', 'street']
 
 
 def test_each_company_sets_its_own_numbers_and_names():
-    mine = s.clean_rules({'scheme': 2, 'street_kmh': 30, 'main_kmh': 100, 'use_signs': False, 'ceiling_hv_kmh': 90, 'margin_kmh': 5,
+    mine = s.clean_rules({'scheme': 3, 'street_kmh': 25, 'main_kmh': 100, 'use_signs': False, 'ceiling_hv_kmh': 90, 'margin_kmh': 5,
                           'hold_seconds': 20, 'names': {'trunk': {'en': '  Ring  road ', 'ar': 'الدائري'}, 'main': {'en': 'x' * 41}}})
-    assert s.limit_for(s.RESIDENTIAL, None, 0, 'LV', mine) == (30, 'street')
+    assert s.limit_for(s.RESIDENTIAL, None, 0, 'LV', mine) == (25, 'street')
     assert s.limit_for(s.MAIN, 90, 0, 'LV', mine) == (100, 'road')                  # signs switched off
     assert s.limit_for(s.HIGHWAY, None, 1, 'HV', mine) == (90, 'road')
     assert mine['names']['trunk'] == {'en': 'Ring road', 'ar': 'الدائري'} and mine['names']['main'] == s.DEFAULT_NAMES['main']
-    assert s.clean_rules(None) == s.DEFAULT_RULES and s.DEFAULT_RULES['street_kmh'] == 40 and s.DEFAULT_RULES['scheme'] == 2
-    assert s.clean_rules({'scheme': 2, 'street_kmh': 5, 'oneway_kmh': '30', 'use_signs': 'no'})['street_kmh'] == 40
+    assert s.clean_rules(None) == s.DEFAULT_RULES and s.DEFAULT_RULES['street_kmh'] == 30 and s.DEFAULT_RULES['scheme'] == 3
+    assert s.clean_rules({'scheme': 3, 'street_kmh': 5, 'oneway_kmh': '30', 'use_signs': 'no'})['street_kmh'] == 30
     odd = s.clean_rules({'sign_min_kmh': 150, 'sign_max_kmh': 100})
     assert (odd['sign_min_kmh'], odd['sign_max_kmh']) == (80, 140)
     # numbers saved for the old road types start again from the colours; the company's other numbers stay
     old = s.clean_rules({'residential_kmh': 30, 'street_kmh': 80, 'main_kmh': 110, 'highway_kmh': 140, 'margin_kmh': 7, 'use_signs': False})
-    assert (old['highway_kmh'], old['trunk_kmh'], old['main_kmh'], old['oneway_kmh'], old['street_kmh']) == (110, 80, 60, 60, 40)
+    assert (old['highway_kmh'], old['trunk_kmh'], old['main_kmh'], old['divided_kmh'], old['oneway_kmh'], old['street_kmh']) == (110, 80, 60, 60, 40, 30)
+    first = s.clean_rules({'scheme': 2, 'oneway_kmh': 60, 'street_kmh': 40, 'margin_kmh': 8})                     # the first colours, saved
+    assert (first['oneway_kmh'], first['street_kmh'], first['margin_kmh']) == (40, 30, 8)
     assert old['margin_kmh'] == 7 and old['use_signs'] is False and 'residential_kmh' not in old
-    assert s.rules_problem({'street_kmh': 30, 'use_signs': True, 'scheme': 2, 'names': {'oneway': {'ar': 'خدمة'}}}) is None
+    assert s.rules_problem({'street_kmh': 30, 'use_signs': True, 'scheme': 3, 'names': {'oneway': {'ar': 'خدمة'}}}) is None
     for bad in ('x', {'street_kmh': 5}, {'nope': 3}, {'residential_kmh': 30}, {'main_kmh': 100.5}, {'main_kmh': True}, {'use_signs': 1},
-                {'sign_min_kmh': 150, 'sign_max_kmh': 100}, {'scheme': 1}, {'names': {'lane': {'en': 'x'}}}, {'names': {'main': {'fr': 'x'}}},
+                {'sign_min_kmh': 150, 'sign_max_kmh': 100}, {'scheme': 2}, {'names': {'lane': {'en': 'x'}}}, {'names': {'main': {'fr': 'x'}}},
                 {'names': {'main': {'en': ''}}}, {'names': {'main': {'en': 'a\nb'}}}, {'names': {'main': 'x'}}):
         assert s.rules_problem(bad), bad
     assert s.rules_changed(s.DEFAULT_RULES, mine) == ['main_kmh', 'street_kmh', 'ceiling_hv_kmh', 'margin_kmh', 'hold_seconds', 'use_signs', 'names']
@@ -62,13 +65,14 @@ def test_each_company_sets_its_own_numbers_and_names():
 
 def test_white_streets_follow_the_arrows_and_a_poor_match_near_a_highway_stays_unknown():
     street = (1, None, 0, 24.25, 45.50, 24.25, 45.508)
-    judged = s.judge(drive(24.25, [55] * 15), lambda lat, lon: [street], 'LV')
+    judged = s.judge(drive(24.25, [45] * 15), lambda lat, lon: [street], 'LV')
     found = s.stretches(judged, 30)
-    assert found and found[0]['limit_kmh'] == 40 and found[0]['category'] == 'street' and found[0]['source'] == 'street'
+    assert found and found[0]['limit_kmh'] == 30 and found[0]['category'] == 'street' and found[0]['source'] == 'street'
     one_way = (4, None, 1, 24.25, 45.50, 24.25, 45.508)
-    assert s.road_of(24.2502, 45.504, 90.0, [one_way], 'LV') == (60, 'street', 'oneway')
-    assert s.road_of(24.2502, 45.504, 90.0, [street], 'LV') == (40, 'street', 'street')
-    assert s.road_of(24.2507, 45.504, 90.0, [street], 'LV') == (40, 'street', 'street')     # 78 m off a street, no yellow road near
+    assert s.road_of(24.2502, 45.504, 90.0, [one_way], 'LV') == (40, 'street', 'oneway')
+    assert s.road_of(24.2502, 45.504, 90.0, [(6, None, 1, 24.25, 45.50, 24.25, 45.508)], 'LV') == (60, 'street', 'divided')
+    assert s.road_of(24.2502, 45.504, 90.0, [street], 'LV') == (30, 'street', 'street')
+    assert s.road_of(24.2507, 45.504, 90.0, [street], 'LV') == (30, 'street', 'street')     # 78 m off a street, no yellow road near
     trunk = (5, None, 0, 24.25, 45.50, 24.25, 45.508)
     assert s.road_of(24.2502, 45.504, 270.0, [trunk], 'LV') == (80, 'road', 'trunk')
     assert s.road_of(24.2506, 45.504, 90.0, [trunk], 'LV') is None                          # 66 m off a trunk road: unknown
@@ -79,7 +83,7 @@ def test_a_point_is_put_on_the_right_road():
     assert s.road_of(24.2001, 45.504, 270.0, near(0, 0), 'LV') is None                         # wrong way on a one-way road: not matched, near a main road
     assert s.road_of(24.2101, 45.504, 270.0, near(0, 0), 'LV') == (90, 'sign', 'main')          # two-way road: either direction
     assert s.road_of(24.2005, 45.504, 90.0, near(0, 0), 'LV') is None                          # 55 m off: too far to match, too near to be a street
-    assert s.road_of(24.23, 45.504, 90.0, near(0, 0), 'LV') == (40, 'street', 'street')         # far from both: a street
+    assert s.road_of(24.23, 45.504, 90.0, near(0, 0), 'LV') == (30, 'street', 'street')         # far from both: a street
     # side by side, the higher limit wins: a highway and a 90 road both within 30 m
     close_main = (2, 90, 0, 24.2002, 45.50, 24.2002, 45.508)
     assert s.road_of(24.2001, 45.504, 90.0, [HIGHWAY, close_main], 'LV') == (110, 'road', 'highway')

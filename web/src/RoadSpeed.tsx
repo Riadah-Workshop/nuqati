@@ -79,7 +79,7 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
       <div className="nq-rs-roads" role="group" aria-label={en ? 'Roads by their colour on the map' : 'الطرق حسب لونها على الخريطة'}>
         <p className="nq-rs-note">{en ? 'Each road as the map colours it: its speed and the name your team sees.' : 'كل طريق حسب لونه على الخريطة: سرعته والاسم الذي يراه فريقك.'}</p>
         {CLASSES.map(c => { const k = `${c}_kmh` as Field; const look = CLASS_LOOK[c]; return <div key={c} className="nq-rs-road">
-          <span className={`nq-rs-swatch${look.arrows ? ' has-arrows' : ''}`} style={{ background: look.colour }} aria-hidden="true">{look.arrows ? '→' : ''}</span>
+          <span className={`nq-rs-swatch${look.arrows ? ' has-arrows' : ''}`} style={{ background: look.colour }} aria-hidden="true">{c === 'divided' ? '⇄' : look.arrows ? '→' : ''}</span>
           <span className="nq-rs-road-map">{look.map[en ? 0 : 1]}</span>
           <label className="nq-rs-input" title={FIELD_TEXT[k][en ? 0 : 1]}>
             <input inputMode="numeric" disabled={!canChange} value={texts[k] ?? String(draft[k])} aria-label={`${draft.names[c][en ? 'en' : 'ar']} km/h`}
