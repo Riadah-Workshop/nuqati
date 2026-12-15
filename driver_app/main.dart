@@ -891,8 +891,20 @@ Future<void> nuqatiRecordPhoneUsePoints(Database db,int tripId,String kind,DateT
 }
 Future<int> nuqatiCountPhoneUse(Database db,int tripId) async {
  await db.execute(_nuqatiPhoneUseTable);
- final rows=await db.rawQuery('SELECT COUNT(*) AS n FROM phone_use_events WHERE trip_id = ?',[tripId]);
+ final rows=await db.rawQuery("SELECT COUNT(*) AS n FROM phone_use_events WHERE trip_id = ? AND kind NOT LIKE 'road_speeding%'",[tripId]);
  return rows.isEmpty?0:((rows.first['n'] as num?)?.toInt()??0);
+}
+// Speeding by the road's own limit (December 2026) is kept in the same table, kind 'road_speeding' when the company's setting is On
+// (2 points off, like any speeding) and 'road_speeding_trial' on Trial (counted and shown, no points). It used to be kept only in
+// memory, so the Speeding count on Home and the trip's points did not follow the Driving page (the owner, 2026-12-15: "two
+// speeding on the Driving page, the counter does not change").
+const String nuqatiRoadSpeedingKey='road_speeding';
+Future<({int on,int trial})> nuqatiCountRoadSpeeding(Database db,int tripId) async {
+ await db.execute(_nuqatiPhoneUseTable);
+ final rows=await db.rawQuery("SELECT kind, COUNT(*) AS n FROM phone_use_events WHERE trip_id = ? AND kind LIKE 'road_speeding%' GROUP BY kind",[tripId]);
+ var on=0,trial=0;
+ for(final r in rows){final n=(r['n'] as num?)?.toInt()??0;if(r['kind']==nuqatiRoadSpeedingKey){on+=n;}else{trial+=n;}}
+ return (on:on,trial:trial);
 }
 // Cleaning photos wait here when there is no internet (the owner, 2026-12-09: "the driver can take photo and submit even no
 // internet and once the internet available then will push to the dashboard"). Every photo is written here first and removed once the
@@ -915,6 +927,8 @@ Future<Map<String,int>> nuqatiCountLocalEvents(Database db,int tripId) async {
  final counts={for(final row in rows) (row['event_type'] as String):((row['n'] as num?)?.toInt()??0)};
  final phone=await nuqatiCountPhoneUse(db,tripId);
  if(phone>0)counts[nuqatiPhoneUsePointsKey]=phone;   // 2 points each (nuqatiLocalPenalty)
+ final road=await nuqatiCountRoadSpeeding(db,tripId);
+ if(road.on>0)counts[nuqatiRoadSpeedingKey]=road.on;   // 2 points each, only when the company's setting is On
  return counts;
 }
 int nuqatiPointsFromCounts(Map<String,int> counts)=>
@@ -2677,7 +2691,9 @@ Future<void> checkTrackingRequirements() async {
     rows=await db.rawQuery('SELECT event_type, COUNT(*) AS total FROM safety_live_events WHERE trip_id=? GROUP BY event_type',[id]);
    }
    final phoneUses=await nuqatiCountPhoneUse(db,id);   // phone use costs 2 points each, with the driving events
+   final road=await nuqatiCountRoadSpeeding(db,id);   // the road's own limit: counted always, points only when On
    if(!mounted||tripId!=id)return;
+   if(road.on+road.trial!=roadSpeedingCount){roadTrip=id;setState(()=>roadSpeedingCount=road.on+road.trial);}
    int sp=0,br=0,ac=0,co=0;
    for(final row in rows){final total=(row['total'] as num?)?.toInt()??0;switch(row['event_type']){
     case 'speeding':case 'excessive_speeding':sp+=total;break;
@@ -2686,7 +2702,7 @@ Future<void> checkTrackingRequirements() async {
     case 'harsh_cornering':co=total;break;
    }}
    final severe=rows.where((r)=>(r['event_type'] as String).startsWith('excessive_')).fold<int>(0,(sum,r)=>sum+((r['total'] as num?)?.toInt()??0));
-   final points=nuqatiPointsFromCounts({for(final row in rows) row['event_type'] as String:(row['total'] as num).toInt(),if(phoneUses>0)nuqatiPhoneUsePointsKey:phoneUses}).toDouble();
+   final points=nuqatiPointsFromCounts({for(final row in rows) row['event_type'] as String:(row['total'] as num).toInt(),if(phoneUses>0)nuqatiPhoneUsePointsKey:phoneUses,if(road.on>0)nuqatiRoadSpeedingKey:road.on}).toDouble();
    if(sp!=speedingCount||br!=brakingCount||ac!=accelerationCount||co!=corneringCount||severe!=severeCount||points!=score){
     setState((){speedingCount=sp;brakingCount=br;accelerationCount=ac;corneringCount=co;severeCount=severe;score=points;});
     await _persistLocalTripScore();
@@ -2798,7 +2814,7 @@ Future<void> checkTrackingRequirements() async {
    if(roadOverSince==null){roadOverSince=now;roadCountAtOver=speedingCount;}
    if(!roadOverWarned&&now.difference(roadOverSince!).inSeconds>=roadLimits.holdSeconds){
     roadOverWarned=true;
-    if(speedingCount<=roadCountAtOver)setState(()=>roadSpeedingCount+=1);
+    if(speedingCount<=roadCountAtOver){setState(()=>roadSpeedingCount+=1);unawaited(takePhoneUsePoints(roadLimits.mode=='on'?nuqatiRoadSpeedingKey:'${nuqatiRoadSpeedingKey}_trial'));}
     unawaited(showViolationAlert(tr('Speed limit $limit km/h here. Please slow down.','حد السرعة هنا $limit كم/س. خفف السرعة من فضلك.'),2801,title:tr('Speed limit','حد السرعة')));
    }
   }else{
@@ -3974,7 +3990,7 @@ Future<void> checkTrackingRequirements() async {
    const SizedBox(height:10),Row(children:[Icon(tripId!=null?Icons.directions_car:Icons.flag_outlined,color:lime,size:19),const SizedBox(width:7),Expanded(child:Text(tripId!=null&&displayedNumberForTrip==tripId&&displayedTripNumber!=null?'${tr('Trip','الرحلة')} #$displayedTripNumber · $tripStateLabel':tripStateLabel,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),if(tripId!=null&&tripEndRemaining!=null)Text('${tr('Ends in','تنتهي خلال')} $tripEndRemaining s',style:const TextStyle(color:Colors.orangeAccent,fontSize:12,fontWeight:FontWeight.bold))]),
    const SizedBox(height:9),NuqatiScoreRing(value:officialScoreReady&&officialScoreBreakdown?['score']==null?'—':score.toStringAsFixed(officialScoreReady?1:0),label:rating,progress:score/100,color:scoreColor),
    if(tripId!=null)Padding(padding:const EdgeInsets.only(top:10),child:NuqatiEqualGrid(spacing:7,minTileWidth:72,children:[
-    compactMetric(tr('Speeding','السرعة'),'$speedingCount',Icons.speed),
+    compactMetric(tr('Speeding','السرعة'),'${speedingCount+roadSpeedingCount}',Icons.speed),   // with the road's own limit, as on the Driving page
     compactMetric(tr('Braking','الفرملة'),'$brakingCount',Icons.warning_amber),
     compactMetric(tr('Acceleration','التسارع'),'$accelerationCount',Icons.trending_up),
     compactMetric(tr('Cornering','الانعطاف'),'$corneringCount',Icons.turn_right),

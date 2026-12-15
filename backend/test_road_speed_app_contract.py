@@ -29,7 +29,17 @@ def test_the_driving_page_shows_the_limit_warns_and_counts():
     assert "await call('/api/v1/mobile/road-speed/cells?cells=" in APP
     assert "limitKmh:roadSpeedOn&&roadLimitKmh!=null?roadLimitKmh!.toDouble():speedLimit," in APP
     assert "count:speedingCount+roadSpeedingCount" in APP
-    assert "if(speedingCount<=roadCountAtOver)setState(()=>roadSpeedingCount+=1);" in APP    # not counted twice with the phone's rule
+    assert "if(speedingCount<=roadCountAtOver){setState(()=>roadSpeedingCount+=1);unawaited(takePhoneUsePoints(roadLimits.mode=='on'?nuqatiRoadSpeedingKey:'${nuqatiRoadSpeedingKey}_trial'));}" in APP    # not counted twice with the phone's rule
+
+
+def test_road_speeding_is_kept_with_the_trip_counted_on_home_and_costs_points_only_when_on():
+    count = APP[APP.index("Future<({int on,int trial})> nuqatiCountRoadSpeeding("):APP.index("// Cleaning photos wait here")]
+    assert "kind LIKE 'road_speeding%'" in count and "if(r['kind']==nuqatiRoadSpeedingKey){on+=n;}else{trial+=n;}" in count
+    assert "kind NOT LIKE 'road_speeding%'" in APP[APP.index("Future<int> nuqatiCountPhoneUse("):APP.index("const String nuqatiRoadSpeedingKey")], "not phone use"
+    assert "if(road.on>0)counts[nuqatiRoadSpeedingKey]=road.on;" in APP, "the trip's final points: On only"
+    assert "if(road.on>0)nuqatiRoadSpeedingKey:road.on}" in APP and "roadSpeedingCount=road.on+road.trial" in APP, "live points and the count after a restart"
+    assert "compactMetric(tr('Speeding','السرعة'),'${speedingCount+roadSpeedingCount}',Icons.speed)" in APP, "Home matches the Driving page"
+    assert "mode = answer['mode'] == 'on' ? 'on' : 'trial';" in WIDGETS
     assert "showViolationAlert(tr('Speed limit $limit km/h here. Please slow down.'" in APP
     assert "now.difference(roadOverSince!).inSeconds>=roadLimits.holdSeconds" in APP and "speedKmh>limit+roadLimits.marginKmh" in APP
 

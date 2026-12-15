@@ -3242,11 +3242,15 @@ class NuqatiRoadLimits {
   int get holdSeconds => _n('hold_seconds', 10);
 
   /// Takes the server's answer: the company's numbers, and the pieces of the cells asked for (at most 60 cells kept).
+  /// The company's setting: 'on' (a stretch costs points like any speeding) or 'trial' (counted and warned, no points).
+  String mode = 'trial';
+
   void apply(Map<String, dynamic> answer) {
     final v = (answer['version'] as num?)?.toInt() ?? 0;
     if (v != version) { _cells.clear(); _order.clear(); version = v; }
     if (answer['rules'] is Map) rules = Map<String, dynamic>.from(answer['rules'] as Map);
     vehicleClass = answer['vehicle_class']?.toString() ?? 'LV';
+    mode = answer['mode'] == 'on' ? 'on' : 'trial';
     matchM = (answer['match_m'] as num?)?.toDouble() ?? 30;
     nearMainM = (answer['near_main_m'] as num?)?.toDouble() ?? 100;
     maxAccuracyM = (answer['max_accuracy_m'] as num?)?.toDouble() ?? 25;
