@@ -766,4 +766,15 @@ void main() {
       }
     }
   });
+
+  test('vehicle status: the home line when the company took the vehicle off the driver, or he holds one that is not Active', () {
+    expect(nuqatiVehicleNotice(null, 'en'), '');
+    expect(nuqatiVehicleNotice({'vehicle': {'plate_number': 'RUH 1', 'status': 'active'}}, 'en'), '');
+    expect(nuqatiVehicleNotice({'vehicle': {'plate_number': 'RUH 1', 'status': 'in_workshop'}}, 'en'), 'Your vehicle RUH 1 is In workshop. Ask your manager before driving.');
+    expect(nuqatiVehicleNotice({'vehicle': null, 'vehicle_notice': {'plate_number': 'RUH 1', 'status': 'accident'}}, 'en'),
+        'Vehicle RUH 1 is now Accident. Your company took you off it; ask your manager for another vehicle.');
+    expect(nuqatiVehicleNotice({'vehicle': null, 'vehicle_notice': {'plate_number': 'RUH 1', 'status': 'inactive'}}, 'ar'), contains('خارج الخدمة'));
+    expect(nuqatiVehicleNotice({'vehicle': null, 'vehicle_notice': null}, 'en'), '');
+    expect(nuqatiVehicleStatusName('parked', 'ur'), 'کھڑی ہے');
+  });
 }

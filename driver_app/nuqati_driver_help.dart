@@ -390,6 +390,50 @@ Map<String, dynamic> nuqatiScoreWidgetData(dynamic summary, String language, Dat
   return out;
 }
 
+// ---- Vehicle status (December 2026) -----------------------------------------------------------------------------------------
+// The company can set a vehicle Parked, In workshop, Accident or Inactive; only an Active vehicle has a driver, so the driver is taken
+// off it. /api/v1/mobile/me says which vehicle and why (vehicle_notice, for 7 days); the home screen says it in one line.
+
+const Map<String, List<String>> _nuqatiVehicleStatusWords = {
+  'active': ['Active', 'نشطة', 'فعال'],
+  'parked': ['Parked', 'متوقفة', 'کھڑی ہے'],
+  'in_workshop': ['In workshop', 'في الورشة', 'ورکشاپ میں'],
+  'accident': ['Accident', 'حادث', 'حادثہ'],
+  'inactive': ['Inactive', 'خارج الخدمة', 'سروس سے باہر'],
+};
+
+String nuqatiVehicleStatusName(String status, String language) {
+  final words = _nuqatiVehicleStatusWords[status] ?? _nuqatiVehicleStatusWords['active']!;
+  return language == 'ar' ? words[1] : language == 'ur' ? words[2] : words[0];
+}
+
+/// The home screen's line, or '' when there is nothing to say: the vehicle the company took off the driver, or (rarely) the
+/// vehicle he holds that is not Active.
+String nuqatiVehicleNotice(dynamic me, String language) {
+  if (me is! Map) return '';
+  String say(String plate, String status, {required bool removed}) {
+    final name = nuqatiVehicleStatusName(status, language);
+    if (removed) {
+      return language == 'ar' ? 'المركبة $plate الآن $name. أزالتك شركتك منها؛ اسأل مديرك عن مركبة أخرى.'
+          : language == 'ur' ? 'گاڑی $plate اب $name ہے۔ آپ کی کمپنی نے آپ کو اس سے ہٹا دیا؛ دوسری گاڑی کے لیے اپنے مینیجر سے پوچھیں۔'
+          : 'Vehicle $plate is now $name. Your company took you off it; ask your manager for another vehicle.';
+    }
+    return language == 'ar' ? 'مركبتك $plate حالتها $name. اسأل مديرك قبل القيادة.'
+        : language == 'ur' ? 'آپ کی گاڑی $plate کی حالت $name ہے۔ چلانے سے پہلے اپنے مینیجر سے پوچھیں۔'
+        : 'Your vehicle $plate is $name. Ask your manager before driving.';
+  }
+  final vehicle = me['vehicle'];
+  if (vehicle is Map) {
+    final status = '${vehicle['status'] ?? 'active'}';
+    return status == 'active' || !_nuqatiVehicleStatusWords.containsKey(status) ? '' : say('${vehicle['plate_number'] ?? ''}', status, removed: false);
+  }
+  final notice = me['vehicle_notice'];
+  if (notice is Map && notice['plate_number'] != null && _nuqatiVehicleStatusWords.containsKey('${notice['status']}') && notice['status'] != 'active') {
+    return say('${notice['plate_number']}', '${notice['status']}', removed: true);
+  }
+  return '';
+}
+
 // ---- Company features (December 2026) ---------------------------------------------------------------------------------------
 // The Super Admin chooses on the dashboard which parts of the app a company's drivers have. The server sends the switches in
 // /mobile/me ('features'); the names are the server's (backend/app/company_features_logic.py). Everything is on until the server
