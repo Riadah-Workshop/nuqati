@@ -72,7 +72,7 @@ def check_trip(db: Session, trip_id: int, mode: str, version: int, excessive_mar
         return found
 
     judged = rules.judge(points, near, trip[3], company_rules)
-    found = rules.stretches(judged, excessive_margin, company_rules)
+    found = rules.stretches(judged, excessive_margin, company_rules, trip[3])
     km = rules.coverage(judged)
     phone = [r[0] for r in db.execute(text('''SELECT recorded_at FROM driving_events WHERE trip_id = :t
                                               AND event_type IN ('speeding', 'excessive_speeding')'''), {'t': trip_id}).all()]

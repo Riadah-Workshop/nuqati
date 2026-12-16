@@ -12,14 +12,18 @@ sets the number and the name of each colour):
 Other service roads (car parks, yards), tracks and paths are left out: a point there is on "other streets" (white) on the server.
 
 Each road is simplified (points closer than 5 m to the straight line are dropped) and cut into pieces of at most 800 m. One line per
-piece: `category,sign,one_way,lat1e5,lon1e5,lat2e5,lon2e5` (category 1 residential, 2 main, 3 highway, 4 street, 5 trunk; sign 0 when the map has none; one way 1 or 0;
+piece: `category,sign,one_way,lat1e5,lon1e5,lat2e5,lon2e5` (category 1 residential, 2 main, 3 highway, 4 street, 5 trunk, 6 divided
+street; sign 0 when the map has none; one way 1 or 0;
 coordinates in 1e-5 degrees, about a metre).
 """
 import math
 
 from coverage_logic import posted_limit, road_type
 
-RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK = 1, 2, 3, 4, 5
+RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED = 1, 2, 3, 4, 5, 6
+WHITE = (RESIDENTIAL, LOCAL)
+PAIR_M = 40.0          # a one-way white street with one going the other way within 40 m is one divided street (two carriageways)
+PAIR_ANGLE = 30.0      # "the other way": within 30 degrees of opposite
 SIMPLIFY_M = 5.0
 MAX_PIECE_M = 800.0
 
@@ -139,3 +143,57 @@ def lines(tags: dict, points: list) -> list:
     for a, b in pieces(simplify(points)):
         out.append(f'{cat},{sign},{int(single)},{round(a[0] * 1e5)},{round(a[1] * 1e5)},{round(b[0] * 1e5)},{round(b[1] * 1e5)}')
     return out
+
+
+def _bearing(a, b) -> float:
+    lat0 = (a[0] + b[0]) / 2
+    (ax, ay), (bx, by) = _xy(lat0, *a), _xy(lat0, *b)
+    return math.degrees(math.atan2(bx - ax, by - ay)) % 360
+
+
+def _across(p, a, b, lat0):
+    """Metres from p to the piece a-b, or None when p is not beside it (its foot falls outside the piece)."""
+    px, py = _xy(lat0, p[0], p[1])
+    ax, ay = _xy(lat0, a[0], a[1])
+    bx, by = _xy(lat0, b[0], b[1])
+    dx, dy = bx - ax, by - ay
+    length = dx * dx + dy * dy
+    if length == 0:
+        return None
+    t = ((px - ax) * dx + (py - ay) * dy) / length
+    if not 0.0 <= t <= 1.0:
+        return None
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def pair_divided(out: list) -> list:
+    """The owner's rule of 15 December 2026: a white one-way street with another white one-way street going the other way beside it
+    (within 40 m) is one divided street, category 6 (60 km/h by default); alone it stays a one-way street (40); both ways, 30.
+    Takes and returns the lines of lines(); a piece is divided when its middle is beside a piece going the other way."""
+    pieces_ = []
+    for text in out:
+        cat, sign, single, a, b, c, d = (int(x) for x in text.split(','))
+        pieces_.append([cat, sign, single, (a / 1e5, b / 1e5), (c / 1e5, d / 1e5)])
+    grid: dict = {}
+    for i, (cat, _, single, a, b) in enumerate(pieces_):
+        if cat in WHITE and single:
+            for lat in range(int(min(a[0], b[0]) * 1000) - 1, int(max(a[0], b[0]) * 1000) + 2):
+                for lon in range(int(min(a[1], b[1]) * 1000) - 1, int(max(a[1], b[1]) * 1000) + 2):
+                    grid.setdefault((lat, lon), []).append(i)
+    for i, piece in enumerate(pieces_):
+        cat, _, single, a, b = piece
+        if cat not in WHITE or not single:
+            continue
+        middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        heading = _bearing(a, b)
+        for j in grid.get((int(middle[0] * 1000), int(middle[1] * 1000)), []):
+            if j == i:
+                continue
+            _, _, _, oa, ob = pieces_[j]
+            turn = abs((_bearing(oa, ob) - heading + 180) % 360 - 180)
+            far = _across(middle, oa, ob, middle[0])
+            if turn >= 180 - PAIR_ANGLE and far is not None and far <= PAIR_M:
+                piece[0] = DIVIDED
+                break
+    return [f'{cat},{sign},{single},{round(a[0] * 1e5)},{round(a[1] * 1e5)},{round(b[0] * 1e5)},{round(b[1] * 1e5)}'
+            for cat, sign, single, a, b in pieces_]

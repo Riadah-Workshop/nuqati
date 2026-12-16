@@ -47,6 +47,22 @@ def test_the_lines_the_server_reads():
     assert r.lines({'highway': 'trunk'}, [(24.2, 45.5), (24.2, 45.505)]) == ['5,0,0,2420000,4550000,2420000,4550500']
     assert r.lines({'highway': 'primary', 'access': 'private'}, [(24.2, 45.5), (24.2, 45.505)]) == []
     # and the server reads them back
-    assert s.parse_rows('\n'.join(out) + '\nnonsense\n6,0,0,2420000,4550000,2420000,4550500\n2,0,0,0,0,0,0\n1,0,0,2420000,4550000,2420000,4550500\n') == \
+    assert s.parse_rows('\n'.join(out) + '\nnonsense\n7,0,0,2420000,4550000,2420000,4550500\n2,0,0,0,0,0,0\n1,0,0,2420000,4550000,2420000,4550500\n') == \
         [(3, 120, 1, 24.2, 45.5, 24.2, 45.505), (1, None, 0, 24.2, 45.5, 24.2, 45.505)]
     assert s.parse_rows('5,0,0,2420000,4550000,2420000,4550500') == [(5, None, 0, 24.2, 45.5, 24.2, 45.505)]
+
+
+def test_a_one_way_street_with_one_going_the_other_way_beside_it_is_a_divided_street():
+    east = r.lines({'highway': 'tertiary', 'oneway': 'yes'}, [(24.3, 45.5), (24.3, 45.505)])
+    west = r.lines({'highway': 'residential', 'oneway': '-1'}, [(24.3002, 45.5), (24.3002, 45.505)])      # 22 m north, drawn west
+    alone = r.lines({'highway': 'tertiary', 'oneway': 'yes'}, [(24.4, 45.5), (24.4, 45.505)])
+    same_way = r.lines({'highway': 'tertiary', 'oneway': 'yes'}, [(24.4002, 45.5), (24.4002, 45.505)])    # beside it, the same way
+    far = r.lines({'highway': 'tertiary', 'oneway': '-1'}, [(24.4006, 45.5), (24.4006, 45.505)])          # 66 m off, the other way
+    both = r.lines({'highway': 'tertiary'}, [(24.3004, 45.5), (24.3004, 45.505)])                         # two-way, beside the pair
+    highway = r.lines({'highway': 'motorway'}, [(24.4004, 45.505), (24.4004, 45.5)])                       # yellow: never a partner
+    done = r.pair_divided(east + west + alone + same_way + far + both + highway)
+    assert [line.split(',')[0] for line in done] == ['6', '6', '4', '4', '4', '4', '3']
+    assert done[0].split(',')[1:] == east[0].split(',')[1:]                                              # only the category changes
+    assert r.pair_divided([]) == []
+    assert s.parse_rows(done[0]) == [(6, None, 1, 24.3, 45.5, 24.3, 45.505)]
+    assert s.limit_for(6, None, 1, 'LV') == (60, 'street') and s.class_of(6, 1) == 'divided'

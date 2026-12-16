@@ -3219,10 +3219,11 @@ class _NuqatiAreYouOkState extends State<NuqatiAreYouOk> {
 /// matched to the roads within 30 m whose direction agrees with the travel direction, the highest limit wins; no road near and no
 /// main road or highway within 100 m means "other streets"; near a main road or highway but not matched means unknown (no limit shown).
 /// Since 15 December 2026 the roads follow the map's colours: highway (dark yellow) 110, trunk (less dark) 80, main (yellow) 60,
-/// white streets 60 with one-way arrows and 40 both ways (the company's numbers; old servers send the old ones, read the same way).
+/// white streets 60 when divided (one way, with one going the other way beside it), 40 one way alone, 30 both ways (the company's numbers).
+/// Category 6 marks a divided street in the road data.
 class NuqatiRoadLimits {
   static const double cellSize = 0.01;
-  static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5;
+  static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5, divided = 6;
   final Map<String, List<List<double>>> _cells = {};
   final List<String> _order = [];
   Map<String, dynamic> rules = const {};
@@ -3240,8 +3241,17 @@ class NuqatiRoadLimits {
   List<String> missing(double lat, double lon) => around(lat, lon).where((k) => !_cells.containsKey(k)).toList();
 
   int _n(String key, int fallback) => (rules[key] is num) ? (rules[key] as num).toInt() : fallback;
-  int get marginKmh => _n('margin_kmh', 10);
-  int get holdSeconds => _n('hold_seconds', 10);
+  /// The vehicle's category (the owner, 15 December 2026): light vehicles, heavy vehicles (medium trucks with them), buses,
+  /// motorcycles; each has its own number for every road colour and its own margin and time.
+  String get group => const {'HV': 'hv', 'MT': 'hv', 'BU': 'bu', 'MC': 'mc'}[vehicleClass] ?? 'lv';
+  static const Map<String, Map<String, int>> groupRoads = {
+    'lv': {'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'hv': {'highway': 80, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'bu': {'highway': 100, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'mc': {'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+  };
+  int get marginKmh => _n('${group}_margin_kmh', 10);
+  int get holdSeconds => _n('${group}_hold_seconds', 10);
 
   /// The company's setting: 'on' (a stretch costs points like any speeding) or 'trial' (counted and warned, no points).
   String mode = 'trial';
@@ -3275,18 +3285,14 @@ class NuqatiRoadLimits {
 
   static bool yellow(int category) => category == main || category == highway || category == trunk;
 
+  /// The road's colour: the yellow roads, then the white ones by their arrows (as the server's class_of).
+  static String roadClass(int category, bool oneWay) => category == highway ? 'highway' : category == trunk ? 'trunk'
+      : category == main ? 'main' : category == divided ? 'divided' : oneWay ? 'oneway' : 'street';
+
+  /// The company's number for the road's colour and the vehicle's category; map speed signs are not used.
   int limitFor(int category, int sign, [bool oneWay = false]) {
-    int limit;
-    if (yellow(category)) {
-      final useSigns = rules['use_signs'] != false;
-      limit = useSigns && sign > 0 && sign >= _n('sign_min_kmh', 80) && sign <= _n('sign_max_kmh', 140)
-          ? sign : (category == main ? _n('main_kmh', 60) : category == trunk ? _n('trunk_kmh', 80) : _n('highway_kmh', 110));
-    } else {
-      limit = oneWay ? _n('oneway_kmh', 60) : _n('street_kmh', 40);
-    }
-    final ceiling = {'HV': 'ceiling_hv_kmh', 'MT': 'ceiling_mt_kmh', 'BU': 'ceiling_bu_kmh'}[vehicleClass];
-    if (ceiling != null) limit = math.min(limit, _n(ceiling, limit));
-    return limit;
+    final road = roadClass(category, oneWay);
+    return _n('${group}_${road}_kmh', groupRoads[group]![road]!);
   }
 
   static List<double> _xy(double lat0, double lat, double lon) => [lon * 111320.0 * math.cos(lat0 * math.pi / 180), lat * 110540.0];
