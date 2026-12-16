@@ -28,3 +28,22 @@ test('the explanation says what cannot be seen on iPhone and what each event cos
   assert.match(phoneUseHelp('en'), /takes 2 points off the 100-point safety score/);
   assert.notEqual(phoneUseHelp('ar'), phoneUseHelp('en'));
 });
+
+test('phone use: nothing until a period is chosen and shown; then only that period (one driver or all)', async () => {
+  const { phoneUseInPeriod, periodProblem, quickPeriod, emptyPhonePeriod } = await import('../src/phoneUseUi.ts');
+  const rows = [
+    { event_id: 'a', driver_id: 1, observed_at: '2026-12-15T08:00:00Z', event_type: 'phone_call_driving' },
+    { event_id: 'b', driver_id: 2, observed_at: '2026-12-15T10:00:00Z', event_type: 'phone_text_driving' },
+    { event_id: 'c', driver_id: 1, observed_at: '2026-12-10T10:00:00Z', event_type: 'phone_text_driving' },
+  ];
+  assert.deepEqual(phoneUseInPeriod(rows, null), []);
+  assert.deepEqual(phoneUseInPeriod(rows, { ...emptyPhonePeriod }), []);
+  const day = { from: '2026-12-15T00:00:00Z', to: '2026-12-15T23:59:00Z', driver: '' };
+  assert.deepEqual(phoneUseInPeriod(rows, day).map(r => r.event_id), ['b', 'a']);
+  assert.deepEqual(phoneUseInPeriod(rows, { ...day, driver: '1' }).map(r => r.event_id), ['a']);
+  assert.match(periodProblem({ from: '', to: '', driver: '' }, 'en'), /start and the end/);
+  assert.match(periodProblem({ from: '2026-12-16T00:00', to: '2026-12-15T00:00', driver: '' }, 'en'), /before the end/);
+  const q = quickPeriod('7d', new Date(2026, 11, 16, 9, 30));
+  assert.deepEqual(q, { from: '2026-12-09T09:30', to: '2026-12-16T09:30' });
+  assert.equal(quickPeriod('today', new Date(2026, 11, 16, 9, 30)).from, '2026-12-16T00:00');
+});

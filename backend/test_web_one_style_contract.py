@@ -49,7 +49,9 @@ def test_the_page_title_is_not_repeated_inside_the_page():
 
 def test_nothing_was_taken_away():
     # every section tab of the tabbed pages is still there
-    for section in ("'Privacy approvals'", "'Device & access events'", "'Tracking heartbeat'", "'Privacy changes'", "'Notifications'", "'Phone use while driving'",
+    # December 2026: "Privacy approvals" and "Privacy changes" became one tab, "Privacy Mode" (requests first, then the history)
+    assert "lang==='en'?'Privacy Mode · approval requests'" in APP and "lang==='en'?'Privacy Mode · history'" in APP
+    for section in ("'Privacy Mode'", "'Device & access events'", "'Tracking heartbeat'", "'Notifications'", "'Phone use while driving'",
                     "'Event rules'", "'Driver scoring'", "'Risk levels'", "'Delivery status'"):
         assert section in APP, section
     # December 2026: "Event thresholds" and "Detection & GPS" became one tab, "Event rules". What they held is still there.
