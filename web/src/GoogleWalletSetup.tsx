@@ -8,13 +8,14 @@ type Lang = 'en' | 'ar';
 type Request = (path: string, options?: RequestInit) => Promise<any>;
 const PATH = '/api/v1/admin/wallet-card/google';
 
-export default function GoogleWalletSetup({ lang, request }: { lang: Lang; request: Request }) {
+export default function GoogleWalletSetup({ lang, request, page = false, onStatus }: { lang: Lang; request: Request; page?: boolean; onStatus?: (status: GoogleWalletStatus) => void }) {
   const en = lang === 'en';
   const [status, setStatus] = useState<GoogleWalletStatus | null>(null);
   const [issuerId, setIssuerId] = useState('');
   const [keyFile, setKeyFile] = useState('');
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (status) onStatus?.(status); }, [status]);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   useEffect(() => { request(PATH).then(r => setStatus(readGoogleStatus(r))).catch(reason => setError(String(reason))); }, []);
@@ -38,7 +39,8 @@ export default function GoogleWalletSetup({ lang, request }: { lang: Lang; reque
     setBusy(true); setNote(''); setError('');
     try { setStatus(readGoogleStatus(await request(PATH, { method: 'DELETE' }))); } catch (reason) { setError(String(reason)); } finally { setBusy(false); }
   }
-  return <details className="panel nq-cf nq-wc"><summary><strong>{en ? 'Google Wallet card (Android)' : 'بطاقة محفظة Google (أندرويد)'}</strong>{status && <span> · {googleStatusLine(status, lang)}</span>}</summary>
+  const Shell = page ? 'section' : 'details';
+  return <Shell className={'panel nq-cf nq-wc' + (page ? ' is-page' : '')}>{page ? <header className="nq-wc-head"><strong>{en ? 'Google Wallet card (Android)' : 'بطاقة محفظة Google (أندرويد)'}</strong>{status && <span> · {googleStatusLine(status, lang)}</span>}</header> : <summary><strong>{en ? 'Google Wallet card (Android)' : 'بطاقة محفظة Google (أندرويد)'}</strong>{status && <span> · {googleStatusLine(status, lang)}</span>}</summary>}
     {status?.problem && <p role="alert" className="nq-cf-error">{status.problem}</p>}
     {status && !status.logo && <p role="note" className="nq-cf-error">{en ? 'The server has no public address set (NUQATI_PUBLIC_ORIGIN), so the card has no logo and its QR code is a plain code.' : 'لا يوجد عنوان عام للخادم (NUQATI_PUBLIC_ORIGIN)، لذا البطاقة بلا شعار ورمز QR نصّي فقط.'}</p>}
     {status && <>
@@ -55,5 +57,5 @@ export default function GoogleWalletSetup({ lang, request }: { lang: Lang; reque
     </>}
     {note && <p role="status" className="nq-cf-note">{note}</p>}
     {error && <p role="alert" className="nq-cf-error">{error}</p>}
-  </details>;
+  </Shell>;
 }
