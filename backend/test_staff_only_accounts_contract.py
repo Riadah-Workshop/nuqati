@@ -162,8 +162,10 @@ def test_the_dashboard_screens():
     assert "request(`/api/v1/users/${u.id}/send-password-reset`,{method:'POST'})" in WEB
     assert "request(`/api/v1/users/${id}/unlock-sign-in`,{method:'POST'})" in WEB
     assert "request(`/api/v1/drivers/${editingDriver}/unlock-sign-in`,{method:'POST'})" in WEB
-    assert "label:lang==='en'?'Send password reset link':'إرسال رابط إعادة تعيين كلمة المرور'" in WEB
-    assert "label:lang==='en'?'Unlock sign-in':'فك حظر الدخول'" in WEB
+    users = read("web", "src", "UsersAccess.tsx")   # the Users & Access list is its own page since December 2026
+    assert "label: en ? 'Send password reset link' : 'إرسال رابط إعادة تعيين كلمة المرور'" in users
+    assert "label: en ? 'Unlock sign-in' : 'فك حظر الدخول'" in users
+    assert "canReset={u=>canSendResetLink(me,u)} canUnlock={u=>canUnlock(me,u)}" in WEB
     assert "onUnlockSignIn={unlockDriverSignIn}" in WEB
     assert "{t('Unlock sign-in','فك حظر الدخول')}" in DRIVER_PAGE
 

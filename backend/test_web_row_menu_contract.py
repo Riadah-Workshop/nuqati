@@ -44,7 +44,8 @@ def test_row_menu_closes_when_it_should_and_focuses_only_once_placed():
 
 
 def test_every_table_with_row_actions_uses_the_menu():
-    assert len(re.findall(r"<RowMenu\b", APP)) >= 5, "Companies, Users, Vehicles, Drivers and Maintenance schedules use RowMenu"
+    users = (SRC / "UsersAccess.tsx").read_text(encoding="utf-8")   # the Users list is its own page since December 2026
+    assert len(re.findall(r"<RowMenu\b", APP)) >= 4 and "<RowMenu" in users, "Companies, Users, Vehicles, Drivers and Maintenance schedules use RowMenu"
     assert "<RowMenu" in SUBSCRIPTIONS, "scheduled-report subscriptions use RowMenu"
     assert "import RowMenu from './RowMenu'" in APP and "import RowMenu from './RowMenu'" in SUBSCRIPTIONS
     # no loose Edit / Delete buttons are left in a table's action cell
@@ -60,9 +61,11 @@ def test_menu_actions_keep_their_guards_and_both_languages():
         assert "إجراءات" in label and "Actions for" in label, label
     assert "إجراءات" in SUBSCRIPTIONS and "Actions for" in SUBSCRIPTIONS
     # destructive entries are marked, so they are set apart and coloured
-    assert APP.count("danger:true") >= 5, "delete / deactivate entries must be marked danger"
+    users = (SRC / "UsersAccess.tsx").read_text(encoding="utf-8")
+    assert APP.count("danger:true") >= 4 and "danger: true" in users, "delete / deactivate entries must be marked danger"
+    assert "Actions for ${u.full_name}" in users and "إجراءات ${u.full_name}" in users
     # the same permission rules as before: only a super admin deletes users, vehicles and drivers, and nobody deletes themselves
-    assert re.search(r"me\.role==='super_admin'[^\n]{0,120}u\.id!==me\.id", APP) or "u.id!==me.id" in APP
+    assert "p.isSuperAdmin && u.id !== p.me.id && !u.is_root && { id: 'delete', danger: true" in users
 
 
 def test_odometer_is_no_longer_a_page_of_its_own():
