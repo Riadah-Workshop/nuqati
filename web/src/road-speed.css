@@ -77,3 +77,10 @@
 .nq-rs .nq-rs-review .nq-rs-button{flex:1}
 .nq-rs .nq-rs-credit{margin:0;font-size:11.5px;color:var(--nq-muted,#a9becd);text-align:end}
 .nq-rs.nq-lt .nq-lt-panel .nq-rs-sign,.nq-rs.nq-lt .nq-lt-feed-row .nq-rs-sign{color:#111;background:#fff}
+
+/* Off / Trial / On on the page itself (December 2026) */
+.nq-rs .nq-rs-mode{display:flex;gap:3px;padding:3px;border-radius:10px;background:rgba(0,0,0,.2);border:1px solid var(--nq-line,#30465b);margin-bottom:4px;width:max-content;max-width:100%}
+.nq-rs .nq-rs-mode button{border:0;background:none;color:var(--nq-muted,#a9becd);font:inherit;font-size:14px;font-weight:700;padding:5px 14px;border-radius:8px;cursor:pointer}
+.nq-rs .nq-rs-mode button.is-on.is-off{background:#3a4a58;color:#fff}
+.nq-rs .nq-rs-mode button.is-on.is-trial{background:#f2b632;color:#1d1500}
+.nq-rs .nq-rs-mode button.is-on.is-on{background:var(--nq-lime,#b9f227);color:#0d1b10}

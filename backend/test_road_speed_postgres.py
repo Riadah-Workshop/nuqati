@@ -44,7 +44,7 @@ def world(class_world, fresh_throttle, monkeypatch):  # noqa: F811
             db.execute(text('DELETE FROM trips WHERE company_id = :c'), {'c': class_world['company_a']})
             db.execute(text("DELETE FROM app_settings WHERE key LIKE 'road_data:%' OR key IN (:k, :r)"),
                        {'k': f"phase4_settings:{class_world['company_a']}", 'r': f"road_speed_rules:{class_world['company_a']}"})
-            db.execute(text("DELETE FROM security_audit WHERE action = 'road_speed.rules_update' AND company_id = :c"), {'c': class_world['company_a']})
+            db.execute(text("DELETE FROM security_audit WHERE action IN ('road_speed.rules_update', 'road_speed.mode_update') AND company_id = :c"), {'c': class_world['company_a']})
             db.execute(text('DELETE FROM road_segments'))
             db.commit()
     clean()
@@ -187,3 +187,21 @@ def test_the_drivers_app_gets_the_roads_round_him_unless_the_company_has_it_off(
         assert body['cells']['2421:4550'] == [[2, 90, 0, 24.21, 45.5, 24.21, 45.508]]
         assert body['cells']['2425:4550'] == [[1, 0, 0, 24.25, 45.5, 24.25, 45.508]]
         assert client.get('/api/v1/mobile/road-speed/cells', headers=staff(client, world['manager_a'])).status_code == 403
+
+
+def test_off_trial_on_is_set_on_the_road_speed_page_and_configuration_keeps_it(world):
+    with TestClient(app) as client:
+        set_mode(world, 'off')
+        manager, admin = staff(client, world['manager_a']), staff(client, world['admin_a'])
+        body = {'company_id': world['company_a'], 'mode': 'trial'}
+        assert client.put('/api/v1/fleet/road-speed/mode', headers=manager, json=body).status_code == 403
+        assert client.put('/api/v1/fleet/road-speed/mode', headers=admin, json={**body, 'mode': 'maybe'}).status_code == 422
+        assert client.put('/api/v1/fleet/road-speed/mode', headers=admin, json=body).json()['mode'] == 'trial'
+        assert client.get('/api/v1/fleet/road-speed', headers=manager).json()['mode'] == 'trial'
+        # Configuration saves its other safety settings without the mode: the mode stays as the Road Speed page set it
+        saved = client.put(f"/api/v1/fleet/phase4/settings?company_id={world['company_a']}", headers=admin, json={'cornering_ms2': 4.5})
+        assert saved.status_code == 200 and saved.json()['settings']['road_speed'] == 'trial' and saved.json()['settings']['cornering_ms2'] == 4.5
+        with SessionLocal() as db:
+            detail = db.execute(text("SELECT detail FROM security_audit WHERE action = 'road_speed.mode_update' AND company_id = :c ORDER BY id DESC LIMIT 1"), {'c': world['company_a']}).scalar()
+        assert json.loads(detail) == {'from': 'off', 'to': 'trial'}
+        set_mode(world, 'off')

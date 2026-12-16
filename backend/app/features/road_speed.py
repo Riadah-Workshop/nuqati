@@ -20,6 +20,7 @@ import hmac
 import json
 import os
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -197,6 +198,29 @@ def put_road_speed_rules(payload: RulesIn, request: Request, db: Session = Depen
           detail={'changed': rules.rules_changed(before, after)})
     db.commit()
     return {'company_id': cid, 'rules': after}
+
+
+class ModeIn(BaseModel):
+    company_id: int | None = None
+    mode: Literal['off', 'trial', 'on']
+
+
+@app.put('/api/v1/fleet/road-speed/mode')
+def put_road_speed_mode(payload: ModeIn, request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Off, Trial or On, set on the Road Speed page itself (December 2026; it was under Configuration, Risk levels). Only this key of
+    the company's safety settings changes."""
+    allow(user, 'super_admin', 'company_admin')
+    cid = chosen_company(user, payload.company_id)
+    if cid is None:
+        raise HTTPException(422, 'Select a company')
+    scope(user, cid)
+    before = phase4_settings(db, cid).get('road_speed', 'off')
+    settings = {**phase4_settings(db, cid), 'road_speed': payload.mode}
+    _save(db, f'phase4_settings:{cid}', settings)
+    audit(db, 'road_speed.mode_update', actor=user, target_type='company', target_id=cid, company_id=cid, request=request,
+          detail={'from': before, 'to': payload.mode})
+    db.commit()
+    return {'company_id': cid, 'mode': payload.mode}
 
 
 class ReviewIn(BaseModel):
