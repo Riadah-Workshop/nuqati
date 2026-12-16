@@ -96,6 +96,8 @@ def test_yesterday_runs_from_5_am_to_5_am_and_the_widget_pass_reads_it(world):
         body = client.get(SUMMARY, headers=lv).json()
         assert body['yesterday']['date'] == label and len(body['daily']) == 7
         assert body['yesterday']['trips'] >= 2 and body['yesterday']['distance_km'] >= 100 and body['yesterday']['score'] is not None
+        each = body['yesterday']['trip_scores']                     # option 2: each trip's own score, the day averaged by distance
+        assert len(each) == body['yesterday']['trips'] and all(t['score'] is not None for t in each if t['distance_km'] > 0)
         assert body['daily'][-2]['distance_km'] >= 500 and body['next_refresh_at'] == day.next_refresh(now).isoformat()
         # the widgets' own pass: reads the same answer, nothing else, and stops at sign-out
         widget_pass = client.get('/api/v1/mobile/score-widget-pass', headers=lv).json()['pass']
