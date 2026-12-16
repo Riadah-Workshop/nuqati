@@ -41,7 +41,7 @@ import OverviewInsights from './OverviewInsights';
 import GeofenceImport from './GeofenceImport';
 import RecognitionChallenges from './RecognitionChallenges';
 import AppErrors from './AppErrors';
-import { phoneUseCounts, phoneUseHelp, phoneUseKindText, phoneUseText } from './phoneUseUi';
+import { emptyPhonePeriod, periodProblem, phoneUseCounts, phoneUseInPeriod, phoneUseKindText, phoneUseText, quickPeriod, type PhonePeriod } from './phoneUseUi';
 import { ZONE_KINDS, filterZones, kindColour, kindCounts, kindIcon, kindText, limitProblem, limitText, zoneColour, zoneKind, zoneKindText } from './geofenceZonesUi';
 import { cleanName, nameProblem, passwordProblem, problemText, serverText } from './accountUi';
 import { MyData } from './MyData';
@@ -823,8 +823,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     setPhase4Company(cid);setReportCompany(cid);
     setPrivacyFilter({company:cid,driver:'',action:'all'});
     setNotificationFilter({company:cid,driver:'',action:'all'});
-    setCameraFilter({company:cid,driver:'',action:'all'});
-    setPrivacyApplied(null);setNotificationApplied(null);setCameraApplied(null);
+    setPhonePeriod({...emptyPhonePeriod});
+    setPrivacyApplied(null);setNotificationApplied(null);setPhoneApplied(null);
     setReport(null);setMonthlyReport(null);setReportDriver('');
     setLiveSnapshot(null);setLiveVehicleId(null);
     setSelectedTripId(null);setSelectedRoute(null);setPreciseTrips(null);
@@ -1036,10 +1036,10 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const defaultAuditFilter:AuditFilter = {company:'',driver:'',action:'all'};
   const [privacyFilter,setPrivacyFilter]=useState<AuditFilter>({...defaultAuditFilter});
   const [notificationFilter,setNotificationFilter]=useState<AuditFilter>({...defaultAuditFilter});
-  const [cameraFilter,setCameraFilter]=useState<AuditFilter>({...defaultAuditFilter});
+  const [phonePeriod,setPhonePeriod]=useState<PhonePeriod>({...emptyPhonePeriod});
   const [privacyApplied,setPrivacyApplied]=useState<AuditFilter|null>(null);
   const [notificationApplied,setNotificationApplied]=useState<AuditFilter|null>(null);
-  const [cameraApplied,setCameraApplied]=useState<AuditFilter|null>(null);
+  const [phoneApplied,setPhoneApplied]=useState<PhonePeriod|null>(null);
   async function loadPrivacyAudit(){
     setPrivacyLoading(true);setPrivacyError('');
     try{
@@ -1048,13 +1048,13 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     }catch(err){setPrivacyError(String(err));setPrivacyAudit([]);setNotificationAudit([]);setSafetyObservations([]);}
     finally{setPrivacyLoading(false);}
   }
-  useEffect(()=>{if(tab==='privacy-audit'&&me){setPrivacyApplied(null);setNotificationApplied(null);setCameraApplied(null);void loadPrivacyAudit();void loadPrivacyRequests();}},[tab,me?.id]);
+  useEffect(()=>{if(tab==='privacy-audit'&&me){setPrivacyApplied(null);setNotificationApplied(null);setPhoneApplied(null);void loadPrivacyAudit();void loadPrivacyRequests();}},[tab,me?.id]);
   function matchesAudit(r:{company_id:number;driver_id:number},filter:AuditFilter|null){
     return !!activeCompanyId && !!filter && !!filter.driver && String(r.company_id)===activeCompanyId && String(r.driver_id)===filter.driver;
   }
   const privacyVisible=privacyAudit.filter(r=>matchesAudit(r,privacyApplied)&&(privacyApplied?.action==='all'||(privacyApplied?.action==='enabled')===r.privacy_enabled));
   const notificationVisible=notificationAudit.filter(r=>matchesAudit(r,notificationApplied)&&(notificationApplied?.action==='all'||(notificationApplied?.action==='enabled')===r.notifications_enabled));
-  const cameraVisible=safetyObservations.filter(r=>matchesAudit(r,cameraApplied));
+  const phoneVisible=phoneUseInPeriod(safetyObservations.filter(r=>String(r.company_id)===activeCompanyId),phoneApplied);
   function auditControls(filter:AuditFilter,setFilter:React.Dispatch<React.SetStateAction<AuditFilter>>,apply:(value:AuditFilter|null)=>void,showAction:boolean){
     const allCompanies=false;
     return <div className="entry-form">
@@ -1607,23 +1607,24 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         
         
         <nav className="nq-privacy-nav" aria-label={lang==='en'?'Privacy audit sections':'أقسام تدقيق الخصوصية'}>
-          {([['requests','01',lang==='en'?'Privacy approvals':'موافقات الخصوصية'],['lifecycle','02',lang==='en'?'Device & access events':'أحداث الجهاز والدخول'],['tracking','03',lang==='en'?'Tracking heartbeat':'حالة التتبع'],['mode','04',lang==='en'?'Privacy changes':'تغييرات الخصوصية'],['notifications','05',lang==='en'?'Notifications':'الإشعارات'],['camera','06',lang==='en'?'Phone use while driving':'استخدام الهاتف أثناء القيادة']] as const).map(([id,num,name])=><button key={id} type="button" aria-pressed={privacySection===id} className={privacySection===id?'is-active':''} onClick={()=>setPrivacySection(id)}><span>{num}</span><strong>{name}</strong></button>)}
+          {([['requests','01',lang==='en'?'Privacy Mode':'وضع الخصوصية'],['lifecycle','02',lang==='en'?'Device & access events':'أحداث الجهاز والدخول'],['tracking','03',lang==='en'?'Tracking heartbeat':'حالة التتبع'],['notifications','04',lang==='en'?'Notifications':'الإشعارات'],['camera','05',lang==='en'?'Phone use while driving':'استخدام الهاتف أثناء القيادة']] as const).map(([id,num,name])=><button key={id} type="button" aria-pressed={privacySection===id} className={privacySection===id?'is-active':''} onClick={()=>setPrivacySection(id)}><span>{num}</span><strong>{name}</strong></button>)}
         </nav>
       </div>}
       {tab==='privacy-audit' && privacySection==='requests' && (me.role==='super_admin'||me.role==='company_admin'||me.role==='fleet_manager') && <section className="panel nq-privacy-panel">
-       <div className="panel-heading"><div><h3>{lang==='en'?'Privacy Mode approval requests':'طلبات الموافقة على وضع الخصوصية'}<InfoTip lang={lang} text={lang==='en'?'Tracking continues until the driver receives approval.':'يستمر التتبع حتى وصول الموافقة إلى السائق.'}/></h3></div><button type="button" className="refresh" onClick={loadPrivacyRequests}>{lang==='en'?'Refresh requests':'تحديث الطلبات'}</button></div>
+       {/* December 2026, the owner: approvals and the Privacy Mode history are one section, the requests first */}
+       <div className="panel-heading"><div><h3>{lang==='en'?'Privacy Mode · approval requests':'وضع الخصوصية · طلبات الموافقة'}<InfoTip lang={lang} text={lang==='en'?'Tracking continues until the driver receives approval.':'يستمر التتبع حتى وصول الموافقة إلى السائق.'}/></h3></div><button type="button" className="refresh" onClick={loadPrivacyRequests}>{lang==='en'?'Refresh requests':'تحديث الطلبات'}</button></div>
        <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Company':'الشركة'}</th><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Requested':'تاريخ الطلب'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Action':'الإجراء'}</th></tr></thead><tbody>{privacyRequests.filter(r=>String(r.company_id)===activeCompanyId).map(r=><tr key={r.id}><td>{r.company_name}</td><td>{r.driver_name}</td><td>{new Date(r.requested_at).toLocaleString()}</td><td>{r.status}</td><td>{r.status==='pending'?<><button type="button" className="refresh" onClick={()=>privacyRequestAction(r.id,'approve')}>{lang==='en'?'Approve':'موافقة'}</button>{' '}<button type="button" className="refresh" onClick={()=>privacyRequestAction(r.id,'reject')}>{lang==='en'?'Reject':'رفض'}</button></>:['approved','active'].includes(r.status)?<button type="button" className="refresh" onClick={()=>privacyRequestAction(r.id,'revoke')}>{lang==='en'?'Revoke':'إلغاء الموافقة'}</button>:null}</td></tr>)}</tbody></table></div>
        {privacyRequests.filter(r=>String(r.company_id)===activeCompanyId).length===0&&<p>{lang==='en'?'No requests found.':'لا توجد طلبات.'}</p>}
        {privacyError&&<p role="alert">{privacyError}</p>}
       </section>}
-      {tab==='privacy-audit' && privacySection!=='requests' && <section className="panel nq-privacy-panel">
+      {tab==='privacy-audit' && <section className="panel nq-privacy-panel">
         {privacySection==='lifecycle'&&(me.role==='super_admin'||me.role==='company_admin'||me.role==='fleet_manager')&&<LifecyclePrivacyAudit request={request} lang={lang} drivers={drivers} companies={companies} companyId={activeCompanyId} isSuperAdmin={false}/>}
          {privacySection==='tracking'&&<><h3>{lang==='en'?'Driver device tracking status':'حالة تتبع أجهزة السائقين'}<InfoTip lang={lang} text={lang==='en'?'Latest background-service heartbeat. A stale heartbeat means status is unknown, not that tracking has stopped.':'آخر إشارة من خدمة التتبع الخلفية. الإشارة القديمة تعني أن الحالة غير معروفة ولا تثبت توقف التتبع.'}/></h3>
         
         <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Screen':'الشاشة'}</th><th>{lang==='en'?'Trip':'الرحلة'}</th><th>{lang==='en'?'GPS fix age':'عمر قراءة GPS'}</th><th>{lang==='en'?'Last seen':'آخر اتصال'}</th><th>{lang==='en'?'Queued GPS (last reported)':'نقاط GPS المنتظرة (آخر تقرير)'}</th><th>{lang==='en'?'Queued events':'الأحداث المنتظرة'}</th><th>{lang==='en'?'Queued trips':'الرحلات المنتظرة'}</th></tr></thead><tbody>{trackingHeartbeats.filter(r=>String(r.company_id)===activeCompanyId).map(r=>{const fresh=Date.now()-new Date(r.received_at).getTime()<90000;return <tr key={r.driver_id}><td>{drivers.find(d=>d.id===r.driver_id)?.full_name||`#${r.driver_id}`}</td><td>{!fresh?(lang==='en'?'Unknown (stale)':'غير معروف (قديم)'):r.screen_state==='locked'?(lang==='en'?'Locked':'مقفلة'):r.screen_state==='unlocked'?(lang==='en'?'Unlocked':'مفتوحة'):(lang==='en'?'Unknown':'غير معروف')}</td><td>{fresh?(r.trip_active?(lang==='en'?'Active':'نشطة'):(lang==='en'?'Inactive':'غير نشطة')):'—'}</td><td>{fresh&&r.gps_fix_age_s!=null?`${r.gps_fix_age_s}s`:'—'}</td><td>{new Date(r.received_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB')}</td><td>{lastReportedQueue(r,'queued_gps_points')}</td><td>{lastReportedQueue(r,'queued_safety_events')}</td><td>{lastReportedQueue(r,'queued_trips')}</td></tr>})}</tbody></table>{!trackingHeartbeats.length&&<div className="empty">{lang==='en'?'No device heartbeats received yet.':'لم تصل إشارات من الأجهزة بعد.'}</div>}</div><InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'* Old snapshot only. During disconnection the phone may queue additional trips and GPS points.':'* آخر قيمة معروفة فقط. عند انقطاع الاتصال قد يحتفظ الهاتف برحلات ونقاط جديدة.'}/>
 
         </>}
-         {privacySection==='mode'&&<><div className="panel-heading"><div><h3>{lang==='en'?'Privacy Mode Audit':'سجل تفعيل وإيقاف وضع الخصوصية'}<InfoTip lang={lang} text={lang==='en'?'Driver privacy selections, without location or route information.':'سجل اختيارات السائق لوضع الخصوصية دون حفظ الموقع أو مسار الرحلة.'}/></h3></div></div>
+         {privacySection==='requests'&&<><div className="panel-heading"><div><h3>{lang==='en'?'Privacy Mode · history':'وضع الخصوصية · السجل'}<InfoTip lang={lang} text={lang==='en'?'Driver privacy selections, without location or route information.':'سجل اختيارات السائق لوضع الخصوصية دون حفظ الموقع أو مسار الرحلة.'}/></h3></div></div>
         {auditControls(privacyFilter,setPrivacyFilter,setPrivacyApplied,true)}
         <button type="button" className="refresh" disabled={privacyLoading} onClick={loadPrivacyAudit}><RefreshCw size={16}/>{lang==='en'?'Refresh audit data':'تحديث بيانات السجل'}</button>{' '}
         <button type="button" className="refresh" disabled={!privacyVisible.length} onClick={exportPrivacyAudit}>{lang==='en'?'Export selected CSV':'تصدير النتائج CSV'}</button>
@@ -1636,16 +1637,25 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         {auditControls(notificationFilter,setNotificationFilter,setNotificationApplied,true)}
         <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Vehicle':'السيارة'}</th><th>{lang==='en'?'Company':'الشركة'}</th><th>{lang==='en'?'Notifications':'الإشعارات'}</th><th>{lang==='en'?'Selected on phone':'وقت الاختيار'}</th><th>{lang==='en'?'Received':'وقت الاستلام'}</th></tr></thead><tbody>{notificationVisible.map(r=><tr key={r.event_id}><td>{drivers.find(d=>d.id===r.driver_id)?.full_name||`#${r.driver_id}`}</td><td>{r.vehicle_id==null?'—':vehicles.find(v=>v.id===r.vehicle_id)?.plate_number||`#${r.vehicle_id}`}</td><td>{companies.find(c=>c.id===r.company_id)?.name||`#${r.company_id}`}</td><td><span className="status">{r.notifications_enabled?(lang==='en'?'Enabled':'مفعّلة'):(lang==='en'?'Disabled':'متوقفة')}</span></td><td>{new Date(r.selected_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB')}</td><td>{new Date(r.received_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB')}</td></tr>)}</tbody></table>{!notificationVisible.length&&<div className="empty">{notificationApplied?(lang==='en'?'No matching notification changes.':'لا توجد تغييرات إشعارات مطابقة.'):(lang==='en'?'Select a driver and search.':'اختر السائق ثم ابحث.')}</div>}</div>
         </>}
-         {privacySection==='camera'&&<><h4>{lang==='en'?'Phone use while driving':'استخدام الهاتف أثناء القيادة'}<InfoTip lang={lang} text={lang==='en'?'Camera busy is not proof of a video call. No camera frames, photos or audio are uploaded.':'انشغال الكاميرا لا يثبت إجراء مكالمة فيديو. لا يتم رفع صور أو فيديو أو صوت.'}/></h4>
+         {privacySection==='camera'&&<div className="nq-pu">
         {/* December 2026: two events, a phone call and phone text (typing or using an app that is not a map), counted above the
-            company's speed. Shown for coaching; they do not change the score. */}
-        <p className="nq-pu-help">{phoneUseHelp(lang)}</p>
-        <div className="nq-pu-counts" role="list">{phoneUseCounts(cameraVisible).map(row=><span key={row.kind} role="listitem" className={`is-${row.kind}`}><b>{row.count}</b> {phoneUseKindText(row.kind,lang)}</span>)}</div>
-        
-        {auditControls(cameraFilter,setCameraFilter,setCameraApplied,false)}
-        <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Vehicle':'السيارة'}</th><th>{lang==='en'?'Observation':'الملاحظة'}</th><th>{lang==='en'?'Speed km/h':'السرعة كم/س'}</th><th>{lang==='en'?'Time':'الوقت'}</th></tr></thead><tbody>{cameraVisible.map(r=><tr key={r.event_id}><td>{drivers.find(d=>d.id===r.driver_id)?.full_name||`#${r.driver_id}`}</td><td>{vehicles.find(v=>v.id===r.vehicle_id)?.plate_number||'—'}</td><td>{phoneUseText(r.event_type,lang)}</td><td>{r.speed_kmh?.toFixed(0)??'—'}</td><td>{new Date(r.observed_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB')}</td></tr>)}</tbody></table>{!cameraVisible.length&&<div className="empty">{cameraApplied?(lang==='en'?'No matching camera observations.':'لا توجد ملاحظات كاميرا مطابقة.'):(lang==='en'?'Select a driver and search.':'اختر السائق ثم ابحث.')}</div>}</div>
+            company's speed. The owner: the explanations folded away, a date and time filter, and nothing shown until a period is chosen. */}
+        <div className="nq-pu-head"><h3>{lang==='en'?'Phone use while driving':'استخدام الهاتف أثناء القيادة'}</h3>
+          <InfoTip lang={lang} caption={lang==='en'?'How it works':'كيف يعمل'} text={lang==='en'?'Recorded above the speed set in Configuration (20 km/h unless changed). A phone call is any call in progress. Phone text is the phone in use for something that is not a call or a map: on Android an app other than a map is open with the screen unlocked; on iPhone the screen is unlocked and the phone is being held and moved, because iPhone does not tell an app which other app is open. Each event during a trip takes 2 points off the 100-point safety score (not in the Flexible RAG model). Camera busy is not proof of a video call. No camera frames, photos or audio are uploaded.':'تُسجَّل فوق السرعة المحددة في الإعدادات (20 كم/س ما لم تُغيَّر). المكالمة الهاتفية هي أي مكالمة جارية. استخدام الهاتف هو استعماله لغير مكالمة أو خريطة: في أندرويد تطبيق غير الخرائط مفتوح والشاشة غير مقفلة؛ في آيفون الشاشة غير مقفلة والهاتف محمول ويتحرك، لأن آيفون لا يخبر التطبيق بأي تطبيق آخر مفتوح. كل حدث أثناء الرحلة يخصم نقطتين من درجة السلامة (من 100)، وليس في نموذج RAG المرن. انشغال الكاميرا لا يثبت إجراء مكالمة فيديو. لا يتم رفع صور أو فيديو أو صوت.'}/></div>
+        <div className="nq-pu-filter" role="group" aria-label={lang==='en'?'Period':'الفترة'}>
+          <div className="nq-pu-quick">{(['today','7d','30d'] as const).map(k=><button key={k} type="button" className="refresh" onClick={()=>{setPhonePeriod(v=>({...v,...quickPeriod(k)}));setPhoneApplied(null);}}>{k==='today'?(lang==='en'?'Today':'اليوم'):k==='7d'?(lang==='en'?'Last 7 days':'آخر 7 أيام'):(lang==='en'?'Last 30 days':'آخر 30 يوماً')}</button>)}</div>
+          <label>{lang==='en'?'From':'من'}<input type="datetime-local" value={phonePeriod.from} onChange={e=>{setPhonePeriod(v=>({...v,from:e.target.value}));setPhoneApplied(null);}}/></label>
+          <label>{lang==='en'?'To':'إلى'}<input type="datetime-local" value={phonePeriod.to} onChange={e=>{setPhonePeriod(v=>({...v,to:e.target.value}));setPhoneApplied(null);}}/></label>
+          <label>{lang==='en'?'Driver':'السائق'}<select value={phonePeriod.driver} onChange={e=>{setPhonePeriod(v=>({...v,driver:e.target.value}));setPhoneApplied(null);}}><option value="">{lang==='en'?'All drivers':'كل السائقين'}</option>{drivers.filter(d=>String(d.company_id)===activeCompanyId).map(d=><option key={d.id} value={d.id}>{d.full_name}</option>)}</select></label>
+          <button type="button" className="primary" disabled={!!periodProblem(phonePeriod,lang)||privacyLoading} title={periodProblem(phonePeriod,lang)||undefined} onClick={()=>setPhoneApplied({...phonePeriod})}>{lang==='en'?'Show':'عرض'}</button>
+          <button type="button" className="refresh" onClick={()=>{setPhonePeriod({...emptyPhonePeriod});setPhoneApplied(null);}}>{lang==='en'?'Clear':'مسح'}</button>
+        </div>
+        {!phoneApplied?<div className="nq-pu-empty">{lang==='en'?'Choose a period, then Show.':'اختر الفترة ثم اضغط عرض.'}</div>:<>
+        <div className="nq-pu-counts" role="list">{phoneUseCounts(phoneVisible).map(row=><span key={row.kind} role="listitem" className={`is-${row.kind}`}><b>{row.count}</b> {phoneUseKindText(row.kind,lang)}</span>)}</div>
+        <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Vehicle':'السيارة'}</th><th>{lang==='en'?'Observation':'الملاحظة'}</th><th>{lang==='en'?'Speed km/h':'السرعة كم/س'}</th><th>{lang==='en'?'Time':'الوقت'}</th></tr></thead><tbody>{phoneVisible.map(r=><tr key={r.event_id}><td>{drivers.find(d=>d.id===r.driver_id)?.full_name||`#${r.driver_id}`}</td><td>{vehicles.find(v=>v.id===r.vehicle_id)?.plate_number||'—'}</td><td>{phoneUseText(r.event_type,lang)}</td><td>{r.speed_kmh?.toFixed(0)??'—'}</td><td>{new Date(r.observed_at).toLocaleString(lang==='ar'?'ar-SA':'en-GB')}</td></tr>)}</tbody></table>{!phoneVisible.length&&<div className="empty">{lang==='en'?'No phone use in this period.':'لا استخدام للهاتف في هذه الفترة.'}</div>}</div>
         </>}
-        <div className="tip">{lang==='en'?'Audit entries record privacy selection only. No private-trip GPS positions are stored in this audit.':'يسجل هذا السجل اختيار وضع الخصوصية فقط ولا يخزن مواقع GPS للرحلات الخاصة.'}</div>
+        </div>}
+        {privacySection==='requests'&&<div className="tip">{lang==='en'?'Audit entries record privacy selection only. No private-trip GPS positions are stored in this audit.':'يسجل هذا السجل اختيار وضع الخصوصية فقط ولا يخزن مواقع GPS للرحلات الخاصة.'}</div>}
       </section>}
       {tab==='configuration'&&<section className="panel nq-config" dir={lang==='ar'?'rtl':'ltr'}>
         <div className="nq-config-company nq-config-bar"><strong>{lang==='en'?'Your company settings':'إعدادات شركتك'}<InfoTip lang={lang} text={lang==='en'?'Changes apply only to the selected company. Driver apps receive policies during synchronization.':'تُطبق التغييرات على الشركة المختارة فقط، وتصل لتطبيقات السائقين عند المزامنة.'}/></strong><button type="button" className="refresh" disabled={!configCid} onClick={()=>void loadConfiguration()}><RefreshCw size={16}/>{lang==='en'?'Reload settings':'إعادة تحميل الإعدادات'}</button></div>

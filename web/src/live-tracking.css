@@ -610,3 +610,13 @@
 .nq-vc-main small.is-warn{color:#f3c36b}
 .nq-vc-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .nq-vc-empty{margin:0;padding:18px;text-align:center;color:var(--nq-muted,#a9becd)}
+/* Phone use while driving (December 2026): explanations behind "How it works", a period filter, nothing until a period is shown */
+.nq-pu{display:grid;gap:12px}
+.nq-pu-head{display:flex;align-items:center;gap:10px}
+.nq-pu-head h3{margin:0}
+.nq-pu-filter{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;padding:12px;border:1px solid #2e4150;border-radius:12px;background:#101c27}
+.nq-pu-filter label{display:grid;gap:4px;font-size:12.5px;color:#9fb4c2}
+.nq-pu-filter input,.nq-pu-filter select{min-height:38px}
+.nq-pu-quick{display:flex;gap:6px;flex-basis:100%}
+.nq-pu-quick .refresh{min-height:32px;padding:0 12px;border-radius:999px;font-size:12.5px}
+.nq-pu-empty{padding:36px 16px;text-align:center;color:#9fb4c2;border:1px dashed #2e4150;border-radius:12px}
