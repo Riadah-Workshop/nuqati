@@ -45,7 +45,8 @@ record, and what was it before".
 - **Drivers:** `drivers`, `driver_metadata`, `driver_accounts`, `driver_photos`, `driver_privacy_requests`, `driver_recognition_prefs`,
   `driver_service_history`
 - **Vehicles and maintenance:** `vehicles`, `vehicle_photos`, `maintenance_schedules`, `odometer_readings`, `vehicle_service_records`,
-  `vehicle_service_attachments`, `telematics_devices`
+  `vehicle_service_attachments`, `telematics_devices`, `vehicle_status_events` (each change of a vehicle's status, and each trip driven
+  in a vehicle that was not Active; the status itself is on `vehicles`)
 - **Vehicle handover:** `handover_assignments`, `handover_inspections`, `handover_photos`
 - **Settings:** `app_settings` (branding, safety and scoring policies, geofences), `company_driving_settings`,
   `company_class_thresholds`, `company_event_conditions`, `report_email_subscriptions`

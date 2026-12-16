@@ -53,6 +53,7 @@ def create_driver_account(data:DriverCredentials, db:Session=Depends(get_db), us
 class DriverLinkIn(BaseModel):
     user_id: int
     vehicle_id: int | None = None
+    activate_parked: bool = False    # the manager answered "Make it Active?" for a Parked vehicle
 
 @app.get('/api/v1/driver-accounts')
 def list_driver_links(db:Session=Depends(get_db), user:User=Depends(current_user)):
@@ -83,6 +84,9 @@ def link_existing_driver(driver_id:int, data:DriverLinkIn, db:Session=Depends(ge
         v=db.get(Vehicle,data.vehicle_id)
         if not v or v.company_id!=d.company_id: raise HTTPException(422,'Vehicle must belong to the same company')
         if v.assigned_driver_id not in (None,d.id): raise HTTPException(409,'Vehicle is assigned to another driver')
+        if v.assigned_driver_id!=d.id:
+            from ..vehicle_status import require_assignable
+            require_assignable(db,v,d.id,actor=user,activate_parked=data.activate_parked)
         previous=db.scalars(select(Vehicle).where(Vehicle.assigned_driver_id==d.id,Vehicle.id!=v.id)).all()
         if any(db.scalar(select(Trip.id).where(Trip.vehicle_id==old.id,Trip.status=='active',Trip.is_passenger.is_(False))) for old in previous): raise HTTPException(409,'Finish the active trip before changing the vehicle')
         for old in previous: old.assigned_driver_id=None

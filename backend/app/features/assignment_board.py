@@ -21,6 +21,7 @@ from ..auth import allow, current_user, scope
 from ..db import get_db
 from ..models import Company, Driver, Trip, User, Vehicle
 from ..vehicle_handover import HandoverAssignment, log_action, pending_trip, utc_now
+from ..vehicle_status import require_assignable
 
 OPEN_HANDOVER = ('active', 'pending_receipt', 'pending_return')
 MANAGERS = ('super_admin', 'company_admin', 'fleet_manager')
@@ -72,6 +73,7 @@ class LinksIn(BaseModel):
     company_id: int | None = None
     links: list[Link] = Field(min_length=1, max_length=rules.MAX_LINKS)
     confirm_replace: bool = False        # the manager agreed that a driver loses his vehicle to another driver
+    activate_parked: bool = False        # the manager answered "Make it Active?" for a Parked vehicle
     reason: str | None = Field(default=None, max_length=1500)    # needed only to override a handover completed in the app
 
 
@@ -97,6 +99,8 @@ def assignment_board_link(payload: LinksIn, db: Session = Depends(get_db), user:
             raise HTTPException(422, 'A passenger has no vehicle')
         if driver.status != 'active' and vehicles[link.vehicle_id].assigned_driver_id != driver.id:
             raise HTTPException(422, 'This driver is not active')
+        if vehicles[link.vehicle_id].assigned_driver_id != driver.id:
+            require_assignable(db, vehicles[link.vehicle_id], driver.id, actor=user, activate_parked=payload.activate_parked)
     if result['replaced'] and not payload.confirm_replace:
         raise HTTPException(409, 'This vehicle has a driver. Confirm to replace him.')
     affected = rules.affected_drivers(changes)

@@ -170,6 +170,11 @@ def start_mobile_trip(payload:OfflineTripStart | None=None,db:Session=Depends(ge
     trip=Trip(company_id=d.company_id,driver_id=d.id,vehicle_id=vehicle_id,status='active',started_at=started,last_upload_at=datetime.now(timezone.utc),
               is_passenger=as_passenger,passenger_set_by='driver' if as_passenger else None,passenger_set_at=datetime.now(timezone.utc) if as_passenger else None)
     db.add(trip);db.flush()
+    driven=db.get(Vehicle,vehicle_id)
+    if driven is not None and (driven.status or 'active')!='active':
+        # still recorded (safety first), and noted for the managers: the vehicle page's history and the Overview (December 2026)
+        from ..vehicle_status import record as record_status
+        record_status(db,driven,'driven',driven.status,driver_id=d.id,trip_id=trip.id)
     trip_number=trip_number_for(db,trip)
     if client_id:
         db.execute(text('INSERT INTO mobile_trip_client_ids (driver_id,client_trip_id,trip_id) VALUES (:d,:c,:t)'),
