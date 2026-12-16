@@ -63,13 +63,30 @@ export default function RoadSpeed({ companyId, lang, canReview, canChange, reque
     } catch (r) { setError(String(r)); } finally { setSaving(false); }
   }
 
+  // Off, Trial or On, set here since December 2026 (it was under Configuration, Risk levels).
+  async function saveMode(mode: 'off' | 'trial' | 'on') {
+    if (!report || report.mode === mode) return;
+    setError(''); setNote('');
+    try {
+      await call.current('/api/v1/fleet/road-speed/mode', { method: 'PUT', body: JSON.stringify({ ...(companyId ? { company_id: Number(companyId) } : {}), mode }) });
+      setReport({ ...report, mode });
+      setNote(mode === 'on' ? (en ? 'On: drivers are warned and the stretches count in scores.' : 'مفعّل: يُنبَّه السائق وتُحسب في النقاط.')
+        : mode === 'trial' ? (en ? 'Trial: drivers are warned, scores do not change.' : 'تجربة: يُنبَّه السائق دون تغيير النقاط.') : (en ? 'Off: nothing is checked.' : 'متوقف: لا يُفحص شيء.'));
+    } catch (r) { setError(String(r)); }
+  }
+
   const wrong = report ? wrongShare(report.reviewed) : null;
   const toReview = report ? report.findings.filter(f => !f.review).length : 0;
   const modeText = report?.mode === 'on' ? (en ? 'On' : 'مفعّل') : report?.mode === 'trial' ? (en ? 'Trial' : 'تجربة') : (en ? 'Off' : 'متوقف');
   return <section className="panel nq-lt nq-pt nq-rs" dir={en ? 'ltr' : 'rtl'}>
     <div className="nq-rs-head">
       <div className="nq-rs-tiles">
-        <div className={`nq-rs-tile is-mode-${report?.mode ?? 'off'}`}><strong>{report ? modeText : '…'}</strong><span>{report?.mode === 'on' ? (en ? 'Drivers warned · counts in scores' : 'تنبيه السائق · تُحسب في النقاط') : report?.mode === 'trial' ? (en ? 'Drivers warned · scores unchanged' : 'تنبيه السائق · دون تغيير النقاط') : (en ? 'Turn it on in Configuration' : 'فعّله من الإعدادات')}</span></div>
+        <div className={`nq-rs-tile is-mode-${report?.mode ?? 'off'}`}>
+          {canChange && report ? <div className="nq-rs-mode" role="radiogroup" aria-label={en ? 'Speeding by road limit' : 'السرعة حسب حد الطريق'}>
+            {(['off', 'trial', 'on'] as const).map(m => <button key={m} type="button" role="radio" aria-checked={report.mode === m} className={report.mode === m ? `is-on is-${m}` : ''} onClick={() => void saveMode(m)}>
+              {m === 'on' ? (en ? 'On' : 'مفعّل') : m === 'trial' ? (en ? 'Trial' : 'تجربة') : (en ? 'Off' : 'متوقف')}</button>)}
+          </div> : <strong>{report ? modeText : '…'}</strong>}
+          <span>{report?.mode === 'on' ? (en ? 'Drivers warned · counts in scores' : 'تنبيه السائق · تُحسب في النقاط') : report?.mode === 'trial' ? (en ? 'Drivers warned · scores unchanged' : 'تنبيه السائق · دون تغيير النقاط') : (en ? 'Nothing is checked' : 'لا يُفحص شيء')}</span></div>
         <div className="nq-rs-tile"><strong>{report ? `${knownShare(report.km)}%` : '–'}</strong><span>{en ? `of driven km with a known limit · ${report?.trips ?? 0} trips` : `من الكيلومترات بحد معروف · ${report?.trips ?? 0} رحلة`}</span></div>
         <div className="nq-rs-tile"><strong>{report?.findings.length ?? '–'}</strong><span>{en ? `over the limit · last ${days} days` : `تجاوزات · آخر ${days} يوماً`}</span></div>
         <div className={`nq-rs-tile${wrong !== null && wrong > 5 ? ' is-warn' : ''}`}><strong>{wrong === null ? '–' : `${wrong}%`}</strong><span>{en ? 'marked wrong (go live at 5% or less)' : 'خاطئة (التفعيل عند 5% أو أقل)'}</span></div>

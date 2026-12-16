@@ -137,9 +137,12 @@ def put_phase4_settings(data:Phase4SettingsIn,company_id:int|None=None,db:Sessio
     cid=_company_for_policy(db,user,company_id)
     if not data.risk_critical_below<data.risk_high_below<data.risk_medium_below:
         raise HTTPException(422,'Risk thresholds must be strictly increasing')
+    values=data.model_dump()
+    if 'road_speed' not in data.model_fields_set:
+        values['road_speed']=phase4_settings(db,cid).get('road_speed','off')   # set on the Road Speed page since December 2026
     key=f'phase4_settings:{cid}';row=db.get(AppSetting,key)
-    if row: row.value=data.model_dump_json()
-    else: db.add(AppSetting(key=key,value=data.model_dump_json()))
+    if row: row.value=json.dumps(values)
+    else: db.add(AppSetting(key=key,value=json.dumps(values)))
     audit(db,'geofence.settings_update',actor=user,target_type='company',target_id=cid,company_id=cid)
     db.commit();return {'settings':phase4_settings(db,cid)}
 

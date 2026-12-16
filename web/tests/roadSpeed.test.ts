@@ -31,7 +31,12 @@ test('the page is in the menu and the choice is on Configuration', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /\{id:'road-speed',emoji:'🛣️',label:lang==='en'\?'Road Speed':'سرعة الطرق'/);
   assert.match(app, /\['safety','driving-hours','road-speed','configuration','privacy-audit','recognition'\]/);
-  assert.match(app, /<select data-road-speed value=\{phase4Settings\.road_speed\|\|'off'\}/);
+  // the Off / Trial / On control moved to the Road Speed page (December 2026); Configuration links there and never sends it
+  assert.doesNotMatch(app, /data-road-speed/);
+  assert.match(app, /const \{road_speed:_roadSpeed,\.\.\.settings\}=phase4Settings;/);
+  const page = readFileSync(new URL('../src/RoadSpeed.tsx', import.meta.url), 'utf8');
+  assert.match(page, /call\.current\('\/api\/v1\/fleet\/road-speed\/mode', \{ method: 'PUT'/);
+  assert.match(page, /role="radiogroup" aria-label=\{en \? 'Speeding by road limit'/);
   assert.match(app, /crash_detection:'trial' as 'off'\|'trial'\|'on',road_speed:'off'/);
 });
 
