@@ -17,6 +17,8 @@ dependencies:
   flutter_background_service: ^5.1.0
   flutter_local_notifications: ^17.2.4
   sqflite: ^2.3.3+1
+  # offline road maps: download the driver's region on Wi-Fi only (nuqati_road_store.dart)
+  connectivity_plus: ^6.1.0
   path: ^1.9.0
   crypto: ^3.0.3
   image_picker: ^1.1.2

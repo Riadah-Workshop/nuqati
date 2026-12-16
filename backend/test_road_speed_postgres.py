@@ -205,3 +205,21 @@ def test_off_trial_on_is_set_on_the_road_speed_page_and_configuration_keeps_it(w
             detail = db.execute(text("SELECT detail FROM security_audit WHERE action = 'road_speed.mode_update' AND company_id = :c ORDER BY id DESC LIMIT 1"), {'c': world['company_a']}).scalar()
         assert json.loads(detail) == {'from': 'off', 'to': 'trial'}
         set_mode(world, 'off')
+
+
+def test_the_phone_downloads_the_drivers_region_for_offline_maps(world):
+    """The owner, 16 December 2026: road speed without internet; the phone keeps the driver's region (downloaded on Wi-Fi)."""
+    with TestClient(app) as client:
+        lv = driver_login(client, world, 'lv')
+        load_roads(client)
+        set_mode(world, 'off')
+        assert client.get('/api/v1/mobile/road-speed/region', headers=lv).json() == {'enabled': False}
+        set_mode(world, 'trial')
+        drive(world, 24.215, [50] * 5)                                     # he drives in cell 2421:4550
+        region = client.get('/api/v1/mobile/road-speed/region', headers=lv).json()
+        assert region['enabled'] is True and region['batch'] == 100 and '2421:4550' in region['cells'][:200]   # near his busiest cell first
+        assert len(region['cells']) == 27 * 27                              # the other tests drove in the same city
+        body = client.post('/api/v1/mobile/road-speed/cells', headers=lv, json={'cells': ['2421:4550'] + region['cells'][:99]}).json()
+        assert body['enabled'] is True and len(body['cells']) >= 99 and body['cells']['2421:4550'] == [[2, 90, 0, 24.21, 45.5, 24.21, 45.508]]
+        assert client.post('/api/v1/mobile/road-speed/cells', headers=lv, json={'cells': ['1:1'] * 101}).status_code == 422
+        assert client.get('/api/v1/mobile/road-speed/region', headers=staff(client, world['manager_a'])).status_code == 403
