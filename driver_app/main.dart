@@ -4776,9 +4776,9 @@ Future<void> checkTrackingRequirements() async {
    messagesAction(),
    SizedBox(height:screen.fit(10)),
    NuqatiRiderAttendanceCard(language:language,month:'${now.year}-${now.month.toString().padLeft(2,'0')}',days:riderDays,lines:riderLines,loading:riderLinesLoading,problem:riderLinesProblem),
-   Padding(padding:EdgeInsets.only(top:screen.fit(6)),child:Text(say('Your location is sent only when you check in, check out or send an SOS.','يُرسل موقعك فقط عند تسجيل الصعود أو النزول أو إرسال نداء استغاثة.','آپ کا مقام صرف چیک اِن، چیک آؤٹ یا ایس او ایس کے وقت بھیجا جاتا ہے۔'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white54,fontSize:11.5))),,
+   Padding(padding:EdgeInsets.only(top:screen.fit(6)),child:Text(say('Your location is sent only when you check in, check out or send an SOS.','يُرسل موقعك فقط عند تسجيل الصعود أو النزول أو إرسال نداء استغاثة.','آپ کا مقام صرف چیک اِن، چیک آؤٹ یا ایس او ایس کے وقت بھیجا جاتا ہے۔'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white54,fontSize:11.5))),
    // Passengers have no Settings tab: the same two website links as under the sign-in form.
-   Padding(padding:EdgeInsets.only(top:screen.fit(8)),child:NuqatiPublicLinks(language:language,onOpen:(page)=>unawaited(openPublicPage(page))))
+   Padding(padding:EdgeInsets.only(top:screen.fit(8)),child:NuqatiPublicLinks(language:language,onOpen:(page)=>unawaited(openPublicPage(page)))),
   ]));
  }
  Widget passengerButton()=>NuqatiPassengerButton(view:passengerView,language:language,busy:passengerBusy,onPressed:()=>unawaited(togglePassenger()));
