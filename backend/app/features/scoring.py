@@ -310,8 +310,8 @@ def mobile_score_summary(db:Session=Depends(get_db),user:User=Depends(current_us
 
 
 def driver_day_scores(db, d, now):
-    """Yesterday's score and the last 7 days, each day from 05:00 to 05:00 Riyadh (daily_score_logic), all trips of the day scored
-    together. For the widgets (refreshed at 5 AM) and the app."""
+    """Yesterday's score and the last 7 days, each day from 05:00 to 05:00 Riyadh (daily_score_logic): each trip scored on its own and
+    the day their average by distance (trip_scores lists them). For the widgets (refreshed at 5 AM) and the app."""
     from .. import daily_score_logic as day
     spans=day.windows(now)
     trips=list(db.scalars(select(Trip).where(Trip.driver_id==d.id,Trip.company_id==d.company_id,Trip.status=='completed',REAL_TRIP,
@@ -324,12 +324,22 @@ def driver_day_scores(db, d, now):
         mine=[t for t in trips if day.in_window(t.started_at,start,end)]
         ids={t.id for t in mine}
         km=sum(max(0.0,t.distance_km or 0.0) for t in mine)
-        if mine:
+        per_trip=[]
+        if mine and flexible and flexible.get('enabled'):
             result=calculate_safety_score([e for e in events if e.trip_id in ids],km,policy,speed_limit,db=db,trips=mine,flexible_policy=flexible)
+        elif mine:
+            # the owner's option 2 (16 December 2026): each trip's own score, averaged by distance (daily_score_logic.weighted_day)
+            each={**policy,'minimum_distance_km':0.0}
+            for t in sorted(mine,key=lambda x:x.started_at):
+                tk=max(0.0,t.distance_km or 0.0)
+                r=calculate_safety_score([e for e in events if e.trip_id==t.id],tk,each,speed_limit,phone_uses=0) if tk>0 else {'score':None}
+                per_trip.append({'trip_id':t.id,'started_at':t.started_at.isoformat() if t.started_at else None,'distance_km':round(tk,1),'score':r['score']})
+            result=day.weighted_day([(x['score'],x['distance_km']) for x in per_trip],PHONE_USE_POINTS*count_phone_use(db,mine),policy['minimum_distance_km'])
         else:
             result={'score':None,'reason':'no_trips'}
         daily.append({'date':label,'from':start.isoformat(),'to':end.isoformat(),'score':result['score'],'rag':_rag(result),
-                      'trips':len(mine),'distance_km':round(km,1),'reason':result.get('reason') if result['score'] is None else None})
+                      'trips':len(mine),'distance_km':round(km,1),'reason':result.get('reason') if result['score'] is None else None,
+                      'trip_scores':per_trip})
     return {'yesterday':daily[-1],'daily':daily,'next_refresh_at':day.next_refresh(now).isoformat(),
             'minimum_distance_km':(flexible if flexible and flexible.get('enabled') else policy).get('minimum_distance_km')}
 
