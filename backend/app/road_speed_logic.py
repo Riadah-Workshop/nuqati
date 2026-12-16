@@ -43,6 +43,7 @@ SCHEME = 4                          # rules saved before (1: road types, 2-3: co
 MAX_GAP_SECONDS = 15
 MAX_ACCURACY_M = 25
 MATCH_M = 30
+TIE_M = 8    # the nearest matching road wins; one no more than 8 m further is a tie the GPS cannot settle, and the higher limit wins
 NEAR_MAIN_M = 100
 HEADING_MIN_MOVE_M = 15
 MODES = ('off', 'trial', 'on')
@@ -214,17 +215,20 @@ def direction_agrees(heading, piece) -> bool:
 
 def road_of(lat: float, lon: float, heading, pieces: list, vehicle_class: str | None, rules: dict | None = None):
     """(limit, source, road class) of the road under a point, or None when it cannot be told (see the module's text)."""
-    near_main, best = False, None
+    # 16 December 2026 (the owner: a service road beside the highway was given the highway's 110): the nearest road wins, not the
+    # highest; only roads within TIE_M of the nearest, which the GPS cannot tell apart, go to the higher limit.
+    near_main, found = False, []
     for piece in pieces:
         far = distance_to_piece(lat, lon, piece)
         if far <= NEAR_MAIN_M and piece[0] in YELLOW:
             near_main = True
         if far <= MATCH_M and direction_agrees(heading, piece):
             limit, source = limit_for(piece[0], piece[1], piece[2], vehicle_class, rules)
-            if best is None or limit > best[0]:
-                best = (limit, source, class_of(piece[0], piece[2]))
-    if best is not None:
-        return best
+            found.append((far, limit, source, class_of(piece[0], piece[2])))
+    if found:
+        nearest = min(f[0] for f in found)
+        best = max((f for f in found if f[0] <= nearest + TIE_M), key=lambda f: f[1])
+        return best[1], best[2], best[3]
     if near_main:
         return None
     limit, source = limit_for(LOCAL, None, 0, vehicle_class, rules)

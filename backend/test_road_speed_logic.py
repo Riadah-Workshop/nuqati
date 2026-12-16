@@ -78,9 +78,17 @@ def test_a_point_is_put_on_the_right_road():
     assert s.road_of(24.2101, 45.504, 270.0, near(0, 0), 'LV') == (60, 'road', 'main')          # two-way road: either direction; its sign is not used
     assert s.road_of(24.2005, 45.504, 90.0, near(0, 0), 'LV') is None                          # 55 m off: too far to match, too near to be a street
     assert s.road_of(24.23, 45.504, 90.0, near(0, 0), 'LV') == (30, 'street', 'street')         # far from both: a street
-    # side by side, the higher limit wins: a highway and a main road both within 30 m
+    # side by side and as near as each other (the GPS cannot tell them apart): the higher limit wins
     close_main = (2, 90, 0, 24.2002, 45.50, 24.2002, 45.508)
     assert s.road_of(24.2001, 45.504, 90.0, [HIGHWAY, close_main], 'LV') == (110, 'road', 'highway')
+
+
+def test_on_the_service_road_beside_the_highway_the_nearer_road_wins():
+    """The owner, 16 December 2026: King Fahd Road and its service road; the service road was given the highway's 110."""
+    service = (2, 0, 1, 24.20025, 45.50, 24.20025, 45.508)                                     # 28 m north of the highway, same way
+    assert s.road_of(24.20022, 45.504, 90.0, [HIGHWAY, service], 'LV') == (60, 'road', 'main')     # 3 m off the service road
+    assert s.road_of(24.20003, 45.504, 90.0, [HIGHWAY, service], 'LV') == (110, 'road', 'highway') # 3 m off the highway
+    assert s.road_of(24.200125, 45.504, 90.0, [HIGHWAY, service], 'LV') == (110, 'road', 'highway'), 'half way: a tie, the higher'
 
 
 def test_speeding_must_last_ten_seconds_and_be_more_than_ten_over():

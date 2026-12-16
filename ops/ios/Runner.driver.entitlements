@@ -6,5 +6,9 @@
 	     App Store, Xcode signs it with the distribution profile and the value becomes "production". -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Driving alerts come through a Focus (the iPhone's Driving Focus turns on by itself in a car) as Time Sensitive notifications
+	     (16 December 2026). Automatic signing adds the capability to the app's identifier. -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
 </dict>
 </plist>

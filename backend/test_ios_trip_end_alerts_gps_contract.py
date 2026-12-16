@@ -155,7 +155,7 @@ def test_with_the_app_open_the_app_shows_its_warning_card_once_and_only_for_a_fr
     assert "notifyDriver(warning,severe:true);" in block
     # the app's own notification is shown with the alert and sound flags iOS needs in the foreground
     alert = MAIN[MAIN.index("Future<void> showViolationAlert("): MAIN.index("// Messages from the fleet manager.")]
-    assert "DarwinNotificationDetails(presentAlert:true,presentSound:true)" in alert
+    assert "DarwinNotificationDetails(presentAlert:true,presentSound:true,interruptionLevel:InterruptionLevel.timeSensitive)" in alert   # through a Focus (16 Dec 2026)
 
 
 def test_enable_alerts_asks_ios_first_and_opens_settings_only_when_the_answer_was_no():

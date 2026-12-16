@@ -217,7 +217,7 @@ def test_driver_gets_the_push_entitlement_on_the_runner_target_only(project):
     # each one sits next to the Info.plist of the app, so the test target (which has none) did not get it
     assert pbx.count("INFOPLIST_FILE = Runner/Info.plist;\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;") == 3
     with (project / "ios" / "Runner" / "Runner.entitlements").open("rb") as handle:
-        assert plistlib.load(handle) == {"aps-environment": "development"}
+        assert plistlib.load(handle) == {"aps-environment": "development", "com.apple.developer.usernotifications.time-sensitive": True}
     objects = _pbxproj(project)["objects"]
     configs = [o for o in objects.values() if o["isa"] == "XCBuildConfiguration" and "CODE_SIGN_ENTITLEMENTS" in o["buildSettings"]]
     assert len(configs) == 3 and all(o["buildSettings"]["INFOPLIST_FILE"] == "Runner/Info.plist" for o in configs)

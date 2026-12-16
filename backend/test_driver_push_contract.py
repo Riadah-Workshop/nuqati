@@ -122,7 +122,7 @@ def test_every_build_copies_and_analyses_the_library_and_ci_tests_it():
 
 def test_the_entitlement_asks_for_push_and_nothing_else():
     with (ROOT / "ops" / "ios" / "Runner.driver.entitlements").open("rb") as handle:
-        assert plistlib.load(handle) == {"aps-environment": "development"}   # Xcode makes it "production" for TestFlight and the App Store
+        assert plistlib.load(handle) == {"aps-environment": "development", "com.apple.developer.usernotifications.time-sensitive": True}   # Xcode makes it "production" for TestFlight and the App Store
 
 
 def test_the_privacy_answers_name_the_device_identifier():

@@ -259,6 +259,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     private var lastMovingAt: Date? { didSet { if oldValue != lastMovingAt { persistStopTimes() } } }
     private var persistedMovingMs = 0
     private var watchdog: Timer?
+    private var oldAlertsClearedAt = Date.distantPast
     // True from startTracking() to stopTracking(): the notice "the recorder stopped" only makes sense while the recorder is meant to run.
     private var tracking = false
     private let stoppedNoticeId = "nuqati-recorder-stopped"
@@ -428,6 +429,31 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         checkTripEnd()
         refreshStoppedNotice()
         if Date().timeIntervalSince(settingsCheckedAt) >= 60 { refreshNotificationSettings() }
+        if Date().timeIntervalSince(oldAlertsClearedAt) >= 300 { clearOldAlerts() }
+    }
+
+    // The owner, 16 December 2026: the driving alerts leave the phone's notifications two hours after they came, so the screen is not
+    // flooded. Only the alerts: the recorder's own (marked nuqati_native) and the app's safety and trip alerts (Flutter ids 2300-2499,
+    // 2700, 2800-2899, 73429-73431); company messages, maintenance reminders and the "recording stopped" warning stay.
+    static let alertLifetime: TimeInterval = 2 * 60 * 60
+    static func clearsAfterTwoHours(identifier: String, native: Bool) -> Bool {
+        if identifier == "nuqati-recorder-stopped" || identifier == "nuqati-crash-check" { return false }
+        if native { return true }
+        guard let id = Int(identifier) else { return false }
+        return (2300...2499).contains(id) || id == 2700 || (2800...2899).contains(id) || (73429...73431).contains(id)
+    }
+
+    func clearOldAlerts() {
+        oldAlertsClearedAt = Date()
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            let limit = Date().addingTimeInterval(-NuqatiIOSNativeTracking.alertLifetime)
+            let old = delivered.filter { n in
+                n.date < limit && NuqatiIOSNativeTracking.clearsAfterTwoHours(identifier: n.request.identifier,
+                                                                             native: n.request.content.userInfo["nuqati_native"] as? Bool == true)
+            }.map { $0.request.identifier }
+            if !old.isEmpty { center.removeDeliveredNotifications(withIdentifiers: old) }
+        }
     }
 
     // A trip normally ends from the accepted fixes: stopped for endDelay. Indoors the fixes are too inaccurate and are thrown away, and
@@ -568,6 +594,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             prefs.set(false, forKey: "nuqati_privacy_approved")
             startTracking(); reply(true)
         case "status": reply(status())
+        case "clearOldAlerts": clearOldAlerts(); reply(true)
         // a crash the recorder found (NuqatiCrashJudge): the app has read it and answered, so it is not asked again
         case "crashSeen": prefs.removeObject(forKey: "nuqati_crash_candidate"); reply(true)
         case "eventCounts":
@@ -851,6 +878,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                          completion: ((Error?) -> Void)? = nil) {
         content.userInfo = ["nuqati_native": true]
         NuqatiNotificationPresenter.shared.install()
+        clearOldAlerts()
         let trigger: UNNotificationTrigger? = seconds > 0 ? UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false) : nil
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger),
                                                withCompletionHandler: completion)
@@ -1130,6 +1158,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         content.title = NuqatiIOSNativeTracking.zoneTitle(language: language)
         content.body = NuqatiIOSNativeTracking.zoneText(language: language, name: name, inside: inside, limitKmh: over ? limit : 0)
         content.sound = .default
+        if #available(iOS 15.0, *) { content.interruptionLevel = .timeSensitive }   // through a Focus, such as Driving
         deliver(content, identifier: String(1_000_000 + seq))
     }
 
@@ -1205,6 +1234,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         content.title = "Nuqati"
         content.body = titles[kind]?[language] ?? kind.replacingOccurrences(of:"_",with:" ")
         content.sound = .default
+        if #available(iOS 15.0, *) { content.interruptionLevel = .timeSensitive }   // through a Focus, such as Driving
         // A failure (notifications switched off, for instance) is kept and shown in the app's diagnostics.
         deliver(content, identifier: String(100000 + lastEventId)) { [weak self] error in
             let problem = error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" }

@@ -278,5 +278,5 @@ def mobile_road_speed_cells(cells: str = Query('', max_length=200), db: Session 
     vehicle_class = db.scalar(text('SELECT vehicle_class FROM vehicles WHERE assigned_driver_id = :d AND company_id = :c LIMIT 1'),
                               {'d': driver.id, 'c': driver.company_id}) or 'LV'
     return {'enabled': True, 'mode': mode, 'version': active['version'], 'vehicle_class': vehicle_class, 'rules': company_rules(db, driver.company_id),
-            'cell_size': rules.CELL, 'match_m': rules.MATCH_M, 'near_main_m': rules.NEAR_MAIN_M, 'max_accuracy_m': rules.MAX_ACCURACY_M,
+            'cell_size': rules.CELL, 'match_m': rules.MATCH_M, 'tie_m': rules.TIE_M, 'near_main_m': rules.NEAR_MAIN_M, 'max_accuracy_m': rules.MAX_ACCURACY_M,
             'cells': out}
