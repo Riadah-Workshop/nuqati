@@ -45,3 +45,10 @@ def test_the_overview_puts_the_band_first_and_drops_the_charts_the_owner_found_u
     assert 'Smarter Driving. Safer Behavior. Better Fleet Performance.' in hero and 'By Al-Riadah Workshop' in hero
     css = (web / 'overview-hero.css').read_text(encoding='utf-8')
     assert '@media (prefers-reduced-motion:reduce)' in css, 'motion stops for people who ask for less'
+
+
+def test_parked_workshop_inactive_and_accident_vehicles_are_counted_by_status_not_listed_idle():
+    rows = [{'id': i, 'plate': f'P{i}', 'status': s} for i, s in enumerate(['active', 'parked', 'in_workshop', 'inactive', 'accident', None])]
+    out = use.summarise(rows, {}, {}, NOW)
+    assert [r['plate'] for r in out['idle']] == ['P0', 'P5'] and out['idle_count'] == 2
+    assert out['by_status'] == {'active': 2, 'parked': 1, 'in_workshop': 1, 'accident': 1, 'inactive': 1}

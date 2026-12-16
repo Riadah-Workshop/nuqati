@@ -210,5 +210,5 @@ def fleet_overview_vehicle_use(company_id: int | None = None,
     names = dict(db.execute(select(Driver.id, Driver.full_name)
                             .where(Driver.id.in_([v.assigned_driver_id for v in vehicles if v.assigned_driver_id]))).all())
     rows = [{'id': v.id, 'plate': v.plate_number, 'make_model': v.make_model or '',
-             'driver': names.get(v.assigned_driver_id)} for v in vehicles]
+             'driver': names.get(v.assigned_driver_id), 'status': v.status or 'active'} for v in vehicles]
     return use.summarise(rows, last_trip, recent, now)

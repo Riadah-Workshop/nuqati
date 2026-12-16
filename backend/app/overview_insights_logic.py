@@ -23,6 +23,7 @@ ATTENTION = (
     ('services_overdue', 'maintenance', True),
     ('documents_expired', 'vehicles', True),
     ('visits_too_long', 'safety', True),
+    ('driven_not_active', 'vehicles', True),      # trips in the last 7 days in a vehicle that was not Active (December 2026)
     ('services_due_soon', 'maintenance', False),
     ('documents_expiring', 'vehicles', False),
     ('tickets_open', 'assistance', False),

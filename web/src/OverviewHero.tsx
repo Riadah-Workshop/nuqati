@@ -3,6 +3,8 @@
 // /api/v1/fleet/overview/motion (read every 30 s by App.tsx); vehicle use from /api/v1/fleet/overview/vehicle-use.
 // Motion is kept to what carries meaning: the car on the road, the live dot, numbers that count to their new value.
 import { useEffect, useRef, useState } from 'react';
+import { STATUS_COLOUR, VEHICLE_STATUSES, statusName } from './vehicleStatusUi';
+import './vehicle-status.css';
 import { CarFront, Gauge, Route, ShieldCheck, Wrench } from 'lucide-react';
 import './overview-hero.css';
 
@@ -90,6 +92,7 @@ export type VehicleUse = {
   idle_days: number; vehicle_count: number; used: number; idle_count: number; used_pct: number;
   idle: { vehicle_id: number; plate: string; make_model: string; driver: string | null; last_trip_at: string | null; days_idle: number | null }[];
   busiest: { vehicle_id: number; plate: string; driver: string | null; km: number; trips: number }[];
+  by_status?: Record<string, number>;   // December 2026: vehicles by status; Parked, In workshop, Accident and Inactive are not listed as idle
 };
 
 export function VehicleUseCard({ lang, companyId, load, onOpenVehicle, onOpenBoard }: {
@@ -116,6 +119,9 @@ export function VehicleUseCard({ lang, companyId, load, onOpenVehicle, onOpenBoa
     {data && <>
       <div className="nq-use-head"><strong>{data.used}</strong><span>{en ? `of ${data.vehicle_count} vehicles drove (${data.used_pct}%)` : `من ${data.vehicle_count} مركبة قادت (${data.used_pct}%)`}</span></div>
       <div className="nq-use-bar" role="img" aria-label={`${data.used_pct}%`}><i style={{ width: `${data.used_pct}%` }} /></div>
+      {data.by_status && VEHICLE_STATUSES.some(s => s !== 'active' && (data.by_status?.[s] || 0) > 0) && <div className="nq-use-status" role="list" aria-label={en ? 'Vehicles by status' : 'المركبات حسب الحالة'}>
+        {VEHICLE_STATUSES.filter(s => (data.by_status?.[s] || 0) > 0).map(s => <span key={s} role="listitem" className="nq-vstatus" style={{ ['--c' as any]: STATUS_COLOUR[s] }}>{data.by_status?.[s]} {statusName(s, lang)}</span>)}
+      </div>}
       <div className="nq-use-cols">
         <section>
           <h4>{en ? `Idle ${data.idle_days}+ days` : `متوقفة ${data.idle_days}+ أيام`} <b>{data.idle_count}</b></h4>
