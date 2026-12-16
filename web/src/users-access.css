@@ -1,0 +1,42 @@
+/* Users & Access (December 2026 redesign): header with Add user, tabs, search and chips, one clean table. */
+.nq-ua{display:grid;gap:14px}
+.nq-ua-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.nq-ua-head h3{margin:0;font-size:20px}
+.nq-ua-head p{margin:4px 0 0;color:var(--nq-muted,#9eb5c4);font-size:13px}
+.nq-ua-head-actions{display:flex;gap:8px;align-items:center}
+.nq-ua-head-actions .primary{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 18px;border-radius:10px;font-weight:700}
+.nq-ua-head-actions .refresh{min-height:40px;width:40px;display:grid;place-items:center;padding:0;border-radius:10px}
+.nq-ua-tabs{display:flex;gap:4px;border-bottom:1px solid var(--nq-line,#2b4256);overflow-x:auto}
+.nq-ua-tabs button{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:0;border-bottom:2px solid transparent;background:none;color:var(--nq-muted,#9eb5c4);font:inherit;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;margin-bottom:-1px}
+.nq-ua-tabs button.is-on{color:var(--nq-text,#edf5f8);border-bottom-color:var(--nq-lime,#b9f227)}
+.nq-ua-count{min-width:22px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);font-size:12px;text-align:center}
+.nq-ua-tabs button.is-on .nq-ua-count{background:var(--nq-lime,#b9f227);color:#0d1b10}
+.nq-ua-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.nq-ua-search{flex:1 1 240px;display:flex;align-items:center;gap:8px;padding:0 12px;min-height:40px;border-radius:10px;border:1px solid var(--nq-line,#2b4256);background:var(--nq-surface-deep,#101e2e);color:var(--nq-muted,#9eb5c4)}
+.nq-ua .nq-ua-search input{flex:1;min-width:0;border:0!important;background:none!important;box-shadow:none!important;min-height:0;height:38px;color:var(--nq-text,#edf5f8);font:inherit;outline:none;padding:0}
+.nq-ua-chips{display:flex;gap:4px;padding:3px;border-radius:10px;border:1px solid var(--nq-line,#2b4256)}
+.nq-ua-chips button{border:0;background:none;color:var(--nq-muted,#9eb5c4);font:inherit;font-size:13px;font-weight:600;padding:6px 12px;border-radius:8px;cursor:pointer}
+.nq-ua-chips button.is-on{background:rgba(185,242,39,.14);color:var(--nq-text,#edf5f8)}
+.nq-ua-tools select{min-height:40px;border-radius:10px}
+.nq-ua-table{border:1px solid var(--nq-line,#2b4256);border-radius:12px;overflow:hidden}
+.nq-ua-row{display:grid;grid-template-columns:minmax(220px,2.2fr) minmax(130px,1fr) minmax(130px,1fr) 64px;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--nq-line-soft,rgba(255,255,255,.06));cursor:pointer;transition:background .15s}
+.nq-ua-row:first-child{border-top:0}
+.nq-ua-row:not(.is-head):hover{background:rgba(255,255,255,.03)}
+.nq-ua-row.is-head{cursor:default;background:rgba(255,255,255,.03);font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--nq-muted,#9eb5c4);padding-block:9px}
+.nq-ua-actions-head,.nq-ua-actions{text-align:end;justify-self:end}
+.nq-ua-who{display:flex;align-items:center;gap:12px;min-width:0}
+.nq-ua-who>span:last-child{display:grid;min-width:0}
+.nq-ua-who small{color:var(--nq-muted,#9eb5c4);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nq-ua-avatar{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(185,242,39,.14);color:var(--nq-lime,#b9f227);font-weight:800;font-size:13px}
+.nq-ua-name{border:0;background:none;padding:0;color:var(--nq-text,#edf5f8);font:inherit;font-weight:700;text-align:start;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nq-ua-role{display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.07);font-size:12px;font-weight:600}
+.nq-ua-status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.nq-ua-status::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+.nq-ua-status.is-active{color:#4ade80}
+.nq-ua-status.is-pending{color:#fbbf24}
+.nq-ua-empty{padding:40px 16px;text-align:center;color:var(--nq-muted,#9eb5c4);border:1px dashed var(--nq-line,#2b4256);border-radius:12px}
+@media (max-width:760px){
+  .nq-ua-row{grid-template-columns:1fr auto;grid-template-areas:'who act' 'role status'}
+  .nq-ua-row.is-head{display:none}
+  .nq-ua-row>span:nth-child(1){grid-area:who}.nq-ua-row>span:nth-child(2){grid-area:role}.nq-ua-row>span:nth-child(3){grid-area:status;justify-self:end}.nq-ua-row>span:nth-child(4){grid-area:act}
+}
