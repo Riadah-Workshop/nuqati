@@ -21,21 +21,3 @@
 .nq-cf-scans{overflow-x:auto}
 .nq-cf-scans table{width:100%;border-collapse:collapse}
 .nq-cf-scans th,.nq-cf-scans td{padding:8px 10px;text-align:start;border-bottom:1px solid #2b3a55;white-space:nowrap}
-/* Companies → Wallet cards (December 2026) */
-.nq-ws{display:grid;gap:14px;margin-top:6px}
-.nq-ws-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
-.nq-ws-head h3{margin:0;font-size:20px}
-.nq-ws-head p{margin:4px 0 0;color:#9eb5c4;font-size:13px}
-.nq-ws-body{display:grid;grid-template-columns:260px 1fr;gap:16px;align-items:start}
-.nq-ws-nav{display:grid;gap:8px}
-.nq-ws-nav button{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1px solid #2b4256;background:#13243a;color:#edf5f8;font:inherit;text-align:start;cursor:pointer}
-.nq-ws-nav button.is-on{border-color:#b9f227;box-shadow:0 0 0 1px #b9f227 inset}
-.nq-ws-nav b{display:block;font-size:14px}.nq-ws-nav small{color:#9eb5c4;font-size:12px}
-.nq-ws-pill{font-style:normal;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
-.nq-ws-pill.is-ready{background:rgba(74,222,128,.15);color:#4ade80}
-.nq-ws-pill.is-off{background:rgba(251,191,36,.15);color:#fbbf24}
-.nq-ws-pill.is-wait{background:rgba(255,255,255,.08);color:#9eb5c4}
-.nq-wc.is-page{margin:0}
-.nq-wc-head{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid #2b4256}
-.nq-wc-head strong{font-size:16px}
-@media (max-width:860px){.nq-ws-body{grid-template-columns:1fr}.nq-ws-nav{grid-template-columns:1fr 1fr}}

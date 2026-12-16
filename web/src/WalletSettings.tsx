@@ -8,6 +8,7 @@ import GoogleWalletSetup from './GoogleWalletSetup';
 import { statusLine, type WalletStatus } from './walletCardUi';
 import { googleStatusLine, type GoogleWalletStatus } from './googleWalletUi';
 import './company-features.css';
+import './wallet-settings.css';
 
 type Lang = 'en' | 'ar';
 type Request = (path: string, options?: RequestInit) => Promise<any>;
