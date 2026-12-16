@@ -67,4 +67,4 @@ Continuous location tracking of employees is the highest-risk processing in the 
 3. Confirm the retention periods ([RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md)).
 4. Decide who may be a scheduled-report recipient (today any address; finding S6).
 5. (Done: Leaflet is self-hosted, finding S5; unpkg is no longer used.)
-6. Write the impact assessment for location tracking.
+6. Write the impact assessment for location tracking. (Draft: [LOCATION_IMPACT_ASSESSMENT.md](LOCATION_IMPACT_ASSESSMENT.md); facts marked [TO FILL] and the sign-off are open.)
