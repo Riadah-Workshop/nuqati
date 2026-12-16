@@ -241,6 +241,7 @@ AUDITED_HANDLERS = {
     "review_vehicle_check": "vehicle_check.review",
     "review_road_speed": "road_speed.review",
     "put_road_speed_rules": "road_speed.rules_update",
+    "put_vehicle_status": "vehicle.status_update",
     "put_road_speed_mode": "road_speed.mode_update",
     "put_company_wallet_card": "wallet_card.fields_update",
     "assignment_board_link": "vehicle.assignment_board_link",

@@ -35,7 +35,9 @@ class DriverMetadata(Base):
 class Vehicle(Base):
     __tablename__ = "vehicles"
     # MC motorcycle, LV light vehicle, MT medium truck, HV heavy truck, BU bus (vehicle_classes.py). Decides which event values (speeding, harsh braking ...) apply to the vehicle.
-    __table_args__ = (CheckConstraint("vehicle_class IN ('MC','LV','MT','HV','BU')", name="vehicles_vehicle_class_check"),)
+    # status (December 2026, app/vehicle_status_logic.py): only an Active vehicle can have a driver; every change is in vehicle_status_events
+    __table_args__ = (CheckConstraint("vehicle_class IN ('MC','LV','MT','HV','BU')", name="vehicles_vehicle_class_check"),
+                      CheckConstraint("status IN ('active','parked','in_workshop','accident','inactive')", name="vehicles_status_check"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     plate_number: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
@@ -47,6 +49,26 @@ class Vehicle(Base):
     vehicle_class: Mapped[str] = mapped_column(String(2), nullable=False, default="LV", server_default=sql_text("'LV'"))
     # the code on the bus's boarding sticker; made the first time a manager asks for it (features/passenger_accounts.py)
     boarding_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default=sql_text("'active'"))
+    status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+class VehicleStatusEvent(Base):
+    """One change of a vehicle's status ('change'), or a trip driven in a vehicle that was not Active ('driven')."""
+    __tablename__ = "vehicle_status_events"
+    __table_args__ = (CheckConstraint("kind IN ('change','driven')", name="vehicle_status_events_kind_check"),
+                      Index("ix_vehicle_status_events_vehicle", "vehicle_id", "created_at"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    vehicle_id: Mapped[int] = mapped_column(ForeignKey("vehicles.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    from_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    to_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    accident_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    actor_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)   # the driver removed, or the one who drove
+    trip_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 class Trip(Base):
     __tablename__ = "trips"

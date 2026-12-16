@@ -53,6 +53,8 @@ class VehicleOut(BaseModel):
     assigned_driver_id: int | None
     odometer_km: float | None
     vehicle_class: VehicleClass
+    status: str = 'active'
+    status_changed_at: datetime | None = None
     model_config = ConfigDict(from_attributes=True)
 
 class OdometerCreate(BaseModel):

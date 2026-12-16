@@ -55,6 +55,11 @@ TEXT = {
         'ar': 'لديك رسالة جديدة من شركتك.',
         'ur': 'آپ کی کمپنی کی طرف سے آپ کے لیے نیا پیغام ہے۔',
     },
+    'vehicle': {
+        'en': 'Your vehicle was changed by your company. Open Nuqati to see it.',
+        'ar': 'غيّرت شركتك مركبتك. افتح نقاطي لمعرفة التفاصيل.',
+        'ur': 'آپ کی کمپنی نے آپ کی گاڑی تبدیل کر دی ہے۔ تفصیل کے لیے نقاطی کھولیں۔',
+    },
     'test': {
         'en': 'Test notification: notifications work on this phone.',
         'ar': 'إشعار تجريبي: الإشعارات تعمل على هذا الهاتف.',

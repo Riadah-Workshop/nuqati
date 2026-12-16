@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import DateTime, Index, Integer, LargeBinary, String, Text, JSON, select, func, text as sqltext
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from .vehicle_status import require_assignable
 from .auth import allow, current_user, scope, limited, tenant, chosen_company
 from .db import Base, engine, get_db
 from . import image_shrink
@@ -276,7 +277,8 @@ def driver_status(db: Session = Depends(get_db), user: User = Depends(current_us
                                'make_model': current.make_model} if current and not own else None,
             'vehicles': [{'id': v.id, 'plate_number': v.plate_number, 'make_model': v.make_model,
                           'odometer_km': v.odometer_km,
-                          'available': (v.assigned_driver_id is None or v.assigned_driver_id == d.id)
+                          'status': v.status or 'active',
+                          'available': (v.status or 'active') in ('active', 'parked') and (v.assigned_driver_id is None or v.assigned_driver_id == d.id)
                                        and (open_assignment(db, vehicle_id=v.id) is None or
                                             open_assignment(db, vehicle_id=v.id).driver_id == d.id),
                           'assigned_to_me': v.assigned_driver_id == d.id} for v in available]}
@@ -302,6 +304,9 @@ def receive(payload: InspectionInput, db: Session = Depends(get_db), user: User 
         raise HTTPException(409, 'This plate is held by another driver')
     if open_assignment(db, vehicle_id=v.id):
         raise HTTPException(409, 'This vehicle already has a handover record in progress')
+    if v.assigned_driver_id != d.id:
+        # a Parked vehicle the driver receives in the app becomes Active; In workshop, Accident and Inactive are refused
+        require_assignable(db, v, d.id, actor=user, activate_parked=True)
     if v.odometer_km is not None and payload.odometer_km + 1 < float(v.odometer_km):
         raise HTTPException(422, 'Receipt odometer cannot be below the vehicle recorded reading')
     parsed = parse_photos(payload.photos, len(payload.damage_items))
@@ -463,6 +468,8 @@ def review(inspection_id: int, payload: ReviewInput, db: Session = Depends(get_d
         if payload.action == 'approve':
             if v.assigned_driver_id not in (None, a.driver_id):
                 raise HTTPException(409, 'Vehicle already assigned to another driver')
+            if v.assigned_driver_id != a.driver_id:
+                require_assignable(db, v, a.driver_id, actor=user, activate_parked=True)   # the status may have changed meanwhile
             v.assigned_driver_id = a.driver_id
             a.status = 'active'
         else:

@@ -418,7 +418,7 @@ class VehicleEdit(BaseModel):
     odometer_correction_reason: str | None = Field(default=None,max_length=500)
 
 @app.patch('/api/v1/vehicles/{vehicle_id}',response_model=VehicleOut)
-def edit_vehicle(vehicle_id:int,payload:VehicleEdit,db:Session=Depends(get_db),user:User=Depends(current_user)):
+def edit_vehicle(vehicle_id:int,payload:VehicleEdit,activate_parked:bool=False,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin','company_admin');row=db.get(Vehicle,vehicle_id)
     if not row: raise HTTPException(404,'Vehicle not found')
     scope(user,row.company_id)
@@ -439,6 +439,9 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,db:Session=Depends(get_db),u
         driver=db.get(Driver,changes['assigned_driver_id'])
         if not driver or driver.company_id!=row.company_id: raise HTTPException(422,'Driver must belong to vehicle company')
         if driver.kind!='driver': raise HTTPException(422,'A passenger has no vehicle')
+        if driver.id!=row.assigned_driver_id:
+            from ..vehicle_status import require_assignable
+            require_assignable(db,row,driver.id,actor=user,activate_parked=activate_parked)   # only an Active vehicle has a driver
     for k,v in changes.items(): setattr(row,k,v)
     if correction_km is not None:
         db.add(OdometerReading(company_id=row.company_id,vehicle_id=row.id,
