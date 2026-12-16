@@ -5,6 +5,8 @@ import DriverEditPage, { type DriverDeviceSession, type DriverUpdate, type NewDr
 import UserEditPage, { type UserUpdate } from './UserEditPage';
 import GuidedTour, { markTourSeen, tourSeen } from './GuidedTour';
 import RowMenu from './RowMenu';
+import VehicleStatusCard from './VehicleStatusCard';
+import { STATUS_COLOUR, VEHICLE_STATUSES, asksToActivateParked, readStatus, statusName } from './vehicleStatusUi';
 import UsersAccess from './UsersAccess';
 import type { NewUser } from './UserEditPage';
 import { TwoStepPanel, TwoStepSignIn } from './TwoStep';
@@ -80,7 +82,7 @@ import { scopeForUser, setCompanyScope, storedCompany } from './companyScope';
 import { canSendResetLink, canUnlock, mustChooseOwnPassword, resetSentText, unlockedText } from './accountHelpUi';
 
 const API = import.meta.env.VITE_API_BASE_URL ?? '';
-type Vehicle = {id:number; company_id:number; plate_number:string; make_model:string; year:number|null; door_number:string|null; odometer_km:number|null; assigned_driver_id?:number|null; vehicle_class:VehicleClass};
+type Vehicle = {id:number; company_id:number; plate_number:string; make_model:string; year:number|null; door_number:string|null; odometer_km:number|null; assigned_driver_id?:number|null; vehicle_class:VehicleClass; status?:string};
 type Driver = {id:number; company_id:number; full_name:string; phone:string; status:string; kind?:string};
 type Company = {id:number; name:string; account_type?:AccountType};
 // data-tour names of the six menu groups, in menu order; tourSteps.ts points at them.
@@ -475,6 +477,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [vehicleViewSearch,setVehicleViewSearch]=useState('');
   const [vehicleViewStatus,setVehicleViewStatus]=useState('all');
   const [vehicleViewClass,setVehicleViewClass]=useState('all');
+  const [vehicleViewState,setVehicleViewState]=useState('all');   // the vehicle's status (December 2026)
   const [driverViewCompany,setDriverViewCompany]=useState('');
   const [driverViewSearch,setDriverViewSearch]=useState('');
   const [driverViewStatus,setDriverViewStatus]=useState('all');
@@ -638,7 +641,12 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     setVehicleSaving(true);
     try{
       // One PATCH commits the vehicle fields and, if provided, an audited odometer correction.
-      await request(`/api/v1/vehicles/${editingVehicleId}`,{method:'PATCH',body:JSON.stringify(changes)});
+      try{await request(`/api/v1/vehicles/${editingVehicleId}`,{method:'PATCH',body:JSON.stringify(changes)});}
+      catch(err){
+        // a Parked vehicle given a driver: the manager is asked "Make it Active?" (December 2026)
+        if(!asksToActivateParked(String(err))||!window.confirm(lang==='en'?'This vehicle is Parked. Make it Active and give it the driver?':'هذه المركبة متوقفة. تحويلها إلى نشطة وإعطاؤها السائق؟'))throw err;
+        await request(`/api/v1/vehicles/${editingVehicleId}?activate_parked=true`,{method:'PATCH',body:JSON.stringify(changes)});
+      }
       await load();setEditingVehicleId(null);
       setMessage(lang==='en'?'All vehicle changes saved successfully.':'تم حفظ جميع تعديلات المركبة بنجاح.');
     }finally{setVehicleSaving(false);}
@@ -1213,6 +1221,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     (!vehicleViewCompany||String(v.company_id)===vehicleViewCompany)&&
     (vehicleViewStatus==='all'||(vehicleViewStatus==='assigned'?!!v.assigned_driver_id:!v.assigned_driver_id))&&
     (vehicleViewClass==='all'||v.vehicle_class===vehicleViewClass)&&
+    (vehicleViewState==='all'||readStatus(v.status)===vehicleViewState)&&
     [v.plate_number,v.make_model,v.door_number,drivers.find(d=>d.id===v.assigned_driver_id)?.full_name].some(x=>String(x??'').toLocaleLowerCase().includes(vehicleViewSearch.trim().toLocaleLowerCase()))));
   // The Passengers page lists the accounts made as passengers; the Drivers page lists everyone else.
   const visibleDriverRows=(!driverViewCompany&&!driverViewSearch.trim()?[]:drivers.filter(d=>
@@ -1512,7 +1521,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         <label>{lang==='en'?'Plate / vehicle / driver':'اللوحة / المركبة / السائق'}<input type="search" value={vehicleViewSearch} onChange={e=>setVehicleViewSearch(e.target.value)} placeholder={lang==='en'?'Search by plate number':'ابحث برقم اللوحة'}/></label>
         <label>{lang==='en'?'Assignment':'التعيين'}<select value={vehicleViewStatus} onChange={e=>setVehicleViewStatus(e.target.value)}><option value="all">{lang==='en'?'All assignments':'كل التعيينات'}</option><option value="assigned">{lang==='en'?'Assigned':'معيّنة'}</option><option value="unassigned">{lang==='en'?'Unassigned':'غير معيّنة'}</option></select></label>
         <label>{lang==='en'?'Class':'الفئة'}<select value={vehicleViewClass} onChange={e=>setVehicleViewClass(e.target.value)}><option value="all">{lang==='en'?'All classes':'كل الفئات'}</option>{VEHICLE_CLASSES.map(cls=><option key={cls} value={cls}>{classLabel(cls,lang)}</option>)}</select></label>
-        <button type="button" className="refresh" onClick={()=>{setVehicleViewSearch('');setVehicleViewStatus('all');setVehicleViewClass('all');}}>{lang==='en'?'Clear':'مسح'}</button></div></section>}
+        <label>{lang==='en'?'Status':'الحالة'}<select value={vehicleViewState} onChange={e=>setVehicleViewState(e.target.value)}><option value="all">{lang==='en'?'All statuses':'كل الحالات'}</option>{VEHICLE_STATUSES.map(st=><option key={st} value={st}>{statusName(st,lang)}</option>)}</select></label>
+        <button type="button" className="refresh" onClick={()=>{setVehicleViewSearch('');setVehicleViewStatus('all');setVehicleViewClass('all');setVehicleViewState('all');}}>{lang==='en'?'Clear':'مسح'}</button></div></section>}
       {(tab==='drivers'||tab==='passengers')&&editingDriver===null&&!creatingDriver&&<section className="nq-selection-toolbar" aria-label={lang==='en'?'Driver search':'البحث عن السائقين'}>
         <div className="nq-selection-heading"><strong>{lang==='en'?'Find drivers':'البحث عن السائقين'}</strong></div>
         <div className="nq-selection-controls">
@@ -2040,18 +2050,20 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
             onClose={()=>setCreatingVehicle(false)} onSave={async()=>{}} onCreate={createVehicleFromEditor} photo={token?{api:API,token}:undefined}/>
         : editingVehicleId!==null
         ? (()=>{const target=vehicles.find(v=>v.id===editingVehicleId);
-          return target?<VehicleEditPage key={target.id} vehicle={target} companyId={target.company_id}
+          return target?<><VehicleStatusCard key={'status-'+target.id} vehicleId={target.id} plate={target.plate_number} status={target.status} lang={lang} request={request}
+              canChange={['super_admin','company_admin','fleet_manager'].includes(me.role)} onChanged={()=>{void load();}}/>
+            <VehicleEditPage key={target.id} vehicle={target} companyId={target.company_id}
             companyName={companies.find(c=>c.id===target.company_id)?.name||`#${target.company_id}`}
             drivers={drivers} vehicles={vehicles} lang={lang}
             canEdit={me.role==='super_admin'||me.role==='company_admin'}
             canCorrectOdometer={me.role==='super_admin'}
-            onClose={()=>setEditingVehicleId(null)} onSave={saveVehicleEdit} photo={token?{api:API,token}:undefined}/>
+            onClose={()=>setEditingVehicleId(null)} onSave={saveVehicleEdit} photo={token?{api:API,token}:undefined}/></>
            :<section className="panel"><p>{lang==='en'?'Vehicle not found.':'تعذر العثور على المركبة.'}</p><button type="button" className="refresh" onClick={()=>setEditingVehicleId(null)}>{lang==='en'?'Back to vehicles':'العودة للمركبات'}</button></section>;
         })()
         : <section className="panel"><div className="panel-heading"><div><h3>{lang==='en'?'Vehicle Management':'إدارة السيارات'}</h3></div></div>
           {(me.role==='super_admin'||me.role==='company_admin')&&<button type="button" className="primary" style={{marginBottom:20}} onClick={beginVehicleCreate}><Plus size={16}/> {lang==='en'?'Add a new vehicle':'إضافة مركبة جديدة'}</button>}
-          {(vehicleViewCompany||vehicleViewSearch.trim())&&<div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Plate / Open details':'اللوحة / فتح التفاصيل'}</th><th>{lang==='en'?'Vehicle':'المركبة'}</th><th>{lang==='en'?'Class':'الفئة'}</th><th>{lang==='en'?'Door number':'رقم الباب'}</th><th>{lang==='en'?'Odometer':'قراءة العداد'}</th><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Company':'الشركة'}</th>{(me.role==='super_admin'||me.role==='company_admin')&&<th>{lang==='en'?'Actions':'الإجراءات'}</th>}</tr></thead>
-          <tbody>{visibleVehicleRows.map(v=><tr key={v.id} className="nq-ve-row-clickable" onClick={()=>beginVehicleEdit(v)}><td><button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();beginVehicleEdit(v);}}>{v.plate_number}</button></td><td>{v.make_model||'—'}{v.year?` (${v.year})`:''}</td><td><span className={'nq-vclass nq-vclass-'+(v.vehicle_class||'LV').toLowerCase()} title={vehicleClassName(v.vehicle_class,lang)}>{v.vehicle_class||'LV'}</span></td><td>{v.door_number||'—'}</td><td>{v.odometer_km==null?(lang==='en'?'Not recorded':'غير مسجل'):`${v.odometer_km.toLocaleString('en-US')} ${lang==='en'?'km':'كم'}`}</td><td>{drivers.find(d=>d.id===v.assigned_driver_id)?.full_name||(lang==='en'?'Unassigned':'غير معيّن')}</td><td>{companies.find(c=>c.id===v.company_id)?.name||`#${v.company_id}`}</td>{(me.role==='super_admin'||me.role==='company_admin')&&<td><RowMenu lang={lang} label={lang==='en'?`Actions for ${v.plate_number}`:`إجراءات ${v.plate_number}`} items={[
+          {(vehicleViewCompany||vehicleViewSearch.trim())&&<div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Plate / Open details':'اللوحة / فتح التفاصيل'}</th><th>{lang==='en'?'Vehicle':'المركبة'}</th><th>{lang==='en'?'Class':'الفئة'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Door number':'رقم الباب'}</th><th>{lang==='en'?'Odometer':'قراءة العداد'}</th><th>{lang==='en'?'Driver':'السائق'}</th><th>{lang==='en'?'Company':'الشركة'}</th>{(me.role==='super_admin'||me.role==='company_admin')&&<th>{lang==='en'?'Actions':'الإجراءات'}</th>}</tr></thead>
+          <tbody>{visibleVehicleRows.map(v=><tr key={v.id} className="nq-ve-row-clickable" onClick={()=>beginVehicleEdit(v)}><td><button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();beginVehicleEdit(v);}}>{v.plate_number}</button></td><td>{v.make_model||'—'}{v.year?` (${v.year})`:''}</td><td><span className={'nq-vclass nq-vclass-'+(v.vehicle_class||'LV').toLowerCase()} title={vehicleClassName(v.vehicle_class,lang)}>{v.vehicle_class||'LV'}</span></td><td><span className="nq-vstatus" style={{['--c' as any]:STATUS_COLOUR[readStatus(v.status)]}}>{statusName(v.status,lang)}</span></td><td>{v.door_number||'—'}</td><td>{v.odometer_km==null?(lang==='en'?'Not recorded':'غير مسجل'):`${v.odometer_km.toLocaleString('en-US')} ${lang==='en'?'km':'كم'}`}</td><td>{drivers.find(d=>d.id===v.assigned_driver_id)?.full_name||(lang==='en'?'Unassigned':'غير معيّن')}</td><td>{companies.find(c=>c.id===v.company_id)?.name||`#${v.company_id}`}</td>{(me.role==='super_admin'||me.role==='company_admin')&&<td><RowMenu lang={lang} label={lang==='en'?`Actions for ${v.plate_number}`:`إجراءات ${v.plate_number}`} items={[
               {id:'edit',icon:<Pencil size={15}/>,label:lang==='en'?'Edit all fields':'تعديل جميع الحقول',onSelect:()=>beginVehicleEdit(v)},
               ...(me.role==='super_admin'?[{id:'delete',danger:true,icon:<Trash2 size={15}/>,label:lang==='en'?'Delete':'حذف',onSelect:()=>{void adminDelete('vehicles',v.id);}}]:[]),
             ]}/></td>}</tr>)}</tbody>

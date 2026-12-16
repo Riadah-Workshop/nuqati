@@ -62,6 +62,8 @@ def _attention(db: Session, cid: int, today) -> dict:
                                   t=today, u=today + timedelta(days=30)),
         'services_overdue': 0, 'services_due_soon': 0,
         'visits_too_long': visits_too_long_now(db, cid),
+        'driven_not_active': one("SELECT count(DISTINCT vehicle_id) FROM vehicle_status_events WHERE company_id = :c AND kind = 'driven' AND created_at >= :s",
+                                 s=datetime.now(timezone.utc) - timedelta(days=7)),
     }
     odometers = {vehicle_id: km for vehicle_id, km in db.execute(select(Vehicle.id, Vehicle.odometer_km).where(Vehicle.company_id == cid)).all()}
     for row in db.scalars(select(MaintenanceSchedule).where(MaintenanceSchedule.company_id == cid)).all():

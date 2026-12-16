@@ -1,0 +1,25 @@
+/* Vehicle status (December 2026) */
+.nq-vs{display:grid;gap:12px}
+.nq-vs-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nq-vs-head h3{margin:0}
+.nq-vs-head small{color:#9eb5c4}
+.nq-vs-pill,.nq-vstatus{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);white-space:nowrap}
+.nq-vs-pill::before,.nq-vstatus::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--c)}
+.nq-vs-choices{display:flex;flex-wrap:wrap;gap:6px}
+.nq-vs-choices button{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:10px;border:1px solid #2b4256;background:#101e2e;color:#edf5f8;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.nq-vs-choices button i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.nq-vs-choices button.is-on{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset}
+.nq-vs-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:10px}
+.nq-vs-form label{display:grid;gap:4px;font-size:12.5px;color:#9eb5c4}
+.nq-vs-note{flex:1 1 260px}
+.nq-vs-done{color:#4ade80;margin:0}.nq-vs-error{color:#f87171;margin:0}.nq-vs-muted{color:#9eb5c4;margin:0}
+.nq-vs h4{margin:4px 0 0}
+.nq-vs-history{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.nq-vs-history li{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid rgba(255,255,255,.06)}
+.nq-vs-history li i{width:10px;height:10px;border-radius:50%;align-self:center}
+.nq-vs-history li span{display:grid}
+.nq-vs-history li small{color:#9eb5c4}
+.nq-vs-history li.is-driven b{color:#fbbf24}
+.nq-vs-history time{color:#9eb5c4;font-size:12px;white-space:nowrap}
+.nq-use-status{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.nq-ab-vehicle-text .nq-vstatus{margin-inline-start:6px;font-size:11px;padding:1px 7px}

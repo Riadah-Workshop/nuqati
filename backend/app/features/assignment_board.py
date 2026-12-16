@@ -58,7 +58,7 @@ def assignment_board(company_id: int | None = None, db: Session = Depends(get_db
     by_driver = {a.driver_id: a.status for a in open_handovers}
     vehicle_of = {v.assigned_driver_id: v.id for v in vehicles if v.assigned_driver_id is not None}
     return {'company_id': company, 'min_reason': rules.MIN_REASON,
-            'vehicles': [{'id': v.id, 'plate_number': v.plate_number, 'make_model': v.make_model, 'year': v.year, 'vehicle_class': v.vehicle_class,
+            'vehicles': [{'id': v.id, 'plate_number': v.plate_number, 'make_model': v.make_model, 'year': v.year, 'vehicle_class': v.vehicle_class, 'status': v.status or 'active',
                           'driver_id': v.assigned_driver_id, 'handover': by_vehicle.get(v.id)} for v in vehicles],
             'drivers': [{'id': d.id, 'full_name': d.full_name, 'active': d.status == 'active', 'vehicle_id': vehicle_of.get(d.id),
                          'on_trip': d.id in on_trip, 'handover': by_driver.get(d.id)} for d in drivers]}

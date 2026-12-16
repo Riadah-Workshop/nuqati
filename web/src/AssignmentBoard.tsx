@@ -5,6 +5,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { blockedText, counts, doneText, dropPlan, initials, lines, linksBody, panelDrivers, readBoard, readChanges, reasonProblem, removePlan, undoLinks, vehicleText,
   type Board, type BoardDriver, type Lang, type Link, type Plan, type Show } from './assignmentBoardUi';
+import { STATUS_COLOUR, asksToActivateParked, readStatus, statusName } from './vehicleStatusUi';
+import './vehicle-status.css';
 import './assignment-board.css';
 
 type Request = (path: string, options?: RequestInit) => Promise<any>;
@@ -37,11 +39,17 @@ export default function AssignmentBoard({ companyId, lang, canChange, request, o
     return () => { alive = false; };
   }, [companyId, reload]);
 
-  async function send(links: Link[], confirmed: boolean, why: string, isUndo = false) {
+  async function send(links: Link[], confirmed: boolean, why: string, isUndo = false, activateParked = false) {
     if (!board) return;
     setBusy(true); setError(''); setNote(null);
     try {
-      const result = await call.current('/api/v1/fleet/assignment-board/links', { method: 'PUT', body: JSON.stringify(linksBody(companyId, links, confirmed, why)) });
+      let result;
+      try { result = await call.current('/api/v1/fleet/assignment-board/links', { method: 'PUT', body: JSON.stringify(linksBody(companyId, links, confirmed, why, activateParked)) }); }
+      catch (reason) {
+        // only an Active vehicle has a driver; a Parked one asks first (December 2026)
+        if (activateParked || !asksToActivateParked(String(reason)) || !window.confirm(en ? 'This vehicle is Parked. Make it Active and give it the driver?' : 'هذه المركبة متوقفة. تحويلها إلى نشطة وإعطاؤها السائق؟')) throw reason;
+        result = await call.current('/api/v1/fleet/assignment-board/links', { method: 'PUT', body: JSON.stringify(linksBody(companyId, links, confirmed, why, true)) });
+      }
       const changes = readChanges(result);
       setNote({ text: isUndo ? (en ? 'Put back.' : 'أُعيد كما كان.') : doneText(board, changes, lang), undo: isUndo || !changes.length ? null : undoLinks(changes) });
       setAsk(null); setReason(''); setPicked(null);
@@ -130,7 +138,8 @@ export default function AssignmentBoard({ companyId, lang, canChange, request, o
             onClick={() => { if (picked !== null) dropOn(vehicle.id, picked); }}>
             <div className="nq-ab-vehicle">
               <span className="nq-ab-plate">{vehicle.plate_number}</span>
-              <span className="nq-ab-vehicle-text">{vehicleText(vehicle) || '—'}{vehicle.vehicle_class && <em>{vehicle.vehicle_class}</em>}</span>
+              <span className="nq-ab-vehicle-text">{vehicleText(vehicle) || '—'}{vehicle.vehicle_class && <em>{vehicle.vehicle_class}</em>}
+                {readStatus(vehicle.status) !== 'active' && <span className="nq-vstatus" style={{ ['--c' as any]: STATUS_COLOUR[readStatus(vehicle.status)] }}>{statusName(vehicle.status, lang)}</span>}</span>
             </div>
             <span className="nq-ab-rail" aria-hidden="true"/>
             <div className="nq-ab-slot">

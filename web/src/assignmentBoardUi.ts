@@ -3,7 +3,7 @@
 // The server decides what is allowed (backend/app/features/assignment_board.py); this keeps the screen in step with it.
 export type Lang = 'en' | 'ar';
 export type Handover = 'active' | 'pending_receipt' | 'pending_return' | null;
-export type BoardVehicle = { id: number; plate_number: string; make_model: string; year: number | null; vehicle_class: string; driver_id: number | null; handover: Handover };
+export type BoardVehicle = { id: number; plate_number: string; make_model: string; year: number | null; vehicle_class: string; driver_id: number | null; handover: Handover; status: string };
 export type BoardDriver = { id: number; full_name: string; active: boolean; vehicle_id: number | null; on_trip: boolean; handover: Handover };
 export type Board = { vehicles: BoardVehicle[]; drivers: BoardDriver[]; min_reason: number };
 export type Link = { vehicle_id: number; driver_id: number | null };
@@ -18,7 +18,7 @@ export function readBoard(value: unknown): Board {
   const v = (value && typeof value === 'object' ? value : {}) as any;
   const vehicles = (Array.isArray(v.vehicles) ? v.vehicles : []).filter((row: any) => row && id(row.id)).map((row: any) => ({
     id: Number(row.id), plate_number: String(row.plate_number || ''), make_model: String(row.make_model || ''), year: id(row.year),
-    vehicle_class: String(row.vehicle_class || ''), driver_id: id(row.driver_id), handover: handover(row.handover) }));
+    vehicle_class: String(row.vehicle_class || ''), driver_id: id(row.driver_id), handover: handover(row.handover), status: String(row.status || 'active') }));
   const drivers = (Array.isArray(v.drivers) ? v.drivers : []).filter((row: any) => row && id(row.id)).map((row: any) => ({
     id: Number(row.id), full_name: String(row.full_name || ''), active: row.active !== false, vehicle_id: id(row.vehicle_id),
     on_trip: row.on_trip === true, handover: handover(row.handover) }));
@@ -95,8 +95,9 @@ export function readChanges(value: unknown): Change[] {
   return list.filter((c: any) => c && id(c.vehicle_id)).map((c: any) => ({ vehicle_id: Number(c.vehicle_id), from_driver_id: id(c.from_driver_id), to_driver_id: id(c.to_driver_id) }));
 }
 
-export function linksBody(companyId: string, links: Link[], confirmReplace: boolean, reason: string) {
+export function linksBody(companyId: string, links: Link[], confirmReplace: boolean, reason: string, activateParked = false) {
   const body: Record<string, unknown> = { links, confirm_replace: confirmReplace };
+  if (activateParked) body.activate_parked = true;   // the manager answered "Make it Active?" for a Parked vehicle
   if (companyId) body.company_id = Number(companyId);
   if (reason.trim()) body.reason = reason.trim();
   return body;
