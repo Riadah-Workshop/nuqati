@@ -85,8 +85,9 @@ def test_the_dashboard_has_one_tab_for_the_three_levels():
     app = (web / "App.tsx").read_text(encoding="utf-8")
     assert "['cfg-thresholds','01',lang==='en'?'Event rules':'قواعد الأحداث']" in app and "cfg-detection" not in app
     section = app.split('<section id="cfg-thresholds"')[1].split("{configSection==='cfg-scoring'")[0]
-    order = [section.index(mark) for mark in ("nq-er-level", "nq-threshold-grid", "saveSpeed", "nq-switch-grid", "<EventRules ", "nq-er-advanced", "saveEventCondition")]
-    assert order == sorted(order), "company default, its switches, groups and vehicles, then the advanced GPS conditions"
+    # December 2026: the switches and the GPS conditions are one table (each event's On / Off and its conditions), before the groups
+    order = [section.index(mark) for mark in ("nq-er-level", "nq-threshold-grid", "saveSpeed", "nq-ev-table", "saveEventCondition", "saveEventPolicy", "<EventRules ")]
+    assert order == sorted(order), "company default, then each event with its GPS conditions, then groups and vehicles"
     assert "refreshKey={eventRulesRefresh}" in section and app.count("setEventRulesRefresh(n=>n+1)") == 2, "the vehicles table is read again after a company save"
     assert "presetValues(type,level)" in section, "ready-made sensitivity for the company and class values"
     page = (web / "EventRules.tsx").read_text(encoding="utf-8")
