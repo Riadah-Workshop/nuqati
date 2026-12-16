@@ -5,6 +5,21 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: GPS points can be deleted after a set number of days (off by default)
+
+The privacy policy says records are deleted when no longer needed, but GPS history was kept forever. Rule R1 of
+`docs/compliance/RETENTION_SCHEDULE.md` now has its clean-up job; it does nothing until the owner sets the number of days.
+
+- **`NUQATI_GPS_RETENTION_DAYS`** (API service; empty or `0` = keep everything, the default): about every six hours the API deletes
+  the GPS points and duplicate-guard receipts of trips that ended longer ago, a whole trip at a time, and tracker points recorded
+  longer ago. Active trips, trip rows, driving events, odometer readings and scores' stored values stay. At least 120 days (the
+  driver app may still upload an offline trip 90 days later); a value it cannot trust deletes nothing and is logged as
+  `NUQATI_GPS_RETENTION_REFUSED`.
+- **`NUQATI_GPS_RETENTION_DRY_RUN=1`** only counts. Each run that finds something is logged (`NUQATI_GPS_RETENTION`) and audited
+  (`retention.gps_purge`, counts only, never a place).
+- No migration. How to switch it on: `docs/compliance/RETENTION_SCHEDULE.md` section 3a.
+- Tests: `backend/test_gps_retention_logic.py`, `backend/test_gps_retention_postgres.py` (live, in CI).
+
 ### Changed: Nuqati is for client companies' staff only; administrators control every account
 
 Asked for (2026-12-14): Khotwa and Nuqati are not public apps, only for people working in the client companies. There is still no
