@@ -5,6 +5,16 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: terms of use page in English and Arabic (draft, facts to fill in)
+
+- `/terms/en/` and `/terms/ar/` (`web/public/terms/`), in the style of the privacy policy and served by Caddy the same way; `/terms`
+  opens the English page. The text follows what the product does (accounts made by the company, no sign-up, location and scores
+  are estimates, crash check and SOS are not an emergency service, the company's responsibilities). Every fact only the owner
+  knows (legal name, address, fees, liability cap, governing law, contact, effective date) is a highlighted `[TO FILL: ...]`,
+  and the pages are `noindex` until those are filled.
+- Linked from the privacy policy pages and, with the privacy policy, under the dashboard's sign-in form.
+- Test: `backend/test_terms_pages_contract.py`.
+
 ### Changed: Nuqati is for client companies' staff only; administrators control every account
 
 Asked for (2026-12-14): Khotwa and Nuqati are not public apps, only for people working in the client companies. There is still no

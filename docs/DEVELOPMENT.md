@@ -60,6 +60,7 @@ What the backend test files cover:
 | `test_security_runtime_units.py`, `test_driver_device_session_units.py` | unit | role checks, auth throttling, driver token / device-lock validation |
 | `test_vpn_connection_alerts.py` | unit | 60 s / 5 min / 15 min connectivity alert policy |
 | `test_security_guards.py` | source contract | the exact list of routes that need no login; SQL text only assembled in reviewed places; no `eval` / `shell=True`; sensitive handlers keep their audit calls and never audit secrets; docs off in production |
+| `test_terms_pages_contract.py` | source contract | the terms of use pages (`web/public/terms/`): both languages, served by Caddy, linked from the privacy pages and the dashboard sign-in, every `[TO FILL]` highlighted and the draft kept out of search engines |
 | `test_security_units.py` | unit | audit helper (what is stored and what is filtered, never raises); secret-rotation window |
 | `test_vehicle_handover.py` | API (SQLite) | handover receive / return, flags, authorization |
 | `test_web_tour_contract.py` | source contract | the first-login tour (`web/src/tourSteps.ts`): every step in English and Arabic, every target element exists in `App.tsx`, roles are real. To add a step, add it to `TOUR_STEPS` and, if it points at a new element, give that element `data-tour="..."` |
