@@ -4,7 +4,7 @@ import json
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -101,8 +101,16 @@ def link_existing_driver(driver_id:int, data:DriverLinkIn, db:Session=Depends(ge
 def mobile_me(db:Session=Depends(get_db),user:User=Depends(current_user)):
     d=own_driver(db,user)
     v=db.scalar(select(Vehicle).where(Vehicle.assigned_driver_id==d.id,Vehicle.company_id==d.company_id)) if d.kind=='driver' else None
+    # December 2026: the vehicle's status, and (when the company took his vehicle off him in the last 7 days by changing its status)
+    # which vehicle and why, so the app can say "RUH 1237 is In workshop"
+    notice=None
+    if d.kind=='driver' and v is None:
+        row=db.execute(text("""SELECT x.plate_number, e.to_status, e.created_at FROM vehicle_status_events e JOIN vehicles x ON x.id = e.vehicle_id
+                              WHERE e.driver_id = :d AND e.company_id = :c AND e.kind = 'change' AND e.created_at >= now() - interval '7 days'
+                              ORDER BY e.created_at DESC LIMIT 1"""),{'d':d.id,'c':d.company_id}).first()
+        if row: notice={'plate_number':row[0],'status':row[1],'at':row[2].isoformat()}
     # kind: 'driver' or 'passenger'; the app shows the passenger's home (no vehicle, no trips) for the second
-    return {'driver_id':d.id,'full_name':d.full_name,'kind':d.kind,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number} if v else None,
+    return {'vehicle_notice':notice,'driver_id':d.id,'full_name':d.full_name,'kind':d.kind,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number,'status':v.status or 'active'} if v else None,
             # which parts of the app this company uses (company_features.py); an app that does not know the list shows everything
             'features':company_app_features(db,d.company_id),
             # whether this server can make Apple Wallet cards (features/wallet_card.py); the app shows the button only then

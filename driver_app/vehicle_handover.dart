@@ -8,6 +8,7 @@
 // what is missing or damaged (if anything), confirm. The bar at the bottom always says what is left and holds the button.
 import 'dart:async';
 import 'nuqati_adaptive.dart';
+import 'nuqati_driver_help.dart';
 import 'nuqati_network.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -733,9 +734,15 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       decoration: decoration(tr('Select company plate', 'اختر لوحة الشركة', 'کمپنی کی پلیٹ منتخب کریں')),
       items: vehicles.where((e) => e['available'] == true || e['id'] == selectedVehicleId)
           .map<DropdownMenuItem<int>>((v) => DropdownMenuItem<int>(value: v['id'] as int,
-              child: Text('${v['plate_number']}  ·  ${v['make_model'] ?? ''}', textDirection: TextDirection.ltr, overflow: TextOverflow.ellipsis))).toList(),
+              child: Text('${v['plate_number']}  ·  ${v['make_model'] ?? ''}${v['status'] == 'parked' ? '  ·  ${nuqatiVehicleStatusName('parked', widget.language)}' : ''}',
+                  textDirection: TextDirection.ltr, overflow: TextOverflow.ellipsis))).toList(),
       onChanged: (value) { setState(() { selectedVehicleId = value; priorInspection = null; detailsVisible = false; photos.clear(); }); scheduleDraftSave(); },
     ),
+    // December 2026: a vehicle In workshop, after an Accident or Inactive cannot be received; say which and why
+    if (vehicles.any((e) => const ['in_workshop', 'accident', 'inactive'].contains(e['status'])))
+      Padding(padding: const EdgeInsets.only(top: 8), child: Text(
+        '${tr('Not available now', 'غير متاحة الآن', 'ابھی دستیاب نہیں')}: ${vehicles.where((e) => const ['in_workshop', 'accident', 'inactive'].contains(e['status'])).map((e) => '${e['plate_number']} (${nuqatiVehicleStatusName('${e['status']}', widget.language)})').join(' · ')}',
+        style: const TextStyle(color: Colors.white60, fontSize: 13))),
   ]);
 
   /// "Previous condition report": a quiet link, and what it shows.

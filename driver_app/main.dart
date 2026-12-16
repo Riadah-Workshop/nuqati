@@ -2178,6 +2178,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  bool updateChecking=false, updateReady=false, updateUnavailableLogged=false;
  final iqama=TextEditingController(),password=TextEditingController(),oldPassword=TextEditingController(),newPassword=TextEditingController();
  String token='',name='',plate='',company='',vehicleModel='',vehicleDoor='',vehicleYear='',logoData='',status='Sign in with your Iqama / Saudi ID';
+ dynamic vehicleNoticeSource;   // /api/v1/mobile/me as last read: the home line about the vehicle's status (nuqatiVehicleNotice)
  static const _secureStore=nuqatiSecureStorage;
  bool privacyMode=false; String privacyRequestStatus='none'; int? privacyRequestId; Timer? privacyApprovalTimer; Timer? permissionAuditTimer; bool permissionWarningOpen=false; DateTime? lastPermissionWarning; bool coachExpanded=false; Timer? nativeStatusTimer; Timer? nativeSyncTimer; bool nativeStatusPolling=false; String? lastNativeGpsState; DateTime lastNativeLiveLogAt=DateTime.fromMillisecondsSinceEpoch(0);
  int? displayedTripNumber; int? displayedNumberForTrip;
@@ -3227,6 +3228,7 @@ Future<void> checkTrackingRequirements() async {
    unawaited(showTourIfNew());   // signed in: the app opens straight away (Face ID is only for signing in)
    try {
     final me=await call('/api/v1/mobile/me');
+    if(mounted)setState(()=>vehicleNoticeSource=me);
     await applyAppFeatures(me['features']);
     applyWalletCard(me);
     applyGoogleWalletCard(me);
@@ -3317,7 +3319,7 @@ Future<void> checkTrackingRequirements() async {
   TextInput.finishAutofillContext();   // the phone's password manager offers to save the Iqama and password
   await queueLifecycleEvent('login');await markFirstAuthenticatedLaunch();unawaited(syncLifecycleEvents());unawaited(call('/api/v1/mobile/login-ack',method:'POST').catchError((Object e)=> <String,dynamic>{}));
   Map<String,dynamic> branding={};try{branding=await call('/api/v1/mobile/branding');}catch(_){}
-  if(mounted)setState((){name=me['full_name']??r['user']['full_name']??'Driver';plate=me['vehicle']?['plate_number']??'Not assigned';company=(me['company_name']??branding['company_name']??'').toString();vehicleModel=(me['vehicle']?['make_model']??'').toString();vehicleDoor=(me['vehicle']?['door_number']??'').toString();vehicleYear=(me['vehicle']?['year']??'').toString();phone=(me['phone']??me['phone_number']??'').toString();logoData=branding['logo_data']??'';status='Signed in successfully';password.clear();});
+  if(mounted)setState((){vehicleNoticeSource=me;name=me['full_name']??r['user']['full_name']??'Driver';plate=me['vehicle']?['plate_number']??'Not assigned';company=(me['company_name']??branding['company_name']??'').toString();vehicleModel=(me['vehicle']?['make_model']??'').toString();vehicleDoor=(me['vehicle']?['door_number']??'').toString();vehicleYear=(me['vehicle']?['year']??'').toString();phone=(me['phone']??me['phone_number']??'').toString();logoData=branding['logo_data']??'';status='Signed in successfully';password.clear();});
   // An administrator chose this password (users.must_change_password): the driver chooses their own before using the app.
   if(r['user']['must_change_password']==true&&mounted)await requireOwnPassword(typedPassword);
   if(rememberMe)await saveOfflineProfile();
@@ -3969,6 +3971,8 @@ Future<void> checkTrackingRequirements() async {
  // Tiles and rows come from nuqati_adaptive.dart: no fixed heights, equal heights per row, columns follow the width and font size.
  Widget compactMetric(String label,String value,IconData icon)=>NuqatiMetricTile(label:label,value:value,icon:icon,accent:lime,fill:navy.withOpacity(.55));
  Widget homeTab()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+  if(tripId==null&&nuqatiVehicleNotice(vehicleNoticeSource,language).isNotEmpty)panel(child:Row(children:[const Icon(Icons.car_repair,color:Color(0xFFFB923C),size:24),const SizedBox(width:10),
+   Expanded(child:Text(nuqatiVehicleNotice(vehicleNoticeSource,language),style:const TextStyle(color:Colors.white,fontSize:14.5,fontWeight:FontWeight.w700)))])),
   if(updateReady&&tripId==null)panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
    Row(children:[const Icon(Icons.system_update,color:lime,size:22),const SizedBox(width:10),Expanded(child:Text(tr('A new version of Nuqati is ready','نسخة جديدة من نقاطي جاهزة'),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)))]),
    const SizedBox(height:12),
