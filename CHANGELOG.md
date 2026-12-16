@@ -5,6 +5,12 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: store listing draft for the driver and manager apps (docs only)
+
+`docs/STORE-LISTING.md`: names, short and long descriptions in Arabic and English, App Store privacy label and Google Play Data
+safety answers taken from what the apps send, review notes with demo logins to fill in, the Play declarations (background
+location, foreground service, usage access), and the steps in App Store Connect and Play Console. Owner facts are [TO FILL].
+
 ### Changed: Nuqati is for client companies' staff only; administrators control every account
 
 Asked for (2026-12-14): Khotwa and Nuqati are not public apps, only for people working in the client companies. There is still no
