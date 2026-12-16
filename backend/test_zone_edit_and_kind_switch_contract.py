@@ -41,7 +41,9 @@ def test_a_manager_switches_driver_and_passenger_and_a_passenger_loses_the_vehic
 
 
 def test_sign_in_as_a_user_is_offered_to_the_super_admin_only_and_always_shown():
-    assert "...(me.role==='super_admin'&&u.id!==me.id&&u.is_active&&u.role!=='super_admin'&&u.role!=='driver'?[{id:'sign-in-as'" in DASHBOARD
+    users = (ROOT.parent / "web" / "src" / "UsersAccess.tsx").read_text(encoding="utf-8")   # the list's own page since December 2026
+    assert "p.isSuperAdmin && u.id !== p.me.id && u.is_active && u.role !== 'super_admin' && u.role !== 'driver' &&\n        { id: 'sign-in-as'" in users
+    assert "isSuperAdmin={me.role==='super_admin'}" in DASHBOARD and "onSignInAs={u=>{void signInAsUser(u);}}" in DASHBOARD
     start = DASHBOARD[DASHBOARD.index("async function signInAsUser("):DASHBOARD.index("async function returnToOwnAccount(")]
     assert "window.prompt(" in start and "if(reason===null)return;" in start, "a reason is asked for, and Cancel means no"
     assert "request('/api/v1/admin/impersonate',{method:'POST',body:JSON.stringify({user_id:u.id,reason})})" in start

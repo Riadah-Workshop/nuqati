@@ -5,6 +5,7 @@ import DriverEditPage, { type DriverDeviceSession, type DriverUpdate, type NewDr
 import UserEditPage, { type UserUpdate } from './UserEditPage';
 import GuidedTour, { markTourSeen, tourSeen } from './GuidedTour';
 import RowMenu from './RowMenu';
+import UsersAccess from './UsersAccess';
 import type { NewUser } from './UserEditPage';
 import { TwoStepPanel, TwoStepSignIn } from './TwoStep';
 import LifecyclePrivacyAudit from './LifecyclePrivacyAudit';
@@ -306,7 +307,6 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     }catch(e){setAccountStatus(serverText(String(e),lang));}}
 
   const [users,setUsers]=useState<(Me&{is_active:boolean})[]>([]);
-  const [selectedInviteUserId,setSelectedInviteUserId]=useState('');
   const [editingUserId,setEditingUserId]=useState<number|null>(null);
   const [creatingUser,setCreatingUser]=useState(false);
 
@@ -470,7 +470,6 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [companyViewId,setCompanyViewId]=useState('');
   const [usersViewCompany,setUsersViewCompany]=useState('');
   // Super Admins: the platform accounts (root, Super Admins, workshop staff) belong to no company, so they have their own view.
-  const [usersPlatform,setUsersPlatform]=useState(false);
   const [vehicleViewCompany,setVehicleViewCompany]=useState('');
   const [vehicleViewSearch,setVehicleViewSearch]=useState('');
   const [vehicleViewStatus,setVehicleViewStatus]=useState('all');
@@ -489,7 +488,6 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [maintenanceStatus,setMaintenanceStatus]=useState('all');
   useLayoutEffect(()=>{
     if(tab==='companies'){setExpandedCompany(null);}
-    if(tab==='users'){setSelectedInviteUserId('');}
     if(tab==='vehicles'){setVehicleViewSearch('');setVehicleViewStatus('all');}
     if(tab==='drivers'||tab==='passengers'){setDriverViewSearch('');setDriverViewStatus('all');}
     if(tab==='assistance'){setAssistSearch('');setAssistStatus('all');setAssistFrom('');setAssistTo('');}
@@ -1159,10 +1157,10 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     try{await request(`/api/v1/drivers/${driverId}/account-link`,{method:'PUT',body:JSON.stringify({user_id:Number(selection.user_id),vehicle_id:selection.vehicle_id?Number(selection.vehicle_id):null})});await load();await loadDriverLinks();setMessage('Driver login linked. Reopen the Android app.');}catch(err){setMessage(String(err));}
   }
 
-  async function sendSelectedUserEmail(){
-    if(!selectedInviteUserId){setMessage('Choose a user first.');return;}
+  // Users & Access ⋮ menu: an invitation while the account waits, a sign-in reminder once it is active (the server tells which it sent).
+  async function mailUser(u:{id:number}){
     try{
-      const result=await request(`/api/v1/invitations/${Number(selectedInviteUserId)}/resend`,{method:'POST'});
+      const result=await request(`/api/v1/invitations/${u.id}/resend`,{method:'POST'});
       setMessage(result.status==='reminder_sent'?'Sign-in reminder sent to the active user.':'Invitation sent to the selected user.');
       await loadUsers();
     }catch(err){setMessage(String(err));}
@@ -1218,7 +1216,6 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
     (!driverViewCompany||String(d.company_id)===driverViewCompany)&&
     (driverViewStatus==='all'||d.status===driverViewStatus)&&
     [d.full_name,d.phone,vehicles.find(v=>v.assigned_driver_id===d.id)?.plate_number].some(x=>String(x??'').toLocaleLowerCase().includes(driverViewSearch.trim().toLocaleLowerCase()))));
-  const visibleUserRows=users.filter(u=>usersPlatform?u.company_id==null:String(u.company_id)===usersViewCompany);
   const visibleAssistRows=assistTickets.filter(t=>{
     if(String(t.company_id)!==assistCompany|| (assistStatus!=='all'&&t.status!==assistStatus))return false;
     const text=`${t.driver_name} ${t.plate_number||''} ${t.description} ${t.category}`.toLocaleLowerCase();
@@ -1548,41 +1545,11 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
               onClose={()=>setEditingUserId(null)} onSave={saveUserEdit}/>
               :<section className="panel"><p>{lang==='en'?'User not found.':'تعذر العثور على المستخدم.'}</p><button type="button" className="refresh" onClick={()=>setEditingUserId(null)}>{lang==='en'?'Back to users':'العودة للمستخدمين'}</button></section>;
           })()
-        :<section className="panel">
-        <div className="panel-heading"><div><h3>{lang==='en'?'Users & Access':'المستخدمون والصلاحيات'}</h3></div></div>
-        <InfoTip lang={lang} caption={lang==='en'?'More details':'المزيد من التفاصيل'} text={lang==='en'?'Create a user and automatically send an activation invitation. Select any existing user below to resend an invitation or send a sign-in reminder. Select a user to open the complete editor and save all changes once.':'إنشاء مستخدم وإرسال دعوة تفعيل تلقائيًا. يمكنك اختيار مستخدم مسجل لإعادة إرسال الدعوة أو تذكير الدخول. اضغط على المستخدم لفتح صفحة تعديل كاملة وحفظ التغييرات مرة واحدة.'}/>
-        <button type="button" className="primary" style={{marginBottom:20}} onClick={beginUserCreate}><Plus size={16}/> {lang==='en'?'Add a user':'إضافة مستخدم'}</button>
-        <div className="nq-selection-toolbar"><div className="nq-selection-heading"><strong>{lang==='en'?'Registered users':'المستخدمون المسجلون'}</strong></div><div className="nq-selection-controls"><button type="button" className="refresh" onClick={()=>setSelectedInviteUserId('')}>{lang==='en'?'Clear':'مسح'}</button></div></div>
-        {me.role==='super_admin'&&<div className="nq-users-scope" role="group" aria-label={lang==='en'?'Which accounts to show':'الحسابات المعروضة'}>
-          <button type="button" className={usersPlatform?'refresh':'primary'} aria-pressed={!usersPlatform} onClick={()=>setUsersPlatform(false)}>{lang==='en'?'Company users':'مستخدمو الشركة'}</button>
-          <button type="button" className={usersPlatform?'primary':'refresh'} aria-pressed={usersPlatform} onClick={()=>setUsersPlatform(true)}>{lang==='en'?'Platform administrators (root, Super Admins, workshop)':'إدارة النظام (المالك، المديرون العامون، الورشة)'}</button>
-        </div>}
-        {(usersViewCompany||usersPlatform)?<><h3>{usersPlatform?(lang==='en'?'Platform administrators':'إدارة النظام'):(lang==='en'?'Registered users':'المستخدمون المسجلون')} · {visibleUserRows.length}</h3>
-        <div className="entry-form">
-          <label>Select user to email
-            <select value={selectedInviteUserId} onChange={e=>setSelectedInviteUserId(e.target.value)}>
-              <option value="">{lang==='en'?'Choose registered user':'اختر مستخدمًا مسجلًا'}</option>
-              {visibleUserRows.filter(u=>u.role!=='driver' && !u.email.endsWith('@login.nuqati.invalid')).map(u=><option key={u.id} value={u.id}>{u.full_name} — {u.email} — {u.is_active?(lang==='en'?'Active':'نشط'):(lang==='en'?'Pending':'بانتظار التفعيل')}</option>)}
-            </select>
-          </label>
-          <button type="button" className="primary" disabled={!selectedInviteUserId} onClick={sendSelectedUserEmail}>{lang==='en'?'Send invitation / Reminder':'إرسال دعوة / تذكير'}</button>
-          <button type="button" className="refresh" onClick={loadUsers}>{lang==='en'?'Refresh users':'تحديث المستخدمين'}</button>
-        </div>
-        <div className="table-wrap"><table><thead><tr><th>{lang==='en'?'Name':'الاسم'}</th><th>{lang==='en'?'Email':'البريد الإلكتروني'}</th><th>{lang==='en'?'Role':'الدور'}</th><th>{lang==='en'?'Company':'الشركة'}</th><th>{lang==='en'?'Status':'الحالة'}</th><th>{lang==='en'?'Actions':'الإجراءات'}</th></tr></thead><tbody>
-          {visibleUserRows.map(u=><tr key={u.id} className="nq-ve-row-clickable" onClick={()=>beginUserEdit(u)}>
-            <td><button type="button" className="nq-ve-plate-link" onClick={e=>{e.stopPropagation();beginUserEdit(u);}}>{u.full_name}</button></td><td>{u.email}</td><td>{u.is_root&&<strong className="nq-root-badge" title={lang==='en'?'Platform owner: only this account manages Super Admins':'مالك النظام: هذا الحساب وحده يدير المديرين العامين'}>{lang==='en'?'Root':'المالك'} · </strong>}{lang==='en'?u.role:({super_admin:'المدير العام',company_admin:'مدير الشركة',fleet_manager:'مدير الأسطول',driver:'سائق',representative:'ممثل',workshop_staff:'موظف الورشة'} as Record<string,string>)[u.role]||u.role}</td><td>{companies.find(c=>c.id===u.company_id)?.name||(lang==='en'?'Workshop':'الورشة')}</td><td>{u.is_active?(lang==='en'?'Active':'نشط'):(lang==='en'?'Disabled / Pending':'معطل / بانتظار التفعيل')}</td>
-            <td><RowMenu lang={lang} label={lang==='en'?`Actions for ${u.full_name}`:`إجراءات ${u.full_name}`} items={[
-              ...(me.role==='super_admin'?[{id:'edit',icon:<Pencil size={15}/>,label:lang==='en'?'Edit all fields':'تعديل جميع الحقول',onSelect:()=>beginUserEdit(u)}]:[]),
-              ...(me.role==='super_admin'&&u.id!==me.id&&u.is_active&&u.role!=='super_admin'&&u.role!=='driver'?[{id:'sign-in-as',icon:<UserCog size={15}/>,label:lang==='en'?'Sign in as this user':'الدخول باسم هذا المستخدم',onSelect:()=>{void signInAsUser(u);}}]:[]),
-              ...(!u.is_active?[{id:'invite',icon:<Mail size={15}/>,label:lang==='en'?'Resend invitation':'إعادة إرسال الدعوة',onSelect:()=>{void resendInvite(u.id);}}]:[]),
-              ...(canSendResetLink(me,u)?[{id:'send-reset',icon:<Mail size={15}/>,label:lang==='en'?'Send password reset link':'إرسال رابط إعادة تعيين كلمة المرور',onSelect:()=>{void sendResetLink(u);}}]:[]),
-              ...(canUnlock(me,u)?[{id:'unlock',icon:<ShieldCheck size={15}/>,label:lang==='en'?'Unlock sign-in':'فك حظر الدخول',onSelect:()=>{void unlockSignIn(u.id);}}]:[]),
-              ...(u.id!==me.id&&!u.is_root?[{id:'deactivate',icon:<UserX size={15}/>,label:lang==='en'?'Deactivate':'تعطيل',onSelect:()=>{void deactivate(u.id);}}]:[]),
-              ...(me.role==='super_admin'&&u.id!==me.id&&!u.is_root?[{id:'delete',danger:true,icon:<Trash2 size={15}/>,label:lang==='en'?'Delete':'حذف',onSelect:()=>{void adminDelete('users',u.id);}}]:[]),
-            ]}/></td>
-          </tr>)}
-        </tbody></table></div>{!visibleUserRows.length&&<div className="nq-selection-empty">{lang==='en'?'No registered users for this selection.':'لا يوجد مستخدمون لهذا الاختيار.'}</div>}</>:<div className="nq-selection-empty">{lang==='en'?'Choose a company to display registered accounts.':'اختر الشركة لعرض الحسابات المسجلة.'}</div>}
-      </section>)}
+        :<UsersAccess lang={lang} me={me} users={users} companyId={usersViewCompany} isSuperAdmin={me.role==='super_admin'}
+            companyName={companies.find(c=>String(c.id)===usersViewCompany)?.name||''}
+            onAdd={beginUserCreate} onEdit={u=>beginUserEdit(u as Me&{is_active:boolean})} onMail={u=>{void mailUser(u);}} onSignInAs={u=>{void signInAsUser(u);}}
+            onReset={u=>{void sendResetLink(u);}} onUnlock={u=>{void unlockSignIn(u.id);}} onDeactivate={u=>{void deactivate(u.id);}} onDelete={u=>{void adminDelete('users',u.id);}}
+            onRefresh={()=>{void loadUsers();}} canReset={u=>canSendResetLink(me,u)} canUnlock={u=>canUnlock(me,u)}/>)}
       {/* December 2026: two tabs, the zones (list, map, add / edit beside the map) and the time spent inside them */}
       {tab==='safety'&&<div className="nq-page-tabs" role="tablist" aria-label={lang==='en'?'Geofence Location':'مواقع المناطق الجغرافية'}>
         {([['zones','🗺️',lang==='en'?'Zones':'المناطق'],['time','⏱️',lang==='en'?'Time inside':'مدة البقاء']] as const).map(([id,icon,text])=><button key={id} type="button" role="tab" aria-selected={geoView===id} className={geoView===id?'is-on':''} onClick={()=>setGeoView(id)}><span aria-hidden="true">{icon}</span> {text}</button>)}

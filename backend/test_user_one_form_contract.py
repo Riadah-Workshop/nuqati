@@ -86,14 +86,20 @@ def test_there_is_one_page_for_both_and_the_old_inline_form_and_its_dead_helpers
     for old in ("accountForm", "setAccountForm", "submitAccount", "sendInvite", "setInvite", "newUser", "setNewUser", "addUser",
                 "+ Add user and send invitation", "Create user + Send invitation"):
         assert not re.search(rf"(?<![\w]){re.escape(old)}(?![\w])", APP), f"{old}: the separate add form (or a helper nobody used) was removed"
-    listing = APP.split("tab==='users' && canCreateUsers && (creatingUser", 1)[1].split("Registered users", 1)[0]
-    assert "className=\"entry-form\"" not in listing, "no second form on the user list"
-    assert "onClick={beginUserCreate}" in listing
+    # the list is its own page (December 2026 redesign): Add user at the top, inviting and reminding in each row's ⋮ menu
+    page = (ROOT / 'web' / 'src' / 'UsersAccess.tsx').read_text(encoding='utf-8')
+    listing = APP.split("tab==='users' && canCreateUsers && (creatingUser", 1)[1].split("<UsersAccess ", 1)[1].split("/>)}", 1)[0]
+    assert "onAdd={beginUserCreate}" in listing and "onMail={u=>{void mailUser(u);}}" in listing
+    assert "className=\"entry-form\"" not in page and "Registered users" not in page and "Registered users" not in APP, "no second form, no Registered users"
+    assert "<button type=\"button\" className=\"primary\" onClick={p.onAdd}><Plus size={16}/> {en ? 'Add user' : 'إضافة مستخدم'}</button>" in page
     # the server lets only a super administrator invite, and only a super administrator sees the Users tab at all
     assert "allow(admin,'super_admin')" in INVITATIONS.split("def invite_user", 1)[1][:120]
     assert "const canCreateUsers=me.role==='super_admin';" in APP
     # resending an invitation to a pending user is a different job and stays where it was
-    assert "async function resendInvite" in APP and "Resend invitation" in APP
+    assert "async function resendInvite" in APP
+    helpers = (ROOT / 'web' / 'src' / 'usersAccessUi.ts').read_text(encoding='utf-8')
+    assert "if (!u.is_active) return lang === 'en' ? 'Send invitation' : 'إرسال دعوة';" in helpers
+    assert "return lang === 'en' ? 'Send sign-in reminder' : 'إرسال تذكير بالدخول';" in helpers
 
 
 def test_adding_posts_to_the_invitation_route_and_refreshes_and_closes_like_editing_does():
