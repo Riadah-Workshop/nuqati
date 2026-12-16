@@ -40,6 +40,7 @@ import OverviewInsights from './OverviewInsights';
 import GeofenceImport from './GeofenceImport';
 import RecognitionChallenges from './RecognitionChallenges';
 import AppErrors from './AppErrors';
+import { conditionSummary, eventName } from './eventConditionsUi';
 import { phoneUseCounts, phoneUseHelp, phoneUseKindText, phoneUseText } from './phoneUseUi';
 import { ZONE_KINDS, filterZones, kindColour, kindCounts, kindIcon, kindText, limitProblem, limitText, zoneColour, zoneKind, zoneKindText } from './geofenceZonesUi';
 import { cleanName, nameProblem, passwordProblem, problemText, serverText } from './accountUi';
@@ -907,6 +908,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   async function saveScorePolicy(){try{const cid=configCid;if(!cid||!scorePolicy)throw Error('Select company and load policy');const weights=scorePolicy.weights; if(Object.values(weights).reduce((a:number,b:any)=>a+Number(b),0)!==100)throw Error('Weights must total 100%');await request('/api/v1/fleet/safety-score/policy?company_id='+cid,{method:'PUT',body:JSON.stringify({weights,excessive_speed_margin_kmh:Number(scorePolicy.excessive_speed_margin_kmh),events_per_100km_full_penalty:Number(scorePolicy.events_per_100km_full_penalty),minimum_distance_km:Number(scorePolicy.minimum_distance_km)})});setMessage(lang==='en'?'Safety score policy saved':'تم حفظ سياسة نقاط السلامة');if(reportCompany===String(cid))await fetchReport();}catch(e){setMessage(String(e));}}
   async function saveEventPolicy(){try{const cid=configCid;if(!cid)throw Error('Select company');await request('/api/v1/fleet/event-policy?company_id='+cid,{method:'PUT',body:JSON.stringify({enabled:eventPolicy.enabled,enforce_gps_conditions:eventPolicy.enforce_gps_conditions})});setMessage(lang==='en'?'Event policy saved':'تم حفظ سياسة الأحداث');await loadEventPolicy(cid);setEventRulesRefresh(n=>n+1);}catch(e){setMessage(String(e));}}
 
+  useEffect(()=>{if(tab==='configuration'&&(!configSection||configSection==='cfg-thresholds')&&configCid)void loadEventConditions(configCid);},[tab,configSection,configCid]);
   async function loadEventConditions(cid:string|number){
     if(!cid)return;
     try{const r=await request('/api/v1/fleet/event-conditions?company_id='+cid);setEventConditions(r.events||[]);}catch(e){setMessage(String(e));}
@@ -1702,44 +1704,48 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
           ['aggressive-accel',lang==='en'?'Severe acceleration':'التسارع الشديد جداً',lang==='en'?'Higher severity threshold':'حد الحدث شديد الخطورة',aggressiveAccel,setAggressiveAccel,'km/h/s',3.6,72,0.1],
           ['aggressive-brake',lang==='en'?'Severe braking':'الفرملة الشديدة جداً',lang==='en'?'Higher severity threshold':'حد الحدث شديد الخطورة',aggressiveBrake,setAggressiveBrake,'km/h/s',3.6,72,0.1]
         ] as const).map(([key,title,desc,value,setValue,unit,min,max,step])=><label className="nq-threshold-card" key={key} title={desc}><strong>{title}</strong><div className="nq-input-unit"><input aria-label={title} type="number" min={min} max={max} step={step} value={value} onChange={e=>setValue(e.target.value)}/><span>{unit}</span></div>{unit==='km/h/s'&&<small>{lang==='en'?'Equivalent:':'ما يعادل:'} {Number.isFinite(Number(value))?(Number(value)/3.6).toFixed(2):'—'} m/s²</small>}</label>)}</div><div className="nq-config-savebar"><button type="button" className="primary" disabled={!configCid||!speedThreshold||!accelThreshold||!brakeThreshold||!aggressiveAccel||!aggressiveBrake||Number(aggressiveAccel)<Number(accelThreshold)||Number(aggressiveBrake)<Number(brakeThreshold)} onClick={saveSpeed}>{lang==='en'?'Save event thresholds':'حفظ حدود الأحداث'}</button></div>
-        <div className="nq-er-block">
-          <h3>{lang==='en'?'Events on or off (company default)':'تفعيل الأحداث أو إيقافها (قيم الشركة)'}</h3>
-          <div className="nq-event-switches">
-            <div className="nq-switch-grid">{eventKinds.map(kind=><label className="nq-switch-item" key={kind}><input type="checkbox" checked={eventPolicy.enabled[kind]!==false} onChange={e=>setEventPolicy(old=>({...old,enabled:{...old.enabled,[kind]:e.target.checked}}))}/><span>{kind==='speeding'?(lang==='en'?'Detect speeding':'رصد تجاوز السرعة'):kind==='harsh_acceleration'?(lang==='en'?'Detect harsh acceleration':'رصد التسارع العنيف'):kind==='harsh_braking'?(lang==='en'?'Detect harsh braking':'رصد الفرملة العنيفة'):kind==='excessive_speeding'?(lang==='en'?'Detect aggressive speeding':'رصد تجاوز السرعة الشديد'):kind==='excessive_harsh_braking'?(lang==='en'?'Detect aggressive braking':'رصد الفرملة الشديدة جداً'):kind==='excessive_harsh_acceleration'?(lang==='en'?'Detect aggressive acceleration':'رصد التسارع الشديد جداً'):kind==='harsh_cornering'?(lang==='en'?'Detect harsh cornering':'رصد الانعطاف الحاد'):kind==='geofence_entry'?(lang==='en'?'Detect geofence entry':'رصد دخول المنطقة'):kind==='geofence_exit'?(lang==='en'?'Detect geofence exit':'رصد الخروج من المنطقة'):(lang==='en'?'Detect restricted geofence':'رصد المنطقة المحظورة')}</span></label>)}</div>
-            <label style={{display:'flex',alignItems:'center',gap:12,marginBottom:12}}><input type="checkbox" checked={eventPolicy.enforce_gps_conditions} onChange={e=>setEventPolicy(old=>({...old,enforce_gps_conditions:e.target.checked}))}/><span>{lang==='en'?'Require additional GPS event conditions':'اشتراط شروط GPS الإضافية'}</span></label>
+        {/* December 2026, the owner: each event's on / off is a drop list, with its GPS conditions on the same row (rules: eventConditionsUi.ts) */}
+        <div className="nq-er-block nq-ev">
+          <header className="nq-ev-head"><h3>{lang==='en'?'Events on or off (company default)':'تفعيل الأحداث أو إيقافها (قيم الشركة)'}</h3>
+            <label className="nq-ev-gps"><span>{lang==='en'?'Require additional GPS event conditions':'اشتراط شروط GPS الإضافية'}</span>
+              <select value={eventPolicy.enforce_gps_conditions?'on':'off'} onChange={e=>setEventPolicy(old=>({...old,enforce_gps_conditions:e.target.value==='on'}))}>
+                <option value="on">{lang==='en'?'Required':'مطلوبة'}</option><option value="off">{lang==='en'?'Not required':'غير مطلوبة'}</option></select></label>
             <InfoTip lang={lang} caption={lang==='en'?'About this data':'حول هذه البيانات'} text={lang==='en'?'Turning off GPS conditions bypasses age/HDOP/satellite/accuracy event gates, but does not disable GPS collection or its basic accuracy filter. Turning off event detection never stops GPS tracking.':'تعطيل شروط GPS يتجاوز شروط عمر القراءة والأقمار والدقة الإضافية للأحداث فقط، ولا يوقف تسجيل الموقع أو فلتر الدقة الأساسي. تعطيل الأحداث لا يوقف التتبع.'}/>
-            <button className="primary" onClick={saveEventPolicy}>{lang==='en'?'Save event switches':'حفظ إعدادات الأحداث'}</button>
-          </div>
-        </div>
-        <EventRules key={configCid} lang={lang} companyId={me.role==='super_admin'?configCid:''} refreshKey={eventRulesRefresh} load={request}/>
-        <details className="nq-er-advanced"><summary>{lang==='en'?'Advanced: GPS conditions for recording an event':'متقدم: شروط GPS لتسجيل الحدث'}</summary>
-          <p className="nq-er-help">{lang==='en'?'Rarely changed. An event is recorded only when the GPS reading is fresh and accurate enough.':'نادراً ما تُغيَّر. يُسجَّل الحدث فقط عندما تكون قراءة GPS حديثة ودقيقة بما يكفي.'}</p>
-          <button className="refresh" onClick={()=>loadEventConditions(configCid)}>{lang==='en'?'Load event conditions':'تحميل شروط الأحداث'}</button>
-          {eventKinds.map(kind=>{const c=eventConditions.find(x=>x.event_type===kind);const label=({speeding:lang==='en'?'Overspeeding':'تجاوز السرعة',harsh_acceleration:lang==='en'?'Harsh acceleration':'التسارع العنيف',harsh_braking:lang==='en'?'Harsh braking':'الفرملة العنيفة',harsh_cornering:lang==='en'?'Harsh cornering':'الانعطاف الحاد',geofence_entry:lang==='en'?'Geofence entry':'دخول المنطقة',geofence_exit:lang==='en'?'Geofence exit':'الخروج من المنطقة',geofence_restricted:lang==='en'?'Restricted geofence':'منطقة محظورة'} as Record<string,string>)[kind];return <div key={kind} className="nq-event-condition">
-            <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}><strong>{label} — {kind==='speeding'?speedThreshold+' km/h':kind==='harsh_acceleration'?accelThreshold+' km/h/s':kind==='harsh_braking'?brakeThreshold+' km/h/s':kind==='harsh_cornering'?phase4Settings.cornering_ms2+' m/s²':''}</strong><button className="refresh" onClick={()=>{setOpenEvent(openEvent===kind?null:kind);if(!c)loadEventConditions(configCid);}}>{openEvent===kind?(lang==='en'?'Hide conditions':'إخفاء الشروط'):(lang==='en'?'Edit conditions':'تعديل الشروط')}</button></div>
-            {openEvent===kind&&c&&<div style={{marginTop:12,padding:12,borderRadius:8,background:'rgba(120,160,160,.08)'}}>
-              <p style={{margin:'0 0 10px'}}>{lang==='en'?'Event occurs only when ALL conditions are met:':'يُسجّل الحدث فقط عند تحقق جميع الشروط:'}</p>
-              <div style={{padding:12,borderLeft:'3px solid #a6d84d',borderRadius:8}}>
-                <div style={{fontWeight:700,marginBottom:8}}>{label} {kind==='speeding'?' > '+speedThreshold+' km/h':kind==='harsh_acceleration'?' > '+accelThreshold+' km/h/s':kind==='harsh_braking'?' > '+brakeThreshold+' km/h/s':kind==='harsh_cornering'?' > '+phase4Settings.cornering_ms2+' m/s²':''}</div>
-                <div style={{paddingLeft:12}}>(
+          </header>
+          <div className="nq-ev-table" role="table" aria-label={lang==='en'?'Events and their GPS conditions':'الأحداث وشروط GPS'}>
+            <div className="nq-ev-row is-head" role="row"><span role="columnheader">{lang==='en'?'Event':'الحدث'}</span><span role="columnheader">{lang==='en'?'Detection':'الرصد'}</span><span role="columnheader">{lang==='en'?'GPS conditions':'شروط GPS'}</span><span role="columnheader"/></div>
+            {eventKinds.map(kind=>{const c=eventConditions.find(x=>x.event_type===kind);const on=eventPolicy.enabled[kind]!==false;const label=eventName(kind,lang);return <Fragment key={kind}>
+            <div className={'nq-ev-row'+(on?'':' is-off')} role="row">
+              <span role="cell"><b>{label}</b></span>
+              <span role="cell"><select aria-label={`${label} · ${lang==='en'?'detection':'الرصد'}`} className={on?'is-on':'is-off'} value={on?'on':'off'} onChange={e=>setEventPolicy(old=>({...old,enabled:{...old.enabled,[kind]:e.target.value==='on'}}))}>
+                <option value="on">{lang==='en'?'On':'مفعّل'}</option><option value="off">{lang==='en'?'Off':'متوقف'}</option></select></span>
+              <span role="cell" className="nq-ev-summary">{on?conditionSummary(c,eventPolicy.enforce_gps_conditions,lang):(lang==='en'?'Not recorded':'لا يُسجَّل')}</span>
+              <span role="cell"><button type="button" className="refresh" disabled={!c||!on} aria-expanded={openEvent===kind} onClick={()=>setOpenEvent(openEvent===kind?null:kind)}>{openEvent===kind?(lang==='en'?'Hide conditions':'إخفاء الشروط'):(lang==='en'?'Edit conditions':'تعديل الشروط')}</button></span>
+            </div>
+            {openEvent===kind&&c&&on&&<div className="nq-ev-edit" role="row"><div role="cell">
+              <h4>{lang==='en'?'Advanced: GPS conditions for recording an event':'متقدم: شروط GPS لتسجيل الحدث'} · {label}</h4>
+              <p className="nq-er-help">{lang==='en'?'Recorded only when ALL of these pass. Leave HDOP or satellites blank to skip that check.':'يُسجَّل فقط عند تحقق كل هذه الشروط. اترك تشتت الدقة أو الأقمار فارغاً لتجاوز ذلك الشرط.'}</p>
+              <div className="nq-ev-conds">
                   {([
                     ['max_gps_age_seconds','gps_age_operator',lang==='en'?'GPS age (seconds)':'عمر قراءة الموقع (ثانية)',0.1,60,0.1],
                     ['max_hdop','hdop_operator',lang==='en'?'GPS HDOP':'تشتت دقة الموقع',0.1,50,0.1],
                     ['min_satellites','satellites_operator',lang==='en'?'GPS satellites':'عدد الأقمار الصناعية',1,50,1],
                     ['max_accuracy_m','accuracy_operator',lang==='en'?'GPS accuracy (meters)':'خطأ الموقع (متر)',1,500,1]
-                  ] as const).map(([field,operator,title,min,max,step],idx)=><div key={field} style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',padding:'6px 0'}}>
-                    <span style={{minWidth:180}}>{title}</span>
-                    <select aria-label={title+' operator'} style={{width:85}} value={(c as any)[operator]||(operator==='satellites_operator'?'>':'<')} onChange={e=>editCondition(kind,operator,e.target.value)}>{['<','<=','=','>=','>'].map(op=><option key={op} value={op}>{op}</option>)}</select>
-                    <input aria-label={title+' value'} type="number" min={min} max={max} step={step} style={{width:115}} placeholder={lang==='en'?'Disabled':'معطل'} value={(c as any)[field]??''} onChange={e=>editCondition(kind,field,e.target.value===''&&field!=='max_gps_age_seconds'&&field!=='max_accuracy_m'?null:e.target.value)}/>
-                    {idx<3&&<strong style={{color:'#a6d84d'}}>AND</strong>}
+                  ] as const).map(([field,operator,title,min,max,step],idx)=><div key={field} className="nq-ev-cond">
+                    <span>{title}</span>
+                    <select aria-label={title+' operator'} value={(c as any)[operator]||(operator==='satellites_operator'?'>':'<')} onChange={e=>editCondition(kind,operator,e.target.value)}>{['<','<=','=','>=','>'].map(op=><option key={op} value={op}>{op}</option>)}</select>
+                    <input aria-label={title+' value'} type="number" min={min} max={max} step={step} placeholder={lang==='en'?'Disabled':'معطل'} value={(c as any)[field]??''} onChange={e=>editCondition(kind,field,e.target.value===''&&field!=='max_gps_age_seconds'&&field!=='max_accuracy_m'?null:e.target.value)}/>
+                    {idx<3&&<b className="nq-ev-and">{lang==='en'?'and':'و'}</b>}
                   </div>)}
-                )</div>
               </div>
-              <button className="primary" style={{marginTop:12}} onClick={()=>saveEventCondition(c)}>{lang==='en'?'Save event conditions':'حفظ شروط الحدث'}</button>
-              <InfoTip lang={lang} caption={lang==='en'?'More details':'المزيد من التفاصيل'} text={lang==='en'?'All enabled conditions must pass. Blank HDOP or satellite fields disable that specific check. Missing required GPS metrics reject events.':'يجب تحقق جميع الشروط المفعلة. ترك قيمة تشتت الدقة أو الأقمار فارغة يعطل ذلك الشرط. نقص بيانات الموقع المطلوبة يمنع تسجيل المخالفة.'}/>
-            </div>}
-          </div>})}
-        </details>
+              <div className="nq-ev-edit-actions"><button type="button" className="primary" onClick={()=>saveEventCondition(c)}>{lang==='en'?'Save event conditions':'حفظ شروط الحدث'}</button>
+              <InfoTip lang={lang} caption={lang==='en'?'More details':'المزيد من التفاصيل'} text={lang==='en'?'All enabled conditions must pass. Blank HDOP or satellite fields disable that specific check. Missing required GPS metrics reject events.':'يجب تحقق جميع الشروط المفعلة. ترك قيمة تشتت الدقة أو الأقمار فارغة يعطل ذلك الشرط. نقص بيانات الموقع المطلوبة يمنع تسجيل المخالفة.'}/></div>
+            </div></div>}
+            </Fragment>;})}
+          </div>
+          <div className="nq-config-savebar"><button type="button" className="primary" onClick={saveEventPolicy}>{lang==='en'?'Save event switches':'حفظ إعدادات الأحداث'}</button></div>
+        </div>
+        <EventRules key={configCid} lang={lang} companyId={me.role==='super_admin'?configCid:''} refreshKey={eventRulesRefresh} load={request}/>
         </section>}
         {cfgOpen==='cfg-scoring'&&<section id="cfg-scoring" className="nq-config-section"><header><div><h3>{lang==='en'?'Driver score & penalties':'تقييم السائق والخصومات'}</h3></div></header>
         {(me.role==='super_admin'||me.role==='company_admin')&&<FlexibleRagSettings request={request} companyId={configCid} lang={lang}/>}
