@@ -27,7 +27,8 @@ def test_the_phone_uses_the_same_numbers_and_defaults_as_the_server():
     assert "return p[2] == 1 ? d <= 45 : (d <= 45 || d >= 135);" in phone
     assert "return nearMain ? null : limitFor(street, 0);" in phone
     assert "static bool yellow(int category) => category == main || category == highway || category == trunk;" in phone and rules.YELLOW == (3, 5, 2)
-    assert "category == main ? 'main' : category == divided ? 'divided' : oneWay ? 'oneway' : 'street';" in phone and "final l = limitFor(cat, p[1].toInt(), p[2] == 1);" in phone
+    assert "category == main ? 'main' : category == divided ? 'divided' : oneWay ? 'oneway' : 'street';" in phone and "found.add([far, limitFor(cat, p[1].toInt(), p[2] == 1).toDouble()]);" in phone
+    assert "found.where((f) => f[0] <= nearest + tieM)" in phone and "tieM = (answer['tie_m'] as num?)?.toDouble() ?? 8;" in phone and rules.TIE_M == 8   # the nearer road
     assert phone.index('class NuqatiRoadLimits') < WIDGETS.index('class NuqatiMarkPainter')
 
 

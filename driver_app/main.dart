@@ -34,6 +34,9 @@ import 'package:image_picker/image_picker.dart';
 // Native Android is the single GPS/event producer. Flutter imports its durable
 // records into the existing, acknowledged backend queue only while the UI runs.
 const nuqatiNative = MethodChannel('nuqati/native_tracking');
+// The owner, 16 December 2026: driving alerts leave the notifications two hours after they came (Android: timeoutAfter; iPhone: the
+// recorder removes them, NuqatiIOSNativeTracking.clearOldAlerts). Company messages and maintenance reminders stay.
+const nuqatiAlertLifetimeMs = 2 * 60 * 60 * 1000;
 const nuqatiNativeIdOffset = 1000000000000;
 // Where the app keeps its sign-in token, the driver and vehicle it records for, and its switches.
 // On iPhone the keychain default is "readable only while the phone is unlocked". The upload service and the heartbeat run while the screen is
@@ -1020,7 +1023,7 @@ Future<void> showViolationAlert(String message,int notificationId,{String? title
  try {
   final lang=await nuqatiLanguage();
   await nuqatiAlerts.show(notificationId,title??localizedAlert(lang,'Nuqati safety alert','تنبيه سلامة من نقاطي','نقاطی حفاظتی انتباہ'),message,
-    const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',channelDescription:'Speeding, harsh braking and acceleration alerts',importance:Importance.high,priority:Priority.high,playSound:true,enableVibration:true),iOS:DarwinNotificationDetails(presentAlert:true,presentSound:true)));
+    const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',timeoutAfter:nuqatiAlertLifetimeMs,visibility:NotificationVisibility.public,channelDescription:'Speeding, harsh braking and acceleration alerts',importance:Importance.high,priority:Priority.high,playSound:true,enableVibration:true),iOS:DarwinNotificationDetails(presentAlert:true,presentSound:true,interruptionLevel:InterruptionLevel.timeSensitive)));
  }catch(e,s){await nuqatiLog('VIOLATION_NOTIFICATION_FAILED',e,s);}
 }
 // Messages from the fleet manager. The newest message already announced on this phone is remembered per driver (a second driver on the
@@ -1242,7 +1245,7 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
   try {
    final lang=await nuqatiLanguage();
    await nuqatiAlerts.show(2304,localizedAlert(lang,'Nuqati trip completed','اكتملت رحلة نقاطي','نقاطی کا سفر مکمل ہوا'),localizedAlert(lang,'Open Nuqati to review your driving score.','افتح نقاطي لمراجعة نتيجة قيادتك.','اپنا ڈرائیونگ اسکور دیکھنے کے لیے نقاطی کھولیں۔'),
-    const NotificationDetails(android:AndroidNotificationDetails('nuqati_trip_updates_v1','Trip updates',importance:Importance.high,priority:Priority.high)));
+    const NotificationDetails(android:AndroidNotificationDetails('nuqati_trip_updates_v1','Trip updates',timeoutAfter:nuqatiAlertLifetimeMs,importance:Importance.high,priority:Priority.high)));
   }catch(e,s){await nuqatiLog('TRIP_COMPLETED_ALERT_FAILED',e,s);}
  }
  Future<String> stableClientTripId(int localId) async {
@@ -1731,7 +1734,7 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
    final sameDay=currentEnd!=null&&priorEnd!=null&&currentEnd.year==priorEnd.year&&currentEnd.month==priorEnd.month&&currentEnd.day==priorEnd.day;
    final previous=sameDay?(older.first['points'] as num).toInt():null;
    final lang=await nuqatiLanguage();
-   await nuqatiAlerts.show(2310,localizedAlert(lang,'Nuqati trip points','نقاط رحلة نقاطي','نقاطی ٹرپ پوائنٹس'),nuqatiLocalProgressMessage(points,previous,lang),const NotificationDetails(android:AndroidNotificationDetails('nuqati_trip_updates_v1','Trip updates',importance:Importance.high,priority:Priority.high)));
+   await nuqatiAlerts.show(2310,localizedAlert(lang,'Nuqati trip points','نقاط رحلة نقاطي','نقاطی ٹرپ پوائنٹس'),nuqatiLocalProgressMessage(points,previous,lang),const NotificationDetails(android:AndroidNotificationDetails('nuqati_trip_updates_v1','Trip updates',timeoutAfter:nuqatiAlertLifetimeMs,importance:Importance.high,priority:Priority.high)));
   }catch(e){await nuqatiLog('LOCAL_TRIP_NOTIFICATION_FAILED',e);}
  }
  Future<void> finishAutomatically() async {
@@ -1884,7 +1887,7 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
    final urdu=diff==null?'کل کوئی سفر نہیں تھا۔':diff>0.05?'کل سے ${diff.toStringAsFixed(1)} پوائنٹس بہتر!':diff< -0.05?'کل سے ${(-diff).toStringAsFixed(1)} پوائنٹس کم۔':'کل جیسا اسکور۔';
    final lang=await nuqatiLanguage();
    final message=localizedAlert(lang,'Today: ${scores.length} trips · Average ${average.toStringAsFixed(1)}/100. $english','اليوم: ${scores.length} رحلة · المتوسط ${average.toStringAsFixed(1)}/100. $arabic','آج: ${scores.length} ٹرپس · اوسط ${average.toStringAsFixed(1)}/100۔ $urdu');
-   await nuqatiAlerts.show(2311,localizedAlert(lang,'Nuqati daily driving points','نقاط القيادة اليومية','نقاطی روزانہ پوائنٹس'),message,const NotificationDetails(android:AndroidNotificationDetails('nuqati_trip_updates_v1','Trip updates',importance:Importance.high)));
+   await nuqatiAlerts.show(2311,localizedAlert(lang,'Nuqati daily driving points','نقاط القيادة اليومية','نقاطی روزانہ پوائنٹس'),message,const NotificationDetails(android:AndroidNotificationDetails('nuqati_trip_updates_v1','Trip updates',timeoutAfter:nuqatiAlertLifetimeMs,importance:Importance.high)));
    await db.insert('local_daily_score_notices',{'local_day':today,'sent_at':now.toUtc().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.ignore);
   }catch(e){await nuqatiLog('DAILY_LOCAL_POINTS_FAILED',e);}
  }
@@ -2530,7 +2533,7 @@ Future<void> checkTrackingRequirements() async {
   // Shown even when driving-warning notifications are muted: this one is a safety rule of the company, not a coaching tip.
   unawaited(initializeViolationAlerts(requestPermission:false).then((_)=>nuqatiAlerts.show(73429,
       Platform.isIOS?say('Call while driving','مكالمة أثناء القيادة','ڈرائیونگ کے دوران کال'):say('Video call while driving','مكالمة فيديو أثناء القيادة','ڈرائیونگ کے دوران ویڈیو کال'),warning,
-      const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',importance:Importance.high,priority:Priority.high),
+      const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',timeoutAfter:nuqatiAlertLifetimeMs,visibility:NotificationVisibility.public,importance:Importance.high,priority:Priority.high),
         iOS:DarwinNotificationDetails(presentAlert:true,presentSound:true,interruptionLevel:InterruptionLevel.timeSensitive))))
     .catchError((Object e){unawaited(nuqatiLog('CAMERA_ALERT_FAILED',e));}));
   unawaited(sendCameraActivityObservation(speed));
@@ -2591,7 +2594,7 @@ Future<void> checkTrackingRequirements() async {
   final words=nuqatiPhoneUseWarning(language,kind);
   notifyDriver(words[1],severe:true);
   unawaited(initializeViolationAlerts(requestPermission:false).then((_)=>nuqatiAlerts.show(kind==nuqatiPhoneCallEvent?73430:73431,words[0],words[1],
-      const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',importance:Importance.high,priority:Priority.high),
+      const NotificationDetails(android:AndroidNotificationDetails('nuqati_violations_v1','Driving safety warnings',timeoutAfter:nuqatiAlertLifetimeMs,visibility:NotificationVisibility.public,importance:Importance.high,priority:Priority.high),
         iOS:DarwinNotificationDetails(presentAlert:true,presentSound:true,interruptionLevel:InterruptionLevel.timeSensitive))))
     .catchError((Object e){unawaited(nuqatiLog('PHONE_USE_ALERT_FAILED',e));}));
   unawaited(sendPhoneUseObservation(speed,kind));
@@ -3012,6 +3015,7 @@ Future<void> checkTrackingRequirements() async {
   }
  }
  @override void didChangeAppLifecycleState(AppLifecycleState state){
+   if(state==AppLifecycleState.resumed && Platform.isIOS){unawaited(nuqatiNative.invokeMethod('clearOldAlerts').catchError((_)=>null));}
    if(state==AppLifecycleState.resumed && token.isNotEmpty){unawaited(Future<void>.delayed(const Duration(seconds:8),checkForAppUpdate));unawaited(nuqatiImportNativeRecords());unawaited(refreshVehicleCare());unawaited(refreshInbox());unawaited(refreshSmartOil());unawaited(refreshScoreWidget());unawaited(sendWaitingCleaningPhotos());restorePrivacyState();unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());unawaited(syncPendingTripsOnce());unawaited(syncPrivacyEvidence());unawaited(syncNotificationEvidence());if(tripId!=null){FlutterBackgroundService().invoke('liveDistanceRequest');unawaited(_loadSafetyCounts(tripId!));unawaited(remindNotificationsAtTripStart());}}
  }
  @override void dispose(){WidgetsBinding.instance.removeObserver(this);drivingHoursTimer?.cancel();drivingHoursTick?.cancel();passengerTimer?.cancel();riderTimer?.cancel();kindTimer?.cancel();cleaningTimer?.cancel();onlineProbe?.cancel();endedLabelTimer?.cancel();powerSaveTimer?.cancel();timer?.cancel();policyTimer?.cancel();inboxTimer?.cancel();livePositionRequestTimer?.cancel();scoreRefreshTimer?.cancel();officialPollTimer?.cancel();careRefreshTimer?.cancel();nativeStatusTimer?.cancel();nativeSyncTimer?.cancel();privacyApprovalTimer?.cancel();permissionAuditTimer?.cancel();updateTimer?.cancel();updateStatusSub?.cancel();gpsWatchdog?.cancel();positionSubscription?.cancel();cameraActivitySubscription?.cancel();iqama.dispose();password.dispose();oldPassword.dispose();newPassword.dispose();super.dispose();}

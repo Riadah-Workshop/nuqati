@@ -173,6 +173,14 @@ void main() {
     expect(roads.limitAt(24.2401, 45.504, 90, 8), 60);                             // the divided street
     expect(roads.limitAt(24.2301, 45.504, 270, 8), 80);                            // the trunk road
     expect(roads.limitAt(24.2051, 45.504, null, 40), isNull);                      // a poor fix
+    // the service road beside the highway (the owner, 16 December 2026): the nearer road wins; as near as each other: the higher
+    final beside = NuqatiRoadLimits();
+    beside.apply({'version': 4, 'vehicle_class': 'LV', 'tie_m': 8, 'rules': const {}, 'cells': {
+      for (final k in NuqatiRoadLimits.around(24.2, 45.504)) k: [[3, 0, 1, 24.2, 45.50, 24.2, 45.508], [2, 0, 1, 24.20025, 45.50, 24.20025, 45.508]],
+    }});
+    expect(beside.limitAt(24.20022, 45.504, 90, 8), 60);                           // 3 m off the service road
+    expect(beside.limitAt(24.20003, 45.504, 90, 8), 110);                          // 3 m off the highway
+    expect(beside.limitAt(24.200125, 45.504, 90, 8), 110);                         // half way: a tie, the higher
     expect(roads.limitAt(24.2075, 45.504, 90, 8), 30);                             // no road near, no yellow road within 100 m
     expect(roads.marginKmh, 10);
     expect(roads.holdSeconds, 10);

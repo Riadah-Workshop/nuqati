@@ -3216,7 +3216,8 @@ class _NuqatiAreYouOkState extends State<NuqatiAreYouOk> {
 
 /// The road's own speed limit on the phone (December 2026), the same rule as the server (backend/app/road_speed_logic.py):
 /// road pieces of the grid cells round the driver come from /api/v1/mobile/road-speed/cells with the company's numbers; a point is
-/// matched to the roads within 30 m whose direction agrees with the travel direction, the highest limit wins; no road near and no
+/// matched to the roads within 30 m whose direction agrees with the travel direction, the nearest wins (one no more than 8 m further is
+/// a tie the GPS cannot settle: the higher limit; a service road beside a highway, 16 December 2026); no road near and no
 /// main road or highway within 100 m means "other streets"; near a main road or highway but not matched means unknown (no limit shown).
 /// Since 15 December 2026 the roads follow the map's colours: highway (dark yellow) 110, trunk (less dark) 80, main (yellow) 60,
 /// white streets 60 when divided (one way, with one going the other way beside it), 40 one way alone, 30 both ways (the company's numbers).
@@ -3229,7 +3230,7 @@ class NuqatiRoadLimits {
   Map<String, dynamic> rules = const {};
   String vehicleClass = 'LV';
   int version = 0;
-  double matchM = 30, nearMainM = 100, maxAccuracyM = 25;
+  double matchM = 30, nearMainM = 100, maxAccuracyM = 25, tieM = 8;
 
   static String cellKey(int y, int x) => '$y:$x';
   static List<String> around(double lat, double lon) {
@@ -3264,6 +3265,7 @@ class NuqatiRoadLimits {
     vehicleClass = answer['vehicle_class']?.toString() ?? 'LV';
     mode = answer['mode'] == 'on' ? 'on' : 'trial';
     matchM = (answer['match_m'] as num?)?.toDouble() ?? 30;
+    tieM = (answer['tie_m'] as num?)?.toDouble() ?? 8;
     nearMainM = (answer['near_main_m'] as num?)?.toDouble() ?? 100;
     maxAccuracyM = (answer['max_accuracy_m'] as num?)?.toDouble() ?? 25;
     final cells = answer['cells'];
@@ -3323,19 +3325,19 @@ class NuqatiRoadLimits {
     final keys = around(lat, lon);
     if (keys.any((k) => !_cells.containsKey(k))) return null;
     var nearMain = false;
-    int? best;
+    final found = <List<double>>[];   // [metres, limit]
     for (final k in keys) {
       for (final p in _cells[k]!) {
         final far = distanceTo(lat, lon, p);
         final cat = p[0].toInt();
         if (far <= nearMainM && yellow(cat)) nearMain = true;
-        if (far <= matchM && agrees(heading, p)) {
-          final l = limitFor(cat, p[1].toInt(), p[2] == 1);
-          if (best == null || l > best) best = l;
-        }
+        if (far <= matchM && agrees(heading, p)) found.add([far, limitFor(cat, p[1].toInt(), p[2] == 1).toDouble()]);
       }
     }
-    if (best != null) return best;
+    if (found.isNotEmpty) {
+      final nearest = found.map((f) => f[0]).reduce(math.min);
+      return found.where((f) => f[0] <= nearest + tieM).map((f) => f[1]).reduce(math.max).toInt();
+    }
     return nearMain ? null : limitFor(street, 0);
   }
 }
