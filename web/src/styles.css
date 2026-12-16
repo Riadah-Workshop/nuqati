@@ -639,3 +639,10 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .nq-keep-signed-in small{opacity:.75;font-weight:400}
 /* My account: download my data (December 2026, MyData.tsx) */
 .nuqati-account-grid .nq-account-plain{display:flex;flex-direction:column;align-items:stretch;gap:12px;background:#152737;border:1px solid #365162;padding:18px;border-radius:14px}
+
+/* Geofence handles on the map (December 2026) */
+.nq-geo-handle{border-radius:50%;background:#b4e95b;border:2px solid #0f1d14;box-shadow:0 1px 4px #000a;cursor:grab}
+.nq-geo-handle.is-centre{background:#fff;border-color:#4a7d1f}
+.nq-geo-handle.is-edge{background:#b4e95b}
+.nq-geo-handle.is-add{background:#102437;color:#b4e95b;border:1px solid #b4e95b;font:700 13px/14px sans-serif;text-align:center;cursor:pointer;opacity:.85}
+.leaflet-dragging .nq-geo-handle{cursor:grabbing}
