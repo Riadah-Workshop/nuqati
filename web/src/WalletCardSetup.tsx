@@ -23,10 +23,11 @@ function saveTextFile(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function WalletCardSetup({ lang, request }: { lang: Lang; request: Request }) {
+export default function WalletCardSetup({ lang, request, page = false, onStatus }: { lang: Lang; request: Request; page?: boolean; onStatus?: (status: WalletStatus) => void }) {
   const en = lang === 'en';
   const [status, setStatus] = useState<WalletStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (status) onStatus?.(status); }, [status]);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [certificate, setCertificate] = useState<File | null>(null);
@@ -53,7 +54,8 @@ export default function WalletCardSetup({ lang, request }: { lang: Lang; request
     setStatus(readStatus(await request('/api/v1/admin/wallet-card', { method: 'DELETE' })));
   });
   const fromServer = status?.source === 'environment';
-  return <details className="panel nq-cf nq-wc"><summary><strong>{en ? 'Apple Wallet card' : 'بطاقة محفظة Apple'}</strong>{status && <span> · {statusLine(status, lang)}</span>}</summary>
+  const Shell = page ? 'section' : 'details';
+  return <Shell className={'panel nq-cf nq-wc' + (page ? ' is-page' : '')}>{page ? <header className="nq-wc-head"><strong>{en ? 'Apple Wallet card' : 'بطاقة محفظة Apple'}</strong>{status && <span> · {statusLine(status, lang)}</span>}</header> : <summary><strong>{en ? 'Apple Wallet card' : 'بطاقة محفظة Apple'}</strong>{status && <span> · {statusLine(status, lang)}</span>}</summary>}
     {status && expiryWarning(status, new Date(), lang) && <p role="alert" className="nq-cf-error">{expiryWarning(status, new Date(), lang)}</p>}
     {status?.problem && <p role="alert" className="nq-cf-error">{status.problem}</p>}
     {status && !fromServer && <>
@@ -69,5 +71,5 @@ export default function WalletCardSetup({ lang, request }: { lang: Lang; request
     </>}
     {note && <p role="status" className="nq-cf-note">{note}</p>}
     {error && <p role="alert" className="nq-cf-error">{error}</p>}
-  </details>;
+  </Shell>;
 }

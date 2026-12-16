@@ -34,7 +34,11 @@ test('the steps are the same five in both languages', () => {
 
 test('the panel is on the Companies page beside the Apple one and never keeps the key after saving', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /<WalletCardSetup lang=\{lang\} request=\{request\}\/>\s*<GoogleWalletSetup lang=\{lang\} request=\{request\}\/>/);
+  // December 2026: both live on Companies → Wallet cards (WalletSettings.tsx), open as a settings page, each reporting its state
+  assert.match(app, /companiesView==='wallet'\?<>\{companiesTabs\}<WalletSettings lang=\{lang\} request=\{request\}/);
+  const settings = readFileSync(new URL('../src/WalletSettings.tsx', import.meta.url), 'utf8');
+  assert.match(settings, /<WalletCardSetup lang=\{lang\} request=\{request\} page onStatus=\{setApple\}\/>/);
+  assert.match(settings, /<GoogleWalletSetup lang=\{lang\} request=\{request\} page onStatus=\{setGoogle\}\/>/);
   const panel = readFileSync(new URL('../src/GoogleWalletSetup.tsx', import.meta.url), 'utf8');
   assert.ok(panel.includes("setKeyFile(''); setFileName(''); setIssuerId('');"));
   assert.ok(panel.includes("const PATH = '/api/v1/admin/wallet-card/google';"));
