@@ -47,6 +47,7 @@ jobs:
             test -s "$f" || { echo "ERROR: driver_app/$f is missing"; exit 1; }
             cp "$f" "lib/$f"
           done
+          cp nuqati_road_store.dart lib/nuqati_road_store.dart
           rm -f test/widget_test.dart
 
       - run: flutter pub get
@@ -58,6 +59,7 @@ jobs:
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/vehicle_handover.dart lib/vehicle_maintenance.dart lib/driver_inbox.dart lib/driver_awards.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_adaptive.dart test/adaptive_layout_test.dart test/nuqati_mark_test.dart test/driving_board_test.dart test/settings_widgets_test.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_driver_help.dart test/driver_help_test.dart
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_road_store.dart test/road_store_test.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/nuqati_biometric.dart lib/nuqati_tour.dart
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/driver_push.dart test/driver_push_test.dart
 
@@ -109,6 +111,10 @@ jobs:
       # size (SE to Pro Max, portrait and landscape) x three font sizes x English, Arabic and Urdu.
       - name: Home screen helper tests (iPhone sizes)
         run: flutter test --no-pub test/driver_help_test.dart
+
+      # Offline road maps: which cells to download and when (nuqati_road_store.dart).
+      - name: Offline road map tests
+        run: flutter test --no-pub test/road_store_test.dart
 
       # Notifications from the server on the iPhone: when the phone gives its address to the server (and when it must not), and the sentence
       # the test button shows for every answer of the server, in English, Arabic and Urdu.

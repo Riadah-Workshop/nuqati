@@ -4,6 +4,7 @@ import 'driver_inbox.dart';
 import 'driver_awards.dart';
 import 'nuqati_network.dart';
 import 'nuqati_adaptive.dart';
+import 'nuqati_road_store.dart';
 import 'nuqati_driver_help.dart';
 import 'nuqati_biometric.dart';
 import 'nuqati_tour.dart';
@@ -2772,7 +2773,7 @@ Future<void> checkTrackingRequirements() async {
  // (backend/app/features/road_speed.py). The gauge shows the road's limit instead of the company's single number, and over it by
  // more than the company's margin for its hold time the driver hears a warning and the Speeding count goes up (unless the phone's
  // own rule already counted that moment). The road pieces round him come from the server cell by cell (NuqatiRoadLimits).
- final NuqatiRoadLimits roadLimits=NuqatiRoadLimits(); bool roadSpeedOn=false, roadFetching=false, roadOverWarned=false;
+ final NuqatiRoadLimits roadLimits=NuqatiRoadLimits(); final NuqatiRoadStore roadStore=NuqatiRoadStore(); bool roadSyncing=false; bool roadSpeedOn=false, roadFetching=false, roadOverWarned=false;
  int? roadLimitKmh; int roadSpeedingCount=0, roadCountAtOver=0; int? roadTrip; DateTime roadNextAsk=DateTime.fromMillisecondsSinceEpoch(0);
  DateTime? roadOverSince, roadUnderSince; List<double>? roadLastPoint; double? roadHeading;
  void tickRoadSpeed(Map<String,dynamic> state){
@@ -2802,9 +2803,13 @@ Future<void> checkTrackingRequirements() async {
   if(!roadFetching&&now.isAfter(roadNextAsk)&&(missing.isNotEmpty||roadLimits.version==0)){
    roadFetching=true;
    unawaited(() async {
+    final ask=missing.isEmpty?NuqatiRoadLimits.around(lat,lon):missing;
+    // offline maps (16 December 2026): the cells kept on the phone first, so the limit shows at once and without internet
+    try{final saved=await roadStore.load(ask);if(saved!=null){roadLimits.apply(saved);roadSpeedOn=true;}}catch(e){await nuqatiLog('ROAD_SPEED_STORE_READ_FAILED',e);}
     try{
-     final r=await call('/api/v1/mobile/road-speed/cells?cells=${(missing.isEmpty?NuqatiRoadLimits.around(lat,lon):missing).join(',')}');
-     if(r['enabled']==true){roadLimits.apply(r);roadSpeedOn=true;}
+     if(!online&&roadLimits.missing(lat,lon).isEmpty){roadNextAsk=DateTime.now().add(const Duration(seconds:30));return;}
+     final r=await call('/api/v1/mobile/road-speed/cells?cells=${ask.join(',')}');
+     if(r['enabled']==true){roadLimits.apply(r);roadSpeedOn=true;unawaited(roadStore.save(r).catchError((Object e)=>nuqatiLog('ROAD_SPEED_STORE_SAVE_FAILED',e)));}
      else{roadSpeedOn=false;roadNextAsk=DateTime.now().add(const Duration(minutes:5));if(mounted&&roadLimitKmh!=null)setState(()=>roadLimitKmh=null);}
     }catch(e){roadNextAsk=DateTime.now().add(const Duration(seconds:30));await nuqatiLog('ROAD_SPEED_CELLS_UNAVAILABLE',e);}
     finally{roadFetching=false;}
@@ -4492,6 +4497,14 @@ Future<void> checkTrackingRequirements() async {
  // widget (driver_app/android_score_widget). The app asks the server for the
  // driver's own score for the last 7 days and hands it to the widget; the widget itself has no network. Called when the app opens or comes
  // back, every ten minutes while it is open (so a finished trip shows soon after), and when the language changes.
+ // The driver's region for offline road speed, on Wi-Fi only, when due (new road data or a week since): nuqati_road_store.dart.
+ Future<void> syncRoadRegion() async {
+  if(roadSyncing||token.isEmpty||isPassenger||privacyMode)return;
+  roadSyncing=true;
+  try{final n=await roadStore.syncRegion(call);if(n>0)await nuqatiLog('ROAD_REGION_SYNCED cells=$n');}
+  catch(e){await nuqatiLog('ROAD_REGION_SYNC_FAILED',e);}
+  finally{roadSyncing=false;}
+ }
  Future<void> refreshScoreWidget() async {
   if(!(Platform.isIOS||Platform.isAndroid)||token.isEmpty||isPassenger)return;
   try{
@@ -4530,7 +4543,7 @@ Future<void> checkTrackingRequirements() async {
   kindTimer??=Timer.periodic(const Duration(minutes:2),(_){unawaited(refreshAccountKindFromServer());});
   riderTimer?.cancel();riderTimer=null;
   cleaningTimer?.cancel();cleaningTimer=null;
-  if(next=='driver'){cleaningTimer=Timer.periodic(const Duration(minutes:10),(t){unawaited(refreshCleaning());unawaited(refreshScoreWidget());if(t.tick%6==0)unawaited(refreshDocuments());});unawaited(refreshScoreWidget());unawaited(refreshCleaning());unawaited(refreshDocuments());}
+  if(next=='driver'){cleaningTimer=Timer.periodic(const Duration(minutes:10),(t){unawaited(refreshCleaning());unawaited(refreshScoreWidget());unawaited(syncRoadRegion());if(t.tick%6==0)unawaited(refreshDocuments());});unawaited(refreshScoreWidget());unawaited(syncRoadRegion());unawaited(refreshCleaning());unawaited(refreshDocuments());}
   if(next=='passenger'){
    riderTimer=Timer.periodic(const Duration(seconds:30),(_){unawaited(refreshRiderHome());});
    unawaited(refreshRiderHome());unawaited(refreshRiderAttendance());

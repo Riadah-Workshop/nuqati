@@ -56,3 +56,15 @@ def test_both_phones_give_the_last_position_to_the_app():
     assert 'putString("last_position", "${location.latitude},${location.longitude},${location.accuracy}")' in KOTLIN
     assert '"last_position" to (prefs.getString("last_position","") ?: "")' in ACTIVITY
     assert '\\(fix.coordinate.latitude),\\(fix.coordinate.longitude),\\(fix.horizontalAccuracy)", forKey: "nuqati_last_position")' in SWIFT and 'result["last_position"] = prefs.string(forKey: "nuqati_last_position") ?? ""' in SWIFT
+
+
+def test_offline_maps_keep_the_cells_and_download_the_region_on_wifi_only():
+    root = Path(__file__).resolve().parent.parent / 'driver_app'
+    main = (root / 'main.dart').read_text(encoding='utf-8')
+    store = (root / 'nuqati_road_store.dart').read_text(encoding='utf-8')
+    assert "final saved=await roadStore.load(ask);if(saved!=null){roadLimits.apply(saved);roadSpeedOn=true;}" in main, 'the kept cells first'
+    assert "unawaited(roadStore.save(r)" in main and "unawaited(syncRoadRegion());" in main
+    assert "if (!results.contains(ConnectivityResult.wifi) && !results.contains(ConnectivityResult.ethernet)) return 0;" in store
+    assert "'/api/v1/mobile/road-speed/region'" in store and "method: 'POST', body: {'cells':" in store
+    assert "await db.delete('cells', where: 'version != ?', whereArgs: [version]);" in store
+    assert "connectivity_plus: ^6.1.0" in (root / 'pubspec.yaml').read_text(encoding='utf-8')

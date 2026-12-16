@@ -258,14 +258,22 @@ def mobile_road_speed_cells(cells: str = Query('', max_length=200), db: Session 
     active = active_version(db)
     if mode not in ('trial', 'on') or active is None or driver.kind != 'driver':
         return {'enabled': False}
+    return _cells_answer(db, driver, mode, active, _parse_cells(cells.split(','), MAX_CELLS))
+
+
+def _parse_cells(parts, most: int) -> list:
     wanted = []
-    for part in cells.split(',')[:MAX_CELLS]:
+    for part in list(parts)[:most]:
         try:
-            y, x = (int(v) for v in part.split(':'))
+            y, x = (int(v) for v in str(part).split(':'))
         except ValueError:
             continue
         if 1500 <= y <= 3300 and 3300 <= x <= 5700:
             wanted.append((y, x))
+    return wanted
+
+
+def _cells_answer(db: Session, driver, mode: str, active: dict, wanted: list) -> dict:
     out = {f'{y}:{x}': [] for y, x in wanted}
     if wanted:
         ys, xs = [w[0] for w in wanted], [w[1] for w in wanted]
@@ -280,3 +288,36 @@ def mobile_road_speed_cells(cells: str = Query('', max_length=200), db: Session 
     return {'enabled': True, 'mode': mode, 'version': active['version'], 'vehicle_class': vehicle_class, 'rules': company_rules(db, driver.company_id),
             'cell_size': rules.CELL, 'match_m': rules.MATCH_M, 'tie_m': rules.TIE_M, 'near_main_m': rules.NEAR_MAIN_M, 'max_accuracy_m': rules.MAX_ACCURACY_M,
             'cells': out}
+
+
+@app.get('/api/v1/mobile/road-speed/region', dependencies=[Depends(limit('report'))])
+def mobile_road_speed_region(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """The cells of the driver's own region (road_speed_logic.region_cells), for the phone to download on Wi-Fi and keep, so the road's
+    limit works without internet. The phone asks again when the data version changes or once a week."""
+    driver = own_driver(db, user)
+    mode = phase4_settings(db, driver.company_id).get('road_speed', 'off')
+    active = active_version(db)
+    if mode not in ('trial', 'on') or active is None or driver.kind != 'driver':
+        return {'enabled': False}
+    since = datetime.now(timezone.utc) - timedelta(days=rules.REGION_DAYS)
+    driven = {(int(r[0]), int(r[1])): int(r[2]) for r in db.execute(text('''
+        SELECT CAST(floor(latitude / :c) AS integer), CAST(floor(longitude / :c) AS integer), count(*) FROM driver_locations
+        WHERE driver_id = :d AND company_id = :co AND recorded_at >= :s GROUP BY 1, 2'''),
+        {'c': rules.CELL, 'd': driver.id, 'co': driver.company_id, 's': since}).all()}
+    cells = rules.region_cells(driven)
+    return {'enabled': True, 'version': active['version'], 'batch': rules.REGION_BATCH, 'cells': [f'{y}:{x}' for y, x in cells]}
+
+
+class RoadCellsIn(BaseModel):
+    cells: list[str] = Field(default_factory=list, max_length=rules.REGION_BATCH)
+
+
+@app.post('/api/v1/mobile/road-speed/cells', dependencies=[Depends(limit('report'))])
+def mobile_road_speed_cells_batch(data: RoadCellsIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Up to 100 cells at once, the same answer as the GET: the offline region's download, on Wi-Fi."""
+    driver = own_driver(db, user)
+    mode = phase4_settings(db, driver.company_id).get('road_speed', 'off')
+    active = active_version(db)
+    if mode not in ('trial', 'on') or active is None or driver.kind != 'driver':
+        return {'enabled': False}
+    return _cells_answer(db, driver, mode, active, _parse_cells(data.cells, rules.REGION_BATCH))

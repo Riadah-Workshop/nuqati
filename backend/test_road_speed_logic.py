@@ -119,3 +119,12 @@ def test_kilometres_by_where_the_limit_came_from_and_the_phones_own_events():
     stretch = {'started_at': T0, 'ended_at': T0 + timedelta(seconds=12)}
     assert s.already_flagged(stretch, [T0 + timedelta(seconds=14)]) and not s.already_flagged(stretch, [T0 + timedelta(seconds=30)])
     assert s.cell_of(24.2, 45.5) == (2420, 4550) and len(s.cells_around(24.2, 45.5)) == 9
+
+
+def test_the_offline_region_is_the_city_round_the_busiest_cell_and_every_cell_driven():
+    assert s.region_cells({}) == []
+    region = s.region_cells({(2470, 4670): 500, (2480, 4700): 3})          # Riyadh most days, once 30 km away
+    assert region[0] == (2470, 4670) and len(set(region)) == len(region)
+    assert all((2470 + dy, 4670 + dx) in region for dy in (-13, 13) for dx in (-13, 13)), 'the city: 13 cells each way'
+    assert (2480, 4700) in region and (2481, 4701) in region and (2482, 4702) not in region, 'a cell driven, with its ring'
+    assert len(region) == 27 * 27 + 9 and len(s.region_cells({(2470, 4670): 1}, cap=50)) == 50

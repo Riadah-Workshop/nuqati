@@ -168,6 +168,27 @@ def cells_around(lat: float, lon: float) -> list:
     return [(cy + dy, cx + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
 
 
+# Offline maps (the owner, 16 December 2026): the phone keeps the road pieces of the driver's own region, downloaded on Wi-Fi, so the
+# road's limit works without internet. The region: every cell he drove in during the last 30 days with the ring round it, and his
+# city round the cell he drives in most (15 km each way). At most REGION_MAX_CELLS cells.
+REGION_DAYS = 30
+REGION_CITY_CELLS = 13          # 13 cells of about 1.1 km each way round the busiest cell
+REGION_MAX_CELLS = 3000
+REGION_BATCH = 100              # cells per download request (a few hundred KB on Wi-Fi)
+
+
+def region_cells(driven: dict, city_cells: int = REGION_CITY_CELLS, cap: int = REGION_MAX_CELLS) -> list:
+    """The cells of the driver's region, the ones nearest his busiest cell first. driven: {(cell_y, cell_x): points there}."""
+    if not driven:
+        return []
+    home = max(driven, key=lambda c: (driven[c], -c[0], -c[1]))
+    cells = {(home[0] + dy, home[1] + dx) for dy in range(-city_cells, city_cells + 1) for dx in range(-city_cells, city_cells + 1)}
+    for cy, cx in driven:
+        cells.update((cy + dy, cx + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+    ordered = sorted(cells, key=lambda c: (max(abs(c[0] - home[0]), abs(c[1] - home[1])), c))
+    return ordered[:cap]
+
+
 def limit_for(category: int, posted, one_way, vehicle_class: str | None, rules: dict | None = None) -> tuple:
     """(limit km/h, where it comes from): the company's number for the road's colour and the vehicle's category; 'road' on a yellow
     road, 'street' on a white one. A speed sign in the map (`posted`) is not used (the owner, 15 December 2026)."""
