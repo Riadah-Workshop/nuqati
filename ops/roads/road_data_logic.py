@@ -23,7 +23,10 @@ from coverage_logic import posted_limit, road_type
 RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED = 1, 2, 3, 4, 5, 6
 WHITE = (RESIDENTIAL, LOCAL)
 PAIR_M = 40.0          # a one-way white street with one going the other way within 40 m is one divided street (two carriageways)
+PAIR_NAMED_M = 150.0   # ... within 150 m when both carry the same street name (a wide middle: the way back is not always near)
 PAIR_ANGLE = 30.0      # "the other way": within 30 degrees of opposite
+PAIR_BEYOND_M = 25.0   # a point a little past the end of the other piece still counts as beside it (the carriageways part or meet)
+SPREAD_M = 500.0       # a one-way piece that carries on from a divided one, the same way, is divided too, up to 500 m on
 SIMPLIFY_M = 5.0
 MAX_PIECE_M = 800.0
 
@@ -151,49 +154,108 @@ def _bearing(a, b) -> float:
     return math.degrees(math.atan2(bx - ax, by - ay)) % 360
 
 
-def _across(p, a, b, lat0):
-    """Metres from p to the piece a-b, or None when p is not beside it (its foot falls outside the piece)."""
+def street_names(tags: dict) -> frozenset:
+    """The names a road goes by (name, name:ar, name:en), tidied, so the two carriageways of one street can be matched."""
+    return frozenset(' '.join(str(tags[k]).lower().split()) for k in ('name', 'name:ar', 'name:en') if tags.get(k))
+
+
+def named_lines(tags: dict, points: list) -> list:
+    """lines() with each line's street names beside it, for pair_divided."""
+    names = street_names(tags)
+    return [(line, names) for line in lines(tags, points)]
+
+
+def _near(p, a, b, lat0) -> float | None:
+    """Metres from p to the piece a-b, when p is beside it or no more than PAIR_BEYOND_M past one of its ends; else None."""
     px, py = _xy(lat0, p[0], p[1])
     ax, ay = _xy(lat0, a[0], a[1])
     bx, by = _xy(lat0, b[0], b[1])
     dx, dy = bx - ax, by - ay
-    length = dx * dx + dy * dy
+    length = math.hypot(dx, dy)
     if length == 0:
         return None
-    t = ((px - ax) * dx + (py - ay) * dy) / length
-    if not 0.0 <= t <= 1.0:
+    along = ((px - ax) * dx + (py - ay) * dy) / length
+    if along < -PAIR_BEYOND_M or along > length + PAIR_BEYOND_M:
         return None
+    t = max(0.0, min(1.0, along / length))
     return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 
-def pair_divided(out: list) -> list:
-    """The owner's rule of 15 December 2026: a white one-way street with another white one-way street going the other way beside it
-    (within 40 m) is one divided street, category 6 (60 km/h by default); alone it stays a one-way street (40); both ways, 30.
-    Takes and returns the lines of lines(); a piece is divided when its middle is beside a piece going the other way."""
+def pair_divided(out: list, names: list | None = None) -> list:
+    """The owner's rules of 15 and 16 December 2026: a white one-way street with another white one-way street going the other way
+    beside it is one divided street, category 6 (60 km/h by default); alone it stays a one-way street (40); both ways, 30.
+    * "Beside": within 40 m, or within 150 m when both carry the same street name (the way back is not always near: a wide middle,
+      or the two carriageways part for a while); a piece is tested at both ends and its middle, not only its middle.
+    * A one-way piece that carries on from a divided piece the same way (they share an end, same street or both unnamed) is divided
+      too, up to 500 m on: where the way back bends away for a stretch the street does not drop to 40.
+    Takes the lines of lines() (and, from named_lines(), each line's street names) and returns them with the categories set."""
+    names = list(names) if names is not None else [frozenset()] * len(out)
     pieces_ = []
     for text in out:
         cat, sign, single, a, b, c, d = (int(x) for x in text.split(','))
         pieces_.append([cat, sign, single, (a / 1e5, b / 1e5), (c / 1e5, d / 1e5)])
+    one_way_white = [i for i, p in enumerate(pieces_) if p[0] in WHITE and p[2]]
     grid: dict = {}
-    for i, (cat, _, single, a, b) in enumerate(pieces_):
-        if cat in WHITE and single:
-            for lat in range(int(min(a[0], b[0]) * 1000) - 1, int(max(a[0], b[0]) * 1000) + 2):
-                for lon in range(int(min(a[1], b[1]) * 1000) - 1, int(max(a[1], b[1]) * 1000) + 2):
-                    grid.setdefault((lat, lon), []).append(i)
-    for i, piece in enumerate(pieces_):
-        cat, _, single, a, b = piece
-        if cat not in WHITE or not single:
-            continue
-        middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    for i in one_way_white:
+        _, _, _, a, b = pieces_[i]
+        for lat in range(int(min(a[0], b[0]) * 1000) - 2, int(max(a[0], b[0]) * 1000) + 3):
+            for lon in range(int(min(a[1], b[1]) * 1000) - 2, int(max(a[1], b[1]) * 1000) + 3):
+                grid.setdefault((lat, lon), []).append(i)
+    paired = set()
+    for i in one_way_white:
+        _, _, _, a, b = pieces_[i]
         heading = _bearing(a, b)
-        for j in grid.get((int(middle[0] * 1000), int(middle[1] * 1000)), []):
-            if j == i:
-                continue
-            _, _, _, oa, ob = pieces_[j]
-            turn = abs((_bearing(oa, ob) - heading + 180) % 360 - 180)
-            far = _across(middle, oa, ob, middle[0])
-            if turn >= 180 - PAIR_ANGLE and far is not None and far <= PAIR_M:
-                piece[0] = DIVIDED
+        tests = (a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), b)
+        found = False
+        for point in tests:
+            for j in grid.get((int(point[0] * 1000), int(point[1] * 1000)), []):
+                if j == i:
+                    continue
+                _, _, _, oa, ob = pieces_[j]
+                if abs((_bearing(oa, ob) - heading + 180) % 360 - 180) < 180 - PAIR_ANGLE:
+                    continue
+                far = _near(point, oa, ob, point[0])
+                limit = PAIR_NAMED_M if names[i] and names[i] & names[j] else PAIR_M
+                if far is not None and far <= limit:
+                    found = True
+                    break
+            if found:
                 break
+        if found:
+            paired.add(i)
+    # carry on along the street from each paired piece, the same way, up to SPREAD_M
+    starts: dict = {}
+    for i in one_way_white:
+        starts.setdefault((round(pieces_[i][3][0] * 1e5), round(pieces_[i][3][1] * 1e5)), []).append(i)
+    ends: dict = {}
+    for i in one_way_white:
+        ends.setdefault((round(pieces_[i][4][0] * 1e5), round(pieces_[i][4][1] * 1e5)), []).append(i)
+
+    def length_m(i):
+        a, b = pieces_[i][3], pieces_[i][4]
+        (ax, ay), (bx, by) = _xy(a[0], *a), _xy(a[0], *b)
+        return math.hypot(bx - ax, by - ay)
+
+    def same_street(i, j):
+        return (names[i] & names[j]) if (names[i] and names[j]) else not (names[i] or names[j])
+
+    divided = set(paired)
+    todo = [(i, 0.0) for i in paired]
+    while todo:
+        i, gone = todo.pop()
+        a, b = pieces_[i][3], pieces_[i][4]
+        heading = _bearing(a, b)
+        nxt = starts.get((round(b[0] * 1e5), round(b[1] * 1e5)), []) + ends.get((round(a[0] * 1e5), round(a[1] * 1e5)), [])
+        for j in nxt:
+            if j in divided or not same_street(i, j):
+                continue
+            if abs((_bearing(pieces_[j][3], pieces_[j][4]) - heading + 180) % 360 - 180) > PAIR_ANGLE:
+                continue
+            far = gone + length_m(j)
+            if far <= SPREAD_M:
+                divided.add(j)
+                todo.append((j, far))
+    for i in divided:
+        pieces_[i][0] = DIVIDED
     return [f'{cat},{sign},{single},{round(a[0] * 1e5)},{round(a[1] * 1e5)},{round(b[0] * 1e5)},{round(b[1] * 1e5)}'
             for cat, sign, single, a, b in pieces_]

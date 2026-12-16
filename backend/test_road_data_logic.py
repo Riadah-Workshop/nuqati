@@ -66,3 +66,34 @@ def test_a_one_way_street_with_one_going_the_other_way_beside_it_is_a_divided_st
     assert r.pair_divided([]) == []
     assert s.parse_rows(done[0]) == [(6, None, 1, 24.3, 45.5, 24.3, 45.505)]
     assert s.limit_for(6, None, 1, 'LV') == (60, 'street') and s.class_of(6, 1) == 'divided'
+
+
+def test_the_way_back_of_a_divided_street_need_not_be_near_when_it_carries_the_same_name():
+    """The owner's note of 16 December 2026: the way back is not always beside the way forward (a wide middle, or the two part)."""
+    def road(name, direction, points):
+        tags = {'highway': 'tertiary', 'oneway': direction, **({'name': name} if name else {})}
+        return r.named_lines(tags, points)
+    forward = road('Prince Humud Street', 'yes', [(24.3, 45.5), (24.3, 45.505)])
+    back = road('prince  humud street', '-1', [(24.3009, 45.5), (24.3009, 45.505)])          # 99 m north; the same name, tidied
+    other = road('King Fahd Road', 'yes', [(24.5, 45.5), (24.5, 45.505)])
+    other_back = road('Olaya Street', '-1', [(24.5009, 45.5), (24.5009, 45.505)])           # 99 m, another name: two streets
+    plain = road(None, 'yes', [(24.6, 45.5), (24.6, 45.505)])
+    plain_back = road(None, '-1', [(24.6009, 45.5), (24.6009, 45.505)])                    # 99 m, no names: too far to tell
+    very_far = road('Prince Humud Street', '-1', [(24.3025, 45.5), (24.3025, 45.505)])      # 276 m: not its way back
+    kept = forward + back + other + other_back + plain + plain_back + very_far
+    done = r.pair_divided([line for line, _ in kept], [names for _, names in kept])
+    assert [line.split(',')[0] for line in done] == ['6', '6', '4', '4', '4', '4', '4']
+
+
+def test_where_the_two_carriageways_part_or_one_bends_away_the_street_stays_divided():
+    def road(direction, points):
+        return r.named_lines({'highway': 'residential', 'oneway': direction, 'name': 'Prince Humud Street'}, points)
+    # the screenshot: the two run side by side, then the way forward bends away from the way back for a stretch
+    beside = road('yes', [(24.3, 45.5), (24.3, 45.502)])
+    back = road('-1', [(24.3002, 45.5), (24.3002, 45.502)])
+    bends = road('yes', [(24.3, 45.502), (24.2993, 45.505)])           # 314 m on, drifting away from the way back
+    on = road('yes', [(24.2993, 45.505), (24.2993, 45.511)])           # 600 m more, alone: past 500 m, back to a one-way street
+    kept = beside + back + bends + on
+    done = r.pair_divided([line for line, _ in kept], [names for _, names in kept])
+    assert [line.split(',')[0] for line in done] == ['6', '6', '6', '1']
+
