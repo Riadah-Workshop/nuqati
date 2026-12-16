@@ -3060,7 +3060,7 @@ Future<void> checkTrackingRequirements() async {
  Map<String,String> get headers=>{'Content-Type':'application/json',if(token.isNotEmpty)'Authorization':'Bearer $token'};
  Future<Map<String,dynamic>> call(String path,{String method='GET',Object? body}) async{
   final uri=Uri.parse('$api$path'); if(!path.startsWith('/api/v1/auth/driver-iqama-login')){final fresh=await nuqatiValidDriverToken(api);if(fresh!=null)token=fresh;} final http.Response r;
-  try{r=await (method=='POST'?nuqatiHttpPost(uri,headers:headers,body:jsonEncode(body??{}),timeout:const Duration(seconds:15)):nuqatiHttpGet(uri,headers:headers,timeout:const Duration(seconds:15)));}
+  try{r=await (method=='POST'?nuqatiHttpPost(uri,headers:headers,body:jsonEncode(body??{}),timeout:const Duration(seconds:15)):method=='PUT'?nuqatiHttpPut(uri,headers:headers,body:jsonEncode(body??{}),timeout:const Duration(seconds:15)):nuqatiHttpGet(uri,headers:headers,timeout:const Duration(seconds:15)));}
   catch(e){if(nuqatiIsNetworkFailure(e))markOffline();rethrow;}
   markOnline();
   Map<String,dynamic> data;
