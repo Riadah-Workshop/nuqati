@@ -77,3 +77,16 @@ def test_a_trip_in_a_vehicle_that_is_not_active_is_kept_and_noted(world):
         with SessionLocal() as db:
             row = db.execute(text("SELECT kind, to_status, driver_id, trip_id FROM vehicle_status_events WHERE vehicle_id = :v"), {'v': world['veh_lv']}).one()
         assert tuple(row) == ('driven', 'in_workshop', world['lv']['id'], started.json()['trip_id'])
+
+
+def test_the_driver_app_is_told_which_vehicle_was_taken_off_him_and_why(world):
+    with TestClient(app) as client:
+        manager = staff(client, world['manager_a'])
+        lv = driver_login(client, world, 'lv')
+        me = client.get('/api/v1/mobile/me', headers=lv).json()
+        assert me['vehicle']['status'] == 'active' and me['vehicle_notice'] is None
+        url = f"/api/v1/vehicles/{world['veh_lv']}/status"
+        assert client.put(url, headers=manager, json={'status': 'in_workshop', 'note': 'Brakes', 'confirm_unassign': True}).status_code == 200
+        me = client.get('/api/v1/mobile/me', headers=lv).json()
+        assert me['vehicle'] is None
+        assert me['vehicle_notice']['status'] == 'in_workshop' and me['vehicle_notice']['plate_number'] and me['vehicle_notice']['at']
