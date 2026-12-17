@@ -29,7 +29,7 @@ def test_the_owners_limits_by_colour_and_vehicle_category():
     assert [s.class_of(c, w) for c, w in ((3, 1), (5, 0), (2, 0), (6, 1), (4, 1), (1, 1), (4, 0), (1, 0))] == \
         ['highway', 'trunk', 'main', 'divided', 'oneway', 'oneway', 'street', 'street']
     assert [s.group_of(v) for v in ('LV', 'HV', 'MT', 'BU', 'MC', None, 'XX')] == ['lv', 'hv', 'hv', 'bu', 'mc', 'lv', 'lv']
-    assert len(s.FIELDS) == 36 and not any('sign' in k or 'ceiling' in k for k in s.FIELDS)
+    assert len(s.FIELDS) == 44 and not any('sign' in k or 'ceiling' in k for k in s.FIELDS)
 
 
 def test_each_company_sets_its_own_numbers_names_and_margin_per_category():
@@ -140,3 +140,15 @@ def test_between_cities_has_its_own_numbers_for_each_category():
     assert s.clean_rules({'scheme': 4, 'lv_highway_kmh': 100})['lv_intercity_kmh'] == 120, 'rules saved before keep the new default'
     assert s.rules_problem({'lv_intercity_kmh': 161}) and s.rules_problem({'lv_intercity_kmh': 140}) is None
     assert s.parse_rows('7,0,1,2420000,4550000,2420000,4550500') == [(7, None, 1, 24.2, 45.5, 24.2, 45.505)]
+
+
+def test_turns_have_their_own_numbers_half_60_full_40():
+    """The owner, 17 December 2026: a ramp from one road to another (a half turn) 60; down from a bridge, turning right round, 40."""
+    assert (s.class_of(s.RAMP, 1), s.class_of(s.LOOP, 1)) == ('ramp', 'loop') and s.RAMP in s.YELLOW and s.LOOP in s.YELLOW
+    assert [s.limit_for(s.RAMP, None, 1, v)[0] for v in ('LV', 'HV', 'BU', 'MC')] == [60] * 4
+    assert [s.limit_for(s.LOOP, None, 1, v)[0] for v in ('LV', 'HV', 'BU', 'MC')] == [40] * 4
+    mine = s.clean_rules({'scheme': 4, 'hv_loop_kmh': 30})
+    assert s.limit_for(s.LOOP, None, 1, 'HV', mine)[0] == 30 and s.clean_rules({'scheme': 4})['lv_ramp_kmh'] == 60
+    # on the loop, a few metres from it, the loop's 40 wins over the highway 25 m away (the nearest road)
+    loop = (9, 0, 1, 24.20022, 45.50, 24.20022, 45.508)
+    assert s.road_of(24.20022, 45.504, 90.0, [HIGHWAY, loop], 'LV') == (40, 'road', 'loop')

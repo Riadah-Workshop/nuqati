@@ -40,7 +40,8 @@ def main():
         sys.stdout.write(line + '\n')
     divided = sum(line.startswith('6,') for line in done)
     between = sum(line.startswith('7,') for line in done)
-    sys.stderr.write(f'pieces written: {len(done):,} ({divided:,} divided streets, {between:,} between cities); '
+    turns = sum(line.startswith(('8,', '9,')) for line in done)
+    sys.stderr.write(f'pieces written: {len(done):,} ({divided:,} divided streets, {between:,} between cities, {turns:,} turns); '
                      f'roads left out (points outside the file): {roads.skipped:,}\n')
 
 

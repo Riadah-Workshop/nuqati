@@ -10,16 +10,20 @@ export type Report = { mode: 'off' | 'trial' | 'on'; loaded: boolean; builtAt: s
 
 // The road classes as the map colours them (15 December 2026; backend/app/road_speed_logic.py CLASSES), each with the company's
 // number and name. `colour` is the swatch beside the number, as the map draws the road.
-export const CLASSES = ['intercity', 'highway', 'trunk', 'main', 'divided', 'oneway', 'street'] as const;
+export const CLASSES = ['intercity', 'highway', 'trunk', 'main', 'ramp', 'loop', 'divided', 'oneway', 'street'] as const;
 export type RoadClass = typeof CLASSES[number];
 export type Names = Record<RoadClass, { en: string; ar: string }>;
 export const DEFAULT_NAMES: Names = {
   intercity: { en: 'Between cities', ar: 'بين المدن' },
+  ramp: { en: 'Turn (half)', ar: 'منعطف (نصف انعطاف)' },
+  loop: { en: 'Sharp turn (full)', ar: 'منعطف خطر (انعطاف كامل)' },
   highway: { en: 'Highway', ar: 'طريق سريع' }, trunk: { en: 'Expressway', ar: 'طريق شرياني' }, main: { en: 'Main road', ar: 'طريق رئيسي' },
   divided: { en: 'Divided street', ar: 'شارع مزدوج' }, oneway: { en: 'One-way street', ar: 'شارع باتجاه واحد' }, street: { en: 'Street', ar: 'شارع' },
 };
 export const CLASS_LOOK: Record<RoadClass, { colour: string; arrows: boolean; map: [string, string] }> = {
   intercity: { colour: '#c77d0a', arrows: false, map: ['Any yellow road after leaving a city, until the next city or town', 'أي طريق أصفر بعد الخروج من المدينة وحتى المدينة أو البلدة التالية'] },
+  ramp: { colour: '#e0a526', arrows: true, map: ['A ramp from one road to another (a half turn)', 'مخرج من طريق إلى طريق آخر (نصف انعطاف)'] },
+  loop: { colour: '#d9534f', arrows: true, map: ['A ramp that turns right round, down from a bridge to the road below (a full turn)', 'مخرج يلتف بالكامل، من أعلى الجسر إلى الطريق أسفله (انعطاف كامل)'] },
   highway: { colour: '#e8a317', arrows: false, map: ['Dark yellow on the map (motorway)', 'أصفر داكن على الخريطة (طريق سريع)'] },
   trunk: { colour: '#f2c443', arrows: false, map: ['Less dark yellow (trunk road)', 'أصفر أقل دكانة (طريق شرياني)'] },
   main: { colour: '#f8e08a', arrows: false, map: ['Yellow (primary and secondary roads)', 'أصفر (طرق رئيسية وثانوية)'] },
@@ -37,10 +41,10 @@ export const GROUP_TEXT: Record<Group, [string, string]> = {
   lv: ['Light vehicles', 'المركبات الخفيفة'], hv: ['Heavy vehicles', 'المركبات الثقيلة'], bu: ['Buses', 'الحافلات'], mc: ['Motorcycles', 'الدراجات النارية'],
 };
 export const GROUP_ROADS: Record<Group, Record<RoadClass, number>> = {
-  lv: { intercity: 120, highway: 110, trunk: 80, main: 60, divided: 60, oneway: 40, street: 30 },
-  hv: { intercity: 80, highway: 80, trunk: 80, main: 60, divided: 60, oneway: 40, street: 30 },
-  bu: { intercity: 100, highway: 100, trunk: 80, main: 60, divided: 60, oneway: 40, street: 30 },
-  mc: { intercity: 120, highway: 110, trunk: 80, main: 60, divided: 60, oneway: 40, street: 30 },
+  lv: { intercity: 120, highway: 110, trunk: 80, main: 60, ramp: 60, loop: 40, divided: 60, oneway: 40, street: 30 },
+  hv: { intercity: 80, highway: 80, trunk: 80, main: 60, ramp: 60, loop: 40, divided: 60, oneway: 40, street: 30 },
+  bu: { intercity: 100, highway: 100, trunk: 80, main: 60, ramp: 60, loop: 40, divided: 60, oneway: 40, street: 30 },
+  mc: { intercity: 120, highway: 110, trunk: 80, main: 60, ramp: 60, loop: 40, divided: 60, oneway: 40, street: 30 },
 };
 export type Field = `${Group}_${RoadClass}_kmh` | `${Group}_margin_kmh` | `${Group}_hold_seconds`;
 // The company's own numbers (backend/app/road_speed_logic.py FIELDS): [default, smallest, largest].

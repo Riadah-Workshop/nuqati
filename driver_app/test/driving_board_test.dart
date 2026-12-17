@@ -182,6 +182,11 @@ void main() {
     expect(out.limitFor(NuqatiRoadLimits.intercity, 0), 80);
     out.rules = {'hv_intercity_kmh': 90};
     expect(out.limitFor(NuqatiRoadLimits.intercity, 0), 90);
+    // turns (the owner, 17 December 2026): a half turn 60, a full turn down from a bridge 40
+    expect(NuqatiRoadLimits.roadClass(NuqatiRoadLimits.ramp, true), 'ramp');
+    expect(NuqatiRoadLimits.roadClass(NuqatiRoadLimits.loop, true), 'loop');
+    expect(NuqatiRoadLimits().limitFor(NuqatiRoadLimits.ramp, 0), 60);
+    expect(NuqatiRoadLimits().limitFor(NuqatiRoadLimits.loop, 0), 40);
     // the service road beside the highway (the owner, 16 December 2026): the nearer road wins; as near as each other: the higher
     final beside = NuqatiRoadLimits();
     beside.apply({'version': 4, 'vehicle_class': 'LV', 'tie_m': 8, 'rules': const {}, 'cells': {
