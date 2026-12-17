@@ -1890,7 +1890,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
             </div>
           </div>
           {selectedLivePosition&&<LiveVehiclePanel key={selectedLivePosition.vehicle_id} lang={lang} position={selectedLivePosition} companyId={me.role==='super_admin'?reportCompany:''} refreshKey={liveFetchedAt}
-            canAsk={['super_admin','company_admin','fleet_manager'].includes(me.role)} canMessage={['super_admin','company_admin','fleet_manager'].includes(me.role)} load={request} ageText={liveAgeText}
+            canAsk={['super_admin','company_admin','fleet_manager'].includes(me.role)} canMessage={['super_admin','company_admin','fleet_manager'].includes(me.role)} canShare={['super_admin','company_admin','fleet_manager'].includes(me.role)} call={request} load={request} ageText={liveAgeText}
             follow={liveFollow} trailOn={liveTrailOn} onFollow={setLiveFollow} onTrailOn={setLiveTrailOn} onTrail={setLiveTrail} onReplay={setLiveReplay} onClose={()=>setLiveVehicleId(null)}
             onHistory={()=>{setHistoryVehicleId(String(selectedLivePosition.vehicle_id));setTab('historical-tracking');}} onMessage={()=>setTab('messages')} onAsk={()=>void requestNewLivePosition(selectedLivePosition.vehicle_id)}/>}
         </div>:<div className="empty">{lang==='en'?'Choose a company to load vehicle positions.':'اختر شركة لعرض مواقع المركبات.'}</div>)}

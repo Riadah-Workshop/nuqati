@@ -6,6 +6,7 @@ import { Clock3, Gauge, MapPin, RefreshCw, X } from 'lucide-react';
 import { eventLabel, eventValueText } from './tripDialogUi';
 import { isSessionEvent, speedingStretches } from './eventMarks';
 import EventMark from './EventMark';
+import LocationShareDialog from './LocationShareDialog';
 import type { LiveReplayPoint, LiveTrail } from './LiveFleetMap';
 import { DAY_MS, dayBars, replayAt, riyadhDate, riyadhDateStart, riyadhDayStart, timedPoints, toLiveTrail, type Route, type TripRow } from './liveTrackingUi';
 
@@ -13,10 +14,11 @@ type Lang = 'en'|'ar';
 type Area = {id:string;name:string;status:string};
 export type PanelPosition = {vehicle_id:number;plate:string;vehicle_class?:string;make_model?:string|null;driver_name:string|null;driver_id:number|null;latitude:number|null;longitude:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:Area[]};
 type Props = {lang:Lang;position:PanelPosition;companyId:string;refreshKey:number|null;canAsk:boolean;canMessage:boolean;
+  canShare?:boolean;call?:(path:string,options?:RequestInit)=>Promise<any>;
   load:(path:string)=>Promise<unknown>;follow:boolean;trailOn:boolean;ageText:(seconds:number|null,lang:Lang)=>string;
   onFollow:(on:boolean)=>void;onTrailOn:(on:boolean)=>void;onTrail:(trail:LiveTrail|null)=>void;onReplay:(point:LiveReplayPoint)=>void;onClose:()=>void;onHistory:()=>void;onMessage:()=>void;onAsk:()=>void};
 
-export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,canAsk,canMessage,load,follow,trailOn,ageText,onFollow,onTrailOn,onTrail,onReplay,onClose,onHistory,onMessage,onAsk}:Props){
+export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,canAsk,canMessage,canShare,call,load,follow,trailOn,ageText,onFollow,onTrailOn,onTrail,onReplay,onClose,onHistory,onMessage,onAsk}:Props){
   const en = lang==='en';
   const [trips,setTrips] = useState<TripRow[]|null>(null);
   const [route,setRoute] = useState<Route|null>(null);
@@ -26,6 +28,7 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
   const loader = useRef(load); loader.current = load;
   // History: a day, its trips, and one of them replayed on the map (a blue arrow that moves along the route).
   const [mode,setMode] = useState<'live'|'history'>('live');
+  const [sharing,setSharing] = useState(false);
   const [histDate,setHistDate] = useState(()=>riyadhDate(Date.now()));
   const [histTrips,setHistTrips] = useState<TripRow[]|null>(null);
   const [histRoute,setHistRoute] = useState<Route|null>(null);
@@ -156,8 +159,10 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
       <button type="button" className={follow?'is-on':''} aria-pressed={follow} disabled={!hasPlace} onClick={()=>onFollow(!follow)}>{en?'Follow':'تتبّع'}</button>
       <button type="button" className={trailOn?'is-on':''} aria-pressed={trailOn} onClick={()=>onTrailOn(!trailOn)}>{en?'Trail':'المسار'}</button>
       {canMessage&&<button type="button" onClick={onMessage}>{en?'Message':'رسالة'}</button>}
+      {canShare&&call&&<button type="button" onClick={()=>setSharing(true)}>{en?'Share location':'مشاركة الموقع'}</button>}
       {canAsk&&<button type="button" className="nq-lt-panel-ask" title={en?'Request position':'طلب الموقع'} aria-label={en?'Request position':'طلب الموقع'} onClick={onAsk}><RefreshCw size={13}/></button>}
     </div>
+    {sharing&&call&&<LocationShareDialog lang={lang} vehicleId={p.vehicle_id} plate={p.plate} tripActive={p.trip_active} call={call} onClose={()=>setSharing(false)}/>}
 
     <section className="nq-lt-panel-block">
       <h4>{en?'Today':'اليوم'}<span>{trips===null?(failed?(en?'Could not load':'تعذر التحميل'):'…'):en?`${trips.length} trips · ${km.toFixed(1)} km · ${Math.floor(minutes/60)} h ${minutes%60} min`:`${trips.length} رحلة · ${km.toFixed(1)} كم · ${Math.floor(minutes/60)} س ${minutes%60} د`}</span></h4>

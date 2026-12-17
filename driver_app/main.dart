@@ -3980,6 +3980,8 @@ Future<void> checkTrackingRequirements() async {
  // Tiles and rows come from nuqati_adaptive.dart: no fixed heights, equal heights per row, columns follow the width and font size.
  Widget compactMetric(String label,String value,IconData icon)=>NuqatiMetricTile(label:label,value:value,icon:icon,accent:lime,fill:navy.withOpacity(.55));
  Widget homeTab()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+  if(nuqatiLocationShareNotice(vehicleNoticeSource,language).isNotEmpty)panel(child:Row(children:[const Icon(Icons.share_location,color:Color(0xFF60A5FA),size:22),const SizedBox(width:10),
+   Expanded(child:Text(nuqatiLocationShareNotice(vehicleNoticeSource,language),style:const TextStyle(color:Colors.white,fontSize:14,fontWeight:FontWeight.w600)))])),
   if(tripId==null&&nuqatiVehicleNotice(vehicleNoticeSource,language).isNotEmpty)panel(child:Row(children:[const Icon(Icons.car_repair,color:Color(0xFFFB923C),size:24),const SizedBox(width:10),
    Expanded(child:Text(nuqatiVehicleNotice(vehicleNoticeSource,language),style:const TextStyle(color:Colors.white,fontSize:14.5,fontWeight:FontWeight.w700)))])),
   if(updateReady&&tripId==null)panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

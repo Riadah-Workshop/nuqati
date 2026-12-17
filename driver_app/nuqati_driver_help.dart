@@ -434,6 +434,20 @@ String nuqatiVehicleNotice(dynamic me, String language) {
   return '';
 }
 
+// ---- Shared location (17 December 2026) -----------------------------------------------------------------------------------
+// A manager can share the vehicle's live location with a link; the driver is told on Home until when (/mobile/me location_shared_until).
+
+String nuqatiLocationShareNotice(dynamic me, String language, {DateTime? now}) {
+  if (me is! Map || me['location_shared_until'] == null) return '';
+  final until = DateTime.tryParse('${me['location_shared_until']}');
+  if (until == null || !until.isAfter(now ?? DateTime.now())) return '';
+  final riyadh = until.toUtc().add(const Duration(hours: 3));
+  final at = '${riyadh.hour.toString().padLeft(2, '0')}:${riyadh.minute.toString().padLeft(2, '0')}';
+  return language == 'ar' ? 'شركتك تشارك موقع مركبتك برابط حتى الساعة $at.'
+      : language == 'ur' ? 'آپ کی کمپنی $at بجے تک ایک لنک کے ذریعے آپ کی گاڑی کا مقام شیئر کر رہی ہے۔'
+      : 'Your company is sharing your vehicle\'s location with a link until $at.';
+}
+
 // ---- Company features (December 2026) ---------------------------------------------------------------------------------------
 // The Super Admin chooses on the dashboard which parts of the app a company's drivers have. The server sends the switches in
 // /mobile/me ('features'); the names are the server's (backend/app/company_features_logic.py). Everything is on until the server
