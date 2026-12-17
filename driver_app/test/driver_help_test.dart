@@ -777,4 +777,12 @@ void main() {
     expect(nuqatiVehicleNotice({'vehicle': null, 'vehicle_notice': null}, 'en'), '');
     expect(nuqatiVehicleStatusName('parked', 'ur'), 'کھڑی ہے');
   });
+
+  test('shared location: the driver is told until when (17 December 2026)', () {
+    final now = DateTime.utc(2026, 12, 17, 18);
+    expect(nuqatiLocationShareNotice({'location_shared_until': null}, 'en', now: now), '');
+    expect(nuqatiLocationShareNotice({'location_shared_until': '2026-12-17T17:00:00+00:00'}, 'en', now: now), '');
+    expect(nuqatiLocationShareNotice({'location_shared_until': '2026-12-17T19:30:00+00:00'}, 'en', now: now), "Your company is sharing your vehicle's location with a link until 22:30.");
+    expect(nuqatiLocationShareNotice({'location_shared_until': '2026-12-17T19:30:00+00:00'}, 'ar', now: now), contains('22:30'));
+  });
 }
