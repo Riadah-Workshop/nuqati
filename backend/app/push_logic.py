@@ -60,6 +60,11 @@ TEXT = {
         'ar': 'غيّرت شركتك مركبتك. افتح نقاطي لمعرفة التفاصيل.',
         'ur': 'آپ کی کمپنی نے آپ کی گاڑی تبدیل کر دی ہے۔ تفصیل کے لیے نقاطی کھولیں۔',
     },
+    'odometer': {   # 18 December 2026: the company set the vehicle's odometer on the vehicle page
+        'en': "Your company updated your vehicle's odometer. Open Nuqati to see it.",
+        'ar': 'حدّثت شركتك عداد مركبتك. افتح نقاطي لمعرفة القراءة الجديدة.',
+        'ur': 'آپ کی کمپنی نے آپ کی گاڑی کا اوڈومیٹر اپ ڈیٹ کر دیا ہے۔ دیکھنے کے لیے نقاطی کھولیں۔',
+    },
     'test': {
         'en': 'Test notification: notifications work on this phone.',
         'ar': 'إشعار تجريبي: الإشعارات تعمل على هذا الهاتف.',

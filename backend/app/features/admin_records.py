@@ -442,7 +442,13 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,activate_parked:bool=False,d
         if driver.id!=row.assigned_driver_id:
             from ..vehicle_status import require_assignable
             require_assignable(db,row,driver.id,actor=user,activate_parked=activate_parked)   # only an Active vehicle has a driver
+    odometer_before=row.odometer_km
     for k,v in changes.items(): setattr(row,k,v)
+    # 18 December 2026 (the owner: the odometer saved on the vehicle page did not reach the driver's Home): a reading set here is
+    # recorded as the company's (ADMIN_UPDATE), so the driver app drops its own estimate, and the driver is told by a push.
+    if correction_km is None and 'odometer_km' in changes and changes['odometer_km'] is not None and changes['odometer_km']!=odometer_before:
+        db.add(OdometerReading(company_id=row.company_id,vehicle_id=row.id,reading_km=changes['odometer_km'],source='ADMIN_UPDATE',
+                               note=f'Set on the vehicle page by user #{user.id}'))
     if correction_km is not None:
         db.add(OdometerReading(company_id=row.company_id,vehicle_id=row.id,
                                reading_km=correction_km,source='ADMIN_CORRECTION',
@@ -453,7 +459,11 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,activate_parked:bool=False,d
           detail={'vehicle_class':row.vehicle_class} if 'vehicle_class' in changes else None)
     try: db.commit()
     except IntegrityError: db.rollback();raise HTTPException(409,'Plate number already exists')
-    db.refresh(row);return row
+    db.refresh(row)
+    if row.assigned_driver_id and row.odometer_km is not None and row.odometer_km!=odometer_before:
+        from .push import notify_drivers
+        notify_drivers([row.assigned_driver_id],'odometer')
+    return row
 
 @app.delete('/api/v1/vehicles/{vehicle_id}')
 def delete_vehicle(vehicle_id:int,db:Session=Depends(get_db),user:User=Depends(current_user)):

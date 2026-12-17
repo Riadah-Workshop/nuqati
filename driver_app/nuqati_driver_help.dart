@@ -434,6 +434,18 @@ String nuqatiVehicleNotice(dynamic me, String language) {
   return '';
 }
 
+// ---- Odometer on Home (18 December 2026) ------------------------------------------------------------------------------------
+// After a trip the app shows its own estimate (the server's reading plus the trip's km) until the server's reading catches up. When
+// the company sets the odometer (vehicle page or a correction) after that estimate, the company's reading wins, even when lower.
+
+bool nuqatiKeepOdometerEstimate({required double? estimate, required DateTime? estimateAt, required double? serverKm, required String? companySetAt}) {
+  if (estimate == null) return false;
+  if (serverKm != null && serverKm >= estimate - 0.05) return false;
+  final set = companySetAt == null ? null : DateTime.tryParse(companySetAt);
+  if (set != null && (estimateAt == null || set.isAfter(estimateAt))) return false;
+  return true;
+}
+
 // ---- Shared location (17 December 2026) -----------------------------------------------------------------------------------
 // A manager can share the vehicle's live location with a link; the driver is told on Home until when (/mobile/me location_shared_until).
 

@@ -136,7 +136,11 @@ def mobile_vehicle_care(db: Session = Depends(get_db), user: User = Depends(curr
         OdometerReading.note.like(f'Driver #{driver.id} %')
     ).limit(1))
     first_odometer_due = driver_reading is None
+    # the last reading the company set (vehicle page or Super Admin correction): the app drops its own estimate made before it
+    company_set_at = db.scalar(select(OdometerReading.created_at).where(OdometerReading.vehicle_id == vehicle.id,
+        OdometerReading.source.in_(('ADMIN_UPDATE', 'ADMIN_CORRECTION'))).order_by(OdometerReading.created_at.desc()).limit(1))
     return {'vehicle_id': vehicle.id, 'plate_number': vehicle.plate_number, 'odometer_km': vehicle.odometer_km,
+            'odometer_set_by_company_at': company_set_at.isoformat() if company_set_at else None,
             'first_odometer_due': first_odometer_due,
             'monthly_odometer_due': monthly_due,
             'last_driver_odometer_at': last_month.isoformat() if last_month else None,
