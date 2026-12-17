@@ -53,6 +53,9 @@ PUBLIC_ROUTES = {
     ("features/auth_accounts.py", "POST", "/api/v1/auth/driver-refresh"),
     ("features/auth_accounts.py", "POST", "/api/v1/auth/web/refresh"),  # "keep me signed in": the HttpOnly cookie is the credential
     ("features/branding.py", "GET", "/api/v1/public/branding"),
+    # 17 December 2026, the owner: a shared location link (secret of 192 bits, only its hash kept, expires, can be stopped,
+    # rate limited per link; no driver name or speed unless chosen; nothing while privacy mode is on)
+    ("features/location_shares.py", "GET", "/api/v1/public/location-shares/{secret}"),
     ("features/branding.py", "GET", "/api/v1/public/label-defaults"),
     ("features/health.py", "GET", "/api/v1/health"),
     ("features/health.py", "GET", "/api/v1/ready"),
@@ -242,6 +245,8 @@ AUDITED_HANDLERS = {
     "review_road_speed": "road_speed.review",
     "put_road_speed_rules": "road_speed.rules_update",
     "put_vehicle_status": "vehicle.status_update",
+    "create_location_share": "location_share.create",
+    "stop_location_share": "location_share.stop",
     "put_road_speed_mode": "road_speed.mode_update",
     "put_company_wallet_card": "wallet_card.fields_update",
     "assignment_board_link": "vehicle.assignment_board_link",

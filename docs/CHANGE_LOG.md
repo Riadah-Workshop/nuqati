@@ -47,6 +47,8 @@ record, and what was it before".
 - **Vehicles and maintenance:** `vehicles`, `vehicle_photos`, `maintenance_schedules`, `odometer_readings`, `vehicle_service_records`,
   `vehicle_service_attachments`, `telematics_devices`, `vehicle_status_events` (each change of a vehicle's status, and each trip driven
   in a vehicle that was not Active; the status itself is on `vehicles`)
+- **Shared location links:** `location_shares` (a link that shows one vehicle's live location to anyone who has it; only the hash of
+  its secret is kept)
 - **Vehicle handover:** `handover_assignments`, `handover_inspections`, `handover_photos`
 - **Settings:** `app_settings` (branding, safety and scoring policies, geofences), `company_driving_settings`,
   `company_class_thresholds`, `company_event_conditions`, `report_email_subscriptions`
