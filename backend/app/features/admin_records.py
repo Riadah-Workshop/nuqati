@@ -442,6 +442,7 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,activate_parked:bool=False,d
         if driver.id!=row.assigned_driver_id:
             from ..vehicle_status import require_assignable
             require_assignable(db,row,driver.id,actor=user,activate_parked=activate_parked)   # only an Active vehicle has a driver
+    odometer_before=row.odometer_km
     for k,v in changes.items(): setattr(row,k,v)
     if correction_km is not None:
         db.add(OdometerReading(company_id=row.company_id,vehicle_id=row.id,
@@ -453,7 +454,17 @@ def edit_vehicle(vehicle_id:int,payload:VehicleEdit,activate_parked:bool=False,d
           detail={'vehicle_class':row.vehicle_class} if 'vehicle_class' in changes else None)
     try: db.commit()
     except IntegrityError: db.rollback();raise HTTPException(409,'Plate number already exists')
-    db.refresh(row);return row
+    db.refresh(row)
+    # 18 December 2026 (the owner: the odometer saved on the vehicle page did not reach the driver's Home): the driver is told; the
+    # app drops its own estimate for this reading (/mobile/vehicle-care odometer_set_by_company_at)
+    if row.odometer_km!=odometer_before: _tell_driver_odometer(row)
+    return row
+
+
+def _tell_driver_odometer(vehicle) -> None:
+    if vehicle.assigned_driver_id and vehicle.odometer_km is not None:
+        from .push import notify_drivers
+        notify_drivers([vehicle.assigned_driver_id],'odometer')   # "Your company updated your vehicle's odometer"; never blocks
 
 @app.delete('/api/v1/vehicles/{vehicle_id}')
 def delete_vehicle(vehicle_id:int,db:Session=Depends(get_db),user:User=Depends(current_user)):
@@ -483,7 +494,7 @@ def correct_odometer(vehicle_id:int,payload:OdometerCorrection,db:Session=Depend
     db.add(OdometerReading(company_id=v.company_id,vehicle_id=v.id,reading_km=payload.reading_km,source='ADMIN_CORRECTION',note=payload.reason))
     v.odometer_km=payload.reading_km
     audit(db,'vehicle.odometer_correction',actor=user,target_type='vehicle',target_id=vehicle_id,company_id=v.company_id,detail={'reading_km':payload.reading_km})
-    db.commit();return {'status':'corrected','odometer_km':v.odometer_km}
+    db.commit();_tell_driver_odometer(v);return {'status':'corrected','odometer_km':v.odometer_km}
 
 @app.delete('/api/v1/maintenance-schedules/{schedule_id}')
 def delete_maintenance(schedule_id:int,db:Session=Depends(get_db),user:User=Depends(current_user)):

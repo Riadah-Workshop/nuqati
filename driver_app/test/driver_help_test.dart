@@ -785,4 +785,14 @@ void main() {
     expect(nuqatiLocationShareNotice({'location_shared_until': '2026-12-17T19:30:00+00:00'}, 'en', now: now), "Your company is sharing your vehicle's location with a link until 22:30.");
     expect(nuqatiLocationShareNotice({'location_shared_until': '2026-12-17T19:30:00+00:00'}, 'ar', now: now), contains('22:30'));
   });
+
+  test("odometer on Home: the app's estimate after a trip gives way to the company's reading (18 December 2026)", () {
+    final at = DateTime.utc(2026, 12, 17, 20);
+    expect(nuqatiKeepOdometerEstimate(estimate: 324587.4, estimateAt: at, serverKm: 229669, companySetAt: null), isTrue, reason: 'waiting for the server');
+    expect(nuqatiKeepOdometerEstimate(estimate: 324587.4, estimateAt: at, serverKm: 229669, companySetAt: '2026-12-17T21:40:00+00:00'), isFalse, reason: 'the company set it after');
+    expect(nuqatiKeepOdometerEstimate(estimate: 324587.4, estimateAt: at, serverKm: 229669, companySetAt: '2026-12-17T19:00:00+00:00'), isTrue, reason: 'set before the trip');
+    expect(nuqatiKeepOdometerEstimate(estimate: 324587.4, estimateAt: null, serverKm: 229669, companySetAt: '2026-12-01T00:00:00+00:00'), isFalse, reason: 'an old estimate with no time');
+    expect(nuqatiKeepOdometerEstimate(estimate: 1000, estimateAt: at, serverKm: 1000.02, companySetAt: null), isFalse, reason: 'caught up');
+    expect(nuqatiKeepOdometerEstimate(estimate: null, estimateAt: at, serverKm: 1, companySetAt: null), isFalse);
+  });
 }

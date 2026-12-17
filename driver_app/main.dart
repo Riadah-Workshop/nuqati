@@ -795,7 +795,7 @@ Future<void> nuqatiForgetSignInAfterReinstall() async {
   if(await File(dbPath).exists())return;
   const keys=['nuqati_driver_access_token','nuqati_driver_refresh_token','nuqati_remember_me','nuqati_offline_profile',
    'nuqati_driver_company_id','nuqati_driver_id','nuqati_driver_vehicle_id','nuqati_app_features','nuqati_driving_policy','nuqati_vehicle_care_cache',
-   'nuqati_pending_odometer_floor','nuqati_privacy_disable_pending',nuqatiUploadPassesKey,'nuqati_last_iqama',
+   'nuqati_pending_odometer_floor','nuqati_pending_odometer_floor_at','nuqati_privacy_disable_pending',nuqatiUploadPassesKey,'nuqati_last_iqama',
    NuqatiBiometric.enabledKey,NuqatiBiometric.askedKey,NuqatiBiometric.iqamaKey,NuqatiBiometric.passwordKey];
   var had=false;
   for(final key in keys){if(await nuqatiSecureStorage.read(key:key)!=null){had=true;await nuqatiSecureStorage.delete(key:key);}}
@@ -2196,7 +2196,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
   }catch(e){await nuqatiLog('TRIP_NUMBER_READ_FAILED',e);}
  }
  bool online=true; Timer? onlineProbe; bool rememberMe=true; bool biometricSignInReady=false; bool biometricEnabled=false; String biometricName=''; int? lastLoginFailureStatus; bool loginPasswordVisible=false; bool odometerPromptChecking=false; bool historyPromptShowing=false; bool initialHistoryDue=false;
- double? displayedOdometer; double? pendingOdometerFloor; double liveTripKm=0; int? liveTripKmId; Map<String,dynamic>? smartOil; List<dynamic> careReminders=[]; bool monthlyOdometerDue=false, careBusy=false, monthlyPromptShowing=false; DateTime? careLastFetch; Timer? careRefreshTimer;
+ double? displayedOdometer; double? pendingOdometerFloor; DateTime? pendingOdometerFloorAt; double liveTripKm=0; int? liveTripKmId; Map<String,dynamic>? smartOil; List<dynamic> careReminders=[]; bool monthlyOdometerDue=false, careBusy=false, monthlyPromptShowing=false; DateTime? careLastFetch; Timer? careRefreshTimer;
  String phone=''; int? tripEndRemaining; bool completedTrip=false; int tab=0; double speedKmh=0, accelerationKmhS=0, score=100;
  int speedingCount=0, brakingCount=0, accelerationCount=0, corneringCount=0, severeCount=0;
  // Passenger mode (nuqati_adaptive.dart, NuqatiPassengerButton): what the button shows, read again every few seconds.
@@ -2925,8 +2925,9 @@ Future<void> checkTrackingRequirements() async {
         if(displayedOdometer!=null){
          final floor=displayedOdometer!+previousKm;
          if(pendingOdometerFloor==null || floor>pendingOdometerFloor!) {
-          pendingOdometerFloor=floor;
+          pendingOdometerFloor=floor;pendingOdometerFloorAt=DateTime.now().toUtc();
           unawaited(_secureStore.write(key:'nuqati_pending_odometer_floor',value:floor.toString()));
+          unawaited(_secureStore.write(key:'nuqati_pending_odometer_floor_at',value:pendingOdometerFloorAt!.toIso8601String()));
          }
         }
         completedTrip=true;lastEndedAt=DateTime.now().toUtc();showEndedThenWaiting();
@@ -2949,7 +2950,7 @@ Future<void> checkTrackingRequirements() async {
        unawaited(syncPendingTripsOnce());
        unawaited(remindNotificationsAtTripStart());
       }
-      setState((){gpsReady=fresh;tripId=id==null?null:nuqatiNativeIdOffset+id;speedKmh=fresh?nativeSpeed:0.0;accelerationKmhS=id!=null?nativeAcceleration:0.0;tripEndRemaining=nativeCountdown;liveTripKmId=id==null?null:nuqatiNativeIdOffset+id;liveTripKm=id==null?0.0:((state['distance_m'] as num?)?.toDouble()??0.0)/1000;});evaluateCameraActivity(fresh?nativeSpeed:0.0);}catch(e){unawaited(nuqatiLog('NATIVE_STATUS_POLL_FAILED',e));}finally{nativeStatusPolling=false;}});scoreRefreshTimer=Timer.periodic(const Duration(seconds:5),(_){final id=tripId;if(mounted&&id!=null&&!privacyMode){unawaited(_loadSafetyCounts(id));unawaited(updateDisplayedTripNumber(id));}});careRefreshTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(refreshVehicleCare(askMonthly:false));});unawaited(_secureStore.read(key:'nuqati_pending_odometer_floor').then((v){final f=double.tryParse(v??'');if(mounted&&f!=null)setState(()=>pendingOdometerFloor=f);}));unawaited(restoreVehicleCareCache());FlutterBackgroundService().on('driverSafetyEvent').listen((data){unawaited(_onSafetyEvent(data));});FlutterBackgroundService().on('localTripEnded').listen((data){final id=(data?['trip_id'] as num?)?.toInt();if(id!=null)unawaited(showLocalTripResult(id));});FlutterBackgroundService().on('trackingError').listen((event){if(mounted)setState(()=>status='GPS tracking stopped: check location permission and settings');});FlutterBackgroundService().on('tripState').listen((event){if(false && mounted&&!privacyMode)setState((){final next=(event?['trip_id'] as num?)?.toInt();if(tripId!=null&&next==null){final endedId=tripId!;completedTrip=true;lastEndedAt=DateTime.now().toUtc();officialScoreReady=false;officialScoreBreakdown=null;WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(showLocalTripResult(endedId));});}if(next!=null&&tripId!=next){unawaited(remindNotificationsAtTripStart());completedTrip=false;score=100;localTripFeedback='';officialScoreReady=false;officialLowerBetter=false;officialScoreBreakdown=null;officialFeedback='';officialRag=null;officialPollTimer?.cancel();speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;phoneUseCount=0;lastLocalViolationAt=null;lastLocalHeading=null;lastLocalHeadingAt=null;unawaited(_restoreLocalTripScore(next).then((_)=>(_loadSafetyCounts(next))));}if(next!=tripId){liveTripKm=0;liveTripKmId=next;}tripId=next;tripEndRemaining=null;if(next!=null)FlutterBackgroundService().invoke('liveDistanceRequest');});});FlutterBackgroundService().on('liveDistance').listen((event){if(!mounted)return;final id=(event?['trip_id'] as num?)?.toInt();final km=(event?['km'] as num?)?.toDouble();if(id!=null&&km!=null&&id==tripId&&km>=0)setState((){liveTripKmId=id;liveTripKm=km;});});FlutterBackgroundService().on('tripCountdown').listen((event){if(mounted)setState(()=>tripEndRemaining=(event?['remaining'] as num?)?.toInt());});WidgetsBinding.instance.addObserver(this);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted){restoreLanguage();restorePrivacyState();restoreNotificationPreference();restoreCameraActivityMonitoring();unawaited(() async {await requestTrackingConsentIfNeeded();if(mounted)await restoreSavedSession();if(mounted&&token.isNotEmpty){unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());}}());}});}
+      setState((){gpsReady=fresh;tripId=id==null?null:nuqatiNativeIdOffset+id;speedKmh=fresh?nativeSpeed:0.0;accelerationKmhS=id!=null?nativeAcceleration:0.0;tripEndRemaining=nativeCountdown;liveTripKmId=id==null?null:nuqatiNativeIdOffset+id;liveTripKm=id==null?0.0:((state['distance_m'] as num?)?.toDouble()??0.0)/1000;});evaluateCameraActivity(fresh?nativeSpeed:0.0);}catch(e){unawaited(nuqatiLog('NATIVE_STATUS_POLL_FAILED',e));}finally{nativeStatusPolling=false;}});scoreRefreshTimer=Timer.periodic(const Duration(seconds:5),(_){final id=tripId;if(mounted&&id!=null&&!privacyMode){unawaited(_loadSafetyCounts(id));unawaited(updateDisplayedTripNumber(id));}});careRefreshTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(refreshVehicleCare(askMonthly:false));});unawaited(() async {final v=await _secureStore.read(key:'nuqati_pending_odometer_floor');final at=await _secureStore.read(key:'nuqati_pending_odometer_floor_at');final f=double.tryParse(v??'');if(mounted&&f!=null)setState((){pendingOdometerFloor=f;pendingOdometerFloorAt=DateTime.tryParse(at??'');});await restoreVehicleCareCache();}());FlutterBackgroundService().on('driverSafetyEvent').listen((data){unawaited(_onSafetyEvent(data));});FlutterBackgroundService().on('localTripEnded').listen((data){final id=(data?['trip_id'] as num?)?.toInt();if(id!=null)unawaited(showLocalTripResult(id));});FlutterBackgroundService().on('trackingError').listen((event){if(mounted)setState(()=>status='GPS tracking stopped: check location permission and settings');});FlutterBackgroundService().on('tripState').listen((event){if(false && mounted&&!privacyMode)setState((){final next=(event?['trip_id'] as num?)?.toInt();if(tripId!=null&&next==null){final endedId=tripId!;completedTrip=true;lastEndedAt=DateTime.now().toUtc();officialScoreReady=false;officialScoreBreakdown=null;WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(showLocalTripResult(endedId));});}if(next!=null&&tripId!=next){unawaited(remindNotificationsAtTripStart());completedTrip=false;score=100;localTripFeedback='';officialScoreReady=false;officialLowerBetter=false;officialScoreBreakdown=null;officialFeedback='';officialRag=null;officialPollTimer?.cancel();speedingCount=0;brakingCount=0;accelerationCount=0;corneringCount=0;severeCount=0;phoneUseCount=0;lastLocalViolationAt=null;lastLocalHeading=null;lastLocalHeadingAt=null;unawaited(_restoreLocalTripScore(next).then((_)=>(_loadSafetyCounts(next))));}if(next!=tripId){liveTripKm=0;liveTripKmId=next;}tripId=next;tripEndRemaining=null;if(next!=null)FlutterBackgroundService().invoke('liveDistanceRequest');});});FlutterBackgroundService().on('liveDistance').listen((event){if(!mounted)return;final id=(event?['trip_id'] as num?)?.toInt();final km=(event?['km'] as num?)?.toDouble();if(id!=null&&km!=null&&id==tripId&&km>=0)setState((){liveTripKmId=id;liveTripKm=km;});});FlutterBackgroundService().on('tripCountdown').listen((event){if(mounted)setState(()=>tripEndRemaining=(event?['remaining'] as num?)?.toInt());});WidgetsBinding.instance.addObserver(this);WidgetsBinding.instance.addPostFrameCallback((_){if(mounted){restoreLanguage();restorePrivacyState();restoreNotificationPreference();restoreCameraActivityMonitoring();unawaited(() async {await requestTrackingConsentIfNeeded();if(mounted)await restoreSavedSession();if(mounted&&token.isNotEmpty){unawaited(refreshPrivacyApproval());unawaited(verifyAlwaysLocationPermission());}}());}});}
 
  // Asks Google Play whether a newer build exists. Called 20 seconds after the app starts, 8 seconds after it returns to the foreground
  // (the delay lets the trip state load first) and every 2 minutes while it is open; the 6-hour throttle makes most calls do nothing.
@@ -3380,11 +3381,18 @@ Future<void> checkTrackingRequirements() async {
    ));
   }
  }finally{if(mounted)setState(()=>busy=false);}}
+ // The app's estimate after a trip goes when the server's reading reaches it, or when the company set the odometer after it (18 Dec 2026)
+ void dropOdometerEstimateIfDone(Map<String,dynamic> care){
+  if(pendingOdometerFloor==null)return;
+  if(nuqatiKeepOdometerEstimate(estimate:pendingOdometerFloor,estimateAt:pendingOdometerFloorAt,serverKm:(care['odometer_km'] as num?)?.toDouble(),companySetAt:care['odometer_set_by_company_at'] as String?))return;
+  pendingOdometerFloor=null;pendingOdometerFloorAt=null;
+  unawaited(_secureStore.delete(key:'nuqati_pending_odometer_floor'));unawaited(_secureStore.delete(key:'nuqati_pending_odometer_floor_at'));
+ }
  Future<void> restoreVehicleCareCache()async{
   try{final raw=await _secureStore.read(key:'nuqati_vehicle_care_cache');if(raw==null)return;
    final data=jsonDecode(raw) as Map<String,dynamic>;
    if(!mounted)return;
-   setState((){displayedOdometer=(data['odometer_km'] as num?)?.toDouble();if(pendingOdometerFloor!=null && displayedOdometer!=null && displayedOdometer!>=pendingOdometerFloor!-0.05){pendingOdometerFloor=null;unawaited(_secureStore.delete(key:'nuqati_pending_odometer_floor'));}careReminders=((data['maintenance'] as List?)??[]).where((x)=>x is Map&&(x['status']=='DUE_SOON'||x['status']=='OVERDUE')).toList();monthlyOdometerDue=data['first_odometer_due']==true;initialHistoryDue=data['initial_history_due']==true;});
+   setState((){displayedOdometer=(data['odometer_km'] as num?)?.toDouble();dropOdometerEstimateIfDone(data);careReminders=((data['maintenance'] as List?)??[]).where((x)=>x is Map&&(x['status']=='DUE_SOON'||x['status']=='OVERDUE')).toList();monthlyOdometerDue=data['first_odometer_due']==true;initialHistoryDue=data['initial_history_due']==true;});
   }catch(_){ }
  }
  Future<void> refreshSmartOil() async {
@@ -3426,7 +3434,7 @@ Future<void> checkTrackingRequirements() async {
    final nextOdometer=(result['odometer_km'] as num?)?.toDouble();
    final nextReminders=(result['maintenance'] as List?)??[];
    final due=result['first_odometer_due']==true;
-   setState((){displayedOdometer=nextOdometer;careReminders=nextReminders.where((x)=>x is Map && (x['status']=='DUE_SOON'||x['status']=='OVERDUE')).toList();monthlyOdometerDue=due;initialHistoryDue=result['initial_history_due']==true;careLastFetch=DateTime.now();});unawaited(refreshSmartOil());
+   setState((){displayedOdometer=nextOdometer;dropOdometerEstimateIfDone(result);careReminders=nextReminders.where((x)=>x is Map && (x['status']=='DUE_SOON'||x['status']=='OVERDUE')).toList();monthlyOdometerDue=due;initialHistoryDue=result['initial_history_due']==true;careLastFetch=DateTime.now();});unawaited(refreshSmartOil());
    if(result['initial_history_due']==true && !historyPromptShowing && mounted){
      historyPromptShowing=true;
      WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -4839,6 +4847,7 @@ Future<void> checkTrackingRequirements() async {
   if(oldVehicle!=newVehicle){
    await _secureStore.delete(key:'nuqati_vehicle_care_cache');
    await _secureStore.delete(key:'nuqati_pending_odometer_floor');
+   await _secureStore.delete(key:'nuqati_pending_odometer_floor_at');
   }
   if(!mounted)return;
   setState((){

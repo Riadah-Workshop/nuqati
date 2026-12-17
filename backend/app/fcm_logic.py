@@ -42,7 +42,7 @@ DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token'
 CHANNEL_ID = 'nuqati_messages_v1'
 # One notification per kind is kept: a second "new message" replaces the first instead of stacking identical lines, and the app removes it
 # when it has announced the messages themselves (main.dart, nuqatiCheckInbox).
-TAGS = {'message': 'nuqati-message', 'test': 'nuqati-test', 'vehicle': 'nuqati-vehicle'}
+TAGS = {'message': 'nuqati-message', 'test': 'nuqati-test', 'vehicle': 'nuqati-vehicle', 'odometer': 'nuqati-odometer'}
 ACCESS_TOKEN_MARGIN_SECONDS = 120    # a token is renewed this long before Google would refuse it
 
 ENV_NAMES = ('NUQATI_FCM_SERVICE_ACCOUNT', 'NUQATI_FCM_PROJECT_ID')

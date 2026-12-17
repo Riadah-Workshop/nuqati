@@ -90,3 +90,4 @@ def test_the_driver_app_is_told_which_vehicle_was_taken_off_him_and_why(world):
         me = client.get('/api/v1/mobile/me', headers=lv).json()
         assert me['vehicle'] is None
         assert me['vehicle_notice']['status'] == 'in_workshop' and me['vehicle_notice']['plate_number'] and me['vehicle_notice']['at']
+
