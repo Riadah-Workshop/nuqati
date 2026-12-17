@@ -2753,6 +2753,49 @@ class NuqatiPolicyPage extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
+// The public pages (December 2026): the full privacy policy and the terms of use on the website, which Apple and Google expect the
+// app to link. They open in the phone's browser (main.dart, openPublicPage). The website has them in English and Arabic only, so
+// Urdu opens the English page. Routes: web/Caddyfile (/privacy-policy/en/, /privacy-policy/ar/, /terms/en/, /terms/ar/).
+
+enum NuqatiPublicPage { privacy, terms }
+
+/// The address of a public page on [origin] (the server the app already talks to, `NUQATI_API`), in the app's language.
+String nuqatiPublicPageUrl(String origin, NuqatiPublicPage page, String language) {
+  final base = origin.endsWith('/') ? origin.substring(0, origin.length - 1) : origin;
+  final lang = language == 'ar' ? 'ar' : 'en';
+  return page == NuqatiPublicPage.privacy ? '$base/privacy-policy/$lang/' : '$base/terms/$lang/';
+}
+
+/// The link's words. [full] is for Settings, where the short in-app "Privacy policy" page is listed too.
+String nuqatiPublicPageTitle(NuqatiPublicPage page, String language, {bool full = false}) => page == NuqatiPublicPage.privacy
+    ? (full
+        ? _pick(language, 'Full privacy policy', 'سياسة الخصوصية الكاملة', 'مکمل رازداری کی پالیسی')
+        : _pick(language, 'Privacy policy', 'سياسة الخصوصية', 'رازداری کی پالیسی'))
+    : _pick(language, 'Terms of use', 'شروط الاستخدام', 'استعمال کی شرائط');
+
+/// The two small links under the sign-in form: Privacy policy · Terms of use.
+class NuqatiPublicLinks extends StatelessWidget {
+  const NuqatiPublicLinks({super.key, required this.language, required this.onOpen});
+  final String language;
+  final ValueChanged<NuqatiPublicPage> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget link(NuqatiPublicPage page) => TextButton(
+          key: Key('public-${page.name}'),
+          onPressed: () => onOpen(page),
+          style: TextButton.styleFrom(foregroundColor: Colors.white70, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), minimumSize: const Size(0, 36)),
+          child: Text(nuqatiPublicPageTitle(page, language), style: const TextStyle(fontSize: 13, decoration: TextDecoration.underline, decorationColor: Colors.white38)),
+        );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [link(NuqatiPublicPage.privacy), const Text('·', style: TextStyle(color: Colors.white38)), link(NuqatiPublicPage.terms)],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
 // My documents and Vehicle cleaning (December 2026). The driver adds his driving licence and Iqama, and the periodic inspection
 // (MVPI), insurance and registration of the vehicle he is linked to: a photo and the day it expires. A vehicle's documents stay
 // with the vehicle, so the next driver sees them. Once a day he photographs the cleaned vehicle with the camera, 1 to 4 photos.
