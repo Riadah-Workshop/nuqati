@@ -204,9 +204,10 @@ What the server does with each sample (`submit_sample` in `features/trips.py`):
 - **Live-share links:** random token stored only as a hash, with expiry and revocation. The
   public endpoint returns a position only if the trip is active, the fix is under 120 s old with
   accuracy of 100 m or better, and Privacy Mode is off.
-- **Retention:** the privacy policy and `docs/PRIVACY_SECURITY.md` talk about retention, but no
-  automatic deletion job exists yet (see section 9). A proposed schedule is in
-  `docs/compliance/RETENTION_SCHEDULE.md`; the data inventory is `docs/compliance/DATA_INVENTORY.md`.
+- **Retention:** precise GPS points (rule R1) can be deleted after a set number of days by
+  `backend/app/gps_retention.py`, run from the API's monitor thread; it is **off** until
+  `NUQATI_GPS_RETENTION_DAYS` is set (at least 120). The other rules in
+  `docs/compliance/RETENTION_SCHEDULE.md` have no job yet; the data inventory is `docs/compliance/DATA_INVENTORY.md`.
 
 ## 8. External services
 
@@ -232,7 +233,8 @@ These are the reasons the roadmap continues after Phase 0; none is a regression.
    in `sessionStorage` while the CSP still allows inline scripts; no second factor for admin roles.
 6. **Tracker authentication is IMEI-only**; the network allow-list or a private APN / VPN is the
    real protection.
-7. **No automatic data-retention or deletion job** for GPS history.
+7. **Data retention:** only GPS points have a clean-up job (`backend/app/gps_retention.py`), off until
+   `NUQATI_GPS_RETENTION_DAYS` is set; the other retention rules have none yet.
 8. **Health check is shallow:** `/api/v1/health` always answers `ok` and does not touch the database.
 9. **PDF exports are English-only** (built-in Helvetica); Arabic shaping needs an embedded font.
 10. **Flutter projects are generated in CI**, not committed, so the Android package is still
