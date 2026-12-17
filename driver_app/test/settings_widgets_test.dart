@@ -324,4 +324,52 @@ void main() {
       expect(toggled, 1);
     });
   });
+
+  // The website links (privacy policy, terms of use) under the sign-in form, on the passenger page and in Settings.
+  group('website links', () {
+    test('the address follows the app language; Urdu opens the English page', () {
+      const origin = 'https://nuqati.al-riadah.sa';
+      expect(nuqatiPublicPageUrl(origin, NuqatiPublicPage.privacy, 'en'), 'https://nuqati.al-riadah.sa/privacy-policy/en/');
+      expect(nuqatiPublicPageUrl(origin, NuqatiPublicPage.privacy, 'ar'), 'https://nuqati.al-riadah.sa/privacy-policy/ar/');
+      expect(nuqatiPublicPageUrl(origin, NuqatiPublicPage.privacy, 'ur'), 'https://nuqati.al-riadah.sa/privacy-policy/en/');
+      expect(nuqatiPublicPageUrl(origin, NuqatiPublicPage.terms, 'en'), 'https://nuqati.al-riadah.sa/terms/en/');
+      expect(nuqatiPublicPageUrl(origin, NuqatiPublicPage.terms, 'ar'), 'https://nuqati.al-riadah.sa/terms/ar/');
+      expect(nuqatiPublicPageUrl('$origin/', NuqatiPublicPage.terms, 'ar'), 'https://nuqati.al-riadah.sa/terms/ar/', reason: 'no double slash');
+    });
+
+    test('the words in the three languages, and the longer Settings words for the full policy', () {
+      expect(nuqatiPublicPageTitle(NuqatiPublicPage.privacy, 'en'), 'Privacy policy');
+      expect(nuqatiPublicPageTitle(NuqatiPublicPage.privacy, 'ar'), 'سياسة الخصوصية');
+      expect(nuqatiPublicPageTitle(NuqatiPublicPage.terms, 'en'), 'Terms of use');
+      expect(nuqatiPublicPageTitle(NuqatiPublicPage.terms, 'ar'), 'شروط الاستخدام');
+      expect(nuqatiPublicPageTitle(NuqatiPublicPage.terms, 'ur'), 'استعمال کی شرائط');
+      expect(nuqatiPublicPageTitle(NuqatiPublicPage.privacy, 'en', full: true), 'Full privacy policy');
+      expect(nuqatiPublicPageTitle(NuqatiPublicPage.privacy, 'ar', full: true), 'سياسة الخصوصية الكاملة');
+      expect(nuqatiPublicPageTitle(NuqatiPublicPage.terms, 'en', full: true), 'Terms of use');
+    });
+
+    for (final entry in languages.entries) {
+      for (final size in screens) {
+        for (final scale in fontScales) {
+          testWidgets('${entry.key} ${size.width.toInt()}x${size.height.toInt()} font $scale: both links fit and open their page', (tester) async {
+            final opened = <NuqatiPublicPage>[];
+            await pumpScreen(
+              tester,
+              size: size,
+              fontScale: scale,
+              direction: entry.value.direction,
+              child: NuqatiPublicLinks(language: entry.key, onOpen: opened.add),
+            );
+            expect(tester.takeException(), isNull);
+            final box = tester.getRect(find.byType(NuqatiPublicLinks));
+            expect(box.left, greaterThanOrEqualTo(0));
+            expect(box.right, lessThanOrEqualTo(size.width + 0.5));
+            await tester.tap(find.byKey(const Key('public-privacy')));
+            await tester.tap(find.byKey(const Key('public-terms')));
+            expect(opened, [NuqatiPublicPage.privacy, NuqatiPublicPage.terms]);
+          });
+        }
+      }
+    }
+  });
 }

@@ -15,6 +15,14 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - Linked from the privacy policy pages and, with the privacy policy, under the dashboard's sign-in form.
 - Test: `backend/test_terms_pages_contract.py`.
 
+### Added: the driver app links the privacy policy and the terms of use on the website
+
+Apple and Google expect an app to link its privacy policy. The driver app now has **Privacy policy · Terms of use** under the sign-in
+form and at the bottom of the passenger page, and **Full privacy policy** and **Terms of use** rows in Settings (under the three short
+in-app policies). They open the page in the phone's browser, on the server the app already uses (`NUQATI_API`), in Arabic for Arabic
+and in English for English and Urdu (`/privacy-policy/{en,ar}/`, `/terms/{en,ar}/`; the terms pages come with pull request #230).
+The manager app is not changed yet: it has no way to open a web page without adding a package.
+
 ### Changed: Nuqati is for client companies' staff only; administrators control every account
 
 Asked for (2026-12-14): Khotwa and Nuqati are not public apps, only for people working in the client companies. There is still no

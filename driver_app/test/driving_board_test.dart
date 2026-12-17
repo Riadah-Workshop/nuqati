@@ -173,6 +173,15 @@ void main() {
     expect(roads.limitAt(24.2401, 45.504, 90, 8), 60);                             // the divided street
     expect(roads.limitAt(24.2301, 45.504, 270, 8), 80);                            // the trunk road
     expect(roads.limitAt(24.2051, 45.504, null, 40), isNull);                      // a poor fix
+    // between cities (the owner, 17 December 2026): category 7, its own number for each vehicle category
+    final out = NuqatiRoadLimits();
+    expect(NuqatiRoadLimits.roadClass(NuqatiRoadLimits.intercity, true), 'intercity');
+    expect(NuqatiRoadLimits.yellow(NuqatiRoadLimits.intercity), isTrue);
+    expect(out.limitFor(NuqatiRoadLimits.intercity, 0), 120);
+    out.vehicleClass = 'HV';
+    expect(out.limitFor(NuqatiRoadLimits.intercity, 0), 80);
+    out.rules = {'hv_intercity_kmh': 90};
+    expect(out.limitFor(NuqatiRoadLimits.intercity, 0), 90);
     // the service road beside the highway (the owner, 16 December 2026): the nearer road wins; as near as each other: the higher
     final beside = NuqatiRoadLimits();
     beside.apply({'version': 4, 'vehicle_class': 'LV', 'tie_m': 8, 'rules': const {}, 'cells': {

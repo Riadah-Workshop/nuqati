@@ -14,7 +14,7 @@ SWIFT = (ROOT / 'driver_app' / 'ios_native_tracking' / 'NuqatiIOSNativeTracking.
 def test_the_phone_uses_the_same_numbers_and_defaults_as_the_server():
     phone = WIDGETS[WIDGETS.index('class NuqatiRoadLimits'):WIDGETS.index('class NuqatiMarkPainter')]
     assert 'static const double cellSize = 0.01;' in phone and rules.CELL == 0.01
-    assert 'static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5, divided = 6;' in phone
+    assert 'static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5, divided = 6, intercity = 7;' in phone
     assert (rules.RESIDENTIAL, rules.MAIN, rules.HIGHWAY, rules.LOCAL, rules.TRUNK, rules.DIVIDED) == (1, 2, 3, 4, 5, 6)
     # the same categories and defaults as the server, and no map signs or ceilings
     assert "String get group => const {'HV': 'hv', 'MT': 'hv', 'BU': 'bu', 'MC': 'mc'}[vehicleClass] ?? 'lv';" in phone
@@ -26,7 +26,7 @@ def test_the_phone_uses_the_same_numbers_and_defaults_as_the_server():
     assert 'sign_min_kmh' not in phone and 'ceiling_' not in phone and 'use_signs' not in phone
     assert "return p[2] == 1 ? d <= 45 : (d <= 45 || d >= 135);" in phone
     assert "return nearMain ? null : limitFor(street, 0);" in phone
-    assert "static bool yellow(int category) => category == main || category == highway || category == trunk;" in phone and rules.YELLOW == (3, 5, 2)
+    assert "static bool yellow(int category) => category == main || category == highway || category == trunk || category == intercity;" in phone and rules.YELLOW == (3, 5, 2, 7)
     assert "category == main ? 'main' : category == divided ? 'divided' : oneWay ? 'oneway' : 'street';" in phone and "found.add([far, limitFor(cat, p[1].toInt(), p[2] == 1).toDouble()]);" in phone
     assert "found.where((f) => f[0] <= nearest + tieM)" in phone and "tieM = (answer['tie_m'] as num?)?.toDouble() ?? 8;" in phone and rules.TIE_M == 8   # the nearer road
     assert phone.index('class NuqatiRoadLimits') < WIDGETS.index('class NuqatiMarkPainter')

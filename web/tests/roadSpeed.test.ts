@@ -45,7 +45,7 @@ test('the company numbers: by road colour for each vehicle category, no map sign
   assert.deepEqual(lv, [110, 80, 60, 60, 40, 30]);
   assert.deepEqual([DEFAULT_RULES.hv_highway_kmh, DEFAULT_RULES.bu_highway_kmh, DEFAULT_RULES.mc_highway_kmh], [80, 100, 110]);
   assert.deepEqual(GROUPS.map(g => [DEFAULT_RULES[`${g}_margin_kmh`], DEFAULT_RULES[`${g}_hold_seconds`]]), [[10, 10], [10, 10], [10, 10], [10, 10]]);
-  assert.equal(Object.keys(FIELDS).length, 32); assert.ok(!Object.keys(FIELDS).some(k => /sign|ceiling/.test(k)));
+  assert.equal(Object.keys(FIELDS).length, 36); assert.ok(!Object.keys(FIELDS).some(k => /sign|ceiling/.test(k)));
   assert.equal(DEFAULT_RULES.names.oneway.ar, 'شارع باتجاه واحد');
   const r = readRules({ lv_street_kmh: 25, lv_main_kmh: 5, bu_hold_seconds: '12', use_signs: false, names: { trunk: { en: '  Ring   road ', ar: 'الدائري' }, main: { en: 'a\nb' } } });
   assert.equal(r.lv_street_kmh, 25); assert.equal(r.lv_main_kmh, 60); assert.equal(r.bu_hold_seconds, 12); assert.equal((r as any).use_signs, undefined);
@@ -55,8 +55,8 @@ test('the company numbers: by road colour for each vehicle category, no map sign
   assert.match(rulesProblem({ ...DEFAULT_RULES, hv_margin_kmh: 50 }, 'ar'), /^المركبات الثقيلة · تجاوز الحد بأكثر من: رقم صحيح من 0 إلى 40/);
   assert.match(rulesProblem({ ...DEFAULT_RULES, names: { ...DEFAULT_RULES.names, street: { en: '', ar: 'شارع' } } }, 'en'), /needs a name/);
   assert.equal(fieldText('mc_hold_seconds', 'en'), 'Motorcycles · for at least');
-  assert.equal(ruleText(DEFAULT_RULES, 'en'), 'Light vehicles: Highway 110 · Expressway 80 · Main road 60 · Divided street 60 · One-way street 40 · Street 30 · a violation is more than 10 km/h over for at least 10 seconds.');
-  assert.match(ruleText(r, 'ar', 'bu'), /^الحافلات: طريق سريع 100 · الدائري 80 · طريق رئيسي 60/);
+  assert.equal(ruleText(DEFAULT_RULES, 'en'), 'Light vehicles: Between cities 120 · Highway 110 · Expressway 80 · Main road 60 · Divided street 60 · One-way street 40 · Street 30 · a violation is more than 10 km/h over for at least 10 seconds.');
+  assert.match(ruleText(r, 'ar', 'bu'), /^الحافلات: بين المدن 100 · طريق سريع 100 · الدائري 80 · طريق رئيسي 60/);
   assert.equal(example(DEFAULT_RULES, 'en', 'hv', 'highway'), 'Example: 91 km/h on a 80 Highway for 10 seconds is a violation.');
   assert.equal(readReport({ km: { residential: 5, unknown: 5 } }).km.residential, 5);
   const street = readReport({ findings: [{ id: 3, started_at: '2026-12-13T08:00:00Z', category: 'oneway', source: 'street', peak_kmh: 55, limit_kmh: 40, seconds: 12 }] }).findings[0];
