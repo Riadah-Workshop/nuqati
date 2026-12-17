@@ -850,4 +850,13 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  test('four more photos are optional: the equipment or anything else (the owner, 17 December 2026)', () {
+    expect(handoverExtraPhotos, ['extra_1', 'extra_2', 'extra_3', 'extra_4']);
+    final without = handoverTodo(vehicleId: 1, photoKeys: handoverRequiredPhotos, damageCount: 0, missingItems: const {}, engine: 'normal', odometerText: '1', acknowledged: true);
+    final withThem = handoverTodo(vehicleId: 1, photoKeys: [...handoverRequiredPhotos, ...handoverExtraPhotos], damageCount: 0, missingItems: const {}, engine: 'normal', odometerText: '1', acknowledged: true);
+    expect(without.done, isTrue, reason: 'not needed');
+    expect(withThem.done, isTrue);
+    expect(withThem.photoCount, without.photoCount);
+  });
 }

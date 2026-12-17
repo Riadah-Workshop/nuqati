@@ -22,6 +22,10 @@ const List<String> handoverRequiredPhotos = ['front', 'rear', 'left', 'right', '
 /// The equipment a driver can mark as missing (the server's keys).
 const List<String> handoverEquipment = ['spare_tire', 'jack', 'tools', 'first_aid', 'fire_extinguisher', 'extra_key'];
 
+/// Four more photos the driver may add on receipt and return: equipment or anything else in the vehicle (the owner, 17 December 2026).
+/// Optional; sent as the server's 'other' photos.
+const List<String> handoverExtraPhotos = ['extra_1', 'extra_2', 'extra_3', 'extra_4'];
+
 const List<String> _engineValues = ['normal', 'warning', 'problem', 'unknown'];
 const List<String> _interiorValues = ['normal', 'damaged', 'dirty'];
 const List<String> _damageKinds = ['scratch', 'dent', 'accident', 'broken', 'missing', 'other'];
@@ -212,6 +216,10 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       'damage': ['Damage detail', 'صورة الضرر', 'نقصان کی تصویر'],
       'equipment': ['Missing equipment', 'المعدات الناقصة', 'گمشدہ سامان'],
       'engine': ['Engine compartment', 'حجرة المحرك', 'انجن']};
+    if (handoverExtraPhotos.contains(key)) {
+      final n = key.substring(6);
+      return tr('Extra photo $n', 'صورة إضافية $n', 'اضافی تصویر $n');
+    }
     final value = labels[key];
     return value == null ? key : widget.language == 'ar' ? value[1] : widget.language == 'ur' ? value[2] : value[0];
   }
@@ -572,8 +580,8 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
           'گاڑی بدلنے سے پہلے موجودہ سفر ختم کریں۔ مکمل سفر خود بخود اپ لوڈ ہوتے رہیں گے۔'));
       }
       final encoded = photos.entries.map((e) => {
-        'category': e.key.startsWith('damage_') ? 'damage' : e.key,
-        'note': e.key.startsWith('damage_') ? damage[int.parse(e.key.substring(7))]['area'] : '',
+        'category': e.key.startsWith('damage_') ? 'damage' : handoverExtraPhotos.contains(e.key) ? 'other' : e.key,
+        'note': e.key.startsWith('damage_') ? damage[int.parse(e.key.substring(7))]['area'] : handoverExtraPhotos.contains(e.key) ? 'Extra photo ${e.key.substring(6)}' : '',
         'data_base64': base64Encode(e.value), 'mime_type': 'image/jpeg'}).toList();
       final response = await apiCall(receiving ? '/driver/receive' : '/driver/return', method: 'POST', timeout: const Duration(seconds: 110), body: {
         'vehicle_id': selectedVehicleId, 'odometer_km': km, 'engine_status': engine,
@@ -789,6 +797,13 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       const SizedBox(height: 10),
       NuqatiPhotoGrid(children: [
         for (final key in requiredPhotos) NuqatiPhotoTile(key: Key('photo-$key'), label: photoLabel(key), bytes: photos[key], onTap: submitting ? null : () => takePhoto(key)),
+      ]),
+      const SizedBox(height: 14),
+      label(tr('More photos (optional)', 'صور إضافية (اختياري)', 'مزید تصاویر (اختیاری)')),
+      hint(tr('Up to 4: the equipment, or anything else in the vehicle.', 'حتى 4 صور: المعدات أو أي شيء آخر في المركبة.', 'زیادہ سے زیادہ 4: سامان یا گاڑی میں کوئی اور چیز۔')),
+      const SizedBox(height: 10),
+      NuqatiPhotoGrid(children: [
+        for (final key in handoverExtraPhotos) NuqatiPhotoTile(key: Key('photo-$key'), label: photoLabel(key), bytes: photos[key], onTap: submitting ? null : () => takePhoto(key)),
       ]),
     ]);
   }
