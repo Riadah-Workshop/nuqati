@@ -30,6 +30,12 @@ def _overview_utc(dt):
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
+# The Overview's Moving / Stopped counts follow the same rules as Live Tracking (features/live_tracking.py): a point no more than
+# 5 minutes old, GPS accuracy up to 100 m, moving from 5 km/h. Until 17 December 2026 the Overview took points up to 50 m only, so a
+# vehicle Live Tracking showed as moving could count as unknown here (the owner: "I am driving 6200 and Moving says 0").
+LIVE_ACCURACY_M = 100
+
+
 def _overview_motion(db, company_id, now=None):
     """Current, privacy-aware vehicle motion, independent of historical report filters.
 
@@ -53,7 +59,7 @@ def _overview_motion(db, company_id, now=None):
                                  DriverLocation.recorded_at >= since,
                                  DriverLocation.recorded_at <= ceiling,
                                  DriverLocation.accuracy_m >= 0,
-                                 DriverLocation.accuracy_m <= 50,
+                                 DriverLocation.accuracy_m <= LIVE_ACCURACY_M,   # the same as Live Tracking (17 Dec 2026)
                                  DriverLocation.speed_kmh >= 0,
                                  DriverLocation.speed_kmh <= 180,
                                  *filters)
@@ -81,7 +87,7 @@ def _overview_motion(db, company_id, now=None):
                 recorded_at = _overview_utc(datetime.fromisoformat(result['recorded_at']))
                 speed = float(result['speed_kmh'])
                 accuracy = float(result['accuracy_m'])
-                if not (since <= recorded_at <= ceiling and 0 <= speed <= 180 and 0 <= accuracy <= 50):
+                if not (since <= recorded_at <= ceiling and 0 <= speed <= 180 and 0 <= accuracy <= LIVE_ACCURACY_M):
                     continue
                 if vehicle_id not in latest or recorded_at > latest[vehicle_id][0]:
                     latest[vehicle_id] = (recorded_at, speed)
