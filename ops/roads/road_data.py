@@ -10,7 +10,7 @@ from pathlib import Path
 import osmium
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from road_data_logic import named_lines, pair_divided  # noqa: E402
+from road_data_logic import mark_intercity, named_lines, pair_divided  # noqa: E402
 
 
 class Roads(osmium.SimpleHandler):
@@ -35,10 +35,13 @@ def main():
     roads = Roads(kept)
     roads.apply_file(sys.argv[1], locations=True)
     done = pair_divided([line for line, _ in kept], [names for _, names in kept])   # one-way pairs (same name: up to 150 m apart)
+    done = mark_intercity(done)            # yellow roads outside every city and town: between cities (category 7)
     for line in done:
         sys.stdout.write(line + '\n')
     divided = sum(line.startswith('6,') for line in done)
-    sys.stderr.write(f'pieces written: {len(done):,} ({divided:,} divided streets); roads left out (points outside the file): {roads.skipped:,}\n')
+    between = sum(line.startswith('7,') for line in done)
+    sys.stderr.write(f'pieces written: {len(done):,} ({divided:,} divided streets, {between:,} between cities); '
+                     f'roads left out (points outside the file): {roads.skipped:,}\n')
 
 
 if __name__ == '__main__':
