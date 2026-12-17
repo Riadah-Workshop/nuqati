@@ -11,6 +11,21 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 safety answers taken from what the apps send, review notes with demo logins to fill in, the Play declarations (background
 location, foreground service, usage access), and the steps in App Store Connect and Play Console. Owner facts are [TO FILL].
 
+### Added: GPS points can be deleted after a set number of days (off by default)
+
+The privacy policy says records are deleted when no longer needed, but GPS history was kept forever. Rule R1 of
+`docs/compliance/RETENTION_SCHEDULE.md` now has its clean-up job; it does nothing until the owner sets the number of days.
+
+- **`NUQATI_GPS_RETENTION_DAYS`** (API service; empty or `0` = keep everything, the default): about every six hours the API deletes
+  the GPS points and duplicate-guard receipts of trips that ended longer ago, a whole trip at a time, and tracker points recorded
+  longer ago. Active trips, trip rows, driving events, odometer readings and scores' stored values stay. At least 120 days (the
+  driver app may still upload an offline trip 90 days later); a value it cannot trust deletes nothing and is logged as
+  `NUQATI_GPS_RETENTION_REFUSED`.
+- **`NUQATI_GPS_RETENTION_DRY_RUN=1`** only counts. Each run that finds something is logged (`NUQATI_GPS_RETENTION`) and audited
+  (`retention.gps_purge`, counts only, never a place).
+- No migration. How to switch it on: `docs/compliance/RETENTION_SCHEDULE.md` section 3a.
+- Tests: `backend/test_gps_retention_logic.py`, `backend/test_gps_retention_postgres.py` (live, in CI).
+
 ### Added: the driver app links the privacy policy and the terms of use on the website
 
 Apple and Google expect an app to link its privacy policy. The driver app now has **Privacy policy · Terms of use** under the sign-in

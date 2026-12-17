@@ -226,6 +226,15 @@ def install_connection_monitor(app) -> None:
                         log.info('NUQATI_SERVICE_REMINDERS_SENT drivers=%s', reminded)
                 except Exception:
                     log.exception('NUQATI_SERVICE_REMINDERS_FAILED')
+            # About every six hours: delete GPS points older than NUQATI_GPS_RETENTION_DAYS (app/gps_retention.py). Off while unset.
+            if rounds % 360 == 1:
+                try:
+                    from .db import SessionLocal
+                    from .gps_retention import purge_old_gps
+                    with SessionLocal() as session:
+                        purge_old_gps(session)
+                except Exception:
+                    log.exception('NUQATI_GPS_RETENTION_FAILED')
             if _monitor_stop.wait(POLL_SECONDS):
                 break
 

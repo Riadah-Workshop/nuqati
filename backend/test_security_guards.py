@@ -301,6 +301,7 @@ AUDIT_HELPERS = {
     "_save_document": "document.save",  # features/fleet_documents.py: the driver's and the manager's "save a document" routes
     "close_stale_trips": "trip.system_end",  # app/passenger_trips.py: the server ends a trip left active for more than a day
     "_unlock": "auth.sign_in_unlocked",  # features/auth_accounts.py: "Unlock sign-in" of a dashboard account and of a driver
+    "purge_old_gps": "retention.gps_purge",  # app/gps_retention.py: the GPS clean-up (counts only, never a place); off by default
 }
 
 

@@ -47,7 +47,7 @@ Also in Coolify: enable its notifications (e-mail, Telegram or similar, where yo
 
 | What | Where | Growth | Limit |
 |---|---|---|---|
-| Database | volume of the `db` service | Locations, trips, events and handover photos grow with every vehicle and every day | None until the retention job exists ([compliance/RETENTION_SCHEDULE.md](compliance/RETENTION_SCHEDULE.md)) |
+| Database | volume of the `db` service | Locations, trips, events and handover photos grow with every vehicle and every day | GPS points: `NUQATI_GPS_RETENTION_DAYS` (off by default, see [compliance/RETENTION_SCHEDULE.md](compliance/RETENTION_SCHEDULE.md) R1); everything else: none yet |
 | Backups | volume `nuqati_backups` | About 14 dumps (one per day), each roughly the size of the compressed database | 14 days (`NUQATI_BACKUP_KEEP_DAYS`) |
 | Container logs | Docker's log files | Capped | 5 files of 10 MB per container |
 
