@@ -9,10 +9,10 @@ EDIT = (ROOT / 'backend' / 'app' / 'features' / 'admin_records.py').read_text(en
 
 
 def test_the_company_s_reading_is_recorded_and_the_driver_is_told():
-    assert "source='ADMIN_UPDATE'" in EDIT and "notify_drivers([row.assigned_driver_id],'odometer')" in EDIT
+    assert "notify_drivers([vehicle.assigned_driver_id],'odometer')" in EDIT and EDIT.count('_tell_driver_odometer(') == 3
     assert set(push_logic.TEXT['odometer']) == {'en', 'ar', 'ur'} and fcm_logic.TAGS['odometer'] == 'nuqati-odometer'
     care = (ROOT / 'backend' / 'app' / 'features' / 'maintenance.py').read_text(encoding='utf-8')
-    assert "OdometerReading.source.in_(('ADMIN_UPDATE', 'ADMIN_CORRECTION'))" in care and "'odometer_set_by_company_at'" in care
+    assert "OdometerReading.source.in_(('ADMIN_CORRECTION', 'MANUAL'))" in care and "'odometer_set_by_company_at'" in care
 
 
 def test_the_app_drops_its_estimate_for_the_company_s_reading():

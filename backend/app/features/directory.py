@@ -241,6 +241,8 @@ def create_odometer(payload: OdometerCreate, db: Session = Depends(get_db), user
     row = OdometerReading(**payload.model_dump())
     vehicle.odometer_km = payload.reading_km
     db.add(row); db.commit(); db.refresh(row)
+    from .admin_records import _tell_driver_odometer
+    _tell_driver_odometer(vehicle)            # the driver is told (18 December 2026)
     return row
 
 @app.get("/api/v1/odometer-readings", response_model=list[OdometerOut])
