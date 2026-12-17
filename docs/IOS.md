@@ -137,6 +137,7 @@ Send me the diagnostics and screenshots of anything odd. iOS background behaviou
 
 ## 6. App Store review and distribution (when you go beyond TestFlight)
 
+* **The listing texts, privacy label answers, review notes and the steps in App Store Connect** are drafted in `docs/STORE-LISTING.md`.
 * **Distribution choices**: a normal public App Store listing; *Unlisted App Distribution* (only people with the link); *Custom Apps* through
   Apple Business Manager (private to named organizations); or TestFlight only. A fleet app for your own customers' drivers usually fits
   *unlisted* or *custom*; decide before filling the listing.

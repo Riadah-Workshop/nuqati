@@ -5,6 +5,12 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: store listing draft for the driver and manager apps (docs only)
+
+`docs/STORE-LISTING.md`: names, short and long descriptions in Arabic and English, App Store privacy label and Google Play Data
+safety answers taken from what the apps send, review notes with demo logins to fill in, the Play declarations (background
+location, foreground service, usage access), and the steps in App Store Connect and Play Console. Owner facts are [TO FILL].
+
 ### Added: draft impact assessment for location tracking (PDPL paperwork)
 
 - `docs/compliance/LOCATION_IMPACT_ASSESSMENT.md`: what location is collected and when (trip points, events, position on request,

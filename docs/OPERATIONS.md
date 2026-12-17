@@ -637,6 +637,7 @@ So the store listings should not be public either:
 - **Review notes for both stores:** say that the app is for employees of our client companies and has no sign-up; give a demo company
   and a demo driver login that stay valid (Iqama/ID and password), and a demo company admin e-mail and password for the manager app.
   Do not give that demo driver a temporary password: the app would ask the reviewer to choose a new one.
+- **Listing texts, privacy answers and the console steps** for both apps and both stores: `docs/STORE-LISTING.md`.
 
 ## Road speed data (speeding by the road's own limit)
 
