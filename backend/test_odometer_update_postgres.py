@@ -17,11 +17,11 @@ from test_class_thresholds_postgres import SessionLocal, app, driver_login, fres
 def test_the_odometer_saved_on_the_vehicle_page_reaches_the_driver_app(world):
     """The owner, 18 December 2026: the odometer saved on the vehicle page showed on Periodic maintenance but not on Home."""
     with TestClient(app) as client:
-        manager = staff(client, world['manager_a'])
+        admin = staff(client, world['admin_a'])          # the vehicle page: super admin or company admin
         lv = driver_login(client, world, 'lv')
         before = client.get('/api/v1/mobile/vehicle-care', headers=lv).json()
         km = (before['odometer_km'] or 0) + 1234.5
-        assert client.patch(f"/api/v1/vehicles/{world['veh_lv']}", headers=manager, json={'odometer_km': km}).status_code == 200
+        assert client.patch(f"/api/v1/vehicles/{world['veh_lv']}", headers=admin, json={'odometer_km': km}).status_code == 200
         care = client.get('/api/v1/mobile/vehicle-care', headers=lv).json()
         assert care['odometer_km'] == km and care['odometer_set_by_company_at'] is not None
         with SessionLocal() as db:
