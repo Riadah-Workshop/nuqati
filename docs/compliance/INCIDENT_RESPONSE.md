@@ -4,16 +4,16 @@ Use this when you suspect that personal data was seen, changed, lost or taken by
 
 > **The clock.** Where notification is required, the regulator (SDAIA) must be told **within 72 hours of becoming aware of the breach**, and affected people without undue delay (per public summaries of the PDPL by DLA Piper and Clyde & Co; counsel must confirm when notification is required and how to file). Write down the exact time you became aware: everything below counts from there.
 
-## 1. Contacts (fill in; keep a printed copy)
+## 1. Contacts (fill in every [TO FILL]; keep a printed copy)
 
 | Role | Name | Phone | E-mail |
 |---|---|---|---|
-| Incident lead (decides, owns the log) | | | |
-| Technical lead (server, database, deployments) | | | |
-| Legal counsel / data protection contact | | | |
-| Customer contact at each affected company | see contract | | |
-| Hosting provider support | | | |
-| SDAIA notification channel | counsel to confirm the current process | | |
+| Incident lead (decides, owns the log) | [TO FILL: name] | [TO FILL: phone] | [TO FILL: e-mail] |
+| Technical lead (server, database, deployments) | [TO FILL: name] | [TO FILL: phone] | [TO FILL: e-mail] |
+| Legal counsel / data protection contact | [TO FILL: name] | [TO FILL: phone] | [TO FILL: e-mail] |
+| Customer contact at each affected company | see contract | [TO FILL: per company, from the contract] | [TO FILL: per company, from the contract] |
+| Hosting provider support | [TO FILL: provider] | [TO FILL: support phone] | [TO FILL: support e-mail or portal] |
+| SDAIA notification channel | counsel to confirm the current process | [TO FILL: counsel to confirm] | [TO FILL: counsel to confirm] |
 
 ## 2. What counts as an incident
 

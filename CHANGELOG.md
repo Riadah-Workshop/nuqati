@@ -11,6 +11,15 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 safety answers taken from what the apps send, review notes with demo logins to fill in, the Play declarations (background
 location, foreground service, usage access), and the steps in App Store Connect and Play Console. Owner facts are [TO FILL].
 
+### Added: draft impact assessment for location tracking (PDPL paperwork)
+
+- `docs/compliance/LOCATION_IMPACT_ASSESSMENT.md`: what location is collected and when (trip points, events, position on request,
+  assistance, SOS and crash check, passengers, trackers), who sees it, how long it is kept, what the driver is told, the driver's
+  controls, necessity, risks and measures, sign-off. Written from the code with file references; facts only the owner or counsel
+  can give are `[TO FILL]`.
+- `docs/compliance/INCIDENT_RESPONSE.md`: the contact table has a `[TO FILL]` in every empty cell.
+- Hosting provider and country and the mail provider stay to be filled in `docs/compliance/DATA_INVENTORY.md`.
+
 ### Added: terms of use page in English and Arabic (draft, facts to fill in)
 
 - `/terms/en/` and `/terms/ar/` (`web/public/terms/`), in the style of the privacy policy and served by Caddy the same way; `/terms`
