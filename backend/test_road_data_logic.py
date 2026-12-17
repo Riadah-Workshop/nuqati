@@ -47,7 +47,7 @@ def test_the_lines_the_server_reads():
     assert r.lines({'highway': 'trunk'}, [(24.2, 45.5), (24.2, 45.505)]) == ['5,0,0,2420000,4550000,2420000,4550500']
     assert r.lines({'highway': 'primary', 'access': 'private'}, [(24.2, 45.5), (24.2, 45.505)]) == []
     # and the server reads them back
-    assert s.parse_rows('\n'.join(out) + '\nnonsense\n7,0,0,2420000,4550000,2420000,4550500\n2,0,0,0,0,0,0\n1,0,0,2420000,4550000,2420000,4550500\n') == \
+    assert s.parse_rows('\n'.join(out) + '\nnonsense\n8,0,0,2420000,4550000,2420000,4550500\n2,0,0,0,0,0,0\n1,0,0,2420000,4550000,2420000,4550500\n') == \
         [(3, 120, 1, 24.2, 45.5, 24.2, 45.505), (1, None, 0, 24.2, 45.5, 24.2, 45.505)]
     assert s.parse_rows('5,0,0,2420000,4550000,2420000,4550500') == [(5, None, 0, 24.2, 45.5, 24.2, 45.505)]
 
@@ -97,3 +97,21 @@ def test_where_the_two_carriageways_part_or_one_bends_away_the_street_stays_divi
     done = r.pair_divided([line for line, _ in kept], [names for _, names in kept])
     assert [line.split(',')[0] for line in done] == ['6', '6', '6', '1']
 
+
+
+def test_yellow_roads_outside_every_city_and_town_are_between_cities():
+    """The owner, 17 December 2026. A town: a cell (about 1.1 km) with 15 residential street pieces or more, and the ring round it."""
+    town = [f'1,0,0,{2350000 + i * 30},{4500050},{2350000 + i * 30},{4500090}' for i in range(15)]     # 15 streets in cell 2350:4500
+    village = [f'1,0,0,{2360000 + i * 30},{4500050},{2360000 + i * 30},{4500090}' for i in range(14)]  # 14: not a town
+    roads = [
+        '3,0,1,2350500,4500500,2350500,4500900',   # highway in the town
+        '3,0,1,2350500,4501500,2350500,4501900',   # the next cell: the town's edge, still town
+        '3,0,1,2350500,4503500,2350500,4503900',   # three cells on: between cities
+        '5,0,1,2360500,4500500,2360500,4500900',   # expressway past the village: between cities
+        '2,0,0,2350500,4505500,2350500,4505900',   # main road out in the desert: between cities
+        '4,0,0,2350500,4505500,2350500,4505900',   # a white street out there: unchanged
+        '3,0,1,2470000,4670000,2470000,4670400',   # inside Riyadh's box: always in a city
+    ]
+    done = r.mark_intercity(town + village + roads)
+    assert [line.split(',')[0] for line in done[len(town) + len(village):]] == ['3', '3', '7', '7', '7', '4', '3']
+    assert done[:len(town) + len(village)] == town + village
