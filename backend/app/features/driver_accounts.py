@@ -110,7 +110,8 @@ def mobile_me(db:Session=Depends(get_db),user:User=Depends(current_user)):
                               ORDER BY e.created_at DESC LIMIT 1"""),{'d':d.id,'c':d.company_id}).first()
         if row: notice={'plate_number':row[0],'status':row[1],'at':row[2].isoformat()}
     # kind: 'driver' or 'passenger'; the app shows the passenger's home (no vehicle, no trips) for the second
-    return {'vehicle_notice':notice,'driver_id':d.id,'full_name':d.full_name,'kind':d.kind,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number,'status':v.status or 'active'} if v else None,
+    from .location_shares import shared_until
+    return {'location_shared_until':shared_until(db,v.id if v else None),'vehicle_notice':notice,'driver_id':d.id,'full_name':d.full_name,'kind':d.kind,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number,'status':v.status or 'active'} if v else None,
             # which parts of the app this company uses (company_features.py); an app that does not know the list shows everything
             'features':company_app_features(db,d.company_id),
             # whether this server can make Apple Wallet cards (features/wallet_card.py); the app shows the button only then

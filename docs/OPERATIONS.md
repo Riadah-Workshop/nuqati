@@ -112,6 +112,7 @@ looser. A restart resets all counters.
 | Saving a service record or adding invoice files (`POST /service-records`, `/mobile/service-records`), and importing a sheet of geofences (`POST /fleet/phase4/zones/import`) | 10, then 0.05 (3 per minute) | same | `enforce` |
 | Adding, replacing or removing the photo of a driver or a vehicle (`PUT` and `DELETE` on `/drivers/{id}/photo`, `/vehicles/{id}/photo`) | 20, then 0.1 (6 per minute) | same | `enforce` |
 | The test notification button in the iPhone app (`POST /mobile/push/test`) | 5, then 0.02 (1 per minute) | same | `enforce` |
+| The page of a shared location link (`GET /public/location-shares/{secret}`, asked every 15 s); counted per link, not per user | 120, then 1 (60 per minute) | same | `enforce` |
 
 Values: `off` (no counting), `log` (log a line, let the request through), `enforce` (answer HTTP 429 with `Retry-After`).
 An unknown value is ignored and the default applies, so a typo cannot switch protection off.

@@ -11,7 +11,7 @@ export type ChangeRow = {
 // A table in the words of the dashboard. A table that is not listed is shown by its own name, with spaces.
 export const TABLES: Record<string, [string, string]> = {
   companies: ['Company', 'شركة'], users: ['User account', 'حساب مستخدم'], drivers: ['Driver', 'سائق'], driver_metadata: ['Driver details', 'بيانات السائق'],
-  driver_accounts: ['Driver app account', 'حساب تطبيق السائق'], vehicles: ['Vehicle', 'مركبة'], vehicle_status_events: ['Vehicle status', 'حالة المركبة'], maintenance_schedules: ['Service reminder', 'تذكير صيانة'],
+  driver_accounts: ['Driver app account', 'حساب تطبيق السائق'], vehicles: ['Vehicle', 'مركبة'], vehicle_status_events: ['Vehicle status', 'حالة المركبة'], location_shares: ['Shared location link', 'رابط مشاركة الموقع'], maintenance_schedules: ['Service reminder', 'تذكير صيانة'],
   odometer_readings: ['Odometer reading', 'قراءة العداد'], app_settings: ['Setting', 'إعداد'], company_driving_settings: ['Driving thresholds', 'حدود القيادة'],
   company_class_thresholds: ['Thresholds per vehicle class', 'حدود حسب فئة المركبة'], company_event_conditions: ['Event conditions', 'شروط الأحداث'],
   company_subscriptions: ['Subscription', 'اشتراك'], billing_config: ['Subscription settings', 'إعدادات الاشتراك'], billing_invoices: ['Invoice', 'فاتورة'],

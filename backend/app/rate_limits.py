@@ -63,7 +63,8 @@ RULES: dict[str, Rule] = {
     'service_upload': Rule(capacity=10, refill_per_second=0.05, group='reports'),  # a record can carry up to three files of about 1 MB
     'photo_upload': Rule(capacity=20, refill_per_second=0.1, group='reports'),     # a driver or vehicle photo, at most 600 KB, added or removed
     'error_report': Rule(capacity=10, refill_per_second=0.05, group='reports'),    # a phone reporting its own errors: a burst, then three a minute
-    'push_test':    Rule(capacity=5, refill_per_second=0.02, group='reports'),     # the test button: a real notification through Apple, so a few a minute is plenty
+    'push_test':    Rule(capacity=5, refill_per_second=0.02, group='reports'),
+    'location_share_view': Rule(capacity=120, refill_per_second=1.0, group='reports'),  # a shared link's page, every 15 s; keyed by the link     # the test button: a real notification through Apple, so a few a minute is plenty
 }
 
 

@@ -52,6 +52,7 @@ RULES = (
     ('/api/v1/recognition', ('recognition',), ('messages',), False),
     ('/api/v1/fleet/live-snapshot', ('live-tracking',), (), False),
     ('/api/v1/fleet/live-position-request', ('live-tracking',), (), False),
+    ('/api/v1/fleet/location-shares', ('live-tracking',), (), False),   # share a vehicle's live location (17 December 2026)
     ('/api/v1/fleet/live-active-events', ('live-tracking',), ('configuration',), False),
     ('/api/v1/fleet/trips', ('historical-tracking', 'passenger-trips'), ('live-tracking', 'reports'), False),
     ('/api/v1/fleet/events-map', ('historical-tracking',), (), False),

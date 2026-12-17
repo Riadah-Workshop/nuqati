@@ -1,15 +1,16 @@
-"""Live-location sharing was removed (a manager could create a public link to one vehicle's position).
+"""Sharing a vehicle's live location.
 
-No database needed: these read the source so the feature cannot come back by accident. The web screen keeps "Request position"
-(a manager asks the driver's phone for a fresh position); only the share link, its public page and its stored tokens are gone.
+The first version (a public ?live_share= page and /api/v1/public/live-share/{token}, tokens kept in app_settings) was removed in
+Phase 8.1 (1 December 2026) and stays removed. On 17 December 2026 the owner asked for it again and confirmed it, knowing it had been
+removed: the new version is app/features/location_shares.py (table location_shares). These read the source so the old one cannot
+come back and the new one keeps its safeguards.
 """
-import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND_APP = ROOT / "backend" / "app"
-WEB_SRC = ROOT / "web" / "src"
-SHARE_WORDS = re.compile(r"live[-_ ]?share", re.IGNORECASE)
+SHARES = (BACKEND_APP / "features" / "location_shares.py").read_text(encoding="utf-8")
+LOGIC = (BACKEND_APP / "location_share_logic.py").read_text(encoding="utf-8")
 
 
 def _sources(folder, suffixes, skip=()):
@@ -18,11 +19,10 @@ def _sources(folder, suffixes, skip=()):
             yield path
 
 
-def test_no_backend_route_or_code_mentions_live_share():
-    # migrations are history (a later one deletes the old rows), so they may name the old rows
+def test_the_old_share_link_does_not_come_back():
     hits = [str(p.relative_to(ROOT)) for p in _sources(BACKEND_APP, {".py"}, skip=("migrations", "__pycache__"))
-            if SHARE_WORDS.search(p.read_text(encoding="utf-8"))]
-    assert hits == [], f"live-share code is back in: {hits}"
+            if "live-share" in p.read_text(encoding="utf-8") or "live_share:" in p.read_text(encoding="utf-8")]
+    assert hits == [], f"the old live-share code is back in: {hits}"
 
 
 def test_live_tracking_keeps_position_requests_only():
@@ -32,13 +32,11 @@ def test_live_tracking_keeps_position_requests_only():
     assert "/api/v1/public/" not in source, "live tracking must not expose a public route"
 
 
-def test_web_has_no_share_link_screen_or_state():
-    hits = [str(p.relative_to(ROOT)) for p in _sources(WEB_SRC, {".tsx", ".ts", ".css"})
-            if SHARE_WORDS.search(p.read_text(encoding="utf-8")) or "nuqati-public-live" in p.read_text(encoding="utf-8")]
-    assert hits == [], f"the share link screen or style is back in: {hits}"
-
-
-def test_web_keeps_request_position_button():
-    app = (WEB_SRC / "App.tsx").read_text(encoding="utf-8")
-    assert "requestNewLivePosition(p.vehicle_id)" in app
-    assert "Request position" in app
+def test_the_new_links_keep_their_safeguards():
+    assert "secret_hash=rules.secret_hash(secret)" in SHARES and "secret=" not in SHARES.split("LocationShare(")[1].split(")")[0]
+    assert "return secrets.token_urlsafe(24)" in LOGIC and "HOURS = (1, 4, 24)" in LOGIC and "UNTIL_TRIP_END_CAP_HOURS = 24" in LOGIC
+    assert "'driver_name': driver_name if show_driver and driver_name else None" in LOGIC
+    assert "if show_speed and point.get('speed_kmh') is not None else None" in LOGIC
+    assert "if privacy or point is None:\n        return view" in LOGIC
+    assert "evaluate('location_share_view', -share.id)" in SHARES
+    assert "audit(db, 'location_share.create'" in SHARES and "audit(db, 'location_share.stop'" in SHARES
