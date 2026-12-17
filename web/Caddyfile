@@ -64,6 +64,21 @@
         file_server
     }
 
+    # Terms of use, the same way as the privacy policy; /terms opens the English page, which links the Arabic one.
+    @termsArabic path /terms/ar /terms/ar/
+    handle @termsArabic {
+        rewrite * /terms/ar/index.html
+        root * /srv
+        file_server
+    }
+
+    @termsEnglish path /terms /terms/ /terms/en /terms/en/
+    handle @termsEnglish {
+        rewrite * /terms/en/index.html
+        root * /srv
+        file_server
+    }
+
     handle {
         root * /srv
         try_files {path} /index.html
