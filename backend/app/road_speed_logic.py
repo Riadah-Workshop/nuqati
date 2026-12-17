@@ -202,6 +202,16 @@ def region_cells(driven: dict, city_cells: int = REGION_CITY_CELLS, cap: int = R
     return ordered[:cap]
 
 
+# Phones from before 17 December 2026 know categories 1-6 only, and would take a new one for a white street (40 or 30) on a highway.
+# They are sent the old category until they update: between cities as a highway, a turn as a main road. The new app asks for
+# categories=2 (the version of the categories it knows).
+FOR_OLD_APPS = {INTERCITY: HIGHWAY, RAMP: MAIN, LOOP: MAIN}
+
+
+def for_app(category: int, known: int) -> int:
+    return category if known >= 2 else FOR_OLD_APPS.get(category, category)
+
+
 def limit_for(category: int, posted, one_way, vehicle_class: str | None, rules: dict | None = None) -> tuple:
     """(limit km/h, where it comes from): the company's number for the road's colour and the vehicle's category; 'road' on a yellow
     road, 'street' on a white one. A speed sign in the map (`posted`) is not used (the owner, 15 December 2026)."""

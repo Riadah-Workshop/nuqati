@@ -34,7 +34,7 @@ def test_the_phone_uses_the_same_numbers_and_defaults_as_the_server():
 
 def test_the_driving_page_shows_the_limit_warns_and_counts():
     assert "tickRoadSpeed(state);" in APP and "if(!mounted||token.isEmpty||privacyMode||isPassenger||tripId==null){" in APP
-    assert "await call('/api/v1/mobile/road-speed/cells?cells=" in APP
+    assert "await call('/api/v1/mobile/road-speed/cells?categories=2&cells=" in APP
     assert "limitKmh:roadSpeedOn&&roadLimitKmh!=null?roadLimitKmh!.toDouble():speedLimit," in APP
     assert "count:speedingCount+roadSpeedingCount" in APP
     assert "if(speedingCount<=roadCountAtOver){setState(()=>roadSpeedingCount+=1);unawaited(takePhoneUsePoints(roadLimits.mode=='on'?nuqatiRoadSpeedingKey:'${nuqatiRoadSpeedingKey}_trial'));}" in APP    # not counted twice with the phone's rule
@@ -65,6 +65,13 @@ def test_offline_maps_keep_the_cells_and_download_the_region_on_wifi_only():
     assert "final saved=await roadStore.load(ask);if(saved!=null){roadLimits.apply(saved);roadSpeedOn=true;}" in main, 'the kept cells first'
     assert "unawaited(roadStore.save(r)" in main and "unawaited(syncRoadRegion());" in main
     assert "if (!results.contains(ConnectivityResult.wifi) && !results.contains(ConnectivityResult.ethernet)) return 0;" in store
-    assert "'/api/v1/mobile/road-speed/region'" in store and "method: 'POST', body: {'cells':" in store
+    assert "'/api/v1/mobile/road-speed/region'" in store and "method: 'POST', body: {'categories': 2, 'cells':" in store
     assert "await db.delete('cells', where: 'version != ?', whereArgs: [version]);" in store
     assert "connectivity_plus: ^6.1.0" in (root / 'pubspec.yaml').read_text(encoding='utf-8')
+
+
+def test_the_new_app_asks_for_the_new_categories_and_old_phones_get_the_old_ones():
+    root = Path(__file__).resolve().parent.parent / 'driver_app'
+    assert "call('/api/v1/mobile/road-speed/cells?categories=2&cells=" in (root / 'main.dart').read_text(encoding='utf-8')
+    assert [rules.for_app(c, 1) for c in range(1, 10)] == [1, 2, 3, 4, 5, 6, 3, 2, 2]
+    assert [rules.for_app(c, 2) for c in range(1, 10)] == list(range(1, 10))
