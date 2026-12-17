@@ -248,7 +248,8 @@ MAX_CELLS = 9
 
 
 @app.get('/api/v1/mobile/road-speed/cells', dependencies=[Depends(limit('report'))])
-def mobile_road_speed_cells(cells: str = Query('', max_length=200), db: Session = Depends(get_db), user: User = Depends(current_user)):
+def mobile_road_speed_cells(cells: str = Query('', max_length=200), categories: int = Query(1, ge=1, le=9),
+                            db: Session = Depends(get_db), user: User = Depends(current_user)):
     """The road pieces of a few grid cells round the driver, with his company's numbers, so the app shows the road's limit on the
     Driving page and warns him when he is over it, when his company's setting is 'trial' or 'on' (the phone does the sums itself; Trial
     only keeps the stretches out of the score).
@@ -258,7 +259,7 @@ def mobile_road_speed_cells(cells: str = Query('', max_length=200), db: Session 
     active = active_version(db)
     if mode not in ('trial', 'on') or active is None or driver.kind != 'driver':
         return {'enabled': False}
-    return _cells_answer(db, driver, mode, active, _parse_cells(cells.split(','), MAX_CELLS))
+    return _cells_answer(db, driver, mode, active, _parse_cells(cells.split(','), MAX_CELLS), categories)
 
 
 def _parse_cells(parts, most: int) -> list:
@@ -273,7 +274,7 @@ def _parse_cells(parts, most: int) -> list:
     return wanted
 
 
-def _cells_answer(db: Session, driver, mode: str, active: dict, wanted: list) -> dict:
+def _cells_answer(db: Session, driver, mode: str, active: dict, wanted: list, categories: int = 1) -> dict:
     out = {f'{y}:{x}': [] for y, x in wanted}
     if wanted:
         ys, xs = [w[0] for w in wanted], [w[1] for w in wanted]
@@ -282,7 +283,7 @@ def _cells_answer(db: Session, driver, mode: str, active: dict, wanted: list) ->
                               {'v': active['version'], 'y0': min(ys), 'y1': max(ys), 'x0': min(xs), 'x1': max(xs)}).all():
             key = f'{row[0]}:{row[1]}'
             if key in out:
-                out[key].append([row[2], row[3] or 0, 1 if row[4] else 0, round(row[5], 5), round(row[6], 5), round(row[7], 5), round(row[8], 5)])
+                out[key].append([rules.for_app(row[2], categories), row[3] or 0, 1 if row[4] else 0, round(row[5], 5), round(row[6], 5), round(row[7], 5), round(row[8], 5)])
     vehicle_class = db.scalar(text('SELECT vehicle_class FROM vehicles WHERE assigned_driver_id = :d AND company_id = :c LIMIT 1'),
                               {'d': driver.id, 'c': driver.company_id}) or 'LV'
     return {'enabled': True, 'mode': mode, 'version': active['version'], 'vehicle_class': vehicle_class, 'rules': company_rules(db, driver.company_id),
@@ -310,6 +311,7 @@ def mobile_road_speed_region(db: Session = Depends(get_db), user: User = Depends
 
 class RoadCellsIn(BaseModel):
     cells: list[str] = Field(default_factory=list, max_length=rules.REGION_BATCH)
+    categories: int = Field(1, ge=1, le=9)   # 2: the app knows between cities and turns (rules.for_app)
 
 
 @app.post('/api/v1/mobile/road-speed/cells', dependencies=[Depends(limit('report'))])
@@ -320,4 +322,4 @@ def mobile_road_speed_cells_batch(data: RoadCellsIn, db: Session = Depends(get_d
     active = active_version(db)
     if mode not in ('trial', 'on') or active is None or driver.kind != 'driver':
         return {'enabled': False}
-    return _cells_answer(db, driver, mode, active, _parse_cells(data.cells, rules.REGION_BATCH))
+    return _cells_answer(db, driver, mode, active, _parse_cells(data.cells, rules.REGION_BATCH), data.categories)

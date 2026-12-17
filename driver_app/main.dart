@@ -2808,7 +2808,7 @@ Future<void> checkTrackingRequirements() async {
     try{final saved=await roadStore.load(ask);if(saved!=null){roadLimits.apply(saved);roadSpeedOn=true;}}catch(e){await nuqatiLog('ROAD_SPEED_STORE_READ_FAILED',e);}
     try{
      if(!online&&roadLimits.missing(lat,lon).isEmpty){roadNextAsk=DateTime.now().add(const Duration(seconds:30));return;}
-     final r=await call('/api/v1/mobile/road-speed/cells?cells=${ask.join(',')}');
+     final r=await call('/api/v1/mobile/road-speed/cells?categories=2&cells=${ask.join(',')}');   // 2: between cities and turns
      if(r['enabled']==true){roadLimits.apply(r);roadSpeedOn=true;unawaited(roadStore.save(r).catchError((Object e)=>nuqatiLog('ROAD_SPEED_STORE_SAVE_FAILED',e)));}
      else{roadSpeedOn=false;roadNextAsk=DateTime.now().add(const Duration(minutes:5));if(mounted&&roadLimitKmh!=null)setState(()=>roadLimitKmh=null);}
     }catch(e){roadNextAsk=DateTime.now().add(const Duration(seconds:30));await nuqatiLog('ROAD_SPEED_CELLS_UNAVAILABLE',e);}

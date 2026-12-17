@@ -90,7 +90,7 @@ class NuqatiRoadStore {
     final todo = nuqatiRoadCellsToFetch([for (final c in (region['cells'] as List? ?? const [])) c.toString()], kept);
     var fetched = 0;
     for (var i = 0; i < todo.length; i += size) {
-      final answer = await call('/api/v1/mobile/road-speed/cells', method: 'POST', body: {'cells': todo.sublist(i, (i + size).clamp(0, todo.length))});
+      final answer = await call('/api/v1/mobile/road-speed/cells', method: 'POST', body: {'categories': 2, 'cells': todo.sublist(i, (i + size).clamp(0, todo.length))});
       if (answer['enabled'] != true) return fetched;
       await save(answer);
       fetched += (answer['cells'] as Map?)?.length ?? 0;
