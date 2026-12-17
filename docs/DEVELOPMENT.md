@@ -60,6 +60,7 @@ What the backend test files cover:
 | `test_security_runtime_units.py`, `test_driver_device_session_units.py` | unit | role checks, auth throttling, driver token / device-lock validation |
 | `test_vpn_connection_alerts.py` | unit | 60 s / 5 min / 15 min connectivity alert policy |
 | `test_security_guards.py` | source contract | the exact list of routes that need no login; SQL text only assembled in reviewed places; no `eval` / `shell=True`; sensitive handlers keep their audit calls and never audit secrets; docs off in production |
+| `test_terms_pages_contract.py` | source contract | the terms of use pages (`web/public/terms/`): both languages, served by Caddy, linked from the privacy pages and the dashboard sign-in, every `[TO FILL]` highlighted and the draft kept out of search engines |
 | `test_gps_retention_logic.py`, `test_gps_retention_postgres.py` | unit + API (PostgreSQL) | the GPS clean-up (`app/gps_retention.py`): off unless `NUQATI_GPS_RETENTION_DAYS` is set, a value it cannot trust or shorter than 120 days deletes nothing, a dry run only counts, a real run deletes the points and receipts of trips that ended before the cut-off and old tracker points and nothing else (never an active trip), one audit row without a place |
 | `test_security_units.py` | unit | audit helper (what is stored and what is filtered, never raises); secret-rotation window |
 | `test_vehicle_handover.py` | API (SQLite) | handover receive / return, flags, authorization |
