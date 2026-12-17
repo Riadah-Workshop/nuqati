@@ -105,7 +105,7 @@ class HandoverAudit(Base):
 
 REQUIRED_PHOTOS = {'front', 'rear', 'left', 'right', 'cabin_front', 'cabin_rear', 'dashboard', 'odometer'}
 PHOTO_KINDS = REQUIRED_PHOTOS | {'damage', 'engine', 'equipment', 'other'}
-MAX_PHOTOS = 20
+MAX_PHOTOS = 24   # 8 required, engine, equipment, up to 10 damage, and 4 more the driver may add ('other', 17 December 2026)
 MAX_PHOTO_BYTES = 950_000
 
 
