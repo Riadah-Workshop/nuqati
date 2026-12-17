@@ -13,14 +13,19 @@ Other service roads (car parks, yards), tracks and paths are left out: a point t
 
 Each road is simplified (points closer than 5 m to the straight line are dropped) and cut into pieces of at most 800 m. One line per
 piece: `category,sign,one_way,lat1e5,lon1e5,lat2e5,lon2e5` (category 1 residential, 2 main, 3 highway, 4 street, 5 trunk, 6 divided
-street, 7 between cities; sign 0 when the map has none; one way 1 or 0;
+street, 7 between cities, 8 ramp (half turn), 9 sharp ramp (full turn); sign 0 when the map has none; one way 1 or 0;
 coordinates in 1e-5 degrees, about a metre).
 """
 import math
 
 from coverage_logic import posted_limit, road_type
 
-RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED, INTERCITY = 1, 2, 3, 4, 5, 6, 7
+RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED, INTERCITY, RAMP, LOOP = 1, 2, 3, 4, 5, 6, 7, 8, 9
+# Turns (the owner, 17 December 2026): a ramp of a yellow road (OpenStreetMap highway=motorway_link, trunk_link, primary_link,
+# secondary_link) is a half turn from one road to another (category 8, 60 km/h by default), or, when it turns round by 180 degrees
+# or more (down from a bridge to the road below, a cloverleaf loop), a full turn (category 9, 40 km/h by default).
+LINK_PARENTS = ('motorway', 'trunk', 'primary', 'secondary')
+FULL_TURN_DEGREES = 180.0
 YELLOW_ROADS = (HIGHWAY, TRUNK, MAIN)
 # Between cities (the owner, 17 December 2026): a yellow road (highway, expressway, main road) outside every city and town is category
 # 7, with its own numbers. A cell of the map (0.01 degree, about 1.1 km) is in a town when it has at least URBAN_STREETS residential
@@ -149,11 +154,21 @@ def lines(tags: dict, points: list) -> list:
         return []
     if backwards:
         points = list(reversed(points))
+    highway = str(tags.get('highway') or '')
+    if highway.endswith('_link') and highway[:-5] in LINK_PARENTS:
+        cat = LOOP if turn_degrees(points) >= FULL_TURN_DEGREES else RAMP
     sign = posted_limit(tags.get('maxspeed')) or 0
     out = []
     for a, b in pieces(simplify(points)):
         out.append(f'{cat},{sign},{int(single)},{round(a[0] * 1e5)},{round(a[1] * 1e5)},{round(b[0] * 1e5)},{round(b[1] * 1e5)}')
     return out
+
+
+def turn_degrees(points: list) -> float:
+    """How far a road turns along its length, in degrees, whichever way: a cloverleaf loop about 270, a slip road about 45-90."""
+    kept = simplify(points)
+    headings = [_bearing(a, b) for a, b in zip(kept, kept[1:]) if a != b]
+    return abs(sum((b - a + 180) % 360 - 180 for a, b in zip(headings, headings[1:])))
 
 
 def _bearing(a, b) -> float:

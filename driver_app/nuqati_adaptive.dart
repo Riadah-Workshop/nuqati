@@ -3267,7 +3267,7 @@ class _NuqatiAreYouOkState extends State<NuqatiAreYouOk> {
 /// Category 6 marks a divided street in the road data.
 class NuqatiRoadLimits {
   static const double cellSize = 0.01;
-  static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5, divided = 6, intercity = 7;   // 7: between cities (17 Dec 2026)
+  static const int residential = 1, main = 2, highway = 3, street = 4, trunk = 5, divided = 6, intercity = 7, ramp = 8, loop = 9;   // 17 Dec 2026: 7 between cities, 8/9 turns
   final Map<String, List<List<double>>> _cells = {};
   final List<String> _order = [];
   Map<String, dynamic> rules = const {};
@@ -3289,10 +3289,10 @@ class NuqatiRoadLimits {
   /// motorcycles; each has its own number for every road colour and its own margin and time.
   String get group => const {'HV': 'hv', 'MT': 'hv', 'BU': 'bu', 'MC': 'mc'}[vehicleClass] ?? 'lv';
   static const Map<String, Map<String, int>> groupRoads = {
-    'lv': {'intercity': 120, 'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
-    'hv': {'intercity': 80, 'highway': 80, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
-    'bu': {'intercity': 100, 'highway': 100, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
-    'mc': {'intercity': 120, 'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'lv': {'intercity': 120, 'highway': 110, 'trunk': 80, 'main': 60, 'ramp': 60, 'loop': 40, 'divided': 60, 'oneway': 40, 'street': 30},
+    'hv': {'intercity': 80, 'highway': 80, 'trunk': 80, 'main': 60, 'ramp': 60, 'loop': 40, 'divided': 60, 'oneway': 40, 'street': 30},
+    'bu': {'intercity': 100, 'highway': 100, 'trunk': 80, 'main': 60, 'ramp': 60, 'loop': 40, 'divided': 60, 'oneway': 40, 'street': 30},
+    'mc': {'intercity': 120, 'highway': 110, 'trunk': 80, 'main': 60, 'ramp': 60, 'loop': 40, 'divided': 60, 'oneway': 40, 'street': 30},
   };
   int get marginKmh => _n('${group}_margin_kmh', 10);
   int get holdSeconds => _n('${group}_hold_seconds', 10);
@@ -3328,10 +3328,10 @@ class NuqatiRoadLimits {
     while (_order.length > 60) { _cells.remove(_order.removeAt(0)); }
   }
 
-  static bool yellow(int category) => category == main || category == highway || category == trunk || category == intercity;
+  static bool yellow(int category) => category == main || category == highway || category == trunk || category == intercity || category == ramp || category == loop;
 
   /// The road's colour: the yellow roads, then the white ones by their arrows (as the server's class_of).
-  static String roadClass(int category, bool oneWay) => category == intercity ? 'intercity' : category == highway ? 'highway' : category == trunk ? 'trunk'
+  static String roadClass(int category, bool oneWay) => category == intercity ? 'intercity' : category == ramp ? 'ramp' : category == loop ? 'loop' : category == highway ? 'highway' : category == trunk ? 'trunk'
       : category == main ? 'main' : category == divided ? 'divided' : oneWay ? 'oneway' : 'street';
 
   /// The company's number for the road's colour and the vehicle's category; map speed signs are not used.

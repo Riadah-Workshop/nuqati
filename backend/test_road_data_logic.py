@@ -47,7 +47,7 @@ def test_the_lines_the_server_reads():
     assert r.lines({'highway': 'trunk'}, [(24.2, 45.5), (24.2, 45.505)]) == ['5,0,0,2420000,4550000,2420000,4550500']
     assert r.lines({'highway': 'primary', 'access': 'private'}, [(24.2, 45.5), (24.2, 45.505)]) == []
     # and the server reads them back
-    assert s.parse_rows('\n'.join(out) + '\nnonsense\n8,0,0,2420000,4550000,2420000,4550500\n2,0,0,0,0,0,0\n1,0,0,2420000,4550000,2420000,4550500\n') == \
+    assert s.parse_rows('\n'.join(out) + '\nnonsense\n10,0,0,2420000,4550000,2420000,4550500\n2,0,0,0,0,0,0\n1,0,0,2420000,4550000,2420000,4550500\n') == \
         [(3, 120, 1, 24.2, 45.5, 24.2, 45.505), (1, None, 0, 24.2, 45.5, 24.2, 45.505)]
     assert s.parse_rows('5,0,0,2420000,4550000,2420000,4550500') == [(5, None, 0, 24.2, 45.5, 24.2, 45.505)]
 
@@ -115,3 +115,17 @@ def test_yellow_roads_outside_every_city_and_town_are_between_cities():
     done = r.mark_intercity(town + village + roads)
     assert [line.split(',')[0] for line in done[len(town) + len(village):]] == ['3', '3', '7', '7', '7', '4', '3']
     assert done[:len(town) + len(village)] == town + village
+
+
+def test_ramps_are_half_turns_and_loops_down_from_a_bridge_are_full_turns():
+    """The owner, 17 December 2026. A ramp of a yellow road turning 180 degrees or more: a full turn (9); less: a half turn (8)."""
+    import math
+    slip = [(24.3, 45.5), (24.3005, 45.5005), (24.301, 45.5007), (24.3015, 45.5008)]       # bends off gently: about 60 degrees
+    loop = [(24.3 + 0.0006 * math.sin(math.radians(a)), 45.5 + 0.0006 * math.cos(math.radians(a))) for a in range(0, 271, 15)]
+    assert r.turn_degrees(slip) < 90 and 200 < r.turn_degrees(loop) < 290
+    assert {line.split(',')[0] for line in r.lines({'highway': 'motorway_link'}, slip)} == {'8'}
+    assert {line.split(',')[0] for line in r.lines({'highway': 'trunk_link', 'oneway': 'yes'}, loop)} == {'9'}
+    assert {line.split(',')[0] for line in r.lines({'highway': 'primary_link'}, slip)} == {'8'}
+    assert {line.split(',')[0] for line in r.lines({'highway': 'tertiary_link'}, slip)} == {'4'}, 'a white road\'s ramp stays white'
+    assert {line.split(',')[0] for line in r.lines({'highway': 'motorway'}, loop)} == {'3'}, 'only ramps'
+    assert r.mark_intercity(r.lines({'highway': 'motorway_link'}, slip))[0].startswith('8,'), 'a turn keeps its number between cities'
