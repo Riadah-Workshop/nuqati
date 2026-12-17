@@ -13,14 +13,22 @@ Other service roads (car parks, yards), tracks and paths are left out: a point t
 
 Each road is simplified (points closer than 5 m to the straight line are dropped) and cut into pieces of at most 800 m. One line per
 piece: `category,sign,one_way,lat1e5,lon1e5,lat2e5,lon2e5` (category 1 residential, 2 main, 3 highway, 4 street, 5 trunk, 6 divided
-street; sign 0 when the map has none; one way 1 or 0;
+street, 7 between cities; sign 0 when the map has none; one way 1 or 0;
 coordinates in 1e-5 degrees, about a metre).
 """
 import math
 
 from coverage_logic import posted_limit, road_type
 
-RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED = 1, 2, 3, 4, 5, 6
+RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED, INTERCITY = 1, 2, 3, 4, 5, 6, 7
+YELLOW_ROADS = (HIGHWAY, TRUNK, MAIN)
+# Between cities (the owner, 17 December 2026): a yellow road (highway, expressway, main road) outside every city and town is category
+# 7, with its own numbers. A cell of the map (0.01 degree, about 1.1 km) is in a town when it has at least URBAN_STREETS residential
+# street pieces (homes); the cells round a town's cells count too (CITY_MARGIN_CELLS, about 1 km), so the limit does not change at the
+# first house; the big cities' boxes are always in a city (their parks and industrial areas included).
+URBAN_CELL = 0.01
+URBAN_STREETS = 15
+CITY_MARGIN_CELLS = 1
 WHITE = (RESIDENTIAL, LOCAL)
 PAIR_M = 40.0          # a one-way white street with one going the other way within 40 m is one divided street (two carriageways)
 PAIR_NAMED_M = 150.0   # ... within 150 m when both carry the same street name (a wide middle: the way back is not always near)
@@ -259,3 +267,29 @@ def pair_divided(out: list, names: list | None = None) -> list:
         pieces_[i][0] = DIVIDED
     return [f'{cat},{sign},{single},{round(a[0] * 1e5)},{round(a[1] * 1e5)},{round(b[0] * 1e5)},{round(b[1] * 1e5)}'
             for cat, sign, single, a, b in pieces_]
+
+
+def mark_intercity(out: list) -> list:
+    """The yellow pieces outside every city and town become category 7 (between cities). Takes and returns the lines of lines()."""
+    def cell(lat, lon):
+        return int(math.floor(lat / URBAN_CELL)), int(math.floor(lon / URBAN_CELL))
+
+    parsed = []
+    homes: dict = {}
+    for text in out:
+        cat, sign, single, a, b, c, d = (int(x) for x in text.split(','))
+        mid = ((a + c) / 2e5, (b + d) / 2e5)
+        parsed.append((cat, sign, single, a, b, c, d, mid))
+        if cat in (RESIDENTIAL, DIVIDED):
+            key = cell(*mid)
+            homes[key] = homes.get(key, 0) + 1
+    town = {k for k, n in homes.items() if n >= URBAN_STREETS}
+    near_town = {(y + dy, x + dx) for y, x in town
+                 for dy in range(-CITY_MARGIN_CELLS, CITY_MARGIN_CELLS + 1) for dx in range(-CITY_MARGIN_CELLS, CITY_MARGIN_CELLS + 1)}
+    result = []
+    for cat, sign, single, a, b, c, d, mid in parsed:
+        if cat in YELLOW_ROADS and cell(*mid) not in near_town and not in_city(*mid):
+            cat = INTERCITY
+        result.append(f'{cat},{sign},{single},{a},{b},{c},{d}')
+    return result
+
