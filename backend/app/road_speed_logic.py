@@ -12,6 +12,8 @@ A new company has, light vehicles and motorcycles / heavy vehicles (and medium t
 * divided street, white with arrows and another one going the other way beside it (two carriageways): 60;
 * one-way street, white with arrows alone (tertiary, unclassified, residential, living and service roads marked one way): 40;
 * street, white without arrows (the same roads in both directions, and any road not in the map data): 30;
+* between cities (17 December 2026): a highway, expressway or main road outside every city and town (category 7 in the road data,
+  ops/roads/road_data_logic.py mark_intercity): 120 / 80 / 100 (motorcycles 120);
 * a violation, for each category: more than 10 km/h over the limit for at least 10 seconds ("excessive" past the company's excessive
   margin).
 
@@ -24,13 +26,14 @@ a street-speed violation.
 import math
 
 CELL = 0.01                         # degrees; about 1.1 km. A road piece is at most 800 m long, so the 3 x 3 cells round a point hold it
-RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED = 1, 2, 3, 4, 5, 6   # a piece's category in the road data (ops/roads/road_data_logic.py)
+RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED, INTERCITY = 1, 2, 3, 4, 5, 6, 7   # a piece's category (ops/roads/road_data_logic.py)
 STREET = LOCAL                      # "other streets": also any road that is not in the map data
-CATEGORIES = (RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED)
-YELLOW = (HIGHWAY, TRUNK, MAIN)     # the yellow roads: a poor fix must not be judged as a street next to one
+CATEGORIES = (RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED, INTERCITY)
+YELLOW = (HIGHWAY, TRUNK, MAIN, INTERCITY)     # the yellow roads: a poor fix must not be judged as a street next to one
 # The road classes, as the map colours them, each with the company's number and name
-CLASSES = ('highway', 'trunk', 'main', 'divided', 'oneway', 'street')
+CLASSES = ('intercity', 'highway', 'trunk', 'main', 'divided', 'oneway', 'street')
 DEFAULT_NAMES = {
+    'intercity': {'en': 'Between cities', 'ar': 'بين المدن'},
     'highway': {'en': 'Highway', 'ar': 'طريق سريع'},
     'trunk': {'en': 'Expressway', 'ar': 'طريق شرياني'},
     'main': {'en': 'Main road', 'ar': 'طريق رئيسي'},
@@ -54,10 +57,10 @@ REVIEWS = ('correct', 'wrong')
 GROUPS = ('lv', 'hv', 'bu', 'mc')
 GROUP_OF = {'LV': 'lv', 'HV': 'hv', 'MT': 'hv', 'BU': 'bu', 'MC': 'mc'}
 GROUP_ROADS = {
-    'lv': {'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
-    'hv': {'highway': 80, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
-    'bu': {'highway': 100, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
-    'mc': {'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'lv': {'intercity': 120, 'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'hv': {'intercity': 80, 'highway': 80, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'bu': {'intercity': 100, 'highway': 100, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
+    'mc': {'intercity': 120, 'highway': 110, 'trunk': 80, 'main': 60, 'divided': 60, 'oneway': 40, 'street': 30},
 }
 # The company's numbers: (default, smallest, largest).
 FIELDS = {}
@@ -77,6 +80,8 @@ def group_of(vehicle_class) -> str:
 
 def class_of(category: int, one_way) -> str:
     """The road class of a piece: its map colour; the white roads split by the one-way arrows."""
+    if category == INTERCITY:
+        return 'intercity'
     if category == HIGHWAY:
         return 'highway'
     if category == TRUNK:

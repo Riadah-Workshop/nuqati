@@ -29,7 +29,7 @@ def test_the_owners_limits_by_colour_and_vehicle_category():
     assert [s.class_of(c, w) for c, w in ((3, 1), (5, 0), (2, 0), (6, 1), (4, 1), (1, 1), (4, 0), (1, 0))] == \
         ['highway', 'trunk', 'main', 'divided', 'oneway', 'oneway', 'street', 'street']
     assert [s.group_of(v) for v in ('LV', 'HV', 'MT', 'BU', 'MC', None, 'XX')] == ['lv', 'hv', 'hv', 'bu', 'mc', 'lv', 'lv']
-    assert len(s.FIELDS) == 32 and not any('sign' in k or 'ceiling' in k for k in s.FIELDS)
+    assert len(s.FIELDS) == 36 and not any('sign' in k or 'ceiling' in k for k in s.FIELDS)
 
 
 def test_each_company_sets_its_own_numbers_names_and_margin_per_category():
@@ -128,3 +128,15 @@ def test_the_offline_region_is_the_city_round_the_busiest_cell_and_every_cell_dr
     assert all((2470 + dy, 4670 + dx) in region for dy in (-13, 13) for dx in (-13, 13)), 'the city: 13 cells each way'
     assert (2480, 4700) in region and (2481, 4701) in region and (2482, 4702) not in region, 'a cell driven, with its ring'
     assert len(region) == 27 * 27 + 9 and len(s.region_cells({(2470, 4670): 1}, cap=50)) == 50
+
+
+def test_between_cities_has_its_own_numbers_for_each_category():
+    """The owner, 17 December 2026: between cities, from leaving a city to entering the next, with numbers the company can change."""
+    assert s.class_of(s.INTERCITY, 1) == 'intercity' and s.INTERCITY in s.YELLOW and s.CLASSES[0] == 'intercity'
+    assert [s.limit_for(s.INTERCITY, None, 1, v)[0] for v in ('LV', 'HV', 'MT', 'BU', 'MC')] == [120, 80, 80, 100, 120]
+    assert s.limit_for(s.INTERCITY, None, 1, 'LV') == (120, 'road')
+    mine = s.clean_rules({'scheme': 4, 'lv_intercity_kmh': 140, 'names': {'intercity': {'en': 'Desert road', 'ar': 'طريق صحراوي'}}})
+    assert s.limit_for(s.INTERCITY, None, 1, 'LV', mine)[0] == 140 and mine['names']['intercity']['en'] == 'Desert road'
+    assert s.clean_rules({'scheme': 4, 'lv_highway_kmh': 100})['lv_intercity_kmh'] == 120, 'rules saved before keep the new default'
+    assert s.rules_problem({'lv_intercity_kmh': 161}) and s.rules_problem({'lv_intercity_kmh': 140}) is None
+    assert s.parse_rows('7,0,1,2420000,4550000,2420000,4550500') == [(7, None, 1, 24.2, 45.5, 24.2, 45.505)]
