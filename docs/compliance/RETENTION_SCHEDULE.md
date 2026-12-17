@@ -1,8 +1,10 @@
 # Retention schedule — PROPOSAL
 
 > **Status: proposal. Nothing in this file is in force and no data is deleted automatically today.** The periods are suggested starting points for the owner and legal counsel to change. After they are confirmed, a clean-up job (section 3) will be built to enforce them.
+>
+> **R1 (GPS points) has its job:** `backend/app/gps_retention.py`, **off** until the server setting `NUQATI_GPS_RETENTION_DAYS` is set (section 3a). The other rules have no job yet.
 
-Why this matters: the privacy policy promises that data is kept only as long as needed, and PDPL expects a retention and minimisation policy (per public legal summaries). Today GPS history, diagnostics and audit rows are kept indefinitely.
+Why this matters: the privacy policy promises that data is kept only as long as needed, and PDPL expects a retention and minimisation policy (per public legal summaries). Today GPS history, diagnostics and audit rows are kept indefinitely (GPS history until `NUQATI_GPS_RETENTION_DAYS` is set).
 
 ## 1. Proposed periods
 
@@ -60,9 +62,22 @@ Key: **Ref** = the table names that hold the data (see [DATA_INVENTORY.md](DATA_
 - After large deletions, a manual `VACUUM` (or autovacuum catching up) is needed to return space; the runbook will say when.
 - Photos (R5) live in PostgreSQL, so deleting them is also what keeps backup size under control.
 
+## 3a. The GPS clean-up (R1), built and off by default
+
+`backend/app/gps_retention.py` (rules in `backend/app/gps_retention_logic.py`) does section 3 for R1:
+
+- **Off** while `NUQATI_GPS_RETENTION_DAYS` is empty or `0` (the default in `compose.yml`). A deploy never deletes anything by itself.
+- Set it to a number of days, **at least 120** (the driver app may still upload a trip recorded offline up to 90 days after it was driven, so a shorter period could delete points that are still arriving) and at most 3650. A value it cannot trust (not a whole number, negative, too short, too long) deletes nothing and writes `NUQATI_GPS_RETENTION_REFUSED` to the API log. The proposal above is **365**.
+- Runs about every six hours from the API's monitor thread. Deletes the GPS points (`driver_locations`) and the duplicate-guard receipts (`mobile_gps_sample_receipts`) of trips that **ended** more than that many days ago, a whole trip at a time; a trip still active is never touched. Deletes tracker points (`telematics_points`) recorded more than that many days ago. Batches of 50 trips (5,000 tracker points) with a pause between them, at most 200 batches per run; a large first backlog is finished over several runs.
+- Keeps the trip rows (times, distance, driver, vehicle), driving events (R2, still to be decided), odometer readings and everything else. A route on the map, speeding duration in a score, "who was here" and other reads of points have nothing left for trips older than the period.
+- **Dry run:** `NUQATI_GPS_RETENTION_DRY_RUN=1` counts what would go and deletes nothing. Every run that finds something writes the line `NUQATI_GPS_RETENTION` to the API log and one `security_audit` row (`retention.gps_purge`, target `R1`: days, cut-off date, counts; never a place).
+- Not done yet: a legal-hold register (section 1) and per-company periods. Until there is one, do not switch it on while a dispute needs old routes, or take a backup of the database first and keep it.
+
+**Switching it on:** take a backup ([BACKUP_RESTORE.md](BACKUP_RESTORE.md)); in Coolify, `api` service, set `NUQATI_GPS_RETENTION_DAYS=365` and `NUQATI_GPS_RETENTION_DRY_RUN=1`, redeploy, and read the counts in the log or the security audit; then remove the dry-run line and redeploy. After the first large deletion, run `VACUUM (ANALYZE) driver_locations;` in a quiet hour to give the space back to PostgreSQL.
+
 ## 4. Open items
 
 1. Owner and counsel confirm or change section 1.
 2. Decide the questions in section 2.
-3. Approve building the job (a Phase 2.2 task) and the legal-hold register.
+3. Approve building the job (a Phase 2.2 task) and the legal-hold register. (The R1 GPS job exists, off by default: section 3a.)
 4. Align the public privacy policy wording ("retention varies by record category") with the confirmed periods, and add the periods to the customer contract or data-processing terms.

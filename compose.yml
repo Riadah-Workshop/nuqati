@@ -46,6 +46,10 @@ services:
       NUQATI_SMTP_PASSWORD: ${NUQATI_SMTP_PASSWORD:-}
       # security emails: a dashboard sign-in from an address not used in 90 days (backend/app/account_notices.py); 0 = off
       NUQATI_SIGN_IN_ALERTS: ${NUQATI_SIGN_IN_ALERTS:-1}
+      # GPS points older than this many days are deleted (backend/app/gps_retention.py; docs/compliance/RETENTION_SCHEDULE.md R1).
+      # 0 or empty = keep everything (the default). At least 120; DRY_RUN=1 only counts what would go.
+      NUQATI_GPS_RETENTION_DAYS: ${NUQATI_GPS_RETENTION_DAYS:-0}
+      NUQATI_GPS_RETENTION_DRY_RUN: ${NUQATI_GPS_RETENTION_DRY_RUN:-}
       NUQATI_RUN_MIGRATIONS: ${NUQATI_RUN_MIGRATIONS:-1}
       NUQATI_RATE_LIMIT_INGEST: ${NUQATI_RATE_LIMIT_INGEST:-log}
       NUQATI_RATE_LIMIT_REPORTS: ${NUQATI_RATE_LIMIT_REPORTS:-enforce}
