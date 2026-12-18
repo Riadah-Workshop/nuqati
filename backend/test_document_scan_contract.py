@@ -27,6 +27,13 @@ def test_the_iphone_reads_the_card_on_the_phone_and_the_server_checks_it_is_his(
 def test_the_server_image_has_tesseract_with_arabic():
     docker = (ROOT / 'backend' / 'Dockerfile').read_text(encoding='utf-8')
     assert 'tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng' in docker
+    # the most accurate Arabic-script model reads Arabic-Indic digits (a Hijri expiry), pinned and checked (18 December 2026)
+    assert 'tessdata_best/raw/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/script/Arabic.traineddata' in docker
+    assert "hashlib.sha256(data).hexdigest() == 'a80454f72df35c6f52550551dd69b8521ea6a62d834396d1c7dce4c35493902e'" in docker
+    route = (ROOT / 'backend' / 'app' / 'features' / 'document_scan.py').read_text(encoding='utf-8')
+    assert "runs.append(['--tessdata-dir', BEST_DIR, '-l', 'script/Arabic', '--psm', '6'])" in route
+    assert "if payload.text and photo is not None and (found['verdict'] == 'unread' or (found['verdict'] == 'ok' and not found['expires_on'])):" in route, \
+        "the iPhone's reading without an expiry: the photo is read on the server too"
     assert 'hijridate==' in (ROOT / 'backend' / 'requirements.txt').read_text(encoding='utf-8')
 
 
