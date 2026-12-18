@@ -60,16 +60,15 @@ def test_the_registration_must_carry_his_vehicle_s_plate():
     ok = s.check(REGISTRATION, 'registration', TODAY, own_plate='6200 AXR')
     assert ok == {'verdict': 'ok', 'number': '118127900', 'expires_on': None}
     assert s.check(REGISTRATION, 'registration', TODAY, own_plate='6200RXA')['verdict'] == 'ok', 'letters in the other order'
-    assert s.check(REGISTRATION, 'registration', TODAY, own_plate='أ ص ر ٦٢٠٠')['verdict'] == 'ok', 'plate kept in Arabic'
     assert s.check(REGISTRATION, 'registration', TODAY, own_plate='6200RSA')['verdict'] == 'other'
     assert s.check(REGISTRATION, 'registration', TODAY, own_plate='1234 AXR')['verdict'] == 'other'
     assert s.plate_parts('6200 AXR') == ('6200', 'AXR') and s.plate_parts('أ ص ر ٦٢٠٠') == ('6200', 'AXR')
 
 
 def test_the_plate_is_matched_without_spaces_letters_and_digits_only():
-    """The owner, 18 December 2026: ignore the spaces; what matters is the letters and the digits."""
-    for card in ('رقم اللوحة 6200AXR', '6 2 0 0 A X R', 'رقم اللوحة ٦٢٠٠ أ ص ر', 'رقم اللوحة ر ص أ ٦٢٠٠', 'AXR-6200'):
+    """The owner, 18 December 2026: ignore the spaces; what matters is the letters and the digits, in English only."""
+    for card in ('رقم اللوحة 6200AXR', '6 2 0 0 A X R', 'AXR-6200', 'رقم اللوحة ٦٢٠٠ أ ص ر\n6200 A X R'):
         assert s.check(card, 'registration', TODAY, own_plate='6200 AXR')['verdict'] == 'ok', card
-    assert s.check('رقم اللوحة ٦٢٠٠ أ ص ر', 'registration', TODAY, own_plate='٦٢٠٠ ر ص أ')['verdict'] == 'ok'
+    assert s.check('رقم اللوحة ٦٢٠٠ أ ص ر', 'registration', TODAY, own_plate='6200 AXR')['verdict'] == 'unread', 'the Arabic plate is not read'
     assert s.check('6200 AXR', 'registration', TODAY, own_plate='6200 RSA')['verdict'] == 'other', 'S is not X'
 

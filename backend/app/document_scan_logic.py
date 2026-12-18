@@ -138,16 +138,17 @@ def plate_verdict(text: str, own_plate: str) -> str:
     """'ok' when the card shows his vehicle's plate (the letters in either order: the card prints them as the plate reads), 'other'
     when it shows another plate, 'unread'."""
     digits, letters = plate_parts(own_plate)
-    # spaces do not matter, only the letters and the digits (the owner, 18 December 2026): each line is read with its spaces taken
-    # out and its Arabic plate letters in Latin, and his plate is looked for in it, the letters before or after the digits, either order
+    # the owner, 18 December 2026: only the plate in English (Latin letters and digits) on the card counts, the Arabic is not looked
+    # at; spaces do not matter. Each line keeps only A-Z and 0-9, and his plate is looked for in it (letters before or after the
+    # digits, in either order).
     if digits and letters:
         wanted = {digits + letters, digits + letters[::-1], letters + digits, letters[::-1] + digits}
-        for line in normalise(text).upper().split('\n'):
-            compact = ''.join(PLATE_LETTERS.get(c, c) for c in line if c.isalnum())
+        for line in text.upper().split('\n'):
+            compact = ''.join(c for c in line if ('A' <= c <= 'Z') or ('0' <= c <= '9'))
             if any(w in compact for w in wanted):
                 return 'ok'
     seen = []
-    for m in _LATIN_PLATE.finditer(normalise(text).upper()):
+    for m in _LATIN_PLATE.finditer(text.upper()):   # English only: Arabic digits are not turned into digits here
         seen.append((m.group(1), ''.join(g for g in m.groups()[1:] if g)))
     for d, l in seen:
         if d == digits and (l == letters or l == letters[::-1] or sorted(l) == sorted(letters)):
