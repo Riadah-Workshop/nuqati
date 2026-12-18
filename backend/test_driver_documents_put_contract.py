@@ -10,4 +10,4 @@ def test_call_sends_a_put_as_a_put():
     assert "method=='PUT'?nuqatiHttpPut(uri,headers:headers,body:jsonEncode(body??{})" in MAIN
     used = set(re.findall(r"\bcall\([^;]*?method:'([A-Z]+)'", MAIN))
     assert used <= {'POST', 'PUT'}, f'call() does not send {used - {"POST", "PUT"}}'
-    assert "await call('/api/v1/mobile/documents/${item.kind}',method:'PUT',body:body);" in MAIN
+    assert "await call('/api/v1/mobile/documents/${item.kind}',method:'PUT',body:<String,dynamic>{'expires_on':found['expires_on']" in MAIN

@@ -1,11 +1,13 @@
-"""Scan a document to fill its number and expiry day (the owner, 18 December 2026; rules: app/document_scan_logic.py).
+"""Scan a document: the driver's own card is checked and its expiry day saved (the owner, 18 December 2026; rules:
+app/document_scan_logic.py and app/fleet_documents_logic.py).
 
-* `POST /api/v1/mobile/documents/{kind}/read`   the driver's photo of his licence, Iqama / ID or the vehicle's registration: the
-  number and the expiry day read from it. Nothing is stored here: the app shows what was read, the driver checks it and saves
-  the document as before (PUT /api/v1/mobile/documents/{kind}, with the photo, the day and the number).
+* `POST /api/v1/mobile/documents/{kind}/read`   a photo of his licence, Iqama / ID or the vehicle's registration (taken now or chosen
+  from his photos), or the text the iPhone read from it. The card must be his: his ID number on the licence and the Iqama (the name
+  is not looked at), his vehicle's plate on the registration. Then its number and expiry day are saved. The photo is not kept,
+  except of a card that shows no expiry day: a manager sets the day from it, and it is removed then.
 
-The text is read on the server with Tesseract (Arabic and English; installed in the API image), so the reading can be improved
-without a new app release. When Tesseract is missing or cannot read the photo, the answer is empty and the driver types the values.
+He scans each document once: again only when it is about to expire or has expired, or when a manager asks him (409 otherwise).
+The text is read on the server with Tesseract (Arabic and English; installed in the API image) when the phone did not read it.
 """
 from __future__ import annotations
 
@@ -26,10 +28,10 @@ from .. import fleet_documents_logic as rules
 from ..api_app import app
 from ..auth import current_user
 from ..db import get_db
-from ..models import DriverMetadata, User, Vehicle
+from ..models import DriverMetadata, User
 from ..rate_limits import limit
 from ..service_records_logic import RecordError, decode_attachment
-from .shared import own_driver
+from .fleet_documents import LOCKED, _own, scan_allowed, store_scan
 
 log = logging.getLogger(__name__)
 TIMEOUT_SECONDS = 25
@@ -40,6 +42,7 @@ class ReadIn(BaseModel):
     mime_type: str | None = Field(default=None, max_length=24)
     data_base64: str | None = Field(default=None, max_length=1_300_000)
     text: str | None = Field(default=None, max_length=20_000)
+    language: str | None = Field(default=None, max_length=4)
 
 MESSAGES = {
     ('licence', 'other'): ('This licence is not yours: its ID number is not the one you sign in with.',
@@ -48,6 +51,8 @@ MESSAGES = {
                          'هذه ليست هويتك / إقامتك: رقمها ليس الرقم الذي تسجّل به الدخول.'),
     ('registration', 'other'): ("This registration is for another vehicle: its plate is not your vehicle's.",
                                 'هذه الاستمارة لمركبة أخرى: لوحتها ليست لوحة مركبتك.'),
+    'unchecked': ('Your ID number is not on your profile yet, so the card cannot be checked. Ask your manager to add it.',
+                  'رقم هويتك غير مسجل في ملفك بعد، فلا يمكن التحقق من البطاقة. اطلب من مديرك إضافته.'),
     'unread': ('The card could not be read clearly. Take the photo again: the whole card, close, flat and without glare.',
                'تعذرت قراءة البطاقة بوضوح. التقط الصورة مرة أخرى: البطاقة كاملة، قريبة، مستوية وبلا انعكاس.'),
 }
@@ -86,20 +91,25 @@ def read_text(data: bytes) -> str:
 
 @app.post('/api/v1/mobile/documents/{kind}/read', dependencies=[Depends(limit('service_upload'))])
 def driver_read_document(kind: str, payload: ReadIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """The number and expiry day of a scanned card, and whether it is his own (the owner, 18 December 2026): verdict 'ok', 'other'
-    (another person's ID / another vehicle's plate: not to be saved), 'unread' (take it again) or 'unchecked' (his profile has no ID
-    number, or he has no vehicle). Nothing is stored here."""
-    driver = own_driver(db, user)
+    """Checks a scanned card is his own and saves its number and expiry day. verdict 'ok' (saved: `saved` is the document),
+    'other' (another person's ID / another vehicle's plate: not saved), 'unread' (take it again) or 'unchecked' (his profile has no
+    ID number: not saved, his manager adds it first)."""
     if kind not in scan.KINDS:
         raise HTTPException(404, 'This document cannot be scanned')
-    text_ = (payload.text or '').strip()
-    if not text_ and payload.data_base64:
+    driver, vehicle = _own(db, user, kind)
+    where = {'vehicle_id': vehicle.id} if vehicle else {'driver_id': driver.id}
+    if not scan_allowed(db, company_id=driver.company_id, kind=kind, **where):
+        raise HTTPException(409, LOCKED[1] if (payload.language or '') == 'ar' else LOCKED[0])
+    photo = None
+    if payload.data_base64:
         try:
             photo = decode_attachment('invoice', payload.mime_type or '', payload.data_base64)
         except RecordError as error:
             raise HTTPException(422, str(error))
         if photo.mime_type == 'application/pdf':
             raise HTTPException(422, 'Take a photo of the card')
+    text_ = (payload.text or '').strip()
+    if not text_ and photo is not None:
         try:
             text_ = read_text(photo.data)
         except Exception as error:  # a broken picture must not become a server error: the driver takes it again
@@ -107,8 +117,20 @@ def driver_read_document(kind: str, payload: ReadIn, db: Session = Depends(get_d
             text_ = ''
     today = rules.riyadh_day(datetime.now(timezone.utc))
     own_id = db.scalar(select(DriverMetadata.id_number).where(DriverMetadata.driver_id == driver.id)) or ''
-    own_plate = db.scalar(select(Vehicle.plate_number).where(Vehicle.assigned_driver_id == driver.id,
-                                                             Vehicle.company_id == driver.company_id).limit(1)) or ''
+    own_plate = (vehicle.plate_number or '') if vehicle else ''
     found = scan.check(text_, kind, today, own_id=own_id, own_plate=own_plate)
-    words = MESSAGES.get((kind, found['verdict'])) or (MESSAGES['unread'] if found['verdict'] == 'unread' else None)
-    return {**found, 'read': bool(text_), 'message': words[0] if words else '', 'message_ar': words[1] if words else ''}
+    verdict = found['verdict']
+    saved = None
+    if verdict == 'ok':
+        number = found.get('number')
+        try:
+            number = rules.clean_number(number) if number else None
+        except rules.DocumentError:
+            number = None
+        try:
+            day = rules.clean_expiry(found.get('expires_on'), today)
+        except rules.DocumentError:   # a day that cannot be right: a manager sets it from the photo
+            day = None
+        saved = store_scan(db, company_id=driver.company_id, kind=kind, user=user, number=number, expires_on=day, photo=photo, **where)
+    words = MESSAGES.get((kind, verdict)) or MESSAGES.get(verdict)
+    return {**found, 'read': bool(text_), 'saved': saved, 'message': words[0] if words else '', 'message_ar': words[1] if words else ''}

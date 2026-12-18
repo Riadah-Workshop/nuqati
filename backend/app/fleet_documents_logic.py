@@ -4,6 +4,15 @@ Documents. A vehicle has three (the yearly periodic inspection "MVPI", the insur
 driving licence and the Iqama / ID). Each is one current record: a photo, which is optional, and the day it expires. A vehicle's
 documents belong to the vehicle: whoever is linked to it sees them, and they stay when the driver changes.
 
+Scan only (the owner, 18 December 2026). The driver never types a day or keeps a photo: he scans. The licence, the Iqama and the
+registration are read from a photo (taken now or chosen from his photos) that is not kept; his ID number (the licence, the Iqama)
+or his vehicle's plate (the registration) must be on it, and the expiry day read from it is saved with the number. The MVPI is the
+sticker's QR code. He scans each once: again only when it expires (from the company's reminder days before), or when a manager
+asks him to. A card that shows no expiry day (an old Iqama, most registrations) is saved with its photo, which waits for a manager
+to set the day and is then removed. The insurance is the managers' alone: the driver sees whether it is valid and until when.
+A manager adds, changes and removes any of them, and sets how many days before the last day the driver and the managers are
+reminded (10 unless changed).
+
 Cleaning. Once a day the driver of a vehicle photographs it clean: 1 to 4 photos taken with the camera at that moment. The photos
 are removed 72 hours after they were taken; the line that says it was done stays.
 
@@ -12,8 +21,12 @@ from datetime import date, datetime, timedelta, timezone
 
 VEHICLE_KINDS = ('mvpi', 'insurance', 'registration')
 DRIVER_KINDS = ('licence', 'iqama')
-# A document is "expiring" from this many days before its last day.
-EXPIRING_DAYS = 30
+# what the driver scans himself; the insurance is added by a manager only
+DRIVER_SCANS = ('mvpi', 'registration', 'licence', 'iqama')
+# A document is "expiring" from this many days before its last day: the company's reminder days (companies.document_reminder_days).
+DEFAULT_REMINDER_DAYS = 10
+MIN_REMINDER_DAYS, MAX_REMINDER_DAYS = 1, 60
+EXPIRING_DAYS = DEFAULT_REMINDER_DAYS
 MAX_YEARS_AHEAD = 15
 
 CLEANING_MAX_PHOTOS = 4
@@ -64,8 +77,9 @@ def clean_number(value) -> str | None:
     return text
 
 
-def status(has_record: bool, expires_on, today: date) -> str:
-    """'missing' (nothing recorded), 'no_date' (a photo without an expiry day), 'expired', 'expiring' (30 days or fewer left), 'valid'."""
+def status(has_record: bool, expires_on, today: date, soon: int = DEFAULT_REMINDER_DAYS) -> str:
+    """'missing' (nothing recorded), 'no_date' (no expiry day yet: a manager sets it), 'expired', 'expiring' (`soon` days or fewer
+    left: the company's reminder days), 'valid'."""
     if not has_record:
         return 'missing'
     if expires_on is None:
@@ -73,26 +87,48 @@ def status(has_record: bool, expires_on, today: date) -> str:
     left = (expires_on - today).days
     if left < 0:
         return 'expired'
-    return 'expiring' if left <= EXPIRING_DAYS else 'valid'
+    return 'expiring' if left <= soon else 'valid'
+
+
+def clean_reminder_days(value) -> int:
+    try:
+        days = int(value)
+    except (TypeError, ValueError):
+        raise DocumentError('The reminder days must be a number') from None
+    if not MIN_REMINDER_DAYS <= days <= MAX_REMINDER_DAYS:
+        raise DocumentError(f'The reminder days must be {MIN_REMINDER_DAYS} to {MAX_REMINDER_DAYS}')
+    return days
+
+
+def driver_may_scan(kind: str, state: str, rescan_requested: bool = False) -> bool:
+    """May the driver scan this document now? Once only: when it is missing, expired or about to expire (within the reminder days),
+    or when a manager asked him to scan it again. Never the insurance. A card waiting for its day ('no_date') waits for the manager."""
+    if kind not in DRIVER_SCANS:
+        return False
+    return rescan_requested or state in ('missing', 'expired', 'expiring')
 
 
 def days_left(expires_on, today: date):
     return None if expires_on is None else (expires_on - today).days
 
 
-# A driver is reminded on these days before a document's last day, on the day itself, and then once a week while it stays expired.
-REMINDER_DAYS = (30, 14, 7, 3, 1, 0)
+# The driver and the managers are reminded on the company's reminder day (10 unless changed), 7, 3 and 1 days before a document's
+# last day (those not before the first), on the day itself, and then once a week while it stays expired.
 REMINDER_FROM_HOUR, REMINDER_UNTIL_HOUR = 9, 21   # Riyadh time: nobody's phone rings at night for a document
 KIND_WORDS = {'mvpi': ('Periodic inspection (MVPI)', 'الفحص الدوري'), 'insurance': ('Vehicle insurance', 'تأمين المركبة'),
               'registration': ('Vehicle registration', 'استمارة المركبة'), 'licence': ('Driving licence', 'رخصة القيادة'),
               'iqama': ('Iqama / ID', 'الإقامة / الهوية')}
 
 
-def reminder_due(left) -> bool:
+def reminder_days_for(first: int = DEFAULT_REMINDER_DAYS) -> tuple:
+    return tuple(sorted({first, *(d for d in (7, 3, 1, 0) if d <= first)}, reverse=True))
+
+
+def reminder_due(left, first: int = DEFAULT_REMINDER_DAYS) -> bool:
     """Is today a day to remind about a document with this many days left? None (no expiry day) is never reminded."""
     if left is None:
         return False
-    return left in REMINDER_DAYS or (left < 0 and (-left) % 7 == 0)
+    return left in reminder_days_for(first) or (left < 0 and (-left) % 7 == 0)
 
 
 def reminder_hours(moment: datetime) -> bool:
@@ -121,9 +157,28 @@ REMINDER_TITLE = 'Document reminder · تذكير بالمستندات'
 
 def reminder_body(lines) -> str:
     """The message a driver reads: the English lines, then the Arabic ones, then what to do."""
-    english = [en for en, _ in lines] + ['Open Settings > My documents to add the renewed document.']
-    arabic = [ar for _, ar in lines] + ['افتح الإعدادات > مستنداتي لإضافة المستند بعد تجديده.']
+    english = [en for en, _ in lines] + ['After renewing, open Settings > My documents and scan it.']
+    arabic = [ar for _, ar in lines] + ['بعد التجديد افتح الإعدادات > مستنداتي وامسحه.']
     return '\n'.join(english) + '\n\n' + '\n'.join(arabic)
+
+
+RESCAN_TITLE = 'Scan again · امسح مرة أخرى'
+
+
+def rescan_body(kind: str, plate: str = '') -> str:
+    en, ar = KIND_WORDS[kind]
+    if plate:
+        en, ar = f'{en} of {plate}', f'{ar} ({plate})'
+    return (f'Your manager asks you to scan the {en} again: open Settings > My documents and press Scan.\n\n'
+            f'يطلب منك مديرك مسح {ar} مرة أخرى: افتح الإعدادات > مستنداتي واضغط مسح.')
+
+
+def manager_reminder(company: str, lines) -> tuple:
+    """(subject, body) of the e-mail the company's managers get on a reminder day: every document of the company due, both languages."""
+    subject = f'Nuqati: documents to renew · مستندات تحتاج تجديداً ({company})'
+    english = ['These documents expire soon or have expired:'] + [f'- {en}' for en, _ in lines] + ['Open the vehicle or the driver in Nuqati to see them.']
+    arabic = ['هذه المستندات تنتهي قريباً أو انتهت:'] + [f'- {ar}' for _, ar in lines] + ['افتح المركبة أو السائق في نقاطي لرؤيتها.']
+    return subject, '\n'.join(english) + '\n\n' + '\n'.join(arabic)
 
 
 def needs_attention(state: str) -> bool:

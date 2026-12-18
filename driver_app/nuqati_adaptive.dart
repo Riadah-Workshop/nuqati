@@ -2803,7 +2803,7 @@ class NuqatiPublicLinks extends StatelessWidget {
 
 /// One document as GET /api/v1/mobile/documents gives it.
 class NuqatiDocItem {
-  const NuqatiDocItem({required this.kind, this.status = 'missing', this.expiresOn, this.daysLeft, this.hasPhoto = false, this.number});
+  const NuqatiDocItem({required this.kind, this.status = 'missing', this.expiresOn, this.daysLeft, this.hasPhoto = false, this.number, this.scanOpen = true, this.rescanRequested = false});
   final String kind;
   final String status; // missing, no_date, expired, expiring, valid
   final String? expiresOn; // 2027-05-31
@@ -2811,8 +2811,14 @@ class NuqatiDocItem {
   final bool hasPhoto;
   final String? number; // the ID number on a licence or Iqama, the registration's serial (18 December 2026)
 
-  /// Scanning fills the number and the expiry day: licence, Iqama and registration (18 December 2026).
-  bool get canScan => kind == 'licence' || kind == 'iqama' || kind == 'registration' || kind == 'mvpi';   // mvpi: the sticker's QR code
+  /// The server's "may he scan it now" (18 December 2026, scan only): once, and again when it is about to expire or has expired, or
+  /// when his manager asks. Missing from an older server: open.
+  final bool scanOpen;
+  final bool rescanRequested;
+
+  /// What the driver scans himself: licence, Iqama, registration, and the MVPI by the sticker's QR code. The insurance is the manager's.
+  bool get driverScans => kind == 'licence' || kind == 'iqama' || kind == 'registration' || kind == 'mvpi';
+  bool get canScan => driverScans && scanOpen;
 
   bool get needsAttention => status != 'valid';
 
@@ -2828,6 +2834,8 @@ class NuqatiDocItem {
         daysLeft: (item['days_left'] as num?)?.toInt(),
         hasPhoto: item['has_photo'] == true,
         number: item['number'] is String && (item['number'] as String).isNotEmpty ? item['number'] as String : null,
+        scanOpen: item['can_scan'] != false,
+        rescanRequested: item['rescan_requested'] == true,
       ));
     }
     return result;
@@ -2847,7 +2855,7 @@ String nuqatiDocStatusText(NuqatiDocItem item, String language) {
   final days = (item.daysLeft ?? 0).abs();
   return switch (item.status) {
     'missing' => _pick(language, 'Not added', 'غير مضاف', 'شامل نہیں'),
-    'no_date' => _pick(language, 'No expiry date', 'بلا تاريخ انتهاء', 'میعاد کی تاریخ نہیں'),
+    'no_date' => _pick(language, 'Waiting for your manager to set the expiry date', 'بانتظار تحديد مديرك لتاريخ الانتهاء', 'مینیجر کی طرف سے میعاد کی تاریخ کا انتظار'),
     'expired' => _pick(language, 'Expired $days days ago', 'منتهٍ منذ $days يوم', '$days دن پہلے ختم'),
     'expiring' => item.daysLeft == 0
         ? _pick(language, 'Expires today', 'ينتهي اليوم', 'آج ختم ہو رہا ہے')
@@ -2863,34 +2871,23 @@ Color nuqatiDocStatusColor(String status) => switch (status) {
       _ => Colors.white60,
     };
 
-/// One document: its name, its state, and the three things to do with it.
+/// One document: its name, its state, its number and expiry, and Scan while scanning is open (18 December 2026: scan only; no
+/// typed day and no photo). When it is closed the tile says why: scanned already, waiting for the manager, or the manager's own.
 class NuqatiDocumentTile extends StatelessWidget {
-  const NuqatiDocumentTile({super.key, required this.item, required this.language, this.busy = false, this.onPhoto, this.onDate, this.onView, this.onScan});
+  const NuqatiDocumentTile({super.key, required this.item, required this.language, this.busy = false, this.onScan});
   final NuqatiDocItem item;
   final String language;
   final bool busy;
-  final VoidCallback? onPhoto;
-  final VoidCallback? onDate;
-  final VoidCallback? onView;
   final VoidCallback? onScan;
 
   String _t(String en, String ar, String ur) => _pick(language, en, ar, ur);
 
-  Widget _button(String key, IconData icon, String label, VoidCallback? onPressed) => OutlinedButton.icon(
-        key: Key(key),
-        onPressed: busy ? null : onPressed,
-        icon: Icon(icon, size: 17),
-        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: Colors.white,
-          disabledForegroundColor: Colors.white30,
-          side: BorderSide(color: Colors.white.withOpacity(0.28)),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          minimumSize: const Size(0, 42),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-        ),
-      );
+  String get _closedNote {
+    if (!item.driverScans) return _t('Added by your manager.', 'يضيفه مديرك.', 'آپ کا مینیجر شامل کرتا ہے۔');
+    if (item.status == 'no_date') return _t('Scanned. Your manager sets the expiry date.', 'تم المسح. يحدد مديرك تاريخ الانتهاء.', 'اسکین ہو گیا۔ مینیجر میعاد کی تاریخ لکھے گا۔');
+    return _t('Scanned. You can scan it again when it is about to expire, or when your manager asks.', 'تم المسح. يمكنك مسحه مرة أخرى عند قرب انتهائه أو إذا طلب مديرك.',
+        'اسکین ہو گیا۔ ختم ہونے کے قریب یا مینیجر کے کہنے پر دوبارہ اسکین کر سکتے ہیں۔');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2912,12 +2909,23 @@ class NuqatiDocumentTile extends StatelessWidget {
             child: Text('${_t('Expiry', 'الانتهاء', 'میعاد')}: ${item.expiresOn}', textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
           ),
         const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          if (item.canScan && onScan != null) _button('doc-scan-${item.kind}', Icons.document_scanner_outlined, _t('Scan', 'مسح', 'اسکین'), onScan),
-          _button('doc-photo-${item.kind}', Icons.photo_camera_outlined, item.hasPhoto ? _t('Replace photo', 'استبدال الصورة', 'تصویر بدلیں') : _t('Add photo', 'إضافة صورة', 'تصویر شامل کریں'), onPhoto),
-          _button('doc-date-${item.kind}', Icons.event_outlined, _t('Expiry date', 'تاريخ الانتهاء', 'میعاد کی تاریخ'), onDate),
-          if (item.hasPhoto) _button('doc-view-${item.kind}', Icons.visibility_outlined, _t('View', 'عرض', 'دیکھیں'), onView),
-        ]),
+        if (item.canScan && onScan != null) ...[
+          if (item.rescanRequested)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(_t('Your manager asks you to scan it again.', 'يطلب منك مديرك مسحه مرة أخرى.', 'مینیجر دوبارہ اسکین کرنے کو کہتا ہے۔'),
+                  key: Key('doc-rescan-${item.kind}'), style: const TextStyle(color: Color(0xfff6ad55), fontSize: 12.5, fontWeight: FontWeight.w700)),
+            ),
+          FilledButton.icon(
+            key: Key('doc-scan-${item.kind}'),
+            onPressed: busy ? null : onScan,
+            icon: Icon(item.kind == 'mvpi' ? Icons.qr_code_scanner : Icons.document_scanner_outlined, size: 18),
+            label: Text(item.kind == 'mvpi' ? _t('Scan the sticker', 'امسح الملصق', 'اسٹیکر اسکین کریں') : _t('Scan', 'مسح', 'اسکین')),
+            style: FilledButton.styleFrom(backgroundColor: nuqatiLime, foregroundColor: nuqatiInk, minimumSize: const Size(0, 42),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+          ),
+        ] else
+          Text(_closedNote, key: Key('doc-closed-${item.kind}'), style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
       ]),
     );
   }
@@ -2935,9 +2943,6 @@ class NuqatiDocumentsPage extends StatelessWidget {
     this.busyKind = '',
     this.message = '',
     this.messageIsProblem = false,
-    this.onPhoto,
-    this.onDate,
-    this.onView,
     this.onScan,
     this.onRefresh,
   });
@@ -2949,9 +2954,6 @@ class NuqatiDocumentsPage extends StatelessWidget {
   final String busyKind;
   final String message;
   final bool messageIsProblem;
-  final void Function(NuqatiDocItem item)? onPhoto;
-  final void Function(NuqatiDocItem item)? onDate;
-  final void Function(NuqatiDocItem item)? onView;
   final void Function(NuqatiDocItem item)? onScan;
   final Future<void> Function()? onRefresh;
 
@@ -2961,9 +2963,6 @@ class NuqatiDocumentsPage extends StatelessWidget {
         item: item,
         language: language,
         busy: busyKind.isNotEmpty,
-        onPhoto: onPhoto == null ? null : () => onPhoto!(item),
-        onDate: onDate == null ? null : () => onDate!(item),
-        onView: onView == null ? null : () => onView!(item),
         onScan: onScan == null ? null : () => onScan!(item),
       );
 
@@ -3066,14 +3065,15 @@ String nuqatiDriverPasswordRule(String language) =>
 bool nuqatiAccountInactiveAnswer(int statusCode, String detail) =>
     statusCode == 403 && (detail.contains('Driver disabled') || detail.contains('Driver inactive') || detail.contains('Account disabled'));
 
-/// The documents to act on now, the driver's own and his vehicle's: expired first, then the ones that expire soonest.
+/// The documents to act on now, the driver's own and his vehicle's: expired first, then the ones that expire soonest. The insurance
+/// is left out: his manager renews it (18 December 2026).
 List<NuqatiDocItem> nuqatiDocsDue(List<NuqatiDocItem> own, List<NuqatiDocItem>? vehicle) {
-  final due = [...own, ...?vehicle].where((item) => item.status == 'expired' || item.status == 'expiring').toList();
+  final due = [...own, ...?vehicle].where((item) => item.driverScans && (item.status == 'expired' || item.status == 'expiring')).toList();
   due.sort((a, b) => (a.daysLeft ?? 0).compareTo(b.daysLeft ?? 0));
   return due;
 }
 
-/// The reminder on Home while a document is expired or within 30 days of expiring. A tap opens "My documents".
+/// The reminder on Home while a document is expired or about to expire (the company's reminder days). A tap opens "My documents".
 class NuqatiDocumentReminder extends StatelessWidget {
   const NuqatiDocumentReminder({super.key, required this.language, required this.items, required this.onTap});
   final String language;

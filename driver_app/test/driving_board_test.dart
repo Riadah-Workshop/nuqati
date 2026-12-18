@@ -446,47 +446,53 @@ void main() {
     }
   });
 
-  testWidgets('documents page: mine and the vehicle\'s, each with photo and date buttons; View only where a photo exists', (tester) async {
+  testWidgets('documents page: mine and the vehicle\'s; scan only, no typed date and no photo (18 December 2026)', (tester) async {
     final pressed = <String>[];
     await tester.pumpWidget(MaterialApp(
         home: NuqatiDocumentsPage(
       language: 'en',
       plate: 'ABC 1200',
-      own: const [NuqatiDocItem(kind: 'licence', status: 'valid', expiresOn: '2028-01-01', daysLeft: 390, hasPhoto: true), NuqatiDocItem(kind: 'iqama')],
-      vehicle: const [NuqatiDocItem(kind: 'mvpi', status: 'expired', expiresOn: '2026-11-30', daysLeft: -7, hasPhoto: true), NuqatiDocItem(kind: 'insurance'), NuqatiDocItem(kind: 'registration')],
-      onPhoto: (item) => pressed.add('photo:${item.kind}'),
-      onDate: (item) => pressed.add('date:${item.kind}'),
-      onView: (item) => pressed.add('view:${item.kind}'),
+      own: const [NuqatiDocItem(kind: 'licence', status: 'valid', expiresOn: '2028-01-01', daysLeft: 390, scanOpen: false), NuqatiDocItem(kind: 'iqama')],
+      vehicle: const [NuqatiDocItem(kind: 'mvpi', status: 'expired', expiresOn: '2026-11-30', daysLeft: -7), NuqatiDocItem(kind: 'insurance', scanOpen: false), NuqatiDocItem(kind: 'registration', status: 'no_date', scanOpen: false)],
+      onScan: (item) => pressed.add('scan:${item.kind}'),
     )));
     expect(find.text('My documents'), findsOneWidget);
     expect(find.text('Driving licence'), findsOneWidget);
     expect(find.text('Iqama / ID'), findsOneWidget);
-    expect(find.byKey(const Key('doc-view-licence')), findsOneWidget);
-    expect(find.byKey(const Key('doc-view-iqama')), findsNothing);
-    await tester.tap(find.byKey(const Key('doc-photo-iqama')));
-    await tester.tap(find.byKey(const Key('doc-date-licence')));
-    await tester.tap(find.byKey(const Key('doc-view-licence')));
-    expect(pressed, ['photo:iqama', 'date:licence', 'view:licence']);
+    expect(find.byKey(const Key('doc-scan-licence')), findsNothing, reason: 'scanned once: closed until it is about to expire');
+    expect(find.byKey(const Key('doc-closed-licence')), findsOneWidget);
+    expect(find.textContaining('Expiry date'), findsNothing, reason: 'no typed date');
+    expect(find.textContaining('photo'), findsNothing, reason: 'no photo button');
+    await tester.tap(find.byKey(const Key('doc-scan-iqama')));
+    expect(pressed, ['scan:iqama']);
     await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pump();
     expect(find.text('Periodic inspection (MVPI)'), findsOneWidget);
     expect(find.text('Expired 7 days ago'), findsOneWidget);
+    expect(find.byKey(const Key('doc-scan-mvpi')), findsOneWidget, reason: 'expired: the sticker can be scanned');
+    expect(find.byKey(const Key('doc-scan-insurance')), findsNothing);
+    expect(find.text('Added by your manager.'), findsOneWidget);
+    expect(find.text('Waiting for your manager to set the expiry date'), findsOneWidget);
     expect(find.textContaining('These stay with the vehicle'), findsOneWidget);
   });
 
-  testWidgets('documents page: Scan on the licence, the Iqama and the registration, and the number shown (18 December 2026)', (tester) async {
+  testWidgets('documents page: Scan where the server opens it, the manager\'s request shown, and the number (18 December 2026)', (tester) async {
     final pressed = <String>[];
     expect(NuqatiDocItem.listFromJson([{'kind': 'iqama', 'number': '2123456789'}]).single.number, '2123456789');
     expect(NuqatiDocItem.listFromJson([{'kind': 'iqama', 'number': ''}]).single.number, isNull);
+    expect(NuqatiDocItem.listFromJson([{'kind': 'iqama', 'can_scan': false}]).single.canScan, isFalse);
+    expect(NuqatiDocItem.listFromJson([{'kind': 'iqama'}]).single.canScan, isTrue, reason: 'an older server: open');
+    expect(NuqatiDocItem.listFromJson([{'kind': 'insurance', 'can_scan': true}]).single.canScan, isFalse, reason: 'the manager\'s');
     await tester.pumpWidget(MaterialApp(
         home: NuqatiDocumentsPage(
       language: 'en',
       plate: 'ABC 1200',
-      own: const [NuqatiDocItem(kind: 'licence', number: '1023456789'), NuqatiDocItem(kind: 'iqama')],
+      own: const [NuqatiDocItem(kind: 'licence', number: '1023456789'), NuqatiDocItem(kind: 'iqama', status: 'valid', rescanRequested: true)],
       vehicle: const [NuqatiDocItem(kind: 'mvpi'), NuqatiDocItem(kind: 'insurance'), NuqatiDocItem(kind: 'registration')],
       onScan: (item) => pressed.add('scan:${item.kind}'),
     )));
     expect(find.text('Number: 1023456789'), findsOneWidget);
+    expect(find.byKey(const Key('doc-rescan-iqama')), findsOneWidget);
     await tester.tap(find.byKey(const Key('doc-scan-licence')));
     await tester.tap(find.byKey(const Key('doc-scan-iqama')));
     expect(pressed, ['scan:licence', 'scan:iqama']);
@@ -500,10 +506,10 @@ void main() {
   testWidgets('documents page: without a vehicle it says so, and a busy page takes no press', (tester) async {
     var pressed = 0;
     await tester.pumpWidget(MaterialApp(
-        home: NuqatiDocumentsPage(language: 'en', plate: '', own: const [NuqatiDocItem(kind: 'licence')], vehicle: null, busyKind: 'licence', message: 'Photo saved.', onPhoto: (_) => pressed++)));
+        home: NuqatiDocumentsPage(language: 'en', plate: '', own: const [NuqatiDocItem(kind: 'licence')], vehicle: null, busyKind: 'licence', message: 'Checked and saved.', onScan: (_) => pressed++)));
     expect(find.byKey(const Key('docs-no-vehicle')), findsOneWidget);
-    expect(find.text('Photo saved.'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('doc-photo-licence')), warnIfMissed: false);
+    expect(find.text('Checked and saved.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('doc-scan-licence')), warnIfMissed: false);
     expect(pressed, 0);
   });
 
@@ -783,6 +789,7 @@ void main() {
     expect(nuqatiDocsDue(own, vehicle).map((d) => d.kind).toList(), ['mvpi', 'licence']);
     expect(nuqatiDocsDue(own, null).map((d) => d.kind).toList(), ['licence']);
     expect(nuqatiDocsDue(const <NuqatiDocItem>[], null), isEmpty);
+    expect(nuqatiDocsDue(const <NuqatiDocItem>[], const [NuqatiDocItem(kind: 'insurance', status: 'expired', daysLeft: -2)]), isEmpty, reason: 'the manager renews it');
   });
 
   testWidgets('the document reminder names the most urgent document, counts the rest, and opens My documents', (tester) async {

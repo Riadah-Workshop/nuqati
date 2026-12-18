@@ -3,8 +3,12 @@
 The driver's app (Settings > My documents):
 
 * `GET  /api/v1/mobile/documents`                 his own two documents, and the three of the vehicle he is linked to
-* `PUT  /api/v1/mobile/documents/{kind}`          save one: a photo, the expiry day, or both
+* `PUT  /api/v1/mobile/documents/mvpi`            the MVPI read from the sticker's QR code: the expiry day and the serial
+* `POST /api/v1/mobile/documents/{kind}/read`     a scanned licence, Iqama or registration (features/document_scan.py)
 * `GET  /api/v1/mobile/documents/{kind}/photo`    the photo
+
+Scan only (the owner, 18 December 2026): the driver no longer types a day or adds a photo; each document is scanned once, and again
+only when it expires or a manager asks (rules.driver_may_scan). The insurance is a manager's. The rules: fleet_documents_logic.py.
 
 A vehicle's documents belong to the vehicle: the next driver linked to it sees what the last one photographed. The dashboard
 (a section of the vehicle's form and of the driver's form; Super Admin, company admin, fleet manager):
@@ -13,8 +17,11 @@ A vehicle's documents belong to the vehicle: the next driver linked to it sees w
 * `PUT    /api/v1/fleet/documents/{subject}/{subject_id}/{kind}`        add or change one
 * `DELETE /api/v1/fleet/documents/{subject}/{subject_id}/{kind}`        remove one
 * `GET    /api/v1/fleet/documents/{subject}/{subject_id}/{kind}/photo`  the photo
+* `POST   /api/v1/fleet/documents/{subject}/{subject_id}/{kind}/rescan` ask the driver to scan it again
+* `PUT    /api/v1/fleet/document-settings`                              the company's reminder days
 
-Photos are stored in the database, made smaller and stripped of metadata (as invoices are), and served only to people of the company."""
+A photo is kept only of a scanned card that shows no expiry day, until a manager sets the day from it; it is stored in the
+database, made smaller and stripped of metadata (as invoices are), and served only to people of the company."""
 from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, Response
@@ -35,7 +42,7 @@ from .shared import own_driver
 MANAGER_ROLES = ('super_admin', 'company_admin', 'fleet_manager')
 _EXTENSION = {'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf'}
 
-ONE_SQL = '''SELECT id, kind, expires_on, doc_number, mime_type, size_bytes, by_driver, updated_at FROM fleet_documents
+ONE_SQL = '''SELECT id, kind, expires_on, doc_number, mime_type, size_bytes, by_driver, rescan_requested, updated_at FROM fleet_documents
              WHERE company_id = :c AND kind = :k
                AND ((CAST(:v AS integer) IS NOT NULL AND vehicle_id = CAST(:v AS integer))
                  OR (CAST(:d AS integer) IS NOT NULL AND driver_id = CAST(:d AS integer)))'''
@@ -54,21 +61,65 @@ def _today():
     return rules.riyadh_day(datetime.now(timezone.utc))
 
 
-def _item(kind: str, row, today) -> dict:
+def reminder_days(db: Session, company_id: int) -> int:
+    days = db.execute(text('SELECT document_reminder_days FROM companies WHERE id = :c'), {'c': company_id}).scalar()
+    return int(days) if days else rules.DEFAULT_REMINDER_DAYS
+
+
+def _item(kind: str, row, today, soon: int = rules.DEFAULT_REMINDER_DAYS) -> dict:
     expires = row['expires_on'] if row else None
-    state = rules.status(row is not None, expires, today)
+    state = rules.status(row is not None, expires, today, soon)
+    rescan = bool(row and row.get('rescan_requested'))
     return {'kind': kind, 'status': state, 'expires_on': expires.isoformat() if expires else None,
             'days_left': rules.days_left(expires, today), 'has_photo': bool(row and row['mime_type']),
             'by_driver': bool(row and row['by_driver']), 'updated_at': row['updated_at'].isoformat() if row else None,
-            'number': (row.get('doc_number') if row else None) or None}
+            'number': (row.get('doc_number') if row else None) or None,
+            # scan only (18 December 2026): may the driver scan it now, did a manager ask him to, and is it his to scan at all
+            'can_scan': rules.driver_may_scan(kind, state, rescan), 'rescan_requested': rescan,
+            'driver_scans': kind in rules.DRIVER_SCANS}
 
 
 def _items(db: Session, company_id: int, kinds, *, vehicle_id=None, driver_id=None) -> list:
     today = _today()
+    soon = reminder_days(db, company_id)
     rows = {}
     for kind in kinds:
         rows[kind] = db.execute(text(ONE_SQL), {'c': company_id, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
-    return [_item(kind, rows[kind], today) for kind in kinds]
+    return [_item(kind, rows[kind], today, soon) for kind in kinds]
+
+
+def store_scan(db: Session, *, company_id: int, kind: str, user: User, number, expires_on, photo=None, vehicle_id=None,
+               driver_id=None) -> dict:
+    """Saves what the driver scanned: the number and the expiry day; the photo only when the card shows no day (a manager reads it
+    from the photo), and any photo kept before goes. The manager's request to scan again is done."""
+    keep = photo if expires_on is None else None
+    current = db.execute(text(ONE_SQL), {'c': company_id, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
+    values = {'e': expires_on, 'n': number, 'm': keep.mime_type if keep else None, 's': keep.size if keep else 0,
+              'h': keep.sha256 if keep else None, 'b': keep.data if keep else None, 'u': user.id}
+    if current is None:
+        db.execute(text('''INSERT INTO fleet_documents (company_id, vehicle_id, driver_id, kind, expires_on, doc_number, mime_type, size_bytes,
+                                                        sha256, data, uploaded_by, by_driver)
+                           VALUES (:c, :v, :d, :k, :e, :n, :m, :s, :h, :b, :u, true)'''),
+                   {**values, 'c': company_id, 'v': vehicle_id, 'd': driver_id, 'k': kind})
+    else:
+        db.execute(text('''UPDATE fleet_documents SET expires_on = :e, doc_number = COALESCE(:n, doc_number), mime_type = :m, size_bytes = :s,
+                                  sha256 = :h, data = :b, uploaded_by = :u, by_driver = true, rescan_requested = false, updated_at = now()
+                           WHERE id = :i'''), {**values, 'i': current['id']})
+    audit(db, 'document.scan', actor=user, target_type='vehicle' if vehicle_id else 'driver', target_id=vehicle_id or driver_id,
+          company_id=company_id, detail={'kind': kind, 'expiry': expires_on is not None, 'kept_picture': keep is not None})
+    db.commit()
+    row = db.execute(text(ONE_SQL), {'c': company_id, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
+    return _item(kind, row, _today(), reminder_days(db, company_id))
+
+
+def scan_allowed(db: Session, *, company_id: int, kind: str, vehicle_id=None, driver_id=None) -> bool:
+    row = db.execute(text(ONE_SQL), {'c': company_id, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
+    state = rules.status(row is not None, row['expires_on'] if row else None, _today(), reminder_days(db, company_id))
+    return rules.driver_may_scan(kind, state, bool(row and row['rescan_requested']))
+
+
+LOCKED = ('Already scanned. You can scan it again when it is about to expire, or when your manager asks you to.',
+          'تم مسحه. يمكنك مسحه مرة أخرى عند قرب انتهائه أو إذا طلب منك مديرك ذلك.')
 
 
 def _save_document(db: Session, *, company_id: int, kind: str, payload: DocumentIn, user: User, by_driver: bool, vehicle_id=None, driver_id=None) -> dict:
@@ -78,15 +129,13 @@ def _save_document(db: Session, *, company_id: int, kind: str, payload: Document
         new_number = None if payload.number is None else rules.clean_number(payload.number)
     except rules.DocumentError as error:
         raise HTTPException(422, str(error))
-    photo = None
     if payload.data_base64:
-        try:
-            photo = decode_attachment('invoice', payload.mime_type or '', payload.data_base64)
-        except RecordError as error:
-            raise HTTPException(422, str(error))
+        # scan only (18 December 2026): document photos are not kept, only the day and the number
+        raise HTTPException(422, 'Photos of documents are not kept: set the number and the expiry date')
+    photo = None
     current = db.execute(text(ONE_SQL), {'c': company_id, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
-    if current is None and photo is None and new_day is None and new_number is None:
-        raise HTTPException(422, 'Add a photo or the expiry date')
+    if current is None and new_day is None and new_number is None:
+        raise HTTPException(422, 'Add the number or the expiry date')
     if current is None:
         db.execute(text('''INSERT INTO fleet_documents (company_id, vehicle_id, driver_id, kind, expires_on, doc_number, mime_type, size_bytes,
                                                         sha256, data, uploaded_by, by_driver)
@@ -98,6 +147,9 @@ def _save_document(db: Session, *, company_id: int, kind: str, payload: Document
         if payload.expires_on is not None:
             db.execute(text('UPDATE fleet_documents SET expires_on = :e, updated_at = now(), uploaded_by = :u, by_driver = :bd WHERE id = :i'),
                        {'e': new_day, 'u': user.id, 'bd': by_driver, 'i': current['id']})
+            if new_day is not None:   # the day is set: the photo kept to read it from goes
+                db.execute(text('UPDATE fleet_documents SET data = NULL, mime_type = NULL, size_bytes = 0, sha256 = NULL WHERE id = :i'),
+                           {'i': current['id']})
         if payload.number is not None:
             db.execute(text('UPDATE fleet_documents SET doc_number = :n, updated_at = now(), uploaded_by = :u, by_driver = :bd WHERE id = :i'),
                        {'n': new_number, 'u': user.id, 'bd': by_driver, 'i': current['id']})
@@ -110,7 +162,7 @@ def _save_document(db: Session, *, company_id: int, kind: str, payload: Document
                                              'number': payload.number is not None, 'by_driver': by_driver})
     db.commit()
     row = db.execute(text(ONE_SQL), {'c': company_id, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
-    return _item(kind, row, today)
+    return _item(kind, row, today, reminder_days(db, company_id))
 
 
 def _photo(db: Session, *, company_id: int, kind: str, vehicle_id=None, driver_id=None) -> Response:
@@ -153,9 +205,21 @@ def driver_documents(db: Session = Depends(get_db), user: User = Depends(current
 
 @app.put('/api/v1/mobile/documents/{kind}', dependencies=[Depends(limit('service_upload'))])
 def driver_save_document(kind: str, payload: DocumentIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Only the MVPI, as read from the sticker's QR code (the day and the serial). Every other document is scanned (POST .../read);
+    the insurance is the manager's."""
     d, vehicle = _own(db, user, kind)
-    return _save_document(db, company_id=d.company_id, kind=kind, payload=payload, user=user, by_driver=True,
-                 vehicle_id=vehicle.id if vehicle else None, driver_id=None if vehicle else d.id)
+    if kind != 'mvpi':
+        raise HTTPException(403, 'Scan this document' if kind in rules.DRIVER_SCANS else 'Your manager adds this document')
+    if payload.data_base64 or not payload.expires_on:
+        raise HTTPException(422, 'Scan the sticker')
+    if not scan_allowed(db, company_id=d.company_id, kind=kind, vehicle_id=vehicle.id):
+        raise HTTPException(409, LOCKED[0])
+    try:
+        day = rules.clean_expiry(payload.expires_on, _today())
+        number = None if payload.number is None else rules.clean_number(payload.number)
+    except rules.DocumentError as error:
+        raise HTTPException(422, str(error))
+    return store_scan(db, company_id=d.company_id, kind=kind, user=user, number=number, expires_on=day, vehicle_id=vehicle.id)
 
 
 @app.get('/api/v1/mobile/documents/{kind}/photo', dependencies=[Depends(limit('report'))])
@@ -187,21 +251,22 @@ def fleet_documents(company_id: int | None = None, db: Session = Depends(get_db)
         raise HTTPException(422, 'Select a company')
     scope(user, cid)
     today = _today()
-    rows = db.execute(text('''SELECT id, vehicle_id, driver_id, kind, expires_on, doc_number, mime_type, size_bytes, by_driver, updated_at
+    soon = reminder_days(db, cid)
+    rows = db.execute(text('''SELECT id, vehicle_id, driver_id, kind, expires_on, doc_number, mime_type, size_bytes, by_driver, rescan_requested, updated_at
                               FROM fleet_documents WHERE company_id = :c'''), {'c': cid}).mappings().all()
     by_vehicle = {(r['vehicle_id'], r['kind']): r for r in rows if r['vehicle_id'] is not None}
     by_driver = {(r['driver_id'], r['kind']): r for r in rows if r['driver_id'] is not None}
     vehicles = [{'vehicle_id': v.id, 'plate_number': v.plate_number, 'make_model': v.make_model or '',
-                 'items': [_item(k, by_vehicle.get((v.id, k)), today) for k in rules.VEHICLE_KINDS]}
+                 'items': [_item(k, by_vehicle.get((v.id, k)), today, soon) for k in rules.VEHICLE_KINDS]}
                 for v in db.scalars(select(Vehicle).where(Vehicle.company_id == cid).order_by(Vehicle.plate_number))]
     drivers = [{'driver_id': d.id, 'full_name': d.full_name, 'account_kind': d.kind,
                 # a passenger has no driving licence to show
-                'items': [_item(k, by_driver.get((d.id, k)), today) for k in rules.DRIVER_KINDS if not (d.kind == 'passenger' and k == 'licence')]}
+                'items': [_item(k, by_driver.get((d.id, k)), today, soon) for k in rules.DRIVER_KINDS if not (d.kind == 'passenger' and k == 'licence')]}
                for d in db.scalars(select(Driver).where(Driver.company_id == cid).order_by(Driver.full_name))]
     attention = sum(1 for group in (vehicles, drivers) for subject in group for item in subject['items'] if rules.needs_attention(item['status']))
     expired = sum(1 for group in (vehicles, drivers) for subject in group for item in subject['items'] if item['status'] == 'expired')
     return {'company_id': cid, 'vehicles': vehicles, 'drivers': drivers, 'needs_attention': attention, 'expired': expired,
-            'expiring_days': rules.EXPIRING_DAYS}
+            'expiring_days': soon, 'reminder_days': soon}
 
 
 @app.put('/api/v1/fleet/documents/{subject}/{subject_id}/{kind}', dependencies=[Depends(limit('service_upload'))])
@@ -230,18 +295,80 @@ def fleet_document_photo(subject: str, subject_id: int, kind: str, db: Session =
     return _photo(db, company_id=cid, kind=kind, vehicle_id=vehicle_id, driver_id=driver_id)
 
 
+def _message_driver(db: Session, company_id: int, driver_id: int, title: str, body: str, link_kind: str) -> None:
+    """One message in the driver's app (Messages), with a notification."""
+    import json
+    from .push import notify_drivers
+    announcement_id = db.execute(text("""INSERT INTO announcements (company_id, created_by, category, title, body, audience_kind, audience, link_kind, link_id)
+                                         VALUES (:c, NULL, 'other', :t, :b, 'drivers', :a, :k, :d) RETURNING id"""),
+                                 {'c': company_id, 't': title, 'b': body, 'a': json.dumps({'driver_ids': [driver_id]}), 'k': link_kind,
+                                  'd': driver_id}).scalar_one()
+    db.execute(text('INSERT INTO announcement_recipients (announcement_id, driver_id) VALUES (:a, :d)'), {'a': announcement_id, 'd': driver_id})
+    db.commit()
+    notify_drivers([driver_id])
+
+
+@app.post('/api/v1/fleet/documents/{subject}/{subject_id}/{kind}/rescan', dependencies=[Depends(limit('service_upload'))])
+def fleet_ask_rescan(subject: str, subject_id: int, kind: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """A manager asks the driver to scan a document again (18 December 2026): the scan opens once for him, and he is told."""
+    cid, vehicle_id, driver_id = _subject(db, user, subject, subject_id, kind)
+    if kind not in rules.DRIVER_SCANS:
+        raise HTTPException(422, 'The driver does not scan this document')
+    current = db.execute(text(ONE_SQL), {'c': cid, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
+    if current is not None:
+        db.execute(text('UPDATE fleet_documents SET rescan_requested = true, updated_at = now() WHERE id = :i'), {'i': current['id']})
+    plate = ''
+    holder = driver_id
+    if vehicle_id is not None:
+        vehicle = db.get(Vehicle, vehicle_id)
+        holder, plate = vehicle.assigned_driver_id, vehicle.plate_number or ''
+    audit(db, 'document.rescan', actor=user, target_type=subject, target_id=subject_id, company_id=cid, detail={'kind': kind})
+    db.commit()
+    if holder is not None:
+        _message_driver(db, cid, holder, rules.RESCAN_TITLE, rules.rescan_body(kind, plate), 'document_rescan')
+    row = db.execute(text(ONE_SQL), {'c': cid, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
+    return {**_item(kind, row, _today(), reminder_days(db, cid)), 'told_driver': holder is not None}
+
+
+class DocumentSettingsIn(BaseModel):
+    company_id: int | None = None
+    reminder_days: int
+
+
+@app.put('/api/v1/fleet/document-settings', dependencies=[Depends(limit('service_upload'))])
+def fleet_document_settings(payload: DocumentSettingsIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """How many days before a document's last day the driver and the managers are reminded (and the driver may scan the renewed one)."""
+    allow(user, *MANAGER_ROLES)
+    cid = chosen_company(user, payload.company_id)
+    if cid is None:
+        raise HTTPException(422, 'Select a company')
+    scope(user, cid)
+    try:
+        days = rules.clean_reminder_days(payload.reminder_days)
+    except rules.DocumentError as error:
+        raise HTTPException(422, str(error))
+    db.execute(text('UPDATE companies SET document_reminder_days = :n WHERE id = :c'), {'n': days, 'c': cid})
+    audit(db, 'document.settings', actor=user, target_type='company', target_id=cid, company_id=cid, detail={'reminder_days': days})
+    db.commit()
+    return {'company_id': cid, 'reminder_days': days}
+
+
 # ---- reminders to the driver ---------------------------------------------------------------------------------------------------------
 
 REMINDER_LINK = 'document_reminder'
-DUE_SQL = '''SELECT f.company_id, f.kind, f.expires_on, f.driver_id AS own_driver, v.assigned_driver_id AS holder, v.plate_number
-    FROM fleet_documents f LEFT JOIN vehicles v ON v.id = f.vehicle_id
+DUE_SQL = '''SELECT f.company_id, f.kind, f.expires_on, f.driver_id AS own_driver, v.assigned_driver_id AS holder, v.plate_number,
+           d.full_name AS driver_name, c.name AS company_name, c.document_reminder_days AS first_day
+    FROM fleet_documents f LEFT JOIN vehicles v ON v.id = f.vehicle_id LEFT JOIN drivers d ON d.id = f.driver_id
+    JOIN companies c ON c.id = f.company_id
     WHERE f.expires_on IS NOT NULL AND f.expires_on <= :until'''
 
 
 def send_document_reminders(db: Session, now: datetime | None = None) -> int:
     """Tells drivers about their own documents, and those of the vehicle they hold, that are about to expire or have expired: one
-    message a day at most, in the app's Messages with a notification, on the days of rules.REMINDER_DAYS. A vehicle's document goes
-    to whoever holds the vehicle that day. Called every few minutes by the monitor (app/connectivity_alerts.py); sends only during
+    message a day at most, in the app's Messages with a notification, on the company's reminder days (rules.reminder_due: its
+    reminder day, 7, 3, 1 and 0 days before, then weekly). A vehicle's document goes to whoever holds the vehicle that day; the
+    insurance is the managers' and is not sent to the driver. On the same days the company's managers get one e-mail listing every
+    document due (send_manager_reminders). Called every few minutes by the monitor (app/connectivity_alerts.py); sends only during
     the day in Riyadh. Returns how many drivers were told. Safe with several server processes: one at a time, and each driver's
     message of the day is looked for before it is written."""
     import json
@@ -253,14 +380,20 @@ def send_document_reminders(db: Session, now: datetime | None = None) -> int:
     today = rules.riyadh_day(now)
     day_start = datetime(today.year, today.month, today.day, tzinfo=rules.RIYADH)
     due: dict = {}
-    for row in db.execute(text(DUE_SQL), {'until': today + rules.timedelta(days=max(rules.REMINDER_DAYS))}).mappings().all():
+    managers: dict = {}
+    for row in db.execute(text(DUE_SQL), {'until': today + rules.timedelta(days=rules.MAX_REMINDER_DAYS)}).mappings().all():
         left = rules.days_left(row['expires_on'], today)
-        driver_id = row['own_driver'] if row['own_driver'] is not None else row['holder']
-        if driver_id is None or not rules.reminder_due(left):
+        if not rules.reminder_due(left, row['first_day'] or rules.DEFAULT_REMINDER_DAYS):
             continue
         plate = '' if row['own_driver'] is not None else (row['plate_number'] or '')
+        managers.setdefault((row['company_id'], row['company_name'] or ''), []).append(
+            (left, rules.reminder_line(row['kind'], left, row['expires_on'], plate or (row['driver_name'] or ''))))
+        driver_id = row['own_driver'] if row['own_driver'] is not None else row['holder']
+        if driver_id is None or row['kind'] not in rules.DRIVER_SCANS:
+            continue
         due.setdefault((row['company_id'], driver_id), []).append((left, rules.reminder_line(row['kind'], left, row['expires_on'], plate)))
     db.rollback()
+    send_manager_reminders(db, today, managers)
     told = []
     reachable: dict = {}
     for (company_id, driver_id), found in sorted(due.items()):
@@ -286,3 +419,27 @@ def send_document_reminders(db: Session, now: datetime | None = None) -> int:
     if told:
         notify_drivers(told)
     return len(told)
+
+
+def send_manager_reminders(db: Session, today, due: dict) -> int:
+    """One e-mail a day at most to each company's admins and fleet managers listing its documents due today (the owner, 18 December
+    2026: the managers are reminded too). The day is written first (document_admin_reminders), so two processes never both send.
+    Without the e-mail settings nothing is sent. Returns how many companies were sent."""
+    from ..account_notices import is_mailbox, mail_configured, send_quietly
+    if not due or not mail_configured():
+        return 0
+    sent = 0
+    for (company_id, company_name), found in sorted(due.items()):
+        claimed = db.execute(text('''INSERT INTO document_admin_reminders (company_id, sent_on) VALUES (:c, :d)
+                                     ON CONFLICT DO NOTHING RETURNING company_id'''), {'c': company_id, 'd': today}).first()
+        db.commit()
+        if claimed is None:
+            continue
+        notice = rules.manager_reminder(company_name, [line for _left, line in sorted(found, key=lambda item: item[0])])
+        for (address,) in db.execute(text('''SELECT email FROM users WHERE company_id = :c AND is_active
+                                             AND role IN ('company_admin', 'fleet_manager')'''), {'c': company_id}).all():
+            if is_mailbox(address):
+                send_quietly(address, notice)
+        db.rollback()
+        sent += 1
+    return sent

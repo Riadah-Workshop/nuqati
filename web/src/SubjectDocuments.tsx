@@ -1,29 +1,16 @@
 // Documents of one vehicle or one driver, inside its own form (December 2026). A vehicle: periodic inspection (MVPI), insurance,
-// registration. A driver: driving licence and Iqama / ID. Each is a photo (or PDF) and the day it expires: add, change, delete.
-// Each document is saved by its own button, at once; it does not wait for the form's Save. Drivers add the same documents from
-// the app (Settings > My documents). What is shown is decided in documentsUi.ts; the server is backend/app/features/fleet_documents.py.
+// registration. A driver: driving licence and Iqama / ID. Scan only (the owner, 18 December 2026): the driver scans each document in
+// the app once, and the expiry day is read from it; no photo is kept, except of a card that shows no day, until it is set here. A
+// manager has full control: the number and the expiry date, delete, and "Ask the driver to scan again". The insurance is the
+// manager's alone. The company's reminder days (10 unless changed) are set at the bottom. What is shown is decided in documentsUi.ts;
+// the server is backend/app/features/fleet_documents.py.
 import { useEffect, useState } from 'react';
 import SecureImage from './SecureImage';
-import { readBase64 } from './photoApi';
-import { fileProblem, fitSize, kindText, statusText, type DocItem } from './documentsUi';
+import { kindText, scanText, statusText, type DocItem } from './documentsUi';
 
 type Lang = 'en'|'ar';
 type Props = {subject:'vehicle'|'driver';subjectId:number;companyId:number;api:string;token:string;lang:Lang;canEdit:boolean;name:string};
-type Answer = {vehicles:{vehicle_id:number;items:DocItem[]}[];drivers:{driver_id:number;items:DocItem[]}[]};
-
-// A picture is drawn smaller before it is sent (the longest side 1600, then lower quality until it is under 900 KB); a PDF goes as it is.
-async function prepare(file:File):Promise<{mime:string;base64:string}>{
-  if(file.type==='application/pdf')return {mime:file.type,base64:await readBase64(file)};
-  const bitmap=await createImageBitmap(file);
-  const size=fitSize(bitmap.width,bitmap.height,1600);
-  const canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
-  canvas.getContext('2d')?.drawImage(bitmap,0,0,size.width,size.height);
-  for(const quality of [0.82,0.7,0.58,0.45]){
-    const blob=await new Promise<Blob|null>(done=>canvas.toBlob(done,'image/jpeg',quality));
-    if(blob&&blob.size<=900*1024)return {mime:'image/jpeg',base64:await readBase64(blob)};
-  }
-  throw new Error('too large');
-}
+type Answer = {vehicles:{vehicle_id:number;items:DocItem[]}[];drivers:{driver_id:number;items:DocItem[]}[];reminder_days?:number};
 
 async function ask(api:string,token:string,path:string,options:RequestInit={}):Promise<unknown>{
   const reply=await fetch(`${api}${path}`,{...options,cache:'no-store',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}});
@@ -39,50 +26,79 @@ function DocumentRow({item,path,api,token,lang,canEdit,name,onChanged}:{item:Doc
   const en = lang==='en';
   const [day,setDay] = useState(item.expires_on||'');
   const [number,setNumber] = useState(item.number||'');
-  const [file,setFile] = useState<File|null>(null);
-  const [fileKey,setFileKey] = useState(0);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   useEffect(()=>{setDay(item.expires_on||'');},[item.expires_on]);
   useEffect(()=>{setNumber(item.number||'');},[item.number]);
-  const changed = day!==(item.expires_on||'')||number!==(item.number||'')||file!==null;
+  const changed = day!==(item.expires_on||'')||number!==(item.number||'');
 
   const save = async()=>{
-    const body:{expires_on?:string;number?:string;mime_type?:string;data_base64?:string}={};
+    const body:{expires_on?:string;number?:string}={};
     if(day!==(item.expires_on||''))body.expires_on=day;
     if(number!==(item.number||''))body.number=number.trim();
-    if(file){const problem=fileProblem(file.type,file.size,lang);if(problem){setMessage(problem);return;}}
     setBusy(true);setMessage('');
     try{
-      if(file){const ready=await prepare(file);body.mime_type=ready.mime;body.data_base64=ready.base64;}
       await ask(api,token,path,{method:'PUT',body:JSON.stringify(body)});
-      setFile(null);setFileKey(n=>n+1);setMessage(en?'Saved.':'تم الحفظ.');onChanged();
-    }catch(e){setMessage(String(e).includes('too large')?(en?'The picture is too large even after shrinking. Try a clearer, closer photo.':'الصورة كبيرة جداً حتى بعد التصغير. جرّب صورة أقرب وأوضح.'):String(e).replace(/^Error: /,''));}
+      setMessage(en?'Saved.':'تم الحفظ.');onChanged();
+    }catch(e){setMessage(String(e).replace(/^Error: /,''));}
     finally{setBusy(false);}
   };
   const remove = async()=>{
-    if(!window.confirm(en?`Delete the ${kindText(item.kind,lang)} of ${name}? The photo and the expiry date are removed.`:`حذف ${kindText(item.kind,lang)} لـ ${name}؟ تُحذف الصورة وتاريخ الانتهاء.`))return;
+    if(!window.confirm(en?`Delete the ${kindText(item.kind,lang)} of ${name}? The number and the expiry date are removed.`:`حذف ${kindText(item.kind,lang)} لـ ${name}؟ يُحذف الرقم وتاريخ الانتهاء.`))return;
     setBusy(true);setMessage('');
-    try{await ask(api,token,path,{method:'DELETE'});setFile(null);setFileKey(n=>n+1);onChanged();}
+    try{await ask(api,token,path,{method:'DELETE'});onChanged();}
     catch(e){setMessage(String(e).replace(/^Error: /,''));}
+    finally{setBusy(false);}
+  };
+  const rescan = async()=>{
+    setBusy(true);setMessage('');
+    try{
+      const reply=await ask(api,token,`${path}/rescan`,{method:'POST'}) as {told_driver?:boolean};
+      setMessage(reply.told_driver?(en?'The driver was asked to scan it again.':'طُلب من السائق مسحه مرة أخرى.')
+        :(en?'Scanning is open again. No driver is linked to tell.':'أصبح المسح متاحاً مرة أخرى. لا يوجد سائق مرتبط لإبلاغه.'));
+      onChanged();
+    }catch(e){setMessage(String(e).replace(/^Error: /,''));}
     finally{setBusy(false);}
   };
 
   return <div className={`nq-sd-row is-${item.status}`}>
     <div className="nq-sd-title"><strong>{kindText(item.kind,lang)}</strong>
       <span className={`nq-sd-state is-${item.status}`}>{statusText(item,lang)}</span>
-      {item.by_driver&&<small>{en?'added by the driver':'أضافه السائق'}</small>}</div>
-    <div className="nq-sd-photo">{item.has_photo
-      ?<SecureImage api={api} token={token} path={`${path}/photo`} alt={kindText(item.kind,lang)} className="nq-sd-image" version={item.updated_at}/>
-      :<span className="nq-sd-none">{en?'No photo':'لا صورة'}</span>}</div>
+      <small>{scanText(item,lang)}</small></div>
+    {item.has_photo&&<div className="nq-sd-photo">
+      <SecureImage api={api} token={token} path={`${path}/photo`} alt={kindText(item.kind,lang)} className="nq-sd-image" version={item.updated_at}/>
+      <small>{en?'This card shows no expiry date: read it here and save it. The photo is then removed.':'هذه البطاقة لا تُظهر تاريخ الانتهاء: اقرأه هنا واحفظه. تُحذف الصورة بعدها.'}</small></div>}
     <label>{en?'Number':'الرقم'}<input type="text" dir="ltr" maxLength={32} value={number} disabled={!canEdit||busy} onChange={e=>setNumber(e.target.value)}/></label>
     <label>{en?'Expiry date':'تاريخ الانتهاء'}<input type="date" value={day} disabled={!canEdit||busy} onChange={e=>setDay(e.target.value)}/></label>
-    {canEdit&&<label>{item.has_photo?(en?'Replace photo or PDF':'استبدال الصورة أو PDF'):(en?'Add photo or PDF':'إضافة صورة أو PDF')}
-      <input key={fileKey} type="file" accept="image/jpeg,image/png,application/pdf" disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/></label>}
     {canEdit&&<div className="nq-sd-actions">
       <button type="button" className="nq-sd-save" disabled={busy||!changed} onClick={()=>void save()}>{busy?(en?'Saving…':'جارٍ الحفظ…'):(en?'Save document':'حفظ المستند')}</button>
+      {item.driver_scans!==false&&!item.can_scan&&<button type="button" className="nq-sd-rescan" disabled={busy} onClick={()=>void rescan()}>{en?'Ask the driver to scan again':'اطلب من السائق المسح مرة أخرى'}</button>}
       {item.status!=='missing'&&<button type="button" className="nq-sd-delete" disabled={busy} onClick={()=>void remove()}>{en?'Delete':'حذف'}</button>}
     </div>}
+    {message&&<p className="nq-sd-message" role="status">{message}</p>}
+  </div>;
+}
+
+function ReminderDays({days,companyId,api,token,lang,canEdit,onChanged}:{days:number;companyId:number;api:string;token:string;lang:Lang;canEdit:boolean;onChanged:()=>void}){
+  const en = lang==='en';
+  const [value,setValue] = useState(String(days));
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState('');
+  useEffect(()=>{setValue(String(days));},[days]);
+  const save = async()=>{
+    setBusy(true);setMessage('');
+    try{
+      await ask(api,token,'/api/v1/fleet/document-settings',{method:'PUT',body:JSON.stringify({company_id:companyId,reminder_days:Number(value)})});
+      setMessage(en?'Saved.':'تم الحفظ.');onChanged();
+    }catch(e){setMessage(String(e).replace(/^Error: /,''));}
+    finally{setBusy(false);}
+  };
+  return <div className="nq-sd-reminder">
+    <label>{en?'Remind the driver and the managers this many days before a document expires (whole company)':'تذكير السائق والمدراء قبل انتهاء المستند بعدد الأيام (للشركة كلها)'}
+      <input type="number" min={1} max={60} value={value} disabled={!canEdit||busy} onChange={e=>setValue(e.target.value)}/></label>
+    {canEdit&&<button type="button" className="nq-sd-save" disabled={busy||value===String(days)} onClick={()=>void save()}>{en?'Save':'حفظ'}</button>}
+    <p className="nq-sd-help">{en?`The driver can scan the renewed document from ${days} days before it expires. Reminders: ${days}, 7, 3 and 1 days before, on the day, then weekly; the managers by e-mail.`
+      :`يستطيع السائق مسح المستند المجدد قبل انتهائه بـ ${days} يوم. التذكير: قبل ${days} و7 و3 أيام ويوم واحد، ويوم الانتهاء، ثم أسبوعياً؛ والمدراء بالبريد.`}</p>
     {message&&<p className="nq-sd-message" role="status">{message}</p>}
   </div>;
 }
@@ -90,6 +106,7 @@ function DocumentRow({item,path,api,token,lang,canEdit,name,onChanged}:{item:Doc
 export default function SubjectDocuments({subject,subjectId,companyId,api,token,lang,canEdit,name}:Props){
   const en = lang==='en';
   const [items,setItems] = useState<DocItem[]|null>(null);
+  const [days,setDays] = useState(10);
   const [problem,setProblem] = useState('');
   const [reload,setReload] = useState(0);
   useEffect(()=>{
@@ -98,7 +115,7 @@ export default function SubjectDocuments({subject,subjectId,companyId,api,token,
       if(!alive)return;
       const answer=reply as Answer;
       const found=subject==='vehicle'?answer.vehicles.find(v=>v.vehicle_id===subjectId)?.items:answer.drivers.find(d=>d.driver_id===subjectId)?.items;
-      setItems(found||[]);setProblem('');
+      setItems(found||[]);setDays(answer.reminder_days||10);setProblem('');
     }).catch(e=>{if(alive){setItems([]);setProblem(String(e).replace(/^Error: /,''));}});
     return ()=>{alive=false;};
   },[api,token,companyId,subject,subjectId,reload]);
@@ -107,7 +124,6 @@ export default function SubjectDocuments({subject,subjectId,companyId,api,token,
   if(problem)return <p className="nq-sd-help">{en?'The documents could not be shown: ':'تعذر عرض المستندات: '}{problem}</p>;
   return <div className="nq-sd" dir={en?'ltr':'rtl'}>
     {items.map(item=><DocumentRow key={item.kind} item={item} path={`/api/v1/fleet/documents/${subject}/${subjectId}/${item.kind}`} api={api} token={token} lang={lang} canEdit={canEdit} name={name} onChanged={()=>setReload(n=>n+1)}/>)}
-    <p className="nq-sd-help">{en?'Each document is saved by its own button. The driver is reminded in the app 30, 14, 7, 3 and 1 days before a document expires, and weekly after.'
-      :'يُحفظ كل مستند بزره الخاص. يُذكَّر السائق في التطبيق قبل انتهاء المستند بـ 30 و14 و7 و3 أيام ويوم واحد، ثم أسبوعياً بعد الانتهاء.'}</p>
+    <ReminderDays days={days} companyId={companyId} api={api} token={token} lang={lang} canEdit={canEdit} onChanged={()=>setReload(n=>n+1)}/>
   </div>;
 }

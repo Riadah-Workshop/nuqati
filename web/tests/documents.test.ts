@@ -1,7 +1,7 @@
 // Documents and cleaning (src/documentsUi.ts): run with `node --experimental-strip-types --test tests/*.test.ts`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { countByStatus, fileProblem, fitSize, kindText, needsAttention, rateClass, rateText, statusText, visibleSubjects, type DocItem, type DocSubject } from '../src/documentsUi.ts';
+import { countByStatus, fileProblem, fitSize, kindText, needsAttention, rateClass, rateText, scanText, statusText, visibleSubjects, type DocItem, type DocSubject } from '../src/documentsUi.ts';
 
 const item = (change: Partial<DocItem> = {}): DocItem => ({ kind: 'mvpi', status: 'valid', expires_on: '2027-06-01', days_left: 176, has_photo: true, by_driver: false, updated_at: '2026-12-07T08:00:00+00:00', ...change });
 const subject = (id: number, name: string, items: DocItem[], note = ''): DocSubject => ({ id, name, note, items });
@@ -60,4 +60,14 @@ test('the cleaning rate is shown as a percentage with a colour class', () => {
   assert.equal(rateClass(70), 'is-mid');
   assert.equal(rateClass(20), 'is-low');
   assert.equal(rateClass(null), 'is-none');
+});
+
+test('scan only (18 December 2026): who keeps each document up to date, in a few words', () => {
+  const base: DocItem = { kind: 'iqama', status: 'valid', expires_on: '2028-01-01', days_left: 400, has_photo: false, by_driver: true, updated_at: null };
+  assert.equal(scanText({ ...base, kind: 'insurance', driver_scans: false }, 'en'), 'added by a manager');
+  assert.equal(scanText({ ...base, rescan_requested: true }, 'en'), 'waiting for the driver to scan again');
+  assert.equal(scanText({ ...base, status: 'no_date', has_photo: true }, 'en'), 'scanned by the driver: set the expiry date');
+  assert.equal(scanText({ ...base, status: 'expiring', can_scan: true }, 'en'), 'the driver can scan it now');
+  assert.equal(scanText(base, 'en'), 'scanned by the driver');
+  assert.equal(scanText({ ...base, by_driver: false }, 'ar'), 'أضافه المدير');
 });
