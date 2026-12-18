@@ -492,7 +492,7 @@ void main() {
     expect(pressed, ['scan:licence', 'scan:iqama']);
     await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pump();
-    expect(find.byKey(const Key('doc-scan-mvpi')), findsNothing);
+    expect(find.byKey(const Key('doc-scan-mvpi')), findsOneWidget, reason: 'the sticker\'s QR code');
     expect(find.byKey(const Key('doc-scan-insurance')), findsNothing);
     expect(find.byKey(const Key('doc-scan-registration')), findsOneWidget);
   });

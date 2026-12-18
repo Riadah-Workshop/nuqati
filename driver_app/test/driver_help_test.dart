@@ -795,4 +795,17 @@ void main() {
     expect(nuqatiKeepOdometerEstimate(estimate: 1000, estimateAt: at, serverKm: 1000.02, companySetAt: null), isFalse, reason: 'caught up');
     expect(nuqatiKeepOdometerEstimate(estimate: null, estimateAt: at, serverKm: 1, companySetAt: null), isFalse);
   });
+
+  test('MVPI sticker: the SASO link and the expiry day on its page (18 December 2026)', () {
+    expect(nuqatiMvpiSerialFrom('https://pti.saso.gov.sa/app/#/inspection_status?sn=2601108573'), '2601108573');
+    expect(nuqatiMvpiSerialFrom('https://pti.saso.gov.sa/app/?sn=2601108573'), '2601108573');
+    expect(nuqatiMvpiSerialFrom('http://pti.saso.gov.sa/app/#/inspection_status?sn=2601108573'), isNull, reason: 'https only');
+    expect(nuqatiMvpiSerialFrom('https://pti.saso.gov.sa.evil.com/app/#/inspection_status?sn=2601108573'), isNull);
+    expect(nuqatiMvpiSerialFrom('NQB-12345'), isNull);
+    expect(nuqatiMvpiReadPage('سلامة المركبات\nصالح وساري\nتاريخ انتهاء صلاحية الفحص\n20/5/2027\nللاطلاع على تفاصيل المركبة'),
+        {'expires_on': '2027-05-20', 'state': 'valid'});
+    expect(nuqatiMvpiReadPage('منتهي\nتاريخ انتهاء صلاحية الفحص\n٠١/١١/٢٠٢٦'), {'expires_on': '2026-11-01', 'state': 'expired'});
+    expect(nuqatiMvpiReadPage('Loading…'), {'expires_on': null, 'state': ''});
+    expect(nuqatiMvpiReadPage('تاريخ انتهاء صلاحية الفحص 31/2/2027')['expires_on'], isNull);
+  });
 }

@@ -26,6 +26,8 @@ dependencies:
   local_auth: ^2.3.0
   # the camera that reads the code on a bus's boarding sticker (passenger accounts); typing the code works without it
   mobile_scanner: ^7.0.0
+  # the MVPI sticker's page (pti.saso.gov.sa) is opened out of sight to read the inspection's expiry day (18 December 2026)
+  webview_flutter: ^4.10.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
