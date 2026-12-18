@@ -446,6 +446,45 @@ bool nuqatiKeepOdometerEstimate({required double? estimate, required DateTime? e
   return true;
 }
 
+// ---- MVPI sticker (18 December 2026) -----------------------------------------------------------------------------------------
+// The periodic inspection sticker has a QR code: https://pti.saso.gov.sa/app/#/inspection_status?sn=2601108573. The page it opens
+// (Vehicle Safety, SASO) says whether the inspection is valid and when it ends ("تاريخ انتهاء صلاحية الفحص 20/5/2027"). The app opens
+// that page out of sight, reads the day and saves it: the driver only scans.
+
+/// The sticker's serial number when the code is a SASO inspection link, else null.
+String? nuqatiMvpiSerialFrom(String raw) {
+  final uri = Uri.tryParse(raw.trim());
+  if (uri == null || uri.scheme != 'https' || uri.host != 'pti.saso.gov.sa') return null;
+  final match = RegExp(r'[?&]sn=(\d{6,20})(?:&|$)').firstMatch(uri.fragment.isNotEmpty ? uri.fragment : uri.query.isEmpty ? '' : '?${uri.query}');
+  return match?.group(1);
+}
+
+const String nuqatiMvpiHost = 'pti.saso.gov.sa';
+
+/// What the inspection page says: {'expires_on': 'yyyy-mm-dd' or null, 'state': 'valid' | 'expired' | ''}.
+Map<String, String?> nuqatiMvpiReadPage(String pageText) {
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  var text = pageText;
+  for (var i = 0; i < 10; i++) {
+    text = text.replaceAll(arabic[i], '$i');
+  }
+  final state = text.contains('منتهي') || RegExp(r'\bexpired\b', caseSensitive: false).hasMatch(text)
+      ? 'expired'
+      : text.contains('صالح') || RegExp(r'\bvalid\b', caseSensitive: false).hasMatch(text) ? 'valid' : '';
+  final from = text.contains('انتهاء') ? text.indexOf('انتهاء') : 0;
+  final match = RegExp(r'(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(20\d\d)').firstMatch(text.substring(from)) ??
+      RegExp(r'(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(20\d\d)').firstMatch(text);
+  String? day;
+  if (match != null) {
+    final d = int.parse(match.group(1)!), m = int.parse(match.group(2)!), y = int.parse(match.group(3)!);
+    final date = DateTime.utc(y, m, d);
+    if (m >= 1 && m <= 12 && d >= 1 && date.month == m && date.day == d) {
+      day = '$y-${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
+    }
+  }
+  return {'expires_on': day, 'state': state};
+}
+
 // ---- Shared location (17 December 2026) -----------------------------------------------------------------------------------
 // A manager can share the vehicle's live location with a link; the driver is told on Home until when (/mobile/me location_shared_until).
 

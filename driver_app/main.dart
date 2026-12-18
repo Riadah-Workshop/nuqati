@@ -30,6 +30,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 
 // Native Android is the single GPS/event producer. Flutter imports its durable
@@ -4287,6 +4288,7 @@ Future<void> checkTrackingRequirements() async {
  // Scan (18 December 2026): the driver photographs the card with the camera; the server reads the number and the expiry day from it
  // (POST .../read, nothing stored); he checks or corrects them and saves the photo, the day and the number together.
  Future<void> docScan(NuqatiDocItem item) async {
+  if(item.kind=='mvpi'){await docScanMvpi(item);return;}
   Uint8List? bytes;
   try{
    final file=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:75,maxWidth:1800,maxHeight:1800);
@@ -4325,6 +4327,16 @@ Future<void> checkTrackingRequirements() async {
     FilledButton(key:const Key('doc-scan-save'),onPressed:()=>Navigator.pop(ctx,true),child:Text(say('Save','حفظ','محفوظ کریں')))])));
   if(ok!=true)return;
   await docSave(item,<String,dynamic>{...photo,'number':number.text.trim(),if(day!=null)'expires_on':day},say('Saved.','تم الحفظ.','محفوظ ہو گیا۔'));
+ }
+ // MVPI: scan the sticker and go (the owner, 18 December 2026): the day is read from the SASO page and saved at once, with the
+ // sticker's serial as the number; nothing to confirm.
+ Future<void> docScanMvpi(NuqatiDocItem item) async {
+  final found=await Navigator.of(context).push<Map<String,String?>>(MaterialPageRoute(builder:(_)=>NuqatiMvpiScanPage(language:language)));
+  if(found==null||found['expires_on']==null)return;
+  final expired=found['state']=='expired';
+  await docSave(item,<String,dynamic>{'expires_on':found['expires_on'],if(found['serial']!=null)'number':found['serial']},
+   expired?say('Saved. The inspection has expired (${found['expires_on']}).','تم الحفظ. الفحص منتهٍ (${found['expires_on']}).','محفوظ۔ معائنہ ختم ہو چکا ہے (${found['expires_on']})۔')
+    :say('Saved. The inspection is valid until ${found['expires_on']}.','تم الحفظ. الفحص ساري حتى ${found['expires_on']}.','محفوظ۔ معائنہ ${found['expires_on']} تک درست ہے۔'));
  }
  Future<void> docPickDate(NuqatiDocItem item) async {
   final today=DateTime.now();
@@ -5102,6 +5114,103 @@ Future<void> checkTrackingRequirements() async {
  bottomNavigationBar:token.isEmpty||isPassenger?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
  body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&!isPassenger&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),AutofillGroup(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true,hints:const[AutofillHints.username]),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,autofillHints:const[AutofillHints.password],style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime))))])),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login),Align(alignment:AlignmentDirectional.centerEnd,child:TextButton(key:const Key('forgot-password'),onPressed:busy?null:()=>unawaited(forgotPassword()),child:Text(say('Forgot password?','نسيت كلمة المرور؟','پاس ورڈ بھول گئے؟'),style:const TextStyle(color:lime)))),const SizedBox(height:4),NuqatiPublicLinks(language:language,onOpen:(page)=>unawaited(openPublicPage(page)))]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
 
+}
+
+/// The MVPI sticker (18 December 2026): the camera reads the sticker's QR code, the SASO page it points to is opened out of sight,
+/// and the inspection's expiry day is read from it. Returns {'serial','expires_on','state'} or null when the driver goes back.
+class NuqatiMvpiScanPage extends StatefulWidget {
+  const NuqatiMvpiScanPage({super.key, required this.language});
+  final String language;
+  @override
+  State<NuqatiMvpiScanPage> createState() => _NuqatiMvpiScanPageState();
+}
+
+class _NuqatiMvpiScanPageState extends State<NuqatiMvpiScanPage> {
+  String? link, serial;
+  String problem = '';
+  WebViewController? web;
+  Timer? poll;
+  int tries = 0;
+  String _t(String en, String ar, String ur) => widget.language == 'ar' ? ar : (widget.language == 'ur' ? ur : en);
+
+  void _read(BarcodeCapture capture) {
+    if (link != null) return;
+    for (final code in capture.barcodes) {
+      final value = code.rawValue ?? '';
+      final sn = nuqatiMvpiSerialFrom(value);
+      if (sn != null) {
+        setState(() { link = value.trim(); serial = sn; problem = ''; });
+        _open();
+        return;
+      }
+      if (value.isNotEmpty && problem.isEmpty) {
+        setState(() => problem = _t('This is not an inspection sticker.', 'هذا ليس ملصق الفحص الدوري.', 'یہ معائنے کا اسٹیکر نہیں ہے۔'));
+      }
+    }
+  }
+
+  void _open() {
+    final controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(NavigationDelegate(onNavigationRequest: (request) {
+        final host = Uri.tryParse(request.url)?.host ?? '';
+        return host == nuqatiMvpiHost || host.endsWith('.google.com') || host.endsWith('.gstatic.com') ? NavigationDecision.navigate : NavigationDecision.prevent;
+      }))
+      ..loadRequest(Uri.parse(link!));
+    setState(() => web = controller);
+    poll = Timer.periodic(const Duration(milliseconds: 700), (_) => unawaited(_look()));
+  }
+
+  Future<void> _look() async {
+    final controller = web;
+    if (controller == null || !mounted) return;
+    tries++;
+    String text = '';
+    try {
+      final raw = await controller.runJavaScriptReturningResult('document.body ? document.body.innerText : ""');
+      text = raw is String ? raw : '$raw';
+      if (text.startsWith('"')) { try { text = jsonDecode(text) as String; } catch (_) {} }
+    } catch (_) {}
+    final found = nuqatiMvpiReadPage(text);
+    if (found['expires_on'] != null) {
+      poll?.cancel();
+      if (mounted) Navigator.of(context).pop(<String, String?>{'serial': serial, ...found});
+      return;
+    }
+    if (tries > 30) {
+      poll?.cancel();
+      if (mounted) setState(() { problem = _t('The inspection page did not answer. Check the internet and try again, or choose the date yourself.', 'لم تستجب صفحة الفحص. تحقق من الإنترنت وحاول مرة أخرى، أو اختر التاريخ بنفسك.', 'معائنے کا صفحہ جواب نہیں دے رہا۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں یا خود تاریخ منتخب کریں۔'); web = null; link = null; tries = 0; });
+    }
+  }
+
+  @override
+  void dispose() { poll?.cancel(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: Text(_t('Scan the inspection sticker', 'مسح ملصق الفحص الدوري', 'معائنے کا اسٹیکر اسکین کریں'))),
+        body: Stack(children: [
+          if (link == null) MobileScanner(onDetect: _read),
+          // the SASO page, loaded out of sight: only its text is read
+          if (web != null) Positioned(left: 0, top: 0, width: 360, height: 640, child: Opacity(opacity: 0.01, child: IgnorePointer(child: WebViewWidget(controller: web!)))),
+          if (link != null) Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const CircularProgressIndicator(color: Color(0xFFA5D84C)),
+            const SizedBox(height: 16),
+            Text(_t('Reading the inspection…', 'جاري قراءة الفحص…', 'معائنہ پڑھا جا رہا ہے…'), style: const TextStyle(color: Colors.white, fontSize: 16)),
+          ])),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              width: double.infinity,
+              color: Colors.black54,
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 26),
+              child: Text(problem.isNotEmpty ? problem : _t('Point the camera at the QR code on the inspection sticker. If it does not read from inside, scan it from outside the windscreen.', 'وجّه الكاميرا إلى رمز QR على ملصق الفحص. إن لم يُقرأ من الداخل، امسحه من خارج الزجاج الأمامي.', 'کیمرہ معائنے کے اسٹیکر کے QR کوڈ کی طرف کریں۔ اگر اندر سے نہ پڑھے تو ونڈ اسکرین کے باہر سے اسکین کریں۔'),
+                  textAlign: TextAlign.center, style: TextStyle(color: problem.isNotEmpty ? const Color(0xFFF8B4A0) : Colors.white, fontSize: 14)),
+            ),
+          ),
+        ]),
+      );
 }
 
 /// The camera page that reads the code on a bus's boarding sticker. It returns what it read; the caller decides whether that is a

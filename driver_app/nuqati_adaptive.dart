@@ -2812,7 +2812,7 @@ class NuqatiDocItem {
   final String? number; // the ID number on a licence or Iqama, the registration's serial (18 December 2026)
 
   /// Scanning fills the number and the expiry day: licence, Iqama and registration (18 December 2026).
-  bool get canScan => kind == 'licence' || kind == 'iqama' || kind == 'registration';
+  bool get canScan => kind == 'licence' || kind == 'iqama' || kind == 'registration' || kind == 'mvpi';   // mvpi: the sticker's QR code
 
   bool get needsAttention => status != 'valid';
 
