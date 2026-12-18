@@ -254,12 +254,12 @@ NuqatiPowerSaveWords nuqatiPowerSaveWords(String language, {bool android = false
   if (android) {
     return NuqatiPowerSaveWords(
       title: nuqatiPick(language, 'Battery Saver is on', 'وضع توفير الطاقة مفعّل', 'بیٹری سیور آن ہے'),
-      short: nuqatiPick(language, 'Nuqati can miss trips. Please turn it off.', 'قد تفوت نقاطي رحلات. أوقفه من فضلك.', 'نقاطی سفر سے محروم ہو سکتی ہے۔ براہ کرم اسے بند کریں۔'),
+      short: nuqatiPick(language, 'Nuqati can miss trips. Please turn it off.', 'قد يفوّت نقاطي رحلات. أوقفه من فضلك.', 'نقاطی سفر سے محروم ہو سکتا ہے۔ براہ کرم اسے بند کریں۔'),
       message: nuqatiPick(
         language,
         'Battery Saver makes the phone pause background work, so Nuqati can miss trips and messages. Turn it off: Settings > Battery > Battery Saver, or from the quick settings.',
-        'يجعل وضع توفير الطاقة الهاتف يوقف العمل في الخلفية، فقد تفوت نقاطي رحلات ورسائل. أوقفه من الإعدادات > البطارية > توفير الطاقة، أو من الإعدادات السريعة.',
-        'بیٹری سیور فون کو پس منظر کا کام روکنے پر لگا دیتا ہے، اس لیے نقاطی سفر اور پیغامات سے محروم ہو سکتی ہے۔ اسے سیٹنگز > بیٹری > بیٹری سیور یا کوئیک سیٹنگز سے بند کریں۔',
+        'يجعل وضع توفير الطاقة الهاتف يوقف العمل في الخلفية، فقد يفوّت نقاطي رحلات ورسائل. أوقفه من الإعدادات > البطارية > توفير الطاقة، أو من الإعدادات السريعة.',
+        'بیٹری سیور فون کو پس منظر کا کام روکنے پر لگا دیتا ہے، اس لیے نقاطی سفر اور پیغامات سے محروم ہو سکتا ہے۔ اسے سیٹنگز > بیٹری > بیٹری سیور یا کوئیک سیٹنگز سے بند کریں۔',
       ),
       tip: nuqatiPick(
         language,
@@ -274,12 +274,12 @@ NuqatiPowerSaveWords nuqatiPowerSaveWords(String language, {bool android = false
   }
   return NuqatiPowerSaveWords(
     title: nuqatiPick(language, 'Low Power Mode is on', 'وضع الطاقة المنخفضة مفعّل', 'لو پاور موڈ آن ہے'),
-    short: nuqatiPick(language, 'Nuqati can miss trips. Please turn it off.', 'قد تفوت نقاطي رحلات. أوقفه من فضلك.', 'نقاطی سفر سے محروم ہو سکتی ہے۔ براہ کرم اسے بند کریں۔'),
+    short: nuqatiPick(language, 'Nuqati can miss trips. Please turn it off.', 'قد يفوّت نقاطي رحلات. أوقفه من فضلك.', 'نقاطی سفر سے محروم ہو سکتا ہے۔ براہ کرم اسے بند کریں۔'),
     message: nuqatiPick(
       language,
       'Low Power Mode makes iPhone pause background work, so Nuqati can miss trips and messages. Turn it off: Settings > Battery > Low Power Mode, or from Control Centre.',
-      'يجعل وضع الطاقة المنخفضة الآيفون يوقف العمل في الخلفية، فقد تفوت نقاطي رحلات ورسائل. أوقفه من الإعدادات > البطارية > وضع الطاقة المنخفضة، أو من مركز التحكم.',
-      'لو پاور موڈ میں آئی فون پس منظر کا کام روک دیتا ہے، اس لیے نقاطی سفر اور پیغامات سے محروم ہو سکتی ہے۔ اسے سیٹنگز > بیٹری > لو پاور موڈ سے بند کریں، یا کنٹرول سینٹر سے۔',
+      'يجعل وضع الطاقة المنخفضة الآيفون يوقف العمل في الخلفية، فقد يفوّت نقاطي رحلات ورسائل. أوقفه من الإعدادات > البطارية > وضع الطاقة المنخفضة، أو من مركز التحكم.',
+      'لو پاور موڈ میں آئی فون پس منظر کا کام روک دیتا ہے، اس لیے نقاطی سفر اور پیغامات سے محروم ہو سکتا ہے۔ اسے سیٹنگز > بیٹری > لو پاور موڈ سے بند کریں، یا کنٹرول سینٹر سے۔',
     ),
     tip: nuqatiPick(
       language,
@@ -593,7 +593,7 @@ class NuqatiUsageAccessStrip extends StatelessWidget {
                               language,
                               'So that maps are not counted as phone use while driving. Nuqati sees only which kind of app is open, never what is in it.',
                               'حتى لا تُحتسب الخرائط استخداماً للهاتف أثناء القيادة. يرى نقاطي نوع التطبيق المفتوح فقط، لا محتواه.',
-                              'تاکہ ڈرائیونگ کے دوران نقشے فون کے استعمال میں شمار نہ ہوں۔ نقاطی صرف یہ دیکھتی ہے کہ کس قسم کی ایپ کھلی ہے، اس کا مواد نہیں۔'),
+                              'تاکہ ڈرائیونگ کے دوران نقشے فون کے استعمال میں شمار نہ ہوں۔ نقاطی صرف یہ دیکھتا ہے کہ کس قسم کی ایپ کھلی ہے، اس کا مواد نہیں۔'),
                           style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
                     ],
                   ),

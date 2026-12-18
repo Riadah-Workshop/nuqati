@@ -8,7 +8,7 @@ LAYOUT = (APP / "test" / "adaptive_layout_test.dart").read_text(encoding="utf-8"
 
 
 def test_the_tile_sits_after_the_other_five_in_three_languages():
-    grid = MAIN[MAIN.index("compactMetric(tr('Speeding','السرعة')"):]
+    grid = MAIN[MAIN.index("compactMetric(tr('Speeding','تجاوز السرعة')"):]
     grid = grid[:grid.index("])),")]
     assert grid.count("compactMetric(") == 6
     assert grid.rstrip().endswith("compactMetric(tr('Phone use','استخدام الهاتف'),'$phoneUseCount',Icons.phone_in_talk),")

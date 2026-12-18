@@ -41,7 +41,7 @@ const Map<String, List<String>> _handoverWords = {
   'scratch': ['Scratch', 'خدش', 'خراش'],
   'dent': ['Dent', 'انبعاج', 'ڈینٹ'],
   'accident': ['Accident', 'حادث', 'حادثہ'],
-  'broken': ['Broken', 'كسر', 'ٹوٹا ہوا'],
+  'broken': ['Broken', 'مكسور', 'ٹوٹا ہوا'],
   'missing': ['Missing part', 'قطعة مفقودة', 'گمشدہ پرزہ'],
   'other': ['Other', 'أخرى', 'دیگر'],
   'existing': ['Already there', 'موجود سابقًا', 'پہلے سے موجود'],
@@ -49,7 +49,7 @@ const Map<String, List<String>> _handoverWords = {
   'spare_tire': ['Spare tyre', 'إطار احتياطي', 'اسپیئر ٹائر'],
   'jack': ['Jack', 'رافعة', 'جیک'],
   'tools': ['Tools', 'عدة الأدوات', 'اوزار'],
-  'first_aid': ['First-aid kit', 'حقيبة إسعافات', 'ابتدائی طبی امداد'],
+  'first_aid': ['First-aid kit', 'حقيبة إسعافات أولية', 'ابتدائی طبی امداد کا بکس'],
   'fire_extinguisher': ['Fire extinguisher', 'طفاية حريق', 'آگ بجھانے کا آلہ'],
   'extra_key': ['Spare key', 'مفتاح إضافي', 'اضافی چابی'],
 };
@@ -146,7 +146,7 @@ String handoverTodoText(String language, HandoverTodo todo) {
   final parts = <String>[];
   if (todo.vehicle) parts.add(t('plate', 'اللوحة', 'پلیٹ'));
   final n = todo.photoCount;
-  if (n > 0) parts.add(t(n == 1 ? '1 photo' : '$n photos', _arabicPhotos(n), '$n تصاویر'));
+  if (n > 0) parts.add(t(n == 1 ? '1 photo' : '$n photos', _arabicPhotos(n), n == 1 ? '1 تصویر' : '$n تصاویر'));
   if (todo.odometer) parts.add(t('odometer', 'العداد', 'اوڈومیٹر'));
   if (todo.confirm) parts.add(t('confirmation', 'التأكيد', 'تصدیق'));
   final joined = parts.join(' · ');
@@ -215,7 +215,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       'dashboard': ['Dashboard', 'لوحة العدادات', 'ڈیش بورڈ'], 'odometer': ['Odometer', 'عداد الكيلومترات', 'اوڈومیٹر'],
       'damage': ['Damage detail', 'صورة الضرر', 'نقصان کی تصویر'],
       'equipment': ['Missing equipment', 'المعدات الناقصة', 'گمشدہ سامان'],
-      'engine': ['Engine compartment', 'حجرة المحرك', 'انجن']};
+      'engine': ['Engine compartment', 'حجرة المحرك', 'انجن کا خانہ']};
     if (handoverExtraPhotos.contains(key)) {
       final n = key.substring(6);
       return tr('Extra photo $n', 'صورة إضافية $n', 'اضافی تصویر $n');
@@ -605,7 +605,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
         } else if (response['requires_supervisor'] == true) {
           notice(tr('Submitted online. Waiting for supervisor approval.', 'تم إرسال الفحص. بانتظار موافقة المشرف.', 'آن لائن بھیج دیا گیا۔ سپروائزر کی منظوری کا انتظار ہے۔'), level: NuqatiLevel.info);
         } else {
-          notice(tr('Handover confirmed by the backend.', 'تم تأكيد الاستلام/التسليم من الخادم.', 'سرور نے وصولی/واپسی کی تصدیق کر دی۔'), level: NuqatiLevel.ok);
+          notice(tr('Handover confirmed by the server.', 'تم تأكيد الاستلام/التسليم من الخادم.', 'سرور نے وصولی/واپسی کی تصدیق کر دی۔'), level: NuqatiLevel.ok);
         }
       });
     } on SocketException {
@@ -840,7 +840,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       onSelected: (i) { setState(() => interior = _interiorValues[i]); scheduleDraftSave(); },
     ),
     const SizedBox(height: 14),
-    label(tr('Warning lights on the dashboard', 'رسائل تحذير الطبلون', 'ڈیش بورڈ کی وارننگ لائٹس')),
+    label(tr('Warning lights on the dashboard', 'لمبات التحذير في لوحة العدادات', 'ڈیش بورڈ کی وارننگ لائٹس')),
     TextField(
       key: const Key('warnings-field'), controller: warnings, maxLength: 500,
       style: const TextStyle(color: Colors.white),
@@ -980,7 +980,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
             icon: submitting ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: navy)) : const Icon(Icons.verified_user),
             label: Text(
               submitting
-                  ? tr('Sending...', 'جارٍ الإرسال', 'بھیجا جا رہا ہے')
+                  ? tr('Sending...', 'جارٍ الإرسال...', 'بھیجا جا رہا ہے...')
                   : receiving ? tr('Receive vehicle', 'استلام المركبة', 'گاڑی وصول کریں') : tr('Return vehicle', 'تسليم المركبة', 'گاڑی واپس کریں'),
               textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
             ),
@@ -995,7 +995,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
       level: NuqatiLevel.overdue, icon: Icons.wifi_off_rounded,
       title: tr('No connection', 'لا يوجد اتصال', 'کنکشن نہیں'),
       subtitle: message.isEmpty
-          ? tr('Internet connection and backend verification are required. No inspection or plate change is available offline.',
+          ? tr('Internet connection and server verification are required. No inspection or plate change is available offline.',
               'يلزم الاتصال بالإنترنت والتحقق من الخادم. لا يوجد استلام أو تسليم أو تغيير لوحة دون اتصال.',
               'انٹرنیٹ اور سرور تصدیق لازم ہے۔ آف لائن وصولی یا واپسی ممکن نہیں۔')
           : message,
@@ -1071,7 +1071,7 @@ class _VehicleHandoverPageState extends State<VehicleHandoverPage> {
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Icon(Icons.cloud_done_outlined, size: 16, color: Colors.white38),
                 const SizedBox(width: 6),
-                Flexible(child: Text(tr('Online only · verified with Nuqati', 'يتطلب الإنترنت · تحقق مباشر من الخادم', 'صرف انٹرنیٹ پر'),
+                Flexible(child: Text(tr('Online only · verified with Nuqati', 'يتطلب الإنترنت · تحقق مباشر من نقاطي', 'صرف آن لائن · نقاطی سے تصدیق شدہ'),
                     textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 12.5))),
               ]),
             ],

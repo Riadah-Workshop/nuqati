@@ -39,9 +39,9 @@ String serviceKindName(String language, String kind) {
     case 'ENGINE_OIL':
       return maintenanceText(language, 'Engine oil', 'زيت المحرك', 'انجن آئل');
     case 'SPARK_PLUGS':
-      return maintenanceText(language, 'Spark plugs', 'البواجي', 'اسپارک پلگ');
+      return maintenanceText(language, 'Spark plugs', 'شمعات الاحتراق (البواجي)', 'اسپارک پلگ');
     case 'TRANSMISSION_OIL':
-      return maintenanceText(language, 'Gear oil', 'زيت القير', 'گیئر آئل');
+      return maintenanceText(language, 'Gear oil', 'زيت ناقل الحركة (القير)', 'گیئر آئل');
     default:
       return kind;
   }
@@ -65,9 +65,9 @@ String scheduleStatusName(String language, String status) {
     case 'OK':
       return maintenanceText(language, 'OK', 'سليم', 'ٹھیک');
     case 'DUE_SOON':
-      return maintenanceText(language, 'Due soon', 'قريب', 'جلد واجب');
+      return maintenanceText(language, 'Due soon', 'قريبة الاستحقاق', 'جلد واجب');
     case 'OVERDUE':
-      return maintenanceText(language, 'Overdue', 'مستحق', 'مقررہ وقت گزر چکا');
+      return maintenanceText(language, 'Overdue', 'متأخرة', 'مقررہ وقت گزر چکا');
     default:
       return maintenanceText(language, 'Enter odometer', 'أدخل العداد', 'اوڈومیٹر درج کریں');
   }

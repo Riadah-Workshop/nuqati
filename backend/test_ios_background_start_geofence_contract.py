@@ -113,7 +113,7 @@ def test_a_trip_begun_while_the_app_is_closed_tells_the_driver_and_only_then():
     notify = _swift_function("private func notifyTripStarted() {")
     assert 'identifier: "nuqati-trip-started"' in notify and 'prefs.object(forKey: "nuqati_alerts") as? Bool != false' in notify
     words = _swift_function("static func tripStartedText(language: String) -> String {")
-    assert all(text in words for text in ("Nuqati started recording your trip.", "بدأت نقاطي تسجيل رحلتك.", "نقاطی نے آپ کا سفر ریکارڈ کرنا شروع کر دیا۔"))
+    assert all(text in words for text in ("Nuqati started recording your trip.", "بدأ نقاطي تسجيل رحلتك.", "نقاطی نے آپ کا سفر ریکارڈ کرنا شروع کر دیا۔"))
 
 
 def test_the_background_modes_and_permissions_it_needs_are_declared():
@@ -187,7 +187,7 @@ def test_the_geofence_words_are_the_same_in_the_recorder_the_app_and_the_android
     for word in swift_words:
         assert word in dart, f"{word!r}: the recorder and the app word it differently"
     # the plain entry and exit words are also the Android recorder's
-    for word in ("Entered: ", "Exited: ", "دخول منطقة: ", "خروج من منطقة: ", "علاقے میں داخلہ: ", "علاقے سے خروج: ", "Nuqati geofence", "نقاطي - المنطقة الجغرافية", "نقاطی - جغرافیائی علاقہ"):
+    for word in ("Entered: ", "Exited: ", "دخول منطقة: ", "خروج من منطقة: ", "علاقے میں داخل: ", "علاقے سے باہر: ", "Nuqati geofence", "نقاطي - المنطقة الجغرافية", "نقاطی - جغرافیائی علاقہ"):
         assert word in KOTLIN and word in dart, word
     # the speed advice is the app's own (it was already given by the app on Android)
     for word in ("Entering $name. Speed limit $limit km/h. Reduce your speed.", "دخول منطقة $name. الحد $limit كم/س. يرجى تخفيف السرعة."):

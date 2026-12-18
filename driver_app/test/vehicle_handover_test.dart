@@ -386,7 +386,7 @@ void main() {
       expect(photos, handoverRequiredPhotos.toSet());
       expect(base64Decode(((body['photos'] as List).first as Map)['data_base64'] as String), png);
       expect(assignmentChanges, 1, reason: 'the app is told the vehicle is linked');
-      expect(find.text('Handover confirmed by the backend.'), findsOneWidget);
+      expect(find.text('Handover confirmed by the server.'), findsOneWidget);
       expect(find.text('Return vehicle'), findsOneWidget, reason: 'the vehicle is his now, the next inspection is the return');
       expect(find.text('Choose your vehicle'), findsNothing, reason: 'the plate is fixed once he holds the vehicle');
       expect(find.byKey(const Key('handover-vehicle')), findsOneWidget);
