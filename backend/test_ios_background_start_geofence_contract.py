@@ -117,7 +117,7 @@ def test_a_trip_begun_while_the_app_is_closed_tells_the_driver_and_only_then():
 
 
 def test_the_background_modes_and_permissions_it_needs_are_declared():
-    assert '"UIBackgroundModes": ["location", "fetch"]' in PREPARE
+    assert '"UIBackgroundModes": ["location", "fetch", "audio"]' in PREPARE
     assert '"NSLocationAlwaysAndWhenInUseUsageDescription"' in PREPARE
 
 

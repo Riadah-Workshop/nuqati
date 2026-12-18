@@ -24,11 +24,11 @@ def test_the_app_sends_the_two_names_the_server_accepts():
 
 def test_it_is_asked_only_during_a_trip_above_the_companys_speed_and_never_in_privacy_mode():
     evaluate = MAIN[MAIN.index(" Future<void> evaluatePhoneUse(double speed) async {"):MAIN.index(" void recordPhoneUse(")]
-    assert "if(privacyMode||tripId==null||speed<=cameraWarningSpeedKmh){phoneUseWatch.reset();return;}" in evaluate
+    assert "if(privacyMode||tripId==null||speed<=cameraWarningSpeedKmh){phoneUseWatch.reset();inCab('phone_use',false,speed);return;}" in evaluate
     assert evaluate.index("speed<=cameraWarningSpeedKmh") < evaluate.index("invokeMethod<Map<dynamic,dynamic>>('phoneUseState')")
     assert "inMilliseconds<1500" in evaluate, "about every two seconds, not on every GPS point"
     assert "double cameraWarningSpeedKmh=20;" in MAIN and "phase4['camera_use_speed_kmh']" in MAIN, "20 km/h unless the company set another speed"
-    assert "phoneUseWatch.observe(call:nuqatiPhoneCall(state),text:nuqatiPhoneText(state,ios:Platform.isIOS),now:now)" in evaluate
+    assert "final calling=nuqatiPhoneCall(state), texting=nuqatiPhoneText(state,ios:Platform.isIOS);" in evaluate and "phoneUseWatch.observe(call:calling,text:texting,now:now)" in evaluate
     assert "unawaited(evaluatePhoneUse(speed));" in MAIN
 
 

@@ -1,0 +1,113 @@
+"""In-vehicle alerts: a buzzer or a spoken warning on the driver's phone (the owner, 19 December 2026). The rules that need no
+database (test_in_vehicle_alerts_logic.py); the routes are in features/in_vehicle_alerts.py.
+
+Optional, chosen on the dashboard for each event, beside it:
+
+* mode         'off' (nothing; the default), 'buzzer' (an alarm tone), 'voice' (a spoken sentence in the driver's language), or
+               'both' (the tone, then the sentence)
+* delay_s      seconds the event must last before the alert sounds (10 unless changed). An event that lasts (speeding, the
+               road's limit, phone use) must still be going on then; a moment's event (harsh braking, acceleration, cornering)
+               sounds that many seconds after it.
+* duration_s   how long the tone sounds (5 unless changed)
+* repeat       an event that lasts sounds again every `repeat_every_s` seconds while it goes on (on unless changed); it stops as
+               soon as the event is over (below the limit, the call ended)
+* min_speed_kmh  speeding only: sound only from this speed (for example 120), so a small excess stays silent; empty = any excess
+
+Like the event rules, the settings follow the vehicle at three levels: the vehicle's own, else its group's, else the company's.
+A level gives the whole list; an event it leaves out is off. The phone receives the list of the vehicle it holds with its driving
+policy (features/driving_policy.py, key `in_cab_alerts`) and sounds the alert itself, also with the screen locked and on silent
+(Android: the alarm sound; iPhone: the playback sound, which the silent switch does not mute)."""
+
+KINDS = ('speeding', 'excessive_speeding', 'road_speeding', 'phone_use', 'harsh_braking', 'harsh_acceleration', 'harsh_cornering')
+LASTING = ('speeding', 'excessive_speeding', 'road_speeding', 'phone_use')   # these last; the others are a moment
+SPEED_KINDS = ('speeding', 'excessive_speeding', 'road_speeding')
+MODES = ('off', 'buzzer', 'voice', 'both')
+LIMITS = {'delay_s': (0, 120), 'duration_s': (1, 30), 'repeat_every_s': (5, 300), 'min_speed_kmh': (20, 250)}
+DEFAULT = {'mode': 'off', 'delay_s': 10, 'duration_s': 5, 'repeat': True, 'repeat_every_s': 10, 'min_speed_kmh': None}
+SCOPES = ('company', 'group', 'vehicle')
+
+# What the voice says (the owner's words, 19 December 2026), in the app's three languages.
+WORDS = {
+    'speeding': ('You have exceeded the speed limit.', 'لقد تجاوزت السرعة المحددة.', 'آپ نے رفتار کی حد سے تجاوز کیا ہے۔'),
+    'excessive_speeding': ('Do not speed. Slow down now.', 'لا تسرع. خفّف السرعة الآن.', 'تیز رفتاری نہ کریں۔ ابھی رفتار کم کریں۔'),
+    'road_speeding': ('You have exceeded the speed limit of this road.', 'لقد تجاوزت السرعة المحددة لهذا الطريق.',
+                      'آپ نے اس سڑک کی رفتار کی حد سے تجاوز کیا ہے۔'),
+    'phone_use': ('Do not use the phone while driving.', 'لا تستخدم الجوال أثناء القيادة.', 'گاڑی چلاتے ہوئے فون استعمال نہ کریں۔'),
+    'harsh_braking': ('Avoid sudden braking. Keep a safe distance.', 'تجنّب الفرملة المفاجئة وحافظ على مسافة آمنة.',
+                      'اچانک بریک سے بچیں اور محفوظ فاصلہ رکھیں۔'),
+    'harsh_acceleration': ('Accelerate gently.', 'زِد السرعة بهدوء.', 'رفتار آہستہ بڑھائیں۔'),
+    'harsh_cornering': ('Slow down at turns.', 'خفّف السرعة عند المنعطفات.', 'موڑ پر رفتار کم کریں۔'),
+}
+
+
+class AlertError(ValueError):
+    pass
+
+
+def _number(value, key):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise AlertError(f'{key} must be a number')
+    low, high = LIMITS[key]
+    if not low <= value <= high:
+        raise AlertError(f'{key} must be between {low} and {high}')
+    return int(round(value))
+
+
+def clean_one(kind: str, raw) -> dict:
+    """One event's settings, checked; what is not given takes the default."""
+    if not isinstance(raw, dict):
+        raise AlertError(f'{kind}: settings are required')
+    out = dict(DEFAULT)
+    mode = raw.get('mode', 'off')
+    if mode not in MODES:
+        raise AlertError(f'{kind}: mode must be one of {", ".join(MODES)}')
+    out['mode'] = mode
+    for key in ('delay_s', 'duration_s', 'repeat_every_s'):
+        if raw.get(key) is not None:
+            out[key] = _number(raw[key], key)
+    if raw.get('repeat') is not None:
+        if not isinstance(raw['repeat'], bool):
+            raise AlertError(f'{kind}: repeat must be true or false')
+        out['repeat'] = raw['repeat']
+    if kind not in LASTING:
+        out['repeat'] = False          # a moment's event sounds once
+    if raw.get('min_speed_kmh') not in (None, ''):
+        if kind not in SPEED_KINDS:
+            raise AlertError(f'{kind}: a speed applies to speeding only')
+        out['min_speed_kmh'] = _number(raw['min_speed_kmh'], 'min_speed_kmh')
+    if out['repeat'] and out['repeat_every_s'] < out['duration_s']:
+        raise AlertError(f'{kind}: repeat every must be at least the duration')
+    return out
+
+
+def clean(raw) -> dict:
+    """A whole list as saved: every event the app knows, each checked. An unknown event is refused."""
+    if not isinstance(raw, dict):
+        raise AlertError('Settings are required')
+    unknown = sorted(set(raw) - set(KINDS))
+    if unknown:
+        raise AlertError(f'Unknown event: {unknown[0]}')
+    return {kind: clean_one(kind, raw.get(kind, {'mode': 'off'})) for kind in KINDS}
+
+
+def all_off() -> dict:
+    return {kind: dict(DEFAULT, repeat=kind in LASTING) for kind in KINDS}
+
+
+def pick(vehicle, group, company):
+    """(the list that applies, its source). Each argument is a saved list or None."""
+    for found, source in ((vehicle, 'vehicle'), (group, 'group'), (company, 'company')):
+        if found is not None:
+            return {kind: clean_one(kind, found.get(kind, {'mode': 'off'})) for kind in KINDS}, source
+    return all_off(), 'none'
+
+
+def for_phone(found: dict) -> dict:
+    """What the phone is told: only the events that sound, each with its words in the three languages."""
+    out = {}
+    for kind in KINDS:
+        one = found.get(kind) or {}
+        if one.get('mode', 'off') == 'off':
+            continue
+        out[kind] = {**one, 'lasting': kind in LASTING, 'words': dict(zip(('en', 'ar', 'ur'), WORDS[kind]))}
+    return out

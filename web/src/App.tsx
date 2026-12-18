@@ -37,6 +37,7 @@ import PassengerTrips from './PassengerTrips';
 import AttendanceSheet from './AttendanceSheet';
 import RolesAccess from './RolesAccess';
 import EventRules from './EventRules';
+import InVehicleAlerts from './InVehicleAlerts';
 import ServiceReminders from './ServiceReminders';
 import WorkshopTickets from './WorkshopTickets';
 import OverviewInsights from './OverviewInsights';
@@ -1740,6 +1741,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
           <div className="nq-config-savebar"><button type="button" className="primary" onClick={saveEventPolicy}>{lang==='en'?'Save event switches':'حفظ إعدادات الأحداث'}</button></div>
         </div>
         <EventRules key={configCid} lang={lang} companyId={me.role==='super_admin'?configCid:''} refreshKey={eventRulesRefresh} load={request}/>
+        <InVehicleAlerts key={'iva'+configCid} lang={lang} companyId={me.role==='super_admin'?configCid:''} canEdit={me.role==='super_admin'||me.role==='company_admin'} load={request}/>
         </section>}
         {cfgOpen==='cfg-scoring'&&<section id="cfg-scoring" className="nq-config-section"><header><div><h3>{lang==='en'?'Driver score & penalties':'تقييم السائق والخصومات'}</h3></div></header>
         {(me.role==='super_admin'||me.role==='company_admin')&&<FlexibleRagSettings request={request} companyId={configCid} lang={lang}/>}

@@ -16,6 +16,7 @@ import WidgetKit
 import Security
 import Vision
 import PassKit
+import AVFoundation
 
 // iOS does not show a notification that arrives while its app is open, unless the app's notification-center delegate agrees (willPresent).
 // That is why a warning or a geofence alert posted while Nuqati was in front only appeared inside the app, never as a notification. The
@@ -557,6 +558,14 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             }
             WidgetCenter.shared.reloadAllTimelines()
             reply(stored)
+        case "inCabAlert":   // buzzer / voice for what the app judges itself: the road's limit, phone use (19 December 2026)
+            let p = policy(), kind = args["kind"] as? String ?? "", language = prefs.string(forKey: "nuqati_language") ?? "en"
+            if prefs.object(forKey: "nuqati_alerts") as? Bool != false {
+                if args["moment"] as? Bool == true { NuqatiInCabAlerts.shared.moment(policy: p, language: language, kind: kind) }
+                else { NuqatiInCabAlerts.shared.update(policy: p, language: language, kind: kind, active: args["active"] as? Bool == true,
+                                                        speedKmh: (args["speed_kmh"] as? NSNumber)?.doubleValue ?? 0) }
+            }
+            reply(NuqatiInCabAlerts.settings(p, kind) != nil)
         case "phoneUseState":
             // Asked by the app about every two seconds while a trip is above the company's speed. Keeps the motion sensors on for
             // twenty more seconds, so they stop by themselves when the app stops asking.
@@ -675,6 +684,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
 
     // Everything that can start the app by itself is switched off together (privacy mode, sign-out, the recorder stopped).
     private func stopTracking() {
+        NuqatiInCabAlerts.shared.stopAll()
         tracking = false
         setCrashWatch(false)
         clearStoppedNotice()
@@ -898,6 +908,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
     }
 
     private func endTrip(at time: Date) {
+        NuqatiInCabAlerts.shared.stopAll()
         let id = activeTrip
         if id == 0 { return }
         execute("UPDATE trips SET ended_ms=?,distance_m=? WHERE id=?",
@@ -1009,6 +1020,11 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 emit("excessive_speeding",value:speed,trip:trip,at:fix.timestamp)
             }
         } else if speed < limit - 3 { speedingStarted = false; aggressiveStarted = false }
+        // In-vehicle buzzer / voice (19 December 2026): while the speeding lasts; the severe one alone while it lasts and sounds.
+        let alerts = NuqatiInCabAlerts.shared, language = prefs.string(forKey: "nuqati_language") ?? "en"
+        let severeSounds = aggressiveStarted && NuqatiInCabAlerts.settings(p, "excessive_speeding") != nil
+        alerts.update(policy: p, language: language, kind: "speeding", active: speedingStarted && !severeSounds, speedKmh: speed)
+        alerts.update(policy: p, language: language, kind: "excessive_speeding", active: aggressiveStarted, speedKmh: speed)
         // The quality the Android recorder asks for: position within 15 m and speed within 2.5 m/s (an unknown speed accuracy passes,
         // as on Android). The trip itself is still recorded from fixes up to 30 m.
         setMotionWitness((p["phase4"] as? [String: Any])?["motion_sensor_check"] as? Bool == true)
@@ -1225,6 +1241,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         recentEvents.append((id: lastEventId, kind: kind, at: Date()))
         if recentEvents.count > 8 { recentEvents.removeFirst(recentEvents.count - 8) }
         guard prefs.object(forKey:"nuqati_alerts") as? Bool != false else { return }
+        if harsh { NuqatiInCabAlerts.shared.moment(policy: policy(), language: prefs.string(forKey:"nuqati_language") ?? "en", kind: kind) }
         let titles: [String: [String: String]] = [
             "speeding": ["en":"Speeding detected", "ar":"تم رصد تجاوز السرعة", "ur":"رفتار زیادہ ہے"],
             "harsh_braking": ["en":"Harsh braking", "ar":"فرملة حادة", "ur":"اچانک بریک"],
@@ -1512,5 +1529,138 @@ enum NuqatiCardReader {
         case .rightMirrored: return .rightMirrored
         @unknown default: return .up
         }
+    }
+}
+
+/// In-vehicle alerts (the owner, 19 December 2026): a buzzer like an alarm, or a spoken warning, chosen on the dashboard per event
+/// (backend/app/in_vehicle_alerts_logic.py), received with the driving policy under "in_cab_alerts". The same rules as the Android
+/// recorder (NuqatiInCabAlerts.kt): a lasting event sounds after delay_s, again every repeat_every_s while it goes on and stops
+/// when it is over; a moment's event sounds delay_s later; one alert at a time.
+///
+/// It plays through the playback audio session, which the ring/silent switch does not mute, and goes on with the screen locked
+/// (background mode "audio", set in ops/ios/prepare_ios_project.py). Music or a call is lowered while it plays, then comes back.
+final class NuqatiInCabAlerts: NSObject {
+    static let shared = NuqatiInCabAlerts()
+    private var activeSince: [String: Date] = [:]
+    private var lastPlayed: [String: Date] = [:]
+    private var pending: [String: DispatchWorkItem] = [:]
+    private var playingUntil = Date.distantPast
+    private var playingKind: String?
+    private var player: AVAudioPlayer?
+    private let speech = AVSpeechSynthesizer()
+    private var release: DispatchWorkItem?
+
+    static func settings(_ policy: [String: Any], _ kind: String) -> [String: Any]? {
+        guard let all = policy["in_cab_alerts"] as? [String: Any], let one = all[kind] as? [String: Any],
+              (one["mode"] as? String ?? "off") != "off" else { return nil }
+        return one
+    }
+
+    private static func number(_ one: [String: Any], _ key: String, _ fallback: Double) -> Double {
+        (one[key] as? NSNumber)?.doubleValue ?? fallback
+    }
+
+    func update(policy: [String: Any], language: String, kind: String, active: Bool, speedKmh: Double) {
+        let s = NuqatiInCabAlerts.settings(policy, kind), now = Date()
+        let minSpeed = s.flatMap { ($0["min_speed_kmh"] as? NSNumber)?.doubleValue }
+        guard let one = s, active, minSpeed.map({ speedKmh >= $0 }) ?? true else {
+            activeSince[kind] = nil; lastPlayed[kind] = nil
+            if playingKind == kind { stop() }
+            return
+        }
+        let since = activeSince[kind] ?? now
+        activeSince[kind] = since
+        guard now.timeIntervalSince(since) >= NuqatiInCabAlerts.number(one, "delay_s", 10) else { return }
+        if let last = lastPlayed[kind],
+           one["repeat"] as? Bool == false || now.timeIntervalSince(last) < NuqatiInCabAlerts.number(one, "repeat_every_s", 10) { return }
+        if play(kind, one, language) { lastPlayed[kind] = now }
+    }
+
+    func moment(policy: [String: Any], language: String, kind: String) {
+        let base = kind.replacingOccurrences(of: "excessive_", with: "")
+        guard let one = NuqatiInCabAlerts.settings(policy, base) else { return }
+        pending[kind]?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.pending[kind] = nil; _ = self?.play(base, one, language) }
+        pending[kind] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + NuqatiInCabAlerts.number(one, "delay_s", 0), execute: work)
+    }
+
+    func stopAll() {
+        activeSince.removeAll(); lastPlayed.removeAll()
+        pending.values.forEach { $0.cancel() }; pending.removeAll()
+        stop()
+    }
+
+    private func stop() {
+        player?.stop(); player = nil
+        if speech.isSpeaking { speech.stopSpeaking(at: .immediate) }
+        playingKind = nil; playingUntil = .distantPast
+        finishSoon(after: 0.2)
+    }
+
+    private func play(_ kind: String, _ one: [String: Any], _ language: String) -> Bool {
+        let now = Date()
+        if playingKind != nil && now < playingUntil { return false }   // one alert at a time
+        let mode = one["mode"] as? String ?? "off"
+        let seconds = min(30, max(1, NuqatiInCabAlerts.number(one, "duration_s", 5)))
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+            try session.setActive(true)
+        } catch { return false }
+        playingKind = kind
+        var length = 0.0
+        if mode == "buzzer" || mode == "both" {
+            player = try? AVAudioPlayer(data: NuqatiInCabAlerts.beeps(seconds: seconds))
+            player?.volume = 1
+            player?.play()
+            length = seconds
+        }
+        if mode == "voice" || mode == "both" {
+            let words = one["words"] as? [String: Any] ?? [:]
+            let code = language == "ar" ? "ar-SA" : language == "ur" ? "ur-PK" : "en-US"
+            var voice = AVSpeechSynthesisVoice(language: code)
+            var text = words[language] as? String ?? ""
+            if voice == nil || text.isEmpty { voice = AVSpeechSynthesisVoice(language: "en-US"); text = words["en"] as? String ?? "" }
+            let utterance = AVSpeechUtterance(string: text)
+            utterance.voice = voice
+            utterance.volume = 1
+            utterance.preUtteranceDelay = length > 0 ? length + 0.3 : 0
+            if !text.isEmpty { speech.speak(utterance) }
+            length += 4.5
+        }
+        playingUntil = now.addingTimeInterval(length)
+        finishSoon(after: length + 0.5)
+        return true
+    }
+
+    /// The other sounds (music, a navigation app) come back once the alert is over.
+    private func finishSoon(after seconds: Double) {
+        release?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, Date() >= self.playingUntil, !self.speech.isSpeaking else { return }
+            self.playingKind = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        release = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    /// An alarm-like buzz made here, nothing to ship: 2.4 kHz beeps of 0.12 s with 0.08 s between them, for the chosen seconds.
+    static func beeps(seconds: Double) -> Data {
+        let rate = 22050, total = Int(Double(rate) * seconds)
+        var samples = [Int16](repeating: 0, count: total)
+        let period = Int(0.2 * Double(rate)), on = Int(0.12 * Double(rate))
+        for i in 0..<total where i % period < on {
+            samples[i] = Int16(sin(2 * Double.pi * 2400 * Double(i) / Double(rate)) * 26000)
+        }
+        var data = Data()
+        func add<T>(_ value: T) { var v = value; data.append(Data(bytes: &v, count: MemoryLayout<T>.size)) }
+        data.append("RIFF".data(using: .ascii)!); add(UInt32(36 + total * 2).littleEndian)
+        data.append("WAVEfmt ".data(using: .ascii)!); add(UInt32(16).littleEndian); add(UInt16(1).littleEndian); add(UInt16(1).littleEndian)
+        add(UInt32(rate).littleEndian); add(UInt32(rate * 2).littleEndian); add(UInt16(2).littleEndian); add(UInt16(16).littleEndian)
+        data.append("data".data(using: .ascii)!); add(UInt32(total * 2).littleEndian)
+        samples.withUnsafeBufferPointer { data.append(Data(buffer: $0)) }
+        return data
     }
 }

@@ -2578,7 +2578,7 @@ Future<void> checkTrackingRequirements() async {
  DateTime? lastPhoneUsePoll; bool phoneUsePolling=false, phoneUseStateFailed=false;
  bool? usageAccess; bool usageAccessLater=false;
  Future<void> evaluatePhoneUse(double speed) async {
-  if(privacyMode||tripId==null||speed<=cameraWarningSpeedKmh){phoneUseWatch.reset();return;}
+  if(privacyMode||tripId==null||speed<=cameraWarningSpeedKmh){phoneUseWatch.reset();inCab('phone_use',false,speed);return;}
   final now=DateTime.now();
   if(phoneUsePolling||(lastPhoneUsePoll!=null&&now.difference(lastPhoneUsePoll!).inMilliseconds<1500))return;
   phoneUsePolling=true;lastPhoneUsePoll=now;
@@ -2586,11 +2586,22 @@ Future<void> checkTrackingRequirements() async {
    final state=await nuqatiNative.invokeMethod<Map<dynamic,dynamic>>('phoneUseState');
    if(state==null)return;
    if(Platform.isAndroid){final allowed=state['usage_access']==true;if(allowed!=usageAccess){if(mounted){setState(()=>usageAccess=allowed);}else{usageAccess=allowed;}}}
-   final kinds=phoneUseWatch.observe(call:nuqatiPhoneCall(state),text:nuqatiPhoneText(state,ios:Platform.isIOS),now:now);
+   final calling=nuqatiPhoneCall(state), texting=nuqatiPhoneText(state,ios:Platform.isIOS);
+   inCab('phone_use',calling||texting,speed);
+   final kinds=phoneUseWatch.observe(call:calling,text:texting,now:now);
    for(final kind in kinds){recordPhoneUse(kind,speed);}
   }catch(e){
    if(!phoneUseStateFailed){phoneUseStateFailed=true;unawaited(nuqatiLog('PHONE_USE_STATE_UNAVAILABLE',e));}
   }finally{phoneUsePolling=false;}
+ }
+ // In-vehicle buzzer / voice (19 December 2026) for what the app judges itself: the road's limit and phone use. The sound
+ // itself is made by the native recorder (NuqatiInCabAlerts in Kotlin and Swift), which keeps the delay, the duration and the
+ // repeats; it is told here whether the event is going on. "Not going on" is sent once, not at every check.
+ final Map<String,bool> inCabActive={};
+ void inCab(String kind,bool active,double speed){
+  if(!active&&inCabActive[kind]!=true)return;
+  inCabActive[kind]=active;
+  unawaited(nuqatiNative.invokeMethod('inCabAlert',{'kind':kind,'active':active,'speed_kmh':speed}).catchError((Object e)=>nuqatiLog('IN_CAB_ALERT_FAILED',e)));
  }
  void recordPhoneUse(String kind,double speed){
   if(mounted){setState((){phoneUseCount++;});}else{phoneUseCount++;}
@@ -2793,6 +2804,7 @@ Future<void> checkTrackingRequirements() async {
   final accuracy=(parts.length>=3?double.tryParse(parts[2]):null)??(state['last_accuracy_m'] as num?)?.toDouble()??20.0;
   final now=DateTime.now();
   if(lat==null||lon==null||now.millisecondsSinceEpoch-fixMs>10000){
+   inCab('road_speeding',false,0);
    if(roadLimitKmh!=null)setState(()=>roadLimitKmh=null);
    return;
   }
@@ -2818,9 +2830,10 @@ Future<void> checkTrackingRequirements() async {
     finally{roadFetching=false;}
    }());
   }
-  if(!roadSpeedOn)return;
+  if(!roadSpeedOn){inCab('road_speeding',false,0);return;}
   final limit=roadLimits.limitAt(lat,lon,roadHeading,accuracy);
   if(limit!=roadLimitKmh)setState(()=>roadLimitKmh=limit);
+  inCab('road_speeding',limit!=null&&speedKmh>limit+roadLimits.marginKmh,speedKmh);
   if(limit!=null&&speedKmh>limit+roadLimits.marginKmh){
    roadUnderSince=null;
    if(roadOverSince==null){roadOverSince=now;roadCountAtOver=speedingCount;}
