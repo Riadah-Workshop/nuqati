@@ -474,6 +474,29 @@ void main() {
     expect(find.textContaining('These stay with the vehicle'), findsOneWidget);
   });
 
+  testWidgets('documents page: Scan on the licence, the Iqama and the registration, and the number shown (18 December 2026)', (tester) async {
+    final pressed = <String>[];
+    expect(NuqatiDocItem.listFromJson([{'kind': 'iqama', 'number': '2123456789'}]).single.number, '2123456789');
+    expect(NuqatiDocItem.listFromJson([{'kind': 'iqama', 'number': ''}]).single.number, isNull);
+    await tester.pumpWidget(MaterialApp(
+        home: NuqatiDocumentsPage(
+      language: 'en',
+      plate: 'ABC 1200',
+      own: const [NuqatiDocItem(kind: 'licence', number: '1023456789'), NuqatiDocItem(kind: 'iqama')],
+      vehicle: const [NuqatiDocItem(kind: 'mvpi'), NuqatiDocItem(kind: 'insurance'), NuqatiDocItem(kind: 'registration')],
+      onScan: (item) => pressed.add('scan:${item.kind}'),
+    )));
+    expect(find.text('Number: 1023456789'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('doc-scan-licence')));
+    await tester.tap(find.byKey(const Key('doc-scan-iqama')));
+    expect(pressed, ['scan:licence', 'scan:iqama']);
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pump();
+    expect(find.byKey(const Key('doc-scan-mvpi')), findsNothing);
+    expect(find.byKey(const Key('doc-scan-insurance')), findsNothing);
+    expect(find.byKey(const Key('doc-scan-registration')), findsOneWidget);
+  });
+
   testWidgets('documents page: without a vehicle it says so, and a busy page takes no press', (tester) async {
     var pressed = 0;
     await tester.pumpWidget(MaterialApp(

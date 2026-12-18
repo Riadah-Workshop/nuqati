@@ -275,6 +275,7 @@ EXPECTED = {
     # documents and cleaning photos (December 2026): reading as a report, sending a picture as an upload
     ('GET', '/api/v1/mobile/documents'): 'report',
     ('PUT', '/api/v1/mobile/documents/{kind}'): 'service_upload',
+    ('POST', '/api/v1/mobile/documents/{kind}/read'): 'service_upload',   # scan a document (18 December 2026)
     ('GET', '/api/v1/mobile/documents/{kind}/photo'): 'report',
     ('GET', '/api/v1/fleet/documents'): 'report',
     ('PUT', '/api/v1/fleet/documents/{subject}/{subject_id}/{kind}'): 'service_upload',

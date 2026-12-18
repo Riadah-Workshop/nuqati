@@ -1,5 +1,9 @@
 FROM python:3.12-slim
 WORKDIR /app
+# Tesseract reads the number and the expiry day on a scanned licence, Iqama or registration (app/features/document_scan.py),
+# in Arabic and English. --no-install-recommends keeps the image small.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt ./requirements.txt
 # requirements.txt is generated from requirements.in with exact versions and checksums; pip refuses anything else.
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt

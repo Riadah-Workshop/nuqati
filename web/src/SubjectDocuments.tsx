@@ -38,16 +38,19 @@ async function ask(api:string,token:string,path:string,options:RequestInit={}):P
 function DocumentRow({item,path,api,token,lang,canEdit,name,onChanged}:{item:DocItem;path:string;api:string;token:string;lang:Lang;canEdit:boolean;name:string;onChanged:()=>void}){
   const en = lang==='en';
   const [day,setDay] = useState(item.expires_on||'');
+  const [number,setNumber] = useState(item.number||'');
   const [file,setFile] = useState<File|null>(null);
   const [fileKey,setFileKey] = useState(0);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   useEffect(()=>{setDay(item.expires_on||'');},[item.expires_on]);
-  const changed = day!==(item.expires_on||'')||file!==null;
+  useEffect(()=>{setNumber(item.number||'');},[item.number]);
+  const changed = day!==(item.expires_on||'')||number!==(item.number||'')||file!==null;
 
   const save = async()=>{
-    const body:{expires_on?:string;mime_type?:string;data_base64?:string}={};
+    const body:{expires_on?:string;number?:string;mime_type?:string;data_base64?:string}={};
     if(day!==(item.expires_on||''))body.expires_on=day;
+    if(number!==(item.number||''))body.number=number.trim();
     if(file){const problem=fileProblem(file.type,file.size,lang);if(problem){setMessage(problem);return;}}
     setBusy(true);setMessage('');
     try{
@@ -72,6 +75,7 @@ function DocumentRow({item,path,api,token,lang,canEdit,name,onChanged}:{item:Doc
     <div className="nq-sd-photo">{item.has_photo
       ?<SecureImage api={api} token={token} path={`${path}/photo`} alt={kindText(item.kind,lang)} className="nq-sd-image" version={item.updated_at}/>
       :<span className="nq-sd-none">{en?'No photo':'لا صورة'}</span>}</div>
+    <label>{en?'Number':'الرقم'}<input type="text" dir="ltr" maxLength={32} value={number} disabled={!canEdit||busy} onChange={e=>setNumber(e.target.value)}/></label>
     <label>{en?'Expiry date':'تاريخ الانتهاء'}<input type="date" value={day} disabled={!canEdit||busy} onChange={e=>setDay(e.target.value)}/></label>
     {canEdit&&<label>{item.has_photo?(en?'Replace photo or PDF':'استبدال الصورة أو PDF'):(en?'Add photo or PDF':'إضافة صورة أو PDF')}
       <input key={fileKey} type="file" accept="image/jpeg,image/png,application/pdf" disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/></label>}
