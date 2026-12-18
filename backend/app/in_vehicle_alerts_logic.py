@@ -102,6 +102,20 @@ def pick(vehicle, group, company):
     return all_off(), 'none'
 
 
+# The Urdu sentences written in Devanagari letters, word for word the same Urdu (19 December 2026, the owner: the Urdu voice
+# spoke English). An iPhone has no Urdu voice at all, and on Android it must be downloaded; both have a Hindi voice, and spoken
+# Urdu and Hindi sound the same, so a phone without an Urdu voice reads these with the Hindi voice instead of English.
+URDU_SPOKEN = {
+    'speeding': 'आप ने रफ़्तार की हद से तजावुज़ किया है।',
+    'excessive_speeding': 'तेज़ रफ़्तारी न करें। अभी रफ़्तार कम करें।',
+    'road_speeding': 'आप ने इस सड़क की रफ़्तार की हद से तजावुज़ किया है।',
+    'phone_use': 'गाड़ी चलाते हुए फ़ोन इस्तेमाल न करें।',
+    'harsh_braking': 'अचानक ब्रेक से बचें और महफ़ूज़ फ़ासला रखें।',
+    'harsh_acceleration': 'रफ़्तार आहिस्ता बढ़ाएँ।',
+    'harsh_cornering': 'मोड़ पर रफ़्तार कम करें।',
+}
+
+
 def for_phone(found: dict) -> dict:
     """What the phone is told: only the events that sound, each with its words in the three languages."""
     out = {}
@@ -109,5 +123,5 @@ def for_phone(found: dict) -> dict:
         one = found.get(kind) or {}
         if one.get('mode', 'off') == 'off':
             continue
-        out[kind] = {**one, 'lasting': kind in LASTING, 'words': dict(zip(('en', 'ar', 'ur'), WORDS[kind]))}
+        out[kind] = {**one, 'lasting': kind in LASTING, 'words': {**dict(zip(('en', 'ar', 'ur'), WORDS[kind])), 'ur_spoken': URDU_SPOKEN[kind]}}
     return out

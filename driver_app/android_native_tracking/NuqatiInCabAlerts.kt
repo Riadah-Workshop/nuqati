@@ -135,19 +135,24 @@ object NuqatiInCabAlerts {
         }
     }
 
-    private var spokenLanguage = "en"
+    private var spokenKey = "en"
+
+    private fun usable(result: Int) = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
 
     private fun say(engine: TextToSpeech, words: JSONObject, language: String) {
         runCatching {
             if (ttsLanguage != language) {
-                val result = engine.setLanguage(locale(language))
-                // a phone without this language's voice speaks the English sentence rather than nothing
-                spokenLanguage = if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine.setLanguage(Locale.US); "en"
-                } else language
+                // Urdu (19 December 2026, the owner: it spoke English): the Urdu voice when the phone has it; else the Hindi voice
+                // reading the same Urdu written in Devanagari (spoken Urdu and Hindi sound the same); English only when neither.
+                spokenKey = when {
+                    usable(engine.setLanguage(locale(language))) -> language
+                    language == "ur" && usable(engine.setLanguage(Locale("ur", "IN"))) -> "ur"
+                    language == "ur" && usable(engine.setLanguage(Locale("hi", "IN"))) -> "ur_spoken"
+                    else -> { engine.setLanguage(Locale.US); "en" }
+                }
                 ttsLanguage = language
             }
-            val text = words.optString(spokenLanguage).takeIf { it.isNotBlank() } ?: words.optString("en")
+            val text = words.optString(spokenKey).takeIf { it.isNotBlank() } ?: words.optString("en")
             if (text.isBlank()) return
             engine.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
