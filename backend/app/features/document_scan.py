@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -35,6 +36,10 @@ from .fleet_documents import LOCKED, _own, scan_allowed, store_scan
 
 log = logging.getLogger(__name__)
 TIMEOUT_SECONDS = 25
+# Tesseract's most accurate model of the Arabic script (tessdata_best, script/Arabic; the API image downloads it, backend/Dockerfile).
+# The packaged Arabic model misreads Arabic-Indic digits (١٤٤٩ as 1869 or VEEQ), which hid a Hijri expiry printed in them (the
+# owner's registration, 18 December 2026); this one reads them.
+BEST_DIR = os.environ.get('NUQATI_TESSDATA_BEST', '/opt/tessdata-best')
 
 
 class ReadIn(BaseModel):
@@ -79,10 +84,12 @@ def read_text(data: bytes) -> str:
         handle.write(_prepared(data))
         handle.flush()
         texts = []
-        for mode in ('6', '11'):          # a block of text, then scattered text: cards are laid out both ways
+        runs = [['-l', 'ara+eng', '--psm', '6'], ['-l', 'ara+eng', '--psm', '11']]   # a block of text, then scattered text
+        if os.path.isfile(os.path.join(BEST_DIR, 'script', 'Arabic.traineddata')):
+            runs.append(['--tessdata-dir', BEST_DIR, '-l', 'script/Arabic', '--psm', '6'])   # Arabic-Indic digits: Hijri dates
+        for run in runs:
             try:
-                done = subprocess.run([binary, handle.name, '-', '-l', 'ara+eng', '--psm', mode], capture_output=True, text=True,
-                                      timeout=TIMEOUT_SECONDS)
+                done = subprocess.run([binary, handle.name, '-', *run], capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
                 texts.append(done.stdout)
             except (subprocess.TimeoutExpired, OSError) as error:
                 log.warning('document scan: tesseract failed: %s', type(error).__name__)
@@ -108,17 +115,26 @@ def driver_read_document(kind: str, payload: ReadIn, db: Session = Depends(get_d
             raise HTTPException(422, str(error))
         if photo.mime_type == 'application/pdf':
             raise HTTPException(422, 'Take a photo of the card')
-    text_ = (payload.text or '').strip()
-    if not text_ and photo is not None:
+    def server_read() -> str:
         try:
-            text_ = read_text(photo.data)
+            return read_text(photo.data)
         except Exception as error:  # a broken picture must not become a server error: the driver takes it again
             log.warning('document scan: could not read the picture: %s', type(error).__name__)
-            text_ = ''
+            return ''
+
     today = rules.riyadh_day(datetime.now(timezone.utc))
     own_id = db.scalar(select(DriverMetadata.id_number).where(DriverMetadata.driver_id == driver.id)) or ''
     own_plate = (vehicle.plate_number or '') if vehicle else ''
+    text_ = (payload.text or '').strip()
+    if not text_ and photo is not None:
+        text_ = server_read()
     found = scan.check(text_, kind, today, own_id=own_id, own_plate=own_plate)
+    # the iPhone's own reading found no expiry (or could not tell the card): the photo it sent is read here too, and both are used
+    if payload.text and photo is not None and (found['verdict'] == 'unread' or (found['verdict'] == 'ok' and not found['expires_on'])):
+        more = server_read()
+        if more.strip():
+            text_ = text_ + '\n' + more
+            found = scan.check(text_, kind, today, own_id=own_id, own_plate=own_plate)
     verdict = found['verdict']
     saved = None
     if verdict == 'ok':

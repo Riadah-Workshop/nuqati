@@ -72,3 +72,17 @@ def test_the_plate_is_matched_without_spaces_letters_and_digits_only():
     assert s.check('رقم اللوحة ٦٢٠٠ أ ص ر', 'registration', TODAY, own_plate='6200 AXR')['verdict'] == 'unread', 'the Arabic plate is not read'
     assert s.check('6200 AXR', 'registration', TODAY, own_plate='6200 RSA')['verdict'] == 'other', 'S is not X'
 
+
+
+def test_a_hijri_expiry_in_arabic_digits_is_read_as_the_readers_give_it():
+    """The owner, 18 December 2026: the registration's expiry is printed in Hijri with Arabic-Indic digits and was not read. Any
+    expiry (Hijri or Gregorian, Arabic or English digits) is turned into its Gregorian day. These lines are what Tesseract's
+    Arabic-script model gives for ١٤٤٩/٠٧/٢٢: direction marks around it, Persian forms of some digits, the first ١ read as ٠."""
+    best = 'تاريخ الانتهاء: \u200e٠٤٤۹/۰۷/۲۲\u200f ه\nتاريخ الإصدار: ٠٤٤١/٠۷/۲۴\nرقم اللوحة 1۲0٠ أ ص ر 6200 AXR'
+    assert s.check(best, 'registration', TODAY, own_plate='6200 AXR') == {'verdict': 'ok', 'number': None, 'expires_on': '2027-12-20'}
+    assert s.expiry_in('تاريخ الانتهاء ١٤٤٩/٠٧/٢٢ هـ', TODAY) == '2027-12-20'
+    assert s.expiry_in('تاريخ الانتهاء ٢٢/٠٧/١٤٤٩هـ', TODAY) == '2027-12-20', 'day first'
+    assert s.expiry_in('تاريخ الانتـــهاء ١٤٤٩؍٠٧؍٢٢', TODAY) == '2027-12-20', 'kashida and the Arabic date separator'
+    assert s.expiry_in('Expiry Date 20/12/2027', TODAY) == '2027-12-20'
+    assert s.expiry_in('صالحة حتى 2027-12-20', TODAY) == '2027-12-20', 'a misread label: the only day still to come'
+    assert s.expiry_in('تاريخ الإصدار ١٤٤٦/٠٧/٢٣\nتاريخ الميلاد ١٤٠٨/٠١/٠١', TODAY) is None, 'past days only: no expiry'
