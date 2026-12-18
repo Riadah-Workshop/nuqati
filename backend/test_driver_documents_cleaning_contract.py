@@ -35,18 +35,19 @@ def test_the_cleaning_button_is_under_the_workshop_button_and_blue():
     assert "if(token.isEmpty||isPassenger)return;" in piece(" Future<void> refreshCleaning() async {", "\n }\n")
 
 
-def test_my_documents_is_in_settings_and_saves_a_photo_or_a_date():
+def test_my_documents_is_in_settings_and_is_scan_only():
+    """The owner, 18 December 2026: no typed expiry date and no kept photo; the card is photographed or chosen, then read."""
     settings = MAIN[MAIN.index(" Widget settingsTab(){"):]
     assert "NuqatiActionTile(key:const Key('my-documents')," in settings and "onTap:()=>unawaited(openDocuments())" in settings
-    save = piece(" Future<void> docSave(", "\n }\n")
-    assert "call('/api/v1/mobile/documents/${item.kind}',method:'PUT',body:body)" in save
-    photo = piece(" Future<void> docPickPhoto(", "\n }\n")
-    assert "ImageSource.camera" in photo and "ImageSource.gallery" in photo, "a document may be photographed or chosen"
-    assert "if(bytes.length>940000)" in photo
-    date = piece(" Future<void> docPickDate(", "\n }\n")
-    assert "showDatePicker(" in date and "'expires_on':day" in date
-    view = piece(" Future<void> docView(", "\n }\n")
-    assert "/api/v1/mobile/documents/${item.kind}/photo" in view and "'Authorization':'Bearer" in view
+    assert "docPickPhoto" not in MAIN and "docPickDate" not in MAIN and "docView" not in MAIN and "docSave" not in MAIN
+    scan = piece(" Future<void> docScan(", "\n }\n")
+    assert "if(!item.canScan)return;" in scan
+    assert "ImageSource.camera" in scan and "ImageSource.gallery" in scan, "a card may be photographed now or chosen"
+    assert "if(bytes.length>940000)" in scan and "It is not kept." in scan
+    assert "showDatePicker(" not in MAIN[MAIN.index(" // ---- My documents and vehicle cleaning"):MAIN.index(" Future<void> refreshCleaning()")]
+    tile = ADAPTIVE[ADAPTIVE.index("class NuqatiDocumentTile"):ADAPTIVE.index("class NuqatiDocumentsPage")]
+    assert "onPhoto" not in tile and "onDate" not in tile and "onView" not in tile
+    assert "if (item.canScan && onScan != null)" in tile and "Added by your manager." in tile
 
 
 def test_the_page_says_that_vehicle_documents_stay_with_the_vehicle():

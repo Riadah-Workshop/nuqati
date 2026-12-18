@@ -30,7 +30,7 @@ def test_documents_are_a_section_of_the_vehicle_form_and_of_the_driver_form():
     for form in (VEHICLE_FORM, DRIVER_FORM):
         assert "Save" in form and "to add" in form, "a record that does not exist yet says to save first"
     # inside a form, a document's buttons must not submit the form
-    assert DOCS.count('<button type="button"') == DOCS.count("<button ") == 2
+    assert DOCS.count('<button type="button"') == DOCS.count("<button ") == 4
 
 
 def test_cleaning_is_a_view_of_vehicle_handover():
@@ -57,8 +57,10 @@ def test_a_manager_adds_changes_and_deletes_a_document():
     assert "path={`/api/v1/fleet/documents/${subject}/${subjectId}/${item.kind}`}" in DOCS
     assert "{method:'PUT',body:JSON.stringify(body)}" in DOCS and "{method:'DELETE'}" in DOCS
     assert "window.confirm(" in DOCS[DOCS.index("const remove = async"):], "a delete is asked first"
-    assert "fitSize(bitmap.width,bitmap.height,1600)" in DOCS, "a phone photo is made smaller before it is sent"
-    assert '<input type="date"' in DOCS and 'accept="image/jpeg,image/png,application/pdf"' in DOCS
+    # scan only (18 December 2026): a manager sets the number and the date, keeps no photo, and may ask the driver to scan again
+    assert '<input type="date"' in DOCS and 'type="file"' not in DOCS and "data_base64" not in DOCS
+    assert "`${path}/rescan`,{method:'POST'}" in DOCS and "item.driver_scans!==false&&!item.can_scan&&" in DOCS
+    assert "'/api/v1/fleet/document-settings',{method:'PUT'" in DOCS and 'min={1} max={60}' in DOCS
     assert "Authorization:`Bearer ${token}`" in DOCS
 
 

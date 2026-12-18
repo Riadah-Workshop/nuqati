@@ -4256,50 +4256,30 @@ Future<void> checkTrackingRequirements() async {
   unawaited(refreshDocuments());
   await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ValueListenableBuilder<int>(valueListenable:docsTick,builder:(_,__,___)=>NuqatiDocumentsPage(
    language:language,own:docsOwn,vehicle:docsVehicle,plate:docsPlate,loading:docsLoading,busyKind:docsBusy,message:docsMessage,messageIsProblem:docsProblem,
-   onPhoto:(item)=>unawaited(docPickPhoto(item)),onDate:(item)=>unawaited(docPickDate(item)),onView:(item)=>unawaited(docView(item)),onScan:(item)=>unawaited(docScan(item)),onRefresh:refreshDocuments))));
+   onScan:(item)=>unawaited(docScan(item)),onRefresh:refreshDocuments))));
  }
- Future<void> docSave(NuqatiDocItem item,Map<String,dynamic> body,String done) async {
-  docsChanged((){docsBusy=item.kind;docsMessage='';docsProblem=false;});
-  try{
-   await call('/api/v1/mobile/documents/${item.kind}',method:'PUT',body:body);
-   docsChanged((){docsMessage=done;docsProblem=false;});
-   await refreshDocuments();
-  }catch(e){docsChanged((){docsMessage=docsProblemText(e);docsProblem=true;});}
-  finally{docsChanged((){docsBusy='';});}
- }
- // A document may be photographed now or chosen from the phone's photos (a cleaning photo may not: see startCleaning).
- Future<void> docPickPhoto(NuqatiDocItem item) async {
+ // Scan only (the owner, 18 December 2026): the driver never types a day or keeps a photo. The licence, the Iqama and the
+ // registration are photographed now or chosen from his photos; on an iPhone the phone reads the text itself (Apple's Vision,
+ // Arabic and English) and sends it with the photo, on Android the server reads the photo. The server checks it is his own card
+ // (his ID number on the licence and the Iqama, the name is not looked at; his vehicle's plate on the registration), saves the
+ // number and the expiry day, and keeps the photo only of a card that shows no day (his manager sets it from the photo). Another
+ // person's card or vehicle is refused. Each document is scanned once: again only near its expiry, or when his manager asks.
+ Future<void> docScan(NuqatiDocItem item) async {
+  if(!item.canScan)return;
+  if(item.kind=='mvpi'){await docScanMvpi(item);return;}
   final source=await showModalBottomSheet<ImageSource>(context:context,backgroundColor:blue,builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
-   ListTile(leading:const Icon(Icons.photo_camera_outlined,color:lime),title:Text(say('Take a photo','التقاط صورة','تصویر لیں'),style:const TextStyle(color:Colors.white)),onTap:()=>Navigator.pop(ctx,ImageSource.camera)),
-   ListTile(leading:const Icon(Icons.photo_library_outlined,color:lime),title:Text(say('Choose from photos','اختيار من الصور','تصاویر میں سے منتخب کریں'),style:const TextStyle(color:Colors.white)),onTap:()=>Navigator.pop(ctx,ImageSource.gallery)),
+   ListTile(key:const Key('doc-scan-camera'),leading:const Icon(Icons.photo_camera_outlined,color:lime),title:Text(say('Take a photo of the card','التقاط صورة للبطاقة','کارڈ کی تصویر لیں'),style:const TextStyle(color:Colors.white)),onTap:()=>Navigator.pop(ctx,ImageSource.camera)),
+   ListTile(key:const Key('doc-scan-gallery'),leading:const Icon(Icons.photo_library_outlined,color:lime),title:Text(say('Choose a photo of the card','اختيار صورة للبطاقة','کارڈ کی تصویر منتخب کریں'),style:const TextStyle(color:Colors.white)),onTap:()=>Navigator.pop(ctx,ImageSource.gallery)),
+   Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:Text(say('The photo is only read to fill the expiry date. It is not kept.','تُقرأ الصورة فقط لتعبئة تاريخ الانتهاء ولا تُحفظ.','تصویر صرف میعاد کی تاریخ پڑھنے کے لیے ہے، محفوظ نہیں ہوتی۔'),style:const TextStyle(color:Colors.white60,fontSize:12.5))),
   ])));
   if(source==null)return;
   Uint8List? bytes;
   try{
-   final file=await ImagePicker().pickImage(source:source,imageQuality:60,maxWidth:1600,maxHeight:1600);
+   final file=await ImagePicker().pickImage(source:source,imageQuality:80,maxWidth:2000,maxHeight:2000);
    if(file==null)return;
    bytes=await file.readAsBytes();
    if(source==ImageSource.camera){try{await File(file.path).delete();}catch(_){ }}
   }catch(e){docsChanged((){docsMessage=say('The camera or the photos could not be opened. Check the permission in the phone settings.','تعذر فتح الكاميرا أو الصور. تحقق من الصلاحية في إعدادات الهاتف.','کیمرہ یا تصاویر نہیں کھل سکیں۔ فون کی سیٹنگز میں اجازت چیک کریں۔');docsProblem=true;});return;}
-  if(bytes.length>940000){docsChanged((){docsMessage=say('The photo is too large. Take it again a little farther away.','الصورة كبيرة جداً. التقطها مرة أخرى من مسافة أبعد قليلاً.','تصویر بہت بڑی ہے۔ تھوڑا دور سے دوبارہ لیں۔');docsProblem=true;});return;}
-  final png=bytes.length>4&&bytes[0]==0x89&&bytes[1]==0x50;
-  await docSave(item,<String,dynamic>{'mime_type':png?'image/png':'image/jpeg','data_base64':base64Encode(bytes)},say('Photo saved.','تم حفظ الصورة.','تصویر محفوظ ہو گئی۔'));
- }
- // Scan (18 December 2026): the driver photographs the card with the camera; the server reads the number and the expiry day from it
- // (POST .../read, nothing stored); he checks or corrects them and saves the photo, the day and the number together.
- // Scan (18 December 2026): the driver photographs the card with the camera. On an iPhone the phone reads its text itself (Apple's
- // Vision, Arabic and English); on Android the server reads the photo. The server checks it is his own card (his ID number on the
- // licence and the Iqama, his vehicle's plate on the registration) and finds the expiry day next to its label. His own card is saved
- // at once (photo, number, day); a card without an expiry day asks for the day; another person's card or vehicle is refused.
- Future<void> docScan(NuqatiDocItem item) async {
-  if(item.kind=='mvpi'){await docScanMvpi(item);return;}
-  Uint8List? bytes;
-  try{
-   final file=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:80,maxWidth:2000,maxHeight:2000);
-   if(file==null)return;
-   bytes=await file.readAsBytes();
-   try{await File(file.path).delete();}catch(_){ }
-  }catch(e){docsChanged((){docsMessage=say('The camera could not be opened. Check the permission in the phone settings.','تعذر فتح الكاميرا. تحقق من الصلاحية في إعدادات الهاتف.','کیمرہ نہیں کھل سکا۔ فون کی سیٹنگز میں اجازت چیک کریں۔');docsProblem=true;});return;}
   if(bytes.length>940000){docsChanged((){docsMessage=say('The photo is too large. Take it again a little farther away.','الصورة كبيرة جداً. التقطها مرة أخرى من مسافة أبعد قليلاً.','تصویر بہت بڑی ہے۔ تھوڑا دور سے دوبارہ لیں۔');docsProblem=true;});return;}
   final png=bytes.length>4&&bytes[0]==0x89&&bytes[1]==0x50;
   final photo=<String,dynamic>{'mime_type':png?'image/png':'image/jpeg','data_base64':base64Encode(bytes)};
@@ -4308,45 +4288,18 @@ Future<void> checkTrackingRequirements() async {
   try{
    String? onPhone;
    if(Platform.isIOS){try{onPhone=await nuqatiNative.invokeMethod<String>('readText',bytes);}catch(e){await nuqatiLog('DOCUMENT_SCAN_IOS_READ_FAILED',e);}}
-   found=await call('/api/v1/mobile/documents/${item.kind}/read',method:'POST',body:onPhone!=null&&onPhone.trim().isNotEmpty?<String,dynamic>{'text':onPhone}:photo);
+   found=await call('/api/v1/mobile/documents/${item.kind}/read',method:'POST',body:<String,dynamic>{...photo,'language':language,if(onPhone!=null&&onPhone.trim().isNotEmpty)'text':onPhone});
   }catch(e){await nuqatiLog('DOCUMENT_SCAN_FAILED',e);docsChanged((){docsBusy='';docsMessage=docsProblemText(e);docsProblem=true;});return;}
-  docsChanged((){docsBusy='';docsMessage='';});
   final verdict=(found['verdict']??'unread').toString();
   final told=(language=='ar'?found['message_ar']:found['message'])?.toString()??'';
-  if(verdict=='other'||verdict=='unread'){docsChanged((){docsMessage=told.isNotEmpty?told:say('The card could not be read. Take the photo again.','تعذرت قراءة البطاقة. التقط الصورة مرة أخرى.','کارڈ پڑھا نہیں جا سکا۔ دوبارہ تصویر لیں۔');docsProblem=true;});return;}
-  if(verdict=='ok'){
-   final day=found['expires_on'] as String?;
-   final number=(found['number']??'').toString();
-   await docSave(item,<String,dynamic>{...photo,if(number.isNotEmpty)'number':number,if(day!=null)'expires_on':day},
-    day!=null?say('Checked and saved. Valid until $day.','تم التحقق والحفظ. ساري حتى $day.','جانچ کر محفوظ کر دیا۔ $day تک درست۔')
-     :say('Checked and saved. This card does not show its expiry date: choose it.','تم التحقق والحفظ. هذه البطاقة لا تُظهر تاريخ الانتهاء: اختره.','جانچ کر محفوظ کر دیا۔ اس کارڈ پر میعاد کی تاریخ نہیں: منتخب کریں۔'));
-   if(day==null&&mounted)await docPickDate(item);
-   return;
-  }
-  // 'unchecked': his profile has no ID number (or he has no vehicle): he checks what was read before it is saved
-  if(!mounted)return;
-  final number=TextEditingController(text:(found['number']??item.number??'').toString());
-  String? day=(found['expires_on'] as String?)??item.expiresOn;
-  final gotSomething=found['number']!=null||found['expires_on']!=null;
-  final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setInner)=>AlertDialog(backgroundColor:blue,
-   title:Text(nuqatiDocKindName(item.kind,language),style:const TextStyle(color:Colors.white)),
-   content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text(gotSomething?say('Check what was read and correct it if needed.','تحقق مما تمت قراءته وصححه إذا لزم.','جو پڑھا گیا اسے چیک کریں اور ضرورت ہو تو درست کریں۔')
-     :say('The card could not be read. Type the number and choose the expiry date.','تعذرت قراءة البطاقة. اكتب الرقم واختر تاريخ الانتهاء.','کارڈ پڑھا نہیں جا سکا۔ نمبر لکھیں اور میعاد کی تاریخ منتخب کریں۔'),style:const TextStyle(color:Colors.white70,fontSize:13.5)),
-    const SizedBox(height:12),
-    TextField(key:const Key('doc-scan-number'),controller:number,keyboardType:TextInputType.text,textDirection:TextDirection.ltr,maxLength:32,style:const TextStyle(color:Colors.white),
-     decoration:InputDecoration(labelText:say('Number','الرقم','نمبر'),labelStyle:const TextStyle(color:Colors.white60),counterText:'')),
-    const SizedBox(height:8),
-    OutlinedButton.icon(key:const Key('doc-scan-date'),icon:const Icon(Icons.event_outlined,size:18),style:OutlinedButton.styleFrom(foregroundColor:Colors.white),
-     label:Text(day==null?say('Choose the expiry date','اختر تاريخ الانتهاء','میعاد کی تاریخ منتخب کریں'):'${say('Expiry','الانتهاء','میعاد')}: $day',textDirection:TextDirection.ltr),
-     onPressed:()async{final now=DateTime.now();final first=DateTime(2000),last=DateTime(now.year+15,now.month,now.day);final cur=day==null?null:DateTime.tryParse(day!);
-      final picked=await showDatePicker(context:ctx,initialDate:cur==null||cur.isBefore(first)||cur.isAfter(last)?now:cur,firstDate:first,lastDate:last);
-      if(picked!=null)setInner(()=>day='${picked.year}-${picked.month.toString().padLeft(2,'0')}-${picked.day.toString().padLeft(2,'0')}');}),
-   ]),
-   actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(say('Cancel','إلغاء','منسوخ'))),
-    FilledButton(key:const Key('doc-scan-save'),onPressed:()=>Navigator.pop(ctx,true),child:Text(say('Save','حفظ','محفوظ کریں')))])));
-  if(ok!=true)return;
-  await docSave(item,<String,dynamic>{...photo,'number':number.text.trim(),if(day!=null)'expires_on':day},say('Saved.','تم الحفظ.','محفوظ ہو گیا۔'));
+  if(verdict!='ok'){docsChanged((){docsBusy='';docsMessage=told.isNotEmpty?told:say('The card could not be read. Take the photo again.','تعذرت قراءة البطاقة. التقط الصورة مرة أخرى.','کارڈ پڑھا نہیں جا سکا۔ دوبارہ تصویر لیں۔');docsProblem=true;});return;}
+  final day=found['expires_on'] as String?;
+  final expired=day!=null&&(DateTime.tryParse(day)?.isBefore(DateTime.now().subtract(const Duration(days:1)))??false);
+  docsChanged((){docsBusy='';docsProblem=expired;docsMessage=day==null
+   ?say('Checked and saved. This card does not show its expiry date: your manager will set it.','تم التحقق والحفظ. هذه البطاقة لا تُظهر تاريخ الانتهاء: سيحدده مديرك.','جانچ کر محفوظ کر دیا۔ اس کارڈ پر میعاد کی تاریخ نہیں: مینیجر لکھے گا۔')
+   :expired?say('Saved, but this card expired on $day. Renew it, then scan the new one.','تم الحفظ، لكن هذه البطاقة انتهت في $day. جدّدها ثم امسح الجديدة.','محفوظ، مگر یہ کارڈ $day کو ختم ہو گیا۔ تجدید کر کے نیا اسکین کریں۔')
+   :say('Checked and saved. Valid until $day.','تم التحقق والحفظ. ساري حتى $day.','جانچ کر محفوظ کر دیا۔ $day تک درست۔');});
+  await refreshDocuments();
  }
  // MVPI: scan the sticker and go (the owner, 18 December 2026): the day is read from the SASO page and saved at once, with the
  // sticker's serial as the number; nothing to confirm.
@@ -4354,37 +4307,14 @@ Future<void> checkTrackingRequirements() async {
   final found=await Navigator.of(context).push<Map<String,String?>>(MaterialPageRoute(builder:(_)=>NuqatiMvpiScanPage(language:language)));
   if(found==null||found['expires_on']==null)return;
   final expired=found['state']=='expired';
-  await docSave(item,<String,dynamic>{'expires_on':found['expires_on'],if(found['serial']!=null)'number':found['serial']},
-   expired?say('Saved. The inspection has expired (${found['expires_on']}).','تم الحفظ. الفحص منتهٍ (${found['expires_on']}).','محفوظ۔ معائنہ ختم ہو چکا ہے (${found['expires_on']})۔')
-    :say('Saved. The inspection is valid until ${found['expires_on']}.','تم الحفظ. الفحص ساري حتى ${found['expires_on']}.','محفوظ۔ معائنہ ${found['expires_on']} تک درست ہے۔'));
- }
- Future<void> docPickDate(NuqatiDocItem item) async {
-  final today=DateTime.now();
-  final current=item.expiresOn==null?null:DateTime.tryParse(item.expiresOn!);
-  final first=DateTime(2000),last=DateTime(today.year+15,today.month,today.day);
-  final initial=current==null||current.isBefore(first)||current.isAfter(last)?today:current;
-  final picked=await showDatePicker(context:context,initialDate:initial,firstDate:first,lastDate:last,helpText:say('Expiry date','تاريخ الانتهاء','میعاد کی تاریخ'));
-  if(picked==null)return;
-  final day='${picked.year}-${picked.month.toString().padLeft(2,'0')}-${picked.day.toString().padLeft(2,'0')}';
-  await docSave(item,<String,dynamic>{'expires_on':day},say('Expiry date saved.','تم حفظ تاريخ الانتهاء.','میعاد کی تاریخ محفوظ ہو گئی۔'));
- }
- Future<void> docView(NuqatiDocItem item) async {
-  docsChanged((){docsBusy=item.kind;docsMessage='';});
-  Uint8List? bytes;String type='';
+  docsChanged((){docsBusy=item.kind;docsMessage='';docsProblem=false;});
   try{
-   final bearer=await nuqatiValidDriverToken(api);
-   final r=await nuqatiHttpGet(Uri.parse('$api/api/v1/mobile/documents/${item.kind}/photo'),headers:{'Authorization':'Bearer ${bearer??token}'});
-   if(r.statusCode==200){bytes=r.bodyBytes;type=r.headers['content-type']??'';}
-  }catch(_){ }
-  docsChanged((){docsBusy='';});
-  if(!mounted)return;
-  if(bytes==null){docsChanged((){docsMessage=say('The photo could not be opened. Try again.','تعذر فتح الصورة. حاول مرة أخرى.','تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔');docsProblem=true;});return;}
-  if(type.contains('pdf')){docsChanged((){docsMessage=say('This document is a PDF added by your manager. It cannot be shown here.','هذا المستند ملف PDF أضافه مديرك ولا يمكن عرضه هنا.','یہ دستاویز پی ڈی ایف ہے جو آپ کے مینیجر نے شامل کی۔ یہاں نہیں دکھائی جا سکتی۔');docsProblem=false;});return;}
-  final shown=bytes;
-  await showDialog<void>(context:context,builder:(ctx)=>Dialog(backgroundColor:navy,insetPadding:const EdgeInsets.all(12),child:Column(mainAxisSize:MainAxisSize.min,children:[
-   Row(children:[Expanded(child:Padding(padding:const EdgeInsets.all(12),child:Text(nuqatiDocKindName(item.kind,language),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w800)))),IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:Colors.white70))]),
-   Flexible(child:InteractiveViewer(child:Image.memory(shown,fit:BoxFit.contain,errorBuilder:(_,__,___)=>Padding(padding:const EdgeInsets.all(24),child:Text(say('This file cannot be shown.','لا يمكن عرض هذا الملف.','یہ فائل نہیں دکھائی جا سکتی۔'),style:const TextStyle(color:Colors.white70)))))),
-  ])));
+   await call('/api/v1/mobile/documents/${item.kind}',method:'PUT',body:<String,dynamic>{'expires_on':found['expires_on'],if(found['serial']!=null)'number':found['serial']});
+   docsChanged((){docsProblem=expired;docsMessage=expired?say('Saved. The inspection has expired (${found['expires_on']}).','تم الحفظ. الفحص منتهٍ (${found['expires_on']}).','محفوظ۔ معائنہ ختم ہو چکا ہے (${found['expires_on']})۔')
+    :say('Saved. The inspection is valid until ${found['expires_on']}.','تم الحفظ. الفحص ساري حتى ${found['expires_on']}.','محفوظ۔ معائنہ ${found['expires_on']} تک درست ہے۔');});
+   await refreshDocuments();
+  }catch(e){docsChanged((){docsMessage=docsProblemText(e);docsProblem=true;});}
+  finally{docsChanged((){docsBusy='';});}
  }
  Future<void> refreshCleaning() async {
   if(token.isEmpty||isPassenger)return;

@@ -206,6 +206,8 @@ AUDITED_HANDLERS = {
     "delete_role": "role.delete",
     "assign_role": "user.role_assign",
     "fleet_delete_document": "document.delete",  # features/fleet_documents.py
+    "fleet_ask_rescan": "document.rescan",  # features/fleet_documents.py
+    "fleet_document_settings": "document.settings",  # features/fleet_documents.py
     "delete_cleaning": "cleaning.delete",  # features/vehicle_cleaning.py: a manager removes a day's cleaning photos
     "start_impersonation": "admin.impersonate_start",  # features/impersonation.py: a Super Admin signs in as a company's user
     "stop_impersonation": "admin.impersonate_stop",
@@ -303,6 +305,7 @@ AUDIT_HELPERS = {
     "make_root": "user.root_assigned",  # app/make_root.py: the server command that sets the root account
     "_save_rule": "event_rules.rule_save",  # features/event_rules.py: the rule of a group and the exception of one vehicle
     "_clear_rule": "event_rules.rule_clear",
+    "store_scan": "document.scan",  # features/fleet_documents.py: a scanned document is saved
     "_save_document": "document.save",  # features/fleet_documents.py: the driver's and the manager's "save a document" routes
     "close_stale_trips": "trip.system_end",  # app/passenger_trips.py: the server ends a trip left active for more than a day
     "_unlock": "auth.sign_in_unlocked",  # features/auth_accounts.py: "Unlock sign-in" of a dashboard account and of a driver

@@ -44,6 +44,7 @@ RULES = (
     ('/api/v1/driver-accounts', ('drivers', 'passengers'), (), False),
     # documents are kept inside the vehicle's and the driver's own form; cleaning photos are part of Vehicle Handover (December 2026)
     ('/api/v1/fleet/documents', ('vehicles', 'drivers', 'passengers'), (), False),
+    ('/api/v1/fleet/document-settings', ('vehicles', 'drivers', 'passengers'), (), False),   # reminder days (18 December 2026)
     ('/api/v1/handover', ('handover',), (), False),
     ('/api/v1/fleet/assignment-board', ('assignment-board',), (), False),
     ('/api/v1/fleet/vehicle-checks', ('handover',), ('assignment-board', 'historical-tracking'), False),

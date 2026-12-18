@@ -21,6 +21,7 @@ from ..db import get_db
 from ..models import AppSetting, Company, Driver, DrivingEvent, MaintenanceSchedule, Trip, User, Vehicle
 from ..passenger_trips import REAL_TRIP
 from .fleet_settings import speed_limits_for_trips
+from .fleet_documents import reminder_days as document_reminder_days
 from .geofence_zones import visits_too_long_now
 from .scoring import calculate_safety_score, flexible_rag_policy, score_policy
 
@@ -59,7 +60,7 @@ def _attention(db: Session, cid: int, today) -> dict:
                                   AND due_on IS NOT NULL AND due_on < :t""", t=today),
         'documents_expired': one('SELECT count(*) FROM fleet_documents WHERE company_id = :c AND expires_on IS NOT NULL AND expires_on < :t', t=today),
         'documents_expiring': one('SELECT count(*) FROM fleet_documents WHERE company_id = :c AND expires_on >= :t AND expires_on <= :u',
-                                  t=today, u=today + timedelta(days=30)),
+                                  t=today, u=today + timedelta(days=document_reminder_days(db, cid))),   # the company's reminder days (18 December 2026)
         'services_overdue': 0, 'services_due_soon': 0,
         'visits_too_long': visits_too_long_now(db, cid),
         'driven_not_active': one("SELECT count(DISTINCT vehicle_id) FROM vehicle_status_events WHERE company_id = :c AND kind = 'driven' AND created_at >= :s",

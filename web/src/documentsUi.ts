@@ -3,7 +3,9 @@
 
 export type Lang = 'en' | 'ar';
 export type DocStatus = 'missing' | 'no_date' | 'expired' | 'expiring' | 'valid';
-export type DocItem = { kind: string; status: DocStatus; expires_on: string | null; days_left: number | null; has_photo: boolean; by_driver: boolean; updated_at: string | null; number?: string | null };
+export type DocItem = { kind: string; status: DocStatus; expires_on: string | null; days_left: number | null; has_photo: boolean; by_driver: boolean; updated_at: string | null; number?: string | null;
+  // scan only (18 December 2026): may the driver scan it now, did a manager ask him to, and is it his to scan at all (not the insurance)
+  can_scan?: boolean; rescan_requested?: boolean; driver_scans?: boolean };
 export type DocSubject = { id: number; name: string; note: string; items: DocItem[] };
 
 export const KIND_WORDS: Record<string, [string, string]> = {
@@ -28,6 +30,16 @@ export function statusText(item: DocItem, lang: Lang): string {
     case 'expiring': return item.days_left === 0 ? (ar ? 'ينتهي اليوم' : 'Expires today') : ar ? `ينتهي خلال ${item.days_left} يوم` : `Expires in ${item.days_left} days`;
     default: return ar ? 'ساري' : 'Valid';
   }
+}
+
+/** Who keeps the document up to date, in a few words: the insurance is the manager's; the others the driver scans in the app. */
+export function scanText(item: DocItem, lang: Lang): string {
+  const ar = lang === 'ar';
+  if (item.driver_scans === false) return ar ? 'يضيفه المدير' : 'added by a manager';
+  if (item.rescan_requested) return ar ? 'بانتظار مسح السائق مرة أخرى' : 'waiting for the driver to scan again';
+  if (item.status === 'no_date' && item.has_photo) return ar ? 'مسحه السائق: حدد تاريخ الانتهاء' : 'scanned by the driver: set the expiry date';
+  if (item.can_scan) return ar ? 'السائق يستطيع مسحه الآن' : 'the driver can scan it now';
+  return item.by_driver ? (ar ? 'مسحه السائق' : 'scanned by the driver') : (ar ? 'أضافه المدير' : 'added by a manager');
 }
 
 /** Worst first: expired, expiring, no date, missing, valid. */

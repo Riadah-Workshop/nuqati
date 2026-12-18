@@ -22,8 +22,10 @@ def test_the_state_of_a_document_follows_its_expiry_day():
     assert r.status(True, None, TODAY) == "no_date"
     assert r.status(True, TODAY - timedelta(days=1), TODAY) == "expired"
     assert r.status(True, TODAY, TODAY) == "expiring", "the last day is still valid"
-    assert r.status(True, TODAY + timedelta(days=30), TODAY) == "expiring"
-    assert r.status(True, TODAY + timedelta(days=31), TODAY) == "valid"
+    # "expiring" from the company's reminder days (10 unless changed, 18 December 2026)
+    assert r.status(True, TODAY + timedelta(days=10), TODAY) == "expiring"
+    assert r.status(True, TODAY + timedelta(days=11), TODAY) == "valid"
+    assert r.status(True, TODAY + timedelta(days=30), TODAY, 30) == "expiring"
     assert r.days_left(TODAY + timedelta(days=5), TODAY) == 5 and r.days_left(None, TODAY) is None
     assert all(r.needs_attention(s) for s in ("missing", "no_date", "expired", "expiring")) and not r.needs_attention("valid")
 
@@ -59,7 +61,7 @@ def test_a_vehicles_documents_belong_to_the_vehicle_not_to_the_driver():
     own = DOCS[DOCS.index("def _own("):DOCS.index("@app.get('/api/v1/mobile/documents'")]
     assert "Vehicle.assigned_driver_id == d.id" in own, "whoever is linked to the vehicle now"
     save = DOCS[DOCS.index("def driver_save_document("):DOCS.index("@app.get('/api/v1/mobile/documents/{kind}/photo'")]
-    assert "vehicle_id=vehicle.id if vehicle else None, driver_id=None if vehicle else d.id" in save
+    assert "vehicle_id=vehicle.id" in save and "if kind != 'mvpi':" in save, "the driver saves only the MVPI himself, on its vehicle"
     migration = (APP / "migrations" / "versions" / "0020_documents_cleaning.py").read_text(encoding="utf-8")
     assert "CHECK ((vehicle_id IS NULL) <> (driver_id IS NULL))" in migration
     assert "uq_fleet_documents_vehicle_kind" in migration and "uq_fleet_documents_driver_kind" in migration
@@ -71,7 +73,8 @@ def test_only_managers_of_the_company_manage_documents_and_every_statement_names
     assert "rules.subject_of(kind) != subject" in subject, "a licence cannot be filed under a vehicle"
     assert "MANAGER_ROLES = ('super_admin', 'company_admin', 'fleet_manager')" in DOCS
     assert DOCS.count("company_id = :c") >= 4
-    assert "decode_attachment('invoice'" in DOCS, "pictures are checked, made smaller and stripped of metadata like invoices"
+    scan = (APP / "features" / "document_scan.py").read_text(encoding="utf-8")
+    assert "decode_attachment('invoice'" in scan, "pictures are checked, made smaller and stripped of metadata like invoices"
     assert "audit(db, 'document.save'" in DOCS and "audit(db, 'document.delete'" in DOCS
 
 
@@ -95,7 +98,10 @@ def test_cleaning_is_for_a_driver_with_a_vehicle_once_a_day_and_photos_go_after_
 # ---- reminders to the driver (December 2026) ----------------------------------------------------------------------------------------
 
 def test_a_driver_is_reminded_on_set_days_and_weekly_once_expired():
-    assert [left for left in range(31, -22, -1) if r.reminder_due(left)] == [30, 14, 7, 3, 1, 0, -7, -14, -21]
+    # the company's reminder day (10 unless changed, 18 December 2026), then 7, 3, 1, the day itself, and weekly once expired
+    assert [left for left in range(31, -22, -1) if r.reminder_due(left)] == [10, 7, 3, 1, 0, -7, -14, -21]
+    assert [left for left in range(31, -1, -1) if r.reminder_due(left, 30)] == [30, 7, 3, 1, 0]
+    assert [left for left in range(31, -1, -1) if r.reminder_due(left, 5)] == [5, 3, 1, 0]
     assert r.reminder_due(None) is False, "a document without an expiry day is never reminded"
 
 
@@ -154,3 +160,45 @@ def test_the_route_uses_the_taken_moment_for_the_day_the_photo_and_a_repeat():
     assert "data, created_at) VALUES (:i, :c, :m, :s, :b, :t)" in body, "kept 72 hours from when it was taken"
     assert body.index("_same_photo(db, line_id, taken)") < body.index("rules.may_add_cleaning_photo(count)"), "a repeat is answered before the limit of four"
     assert "taken_at: datetime | None = None" in route, "an app that sends no moment works as before"
+
+
+# ---- scan only (the owner, 18 December 2026) ---------------------------------------------------------------------------------------
+
+def test_the_driver_scans_each_document_once_and_again_only_when_it_expires_or_his_manager_asks():
+    for kind in ("mvpi", "registration", "licence", "iqama"):
+        assert r.driver_may_scan(kind, "missing") and r.driver_may_scan(kind, "expired") and r.driver_may_scan(kind, "expiring")
+        assert not r.driver_may_scan(kind, "valid"), "scanned once"
+        assert not r.driver_may_scan(kind, "no_date"), "a card without a day waits for the manager"
+        assert r.driver_may_scan(kind, "valid", rescan_requested=True), "the manager asked"
+    assert not any(r.driver_may_scan("insurance", s, True) for s in ("missing", "expired", "valid")), "the insurance is the manager's"
+
+
+def test_the_reminder_days_are_one_number_for_the_company():
+    assert r.DEFAULT_REMINDER_DAYS == 10 and r.clean_reminder_days("14") == 14
+    for bad in (0, 61, "soon", None):
+        with pytest.raises(r.DocumentError):
+            r.clean_reminder_days(bad)
+
+
+def test_the_driver_cannot_type_a_day_or_keep_a_photo_and_a_photo_is_kept_only_without_a_day():
+    put = DOCS[DOCS.index("def driver_save_document("):DOCS.index("@app.get('/api/v1/mobile/documents/{kind}/photo'")]
+    assert "raise HTTPException(403, 'Scan this document' if kind in rules.DRIVER_SCANS else 'Your manager adds this document')" in put
+    assert "if not scan_allowed(" in put and "raise HTTPException(409, LOCKED[0])" in put
+    store = DOCS[DOCS.index("def store_scan("):DOCS.index("def scan_allowed(")]
+    assert "keep = photo if expires_on is None else None" in store and "rescan_requested = false" in store
+    save = DOCS[DOCS.index("def _save_document("):DOCS.index("def _photo(")]
+    assert "Photos of documents are not kept" in save
+    assert "if new_day is not None:   # the day is set: the photo kept to read it from goes" in save
+    migration = (APP / "migrations" / "versions" / "0038_documents_scan_only.py").read_text(encoding="utf-8")
+    assert "WHERE expires_on IS NOT NULL AND data IS NOT NULL" in migration, "photos already kept go, except those still waiting for a day"
+
+
+def test_a_manager_asks_for_a_new_scan_and_sets_the_reminder_days_and_is_reminded_by_e_mail():
+    rescan = DOCS[DOCS.index("def fleet_ask_rescan("):DOCS.index("class DocumentSettingsIn")]
+    assert "SET rescan_requested = true" in rescan and "_message_driver(db, cid, holder, rules.RESCAN_TITLE" in rescan
+    settings = DOCS[DOCS.index("def fleet_document_settings("):]
+    assert "allow(user, *MANAGER_ROLES)" in settings and "UPDATE companies SET document_reminder_days" in settings
+    job = DOCS[DOCS.index("def send_document_reminders("):DOCS.index("def send_manager_reminders(")]
+    assert "row['kind'] not in rules.DRIVER_SCANS" in job, "the insurance reminder goes to the managers only"
+    mail = DOCS[DOCS.index("def send_manager_reminders("):]
+    assert "ON CONFLICT DO NOTHING RETURNING company_id" in mail and "role IN ('company_admin', 'fleet_manager')" in mail

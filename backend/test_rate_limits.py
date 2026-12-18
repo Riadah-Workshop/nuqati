@@ -280,6 +280,8 @@ EXPECTED = {
     ('GET', '/api/v1/fleet/documents'): 'report',
     ('PUT', '/api/v1/fleet/documents/{subject}/{subject_id}/{kind}'): 'service_upload',
     ('GET', '/api/v1/fleet/documents/{subject}/{subject_id}/{kind}/photo'): 'report',
+    ('POST', '/api/v1/fleet/documents/{subject}/{subject_id}/{kind}/rescan'): 'service_upload',   # ask to scan again (18 December 2026)
+    ('PUT', '/api/v1/fleet/document-settings'): 'service_upload',
     ('GET', '/api/v1/mobile/cleaning/today'): 'report',
     ('POST', '/api/v1/mobile/cleaning/photo'): 'service_upload',
     ('GET', '/api/v1/fleet/cleaning'): 'report',
