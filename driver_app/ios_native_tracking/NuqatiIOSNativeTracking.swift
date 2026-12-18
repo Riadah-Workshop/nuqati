@@ -14,6 +14,7 @@ import CallKit
 import CoreMotion
 import WidgetKit
 import Security
+import Vision
 import PassKit
 
 // iOS does not show a notification that arrives while its app is open, unless the app's notification-center delegate agrees (willPresent).
@@ -594,6 +595,10 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
             prefs.set(false, forKey: "nuqati_privacy_approved")
             startTracking(); reply(true)
         case "status": reply(status())
+        // 18 December 2026: the driver's licence, Iqama or registration read on the phone (Arabic and English); the server checks it
+        case "readText":
+            guard let bytes = (call.arguments as? FlutterStandardTypedData)?.data else { reply(""); return }
+            NuqatiCardReader.read(bytes) { text in DispatchQueue.main.async { reply(text) } }
         case "clearOldAlerts": clearOldAlerts(); reply(true)
         // a crash the recorder found (NuqatiCrashJudge): the app has read it and answered, so it is not asked again
         case "crashSeen": prefs.removeObject(forKey: "nuqati_crash_candidate"); reply(true)
@@ -1468,5 +1473,44 @@ final class NuqatiCrashJudge {
         if after.count >= 100 && moving * 10 <= after.count { return true }
         reset()
         return false
+    }
+}
+
+/// Reads the text of a photographed card with Apple's Vision (on the phone; nothing is sent anywhere by it). Arabic is asked for when
+/// the phone's Vision has it (newer iOS), with English always. Lines come top to bottom, each line's words as Vision gives them.
+enum NuqatiCardReader {
+    static func read(_ data: Data, done: @escaping (String) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let image = UIImage(data: data), let cg = image.cgImage else { done(""); return }
+            let request = VNRecognizeTextRequest { request, _ in
+                let lines = (request.results as? [VNRecognizedTextObservation] ?? [])
+                    .sorted { $0.boundingBox.midY > $1.boundingBox.midY }
+                    .compactMap { $0.topCandidates(1).first?.string }
+                done(lines.joined(separator: "\n"))
+            }
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            var languages = ["en-US"]
+            if #available(iOS 15.0, *), let supported = try? request.supportedRecognitionLanguages(), supported.contains(where: { $0.hasPrefix("ar") }) {
+                languages = ["ar-SA", "en-US"]
+            }
+            request.recognitionLanguages = languages
+            let handler = VNImageRequestHandler(cgImage: cg, orientation: orientation(image.imageOrientation), options: [:])
+            do { try handler.perform([request]) } catch { done("") }
+        }
+    }
+
+    static func orientation(_ o: UIImage.Orientation) -> CGImagePropertyOrientation {
+        switch o {
+        case .up: return .up
+        case .down: return .down
+        case .left: return .left
+        case .right: return .right
+        case .upMirrored: return .upMirrored
+        case .downMirrored: return .downMirrored
+        case .leftMirrored: return .leftMirrored
+        case .rightMirrored: return .rightMirrored
+        @unknown default: return .up
+        }
     }
 }

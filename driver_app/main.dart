@@ -4287,11 +4287,15 @@ Future<void> checkTrackingRequirements() async {
  }
  // Scan (18 December 2026): the driver photographs the card with the camera; the server reads the number and the expiry day from it
  // (POST .../read, nothing stored); he checks or corrects them and saves the photo, the day and the number together.
+ // Scan (18 December 2026): the driver photographs the card with the camera. On an iPhone the phone reads its text itself (Apple's
+ // Vision, Arabic and English); on Android the server reads the photo. The server checks it is his own card (his ID number on the
+ // licence and the Iqama, his vehicle's plate on the registration) and finds the expiry day next to its label. His own card is saved
+ // at once (photo, number, day); a card without an expiry day asks for the day; another person's card or vehicle is refused.
  Future<void> docScan(NuqatiDocItem item) async {
   if(item.kind=='mvpi'){await docScanMvpi(item);return;}
   Uint8List? bytes;
   try{
-   final file=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:75,maxWidth:1800,maxHeight:1800);
+   final file=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:80,maxWidth:2000,maxHeight:2000);
    if(file==null)return;
    bytes=await file.readAsBytes();
    try{await File(file.path).delete();}catch(_){ }
@@ -4301,9 +4305,25 @@ Future<void> checkTrackingRequirements() async {
   final photo=<String,dynamic>{'mime_type':png?'image/png':'image/jpeg','data_base64':base64Encode(bytes)};
   docsChanged((){docsBusy=item.kind;docsMessage=say('Reading the card…','جاري قراءة البطاقة…','کارڈ پڑھا جا رہا ہے…');docsProblem=false;});
   Map<String,dynamic> found=const {};
-  try{found=await call('/api/v1/mobile/documents/${item.kind}/read',method:'POST',body:photo);}
-  catch(e){await nuqatiLog('DOCUMENT_SCAN_FAILED',e);}
-  finally{docsChanged((){docsBusy='';docsMessage='';});}
+  try{
+   String? onPhone;
+   if(Platform.isIOS){try{onPhone=await nuqatiNative.invokeMethod<String>('readText',bytes);}catch(e){await nuqatiLog('DOCUMENT_SCAN_IOS_READ_FAILED',e);}}
+   found=await call('/api/v1/mobile/documents/${item.kind}/read',method:'POST',body:onPhone!=null&&onPhone.trim().isNotEmpty?<String,dynamic>{'text':onPhone}:photo);
+  }catch(e){await nuqatiLog('DOCUMENT_SCAN_FAILED',e);docsChanged((){docsBusy='';docsMessage=docsProblemText(e);docsProblem=true;});return;}
+  docsChanged((){docsBusy='';docsMessage='';});
+  final verdict=(found['verdict']??'unread').toString();
+  final told=(language=='ar'?found['message_ar']:found['message'])?.toString()??'';
+  if(verdict=='other'||verdict=='unread'){docsChanged((){docsMessage=told.isNotEmpty?told:say('The card could not be read. Take the photo again.','تعذرت قراءة البطاقة. التقط الصورة مرة أخرى.','کارڈ پڑھا نہیں جا سکا۔ دوبارہ تصویر لیں۔');docsProblem=true;});return;}
+  if(verdict=='ok'){
+   final day=found['expires_on'] as String?;
+   final number=(found['number']??'').toString();
+   await docSave(item,<String,dynamic>{...photo,if(number.isNotEmpty)'number':number,if(day!=null)'expires_on':day},
+    day!=null?say('Checked and saved. Valid until $day.','تم التحقق والحفظ. ساري حتى $day.','جانچ کر محفوظ کر دیا۔ $day تک درست۔')
+     :say('Checked and saved. This card does not show its expiry date: choose it.','تم التحقق والحفظ. هذه البطاقة لا تُظهر تاريخ الانتهاء: اختره.','جانچ کر محفوظ کر دیا۔ اس کارڈ پر میعاد کی تاریخ نہیں: منتخب کریں۔'));
+   if(day==null&&mounted)await docPickDate(item);
+   return;
+  }
+  // 'unchecked': his profile has no ID number (or he has no vehicle): he checks what was read before it is saved
   if(!mounted)return;
   final number=TextEditingController(text:(found['number']??item.number??'').toString());
   String? day=(found['expires_on'] as String?)??item.expiresOn;

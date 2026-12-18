@@ -8,9 +8,20 @@ MAIN = (ROOT / 'driver_app' / 'main.dart').read_text(encoding='utf-8')
 
 def test_the_app_reads_then_the_driver_confirms_then_it_saves():
     scan = MAIN.split(' Future<void> docScan(NuqatiDocItem item) async {')[1].split(' Future<void> docPickDate(')[0]
-    assert "pickImage(source:ImageSource.camera" in scan and "/read',method:'POST',body:photo" in scan
-    assert scan.index("showDialog<bool>") < scan.index("await docSave(item,") and "if(ok!=true)return;" in scan
-    assert "'number':number.text.trim()" in scan
+    assert "pickImage(source:ImageSource.camera" in scan and "/read',method:'POST',body:onPhone!=null" in scan
+    assert "if(verdict=='other'||verdict=='unread')" in scan and scan.index("if(verdict=='other'||verdict=='unread')") < scan.index('await docSave(item,')
+    assert "invokeMethod<String>('readText',bytes)" in scan and "<String,dynamic>{'text':onPhone}" in scan
+    assert "if(day==null&&mounted)await docPickDate(item);" in scan
+    unchecked = scan.split("// 'unchecked'")[1]
+    assert unchecked.index("showDialog<bool>") < unchecked.index("await docSave(item,") and "if(ok!=true)return;" in unchecked
+
+
+def test_the_iphone_reads_the_card_on_the_phone_and_the_server_checks_it_is_his():
+    swift = (ROOT / 'driver_app' / 'ios_native_tracking' / 'NuqatiIOSNativeTracking.swift').read_text(encoding='utf-8')
+    assert 'case "readText":' in swift and 'VNRecognizeTextRequest' in swift and 'languages = ["ar-SA", "en-US"]' in swift
+    route = (ROOT / 'backend' / 'app' / 'features' / 'document_scan.py').read_text(encoding='utf-8')
+    assert 'select(DriverMetadata.id_number)' in route and 'Vehicle.assigned_driver_id == driver.id' in route
+    assert 'scan.check(text_, kind, today, own_id=own_id, own_plate=own_plate)' in route
 
 
 def test_the_server_image_has_tesseract_with_arabic():
