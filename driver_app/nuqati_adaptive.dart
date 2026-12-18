@@ -29,6 +29,19 @@ Widget nuqatiClampTextScale(BuildContext context, Widget? child) {
   );
 }
 
+/// The app's language ('en', 'ar' or 'ur'), set when the driver picks it and when the app starts. In Arabic and Urdu the whole app is
+/// drawn right to left: text starts on the right and rows run from the right, as in any Arabic app (the owner, 18 December 2026).
+final ValueNotifier<String> nuqatiAppLanguage = ValueNotifier<String>('en');
+
+TextDirection nuqatiDirectionOf(String language) => language == 'ar' || language == 'ur' ? TextDirection.rtl : TextDirection.ltr;
+
+/// `MaterialApp.builder`: every page, dialog and sheet follows the app's language direction ([nuqatiAppLanguage]), and the system
+/// font scale is kept within bounds ([nuqatiClampTextScale]).
+Widget nuqatiAppShell(BuildContext context, Widget? child) => ValueListenableBuilder<String>(
+      valueListenable: nuqatiAppLanguage,
+      builder: (context, language, _) => Directionality(textDirection: nuqatiDirectionOf(language), child: nuqatiClampTextScale(context, child)),
+    );
+
 /// Ring diameter for the width available: about half of it, never smaller than 132 or larger than 220 (and never wider than the space).
 /// With [screenHeight] the ring is also kept to about a fifth of the screen's height (never below 112), so on a short screen (a small
 /// phone, a phone held sideways) the ring leaves room for the counters instead of filling the screen.

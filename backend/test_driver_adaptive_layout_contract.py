@@ -44,7 +44,10 @@ def test_every_workflow_copies_every_local_library_main_imports():
 
 def test_main_uses_the_adaptive_pieces():
     assert "import 'nuqati_adaptive.dart';" in MAIN
-    assert "builder:nuqatiClampTextScale" in MAIN, "the app must clamp the system font scale at the root"
+    assert "builder:nuqatiAppShell" in MAIN, "the app must clamp the system font scale and follow the language direction at the root"
+    adaptive = (Path(__file__).resolve().parent.parent / "driver_app" / "nuqati_adaptive.dart").read_text(encoding="utf-8")
+    assert "Directionality(textDirection: nuqatiDirectionOf(language), child: nuqatiClampTextScale(context, child))" in adaptive
+    assert "nuqatiAppLanguage.value=next;" in MAIN, "the direction changes the moment the language does"
     assert "NuqatiScoreRing(" in MAIN
     assert MAIN.count("NuqatiEqualGrid(") >= 2, "live metrics and completed-trip metrics share the equal-height grid"
     assert "NuqatiMetricTile(" in MAIN
