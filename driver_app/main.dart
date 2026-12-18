@@ -2309,7 +2309,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
 
  String language='en';
  bool get english=>language=='en';
- Future<void> changeLanguage(String next) async {await _secureStore.write(key:nuqatiLanguageKey,value:next);try{await nuqatiNative.invokeMethod('setLanguage',{'language':next});}catch(_){ }unawaited(Future<void>.delayed(const Duration(seconds:1),refreshScoreWidget));nuqatiAppLanguage.value=next;if(mounted)setState((){language=next;refreshLocalTripFeedbackLanguage();});}
+ Future<void> changeLanguage(String next) async {nuqatiAppLanguage.value=next;await _secureStore.write(key:nuqatiLanguageKey,value:next);try{await nuqatiNative.invokeMethod('setLanguage',{'language':next});}catch(_){ }unawaited(Future<void>.delayed(const Duration(seconds:1),refreshScoreWidget));if(mounted)setState((){language=next;refreshLocalTripFeedbackLanguage();});}
  Future<void> restoreLanguage() async {final next=await nuqatiLanguage();nuqatiAppLanguage.value=next;try{await nuqatiNative.invokeMethod('setLanguage',{'language':next});}catch(_){ }if(mounted)setState((){language=next;refreshLocalTripFeedbackLanguage();});startPowerSaveWatch();if(!Platform.isIOS){await checkBatterySaverWarning();}}
  bool batterySaverDialogOpen=false;
  Future<void> checkBatterySaverWarning() async {
