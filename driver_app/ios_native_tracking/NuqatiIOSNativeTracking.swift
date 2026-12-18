@@ -891,7 +891,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
 
     static func tripStartedText(language: String) -> String {
         switch language {
-        case "ar": return "بدأت نقاطي تسجيل رحلتك."
+        case "ar": return "بدأ نقاطي تسجيل رحلتك."
         case "ur": return "نقاطی نے آپ کا سفر ریکارڈ کرنا شروع کر دیا۔"
         default: return "Nuqati started recording your trip."
         }
@@ -974,7 +974,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
 
     static func recorderStoppedText(language: String) -> String {
         switch language {
-        case "ar": return "توقفت نقاطي عن تسجيل رحلتك. افتح نقاطي ليستمر التسجيل."
+        case "ar": return "توقف نقاطي عن تسجيل رحلتك. افتح نقاطي ليستمر التسجيل."
         case "ur": return "نقاطی نے آپ کا سفر ریکارڈ کرنا بند کر دیا۔ ریکارڈنگ جاری رکھنے کے لیے نقاطی کھولیں۔"
         default: return "Nuqati stopped recording your trip. Open Nuqati to keep it recording."
         }
@@ -1187,7 +1187,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         }
         switch language {
         case "ar": return (inside ? "دخول منطقة: " : "خروج من منطقة: ") + name
-        case "ur": return (inside ? "علاقے میں داخلہ: " : "علاقے سے خروج: ") + name
+        case "ur": return (inside ? "علاقے میں داخل: " : "علاقے سے باہر: ") + name
         default: return (inside ? "Entered: " : "Exited: ") + name
         }
     }
@@ -1199,8 +1199,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         guard ProcessInfo.processInfo.isLowPowerModeEnabled, driverId > 0, !privacy else { return }
         let texts: [String: String] = [
             "en": "Low Power Mode is on. Turn it off so Nuqati can keep recording your trips: Settings > Battery > Low Power Mode.",
-            "ar": "وضع الطاقة المنخفضة مفعّل. أوقفه حتى تستمر نقاطي في تسجيل رحلاتك: الإعدادات > البطارية > وضع الطاقة المنخفضة.",
-            "ur": "لو پاور موڈ آن ہے۔ اسے بند کریں تاکہ نقاطی آپ کے سفر ریکارڈ کرتی رہے: سیٹنگز > بیٹری > لو پاور موڈ۔"
+            "ar": "وضع الطاقة المنخفضة مفعّل. أوقفه حتى يستمر نقاطي في تسجيل رحلاتك: الإعدادات > البطارية > وضع الطاقة المنخفضة.",
+            "ur": "لو پاور موڈ آن ہے۔ اسے بند کریں تاکہ نقاطی آپ کے سفر ریکارڈ کرتا رہے: سیٹنگز > بیٹری > لو پاور موڈ۔"
         ]
         let language = prefs.string(forKey: "nuqati_language") ?? "en"
         let content = UNMutableNotificationContent()

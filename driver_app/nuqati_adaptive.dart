@@ -2571,9 +2571,9 @@ class NuqatiPointsRow {
 
 const List<NuqatiPointsRow> nuqatiPointsRows = [
   NuqatiPointsRow('Speeding', 'تجاوز السرعة', 'تیز رفتاری', hasExcessive: true),
-  NuqatiPointsRow('Harsh braking', 'فرملة قاسية', 'سخت بریک', hasExcessive: true),
-  NuqatiPointsRow('Harsh acceleration', 'تسارع قاسٍ', 'تیز ایکسلریشن', hasExcessive: true),
-  NuqatiPointsRow('Harsh cornering', 'انعطاف قاسٍ', 'تیز موڑ', hasExcessive: false),
+  NuqatiPointsRow('Harsh braking', 'فرملة حادة', 'سخت بریک', hasExcessive: true),
+  NuqatiPointsRow('Harsh acceleration', 'تسارع حاد', 'تیز ایکسلریشن', hasExcessive: true),
+  NuqatiPointsRow('Harsh cornering', 'انعطاف حاد', 'تیز موڑ', hasExcessive: false),
   NuqatiPointsRow('Phone use while driving', 'استخدام الهاتف أثناء القيادة', 'ڈرائیونگ کے دوران فون کا استعمال', hasExcessive: false),
 ];
 
@@ -2591,7 +2591,7 @@ List<NuqatiPolicySection> nuqatiPolicySections(NuqatiPolicyKind kind, String lan
       return [
         NuqatiPolicySection(t('How your trip points are counted', 'كيف تُحسب نقاط رحلتك', 'سفر کے پوائنٹس کیسے گنے جاتے ہیں'), [
           t('Every trip starts at 100 points.', 'تبدأ كل رحلة بـ 100 نقطة.', 'ہر سفر 100 پوائنٹس سے شروع ہوتا ہے۔'),
-          t('Each event takes 2 points. Each excessive event takes 3 points.', 'كل حدث يخصم نقطتين. كل حدث مفرط يخصم 3 نقاط.', 'ہر واقعہ 2 پوائنٹس کم کرتا ہے۔ ہر شدید واقعہ 3 پوائنٹس کم کرتا ہے۔'),
+          t('Each event takes 2 points. Each excessive event takes 3 points.', 'كل حدث يخصم نقطتين. كل حدث شديد يخصم 3 نقاط.', 'ہر واقعہ 2 پوائنٹس کم کرتا ہے۔ ہر شدید واقعہ 3 پوائنٹس کم کرتا ہے۔'),
           t('Trip points = 100 minus what was taken, never below 0.', 'نقاط الرحلة = 100 ناقص المخصوم، ولا تقل عن 0.', 'سفر کے پوائنٹس = 100 منفی کٹوتی، 0 سے کم نہیں۔'),
           t('Green: 90 to 100. Amber: 60 to 89. Red: below 60.', 'أخضر: 90 إلى 100. أصفر: 60 إلى 89. أحمر: أقل من 60.', 'سبز: 90 سے 100۔ پیلا: 60 سے 89۔ سرخ: 60 سے کم۔'),
         ]),
@@ -2600,7 +2600,7 @@ List<NuqatiPolicySection> nuqatiPolicySections(NuqatiPolicyKind kind, String lan
               'النقاط الظاهرة في الصفحة الرئيسية خارج الرحلة يحسبها نظام شركتك من جميع رحلاتك والمسافة التي قطعتها.',
               'ہوم پیج پر سفر کے علاوہ نظر آنے والا اسکور آپ کی کمپنی کا نظام آپ کے تمام سفروں اور فاصلے سے نکالتا ہے۔'),
           t('Your company sets the limits: the speed margin and what counts as harsh or excessive.',
-              'شركتك تحدد الحدود: هامش السرعة وما يُعد قاسياً أو مفرطاً.',
+              'شركتك تحدد الحدود: هامش السرعة وما يُعد حاداً أو شديداً.',
               'حدود آپ کی کمپنی طے کرتی ہے: رفتار کی گنجائش اور کیا سخت یا شدید شمار ہوگا۔'),
           t('A trip in Passenger Mode is not counted.', 'الرحلة في وضع الراكب لا تُحتسب.', 'مسافر موڈ کا سفر شمار نہیں ہوتا۔'),
         ]),
@@ -2620,7 +2620,7 @@ List<NuqatiPolicySection> nuqatiPolicySections(NuqatiPolicyKind kind, String lan
     case NuqatiPolicyKind.data:
       return [
         NuqatiPolicySection(t('What Nuqati keeps about you', 'ما الذي يحفظه نقاطي عنك', 'نقاطی آپ کے بارے میں کیا رکھتا ہے'), [
-          t('Your name, phone number and ID / Iqama number, entered by your company.', 'اسمك ورقم جوالك ورقم الهوية / الإقامة، يدخلها شركتك.', 'آپ کا نام، فون نمبر اور شناختی / اقامہ نمبر، جو آپ کی کمپنی درج کرتی ہے۔'),
+          t('Your name, phone number and ID / Iqama number, entered by your company.', 'اسمك ورقم جوالك ورقم الهوية / الإقامة، تُدخلها شركتك.', 'آپ کا نام، فون نمبر اور شناختی / اقامہ نمبر، جو آپ کی کمپنی درج کرتی ہے۔'),
           t('During a trip: your location, speed, distance and driving events.', 'أثناء الرحلة: موقعك وسرعتك والمسافة وأحداث القيادة.', 'سفر کے دوران: آپ کا مقام، رفتار، فاصلہ اور ڈرائیونگ کے واقعات۔'),
           t('What you enter or photograph: odometer readings, vehicle handover photos and notes, service records and invoices.',
               'ما تُدخله أو تصوّره: قراءات العداد، صور وملاحظات استلام المركبة، سجلات الصيانة والفواتير.',
@@ -2716,7 +2716,7 @@ class NuqatiPolicyPage extends StatelessWidget {
             TableRow(decoration: BoxDecoration(color: Colors.white.withOpacity(0.08)), children: [
               _cell(_t('Event', 'الحدث', 'واقعہ'), head: true),
               _cell(_t('Points', 'النقاط', 'پوائنٹس'), head: true, center: true),
-              _cell(_t('Excessive', 'مفرط', 'شدید'), head: true, center: true),
+              _cell(_t('Excessive', 'شديد', 'شدید'), head: true, center: true),
             ]),
             for (final row in nuqatiPointsRows)
               TableRow(decoration: BoxDecoration(color: Colors.white.withOpacity(0.03)), children: [
@@ -2998,7 +2998,7 @@ class NuqatiDocumentsPage extends StatelessWidget {
                   child: Text(message, key: const Key('docs-message'), textAlign: TextAlign.center, style: TextStyle(color: messageIsProblem ? const Color(0xffffb4ab) : nuqatiLime, fontSize: 13.5, fontWeight: FontWeight.w700)),
                 ),
               if (loading && own.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: nuqatiLime))),
-              if (own.isNotEmpty) NuqatiSectionTitle(text: _t('Mine', 'مستنداتي الشخصية', 'میری'), icon: Icons.badge_outlined),
+              if (own.isNotEmpty) NuqatiSectionTitle(text: _t('Mine', 'مستنداتي الشخصية', 'میری دستاویزات'), icon: Icons.badge_outlined),
               const SizedBox(height: 6),
               for (final item in own) _tile(item),
               if (!loading || own.isNotEmpty) ...[

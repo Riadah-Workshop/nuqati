@@ -875,7 +875,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
             if (previous != null && previous != inside) {
                 val name = zone.optString("name", "Geofence").take(60)
                 val language = getSharedPreferences(PREFS, MODE_PRIVATE).getString("language", "en")
-                val message = if (language == "ur") (if (inside) "علاقے میں داخلہ: " else "علاقے سے خروج: ") + name
+                val message = if (language == "ur") (if (inside) "علاقے میں داخل: " else "علاقے سے باہر: ") + name
                   else if (language == "ar")
                     (if (inside) "دخول منطقة: " else "خروج من منطقة: ") + name
                   else (if (inside) "Entered: " else "Exited: ") + name
@@ -1067,7 +1067,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
             "harsh_acceleration" -> "تیز ایکسلریشن کا پتہ چلا"
             else -> "تیز موڑ کا پتہ چلا"
         } else if (language == "ar") when (group) {
-            "speeding" -> "تجاوز السرعة، يرجى التخفيف"
+            "speeding" -> "تجاوز السرعة، يرجى تخفيف السرعة"
             "harsh_braking" -> "تم رصد فرملة حادة"
             "harsh_acceleration" -> "تم رصد تسارع حاد"
             else -> "تم رصد انعطاف حاد"

@@ -46,9 +46,9 @@ def test_road_speeding_is_kept_with_the_trip_counted_on_home_and_costs_points_on
     assert "kind NOT LIKE 'road_speeding%'" in APP[APP.index("Future<int> nuqatiCountPhoneUse("):APP.index("const String nuqatiRoadSpeedingKey")], "not phone use"
     assert "if(road.on>0)counts[nuqatiRoadSpeedingKey]=road.on;" in APP, "the trip's final points: On only"
     assert "if(road.on>0)nuqatiRoadSpeedingKey:road.on}" in APP and "roadSpeedingCount=road.on+road.trial" in APP, "live points and the count after a restart"
-    assert "compactMetric(tr('Speeding','السرعة'),'${speedingCount+roadSpeedingCount}',Icons.speed)" in APP, "Home matches the Driving page"
+    assert "compactMetric(tr('Speeding','تجاوز السرعة'),'${speedingCount+roadSpeedingCount}',Icons.speed)" in APP, "Home matches the Driving page"
     assert "mode = answer['mode'] == 'on' ? 'on' : 'trial';" in WIDGETS
-    assert "showViolationAlert(tr('Speed limit $limit km/h here. Please slow down.'" in APP
+    assert "showViolationAlert(say('Speed limit $limit km/h here. Please slow down.'" in APP
     assert "now.difference(roadOverSince!).inSeconds>=roadLimits.holdSeconds" in APP and "speedKmh>limit+roadLimits.marginKmh" in APP
 
 

@@ -34,7 +34,7 @@ String inboxCategoryName(String language, String category) {
     case 'meeting':
       return inboxText(language, 'Meeting', 'اجتماع', 'میٹنگ');
     case 'recognition':
-      return inboxText(language, 'Recognition', 'تقدير', 'اعتراف');
+      return inboxText(language, 'Recognition', 'تقدير', 'قدردانی');
     default:
       return inboxText(language, 'Message', 'رسالة', 'پیغام');
   }

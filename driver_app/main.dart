@@ -950,9 +950,9 @@ Future<Map<String,dynamic>> nuqatiFinalizeLocalPoints(Database db,int id,DateTim
 String nuqatiLocalProgressMessage(int points,int? previous,String lang){
  if(previous==null)return localizedAlert(lang,'Trip complete: $points/100 points. Keep driving safely.','انتهت الرحلة: $points من 100 نقطة. واصل القيادة الآمنة.','ٹرپ مکمل: $points/100 پوائنٹس۔ محفوظ ڈرائیونگ جاری رکھیں۔');
  final diff=points-previous;
- if(diff>0)return localizedAlert(lang,'Trip: $points/100. Improved by $diff points!','الرحلة: $points من 100. تحسنت بمقدار $diff نقطة!','ٹرپ: $points/100۔ $diff پوائنٹس بہتری!');
+ if(diff>0)return localizedAlert(lang,'Trip: $points/100. Improved by $diff points!','الرحلة: $points من 100. تحسنت بمقدار $diff نقطة!','ٹرپ: $points/100۔ $diff پوائنٹس کی بہتری!');
  if(diff<0)return localizedAlert(lang,'Trip: $points/100. Down by ${-diff} points; keep practising.','الرحلة: $points من 100. تراجعت ${-diff} نقطة؛ واصل التحسن.','ٹرپ: $points/100۔ ${-diff} پوائنٹس کم، مزید مشق کریں۔');
- return localizedAlert(lang,'Trip: $points/100. Consistent driving, keep it up!','الرحلة: $points من 100. أداء ثابت، واصل!','ٹرپ: $points/100۔ اچھی مستقل کارکردگی!');
+ return localizedAlert(lang,'Trip: $points/100. Consistent driving, keep it up!','الرحلة: $points من 100. أداء ثابت، واصل!','ٹرپ: $points/100۔ مستقل ڈرائیونگ، اسی طرح جاری رکھیں!');
 }
 Future<void> createNuqatiTrackingChannel() async {
  if(!Platform.isAndroid)return;
@@ -995,8 +995,8 @@ String nuqatiGeofenceText(String lang,String name,bool inside,double limitKmh){
   return localizedAlert(lang,'Entering $name. Speed limit $limit km/h. Reduce your speed.','دخول منطقة $name. الحد $limit كم/س. يرجى تخفيف السرعة.','$name میں داخل ہو رہے ہیں۔ رفتار کی حد $limit کلومیٹر فی گھنٹہ ہے۔ رفتار کم کریں۔');
  }
  return inside
-  ?localizedAlert(lang,'Entered: $name','دخول منطقة: $name','علاقے میں داخلہ: $name')
-  :localizedAlert(lang,'Exited: $name','خروج من منطقة: $name','علاقے سے خروج: $name');
+  ?localizedAlert(lang,'Entered: $name','دخول منطقة: $name','علاقے میں داخل: $name')
+  :localizedAlert(lang,'Exited: $name','خروج من منطقة: $name','علاقے سے باہر: $name');
 }
 Future<bool> trackingPermissionsReady() async {
  if(!await Geolocator.isLocationServiceEnabled())return false;
@@ -1685,9 +1685,9 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
           'excessive_harsh_braking'=>localizedAlert(lang,'Excessive harsh braking!','فرملة شديدة جداً!','انتہائی سخت بریک!'),
           'excessive_harsh_acceleration'=>localizedAlert(lang,'Excessive harsh acceleration!','تسارع شديد جداً!','انتہائی تیز ایکسلریشن!'),
           'excessive_speeding'=>localizedAlert(lang,'Excessive speeding! Slow down.','تجاوز سرعة شديد! خفف سرعتك.','بہت زیادہ رفتار! رفتار کم کریں۔'),
-          'harsh_braking'=>localizedAlert(lang,'Harsh braking detected. Drive safely.','تم رصد فرملة حادة. قد بحذر.','اچانک بریک لگائی گئی۔ احتیاط سے چلائیں۔'),
+          'harsh_braking'=>localizedAlert(lang,'Harsh braking detected. Drive safely.','تم رصد فرملة حادة. قُد بحذر.','اچانک بریک لگائی گئی۔ احتیاط سے چلائیں۔'),
           'harsh_acceleration'=>localizedAlert(lang,'Harsh acceleration detected.','تم رصد تسارع حاد.','تیز ایکسلریشن کا پتہ چلا۔'),
-          'harsh_cornering'=>localizedAlert(lang,'Harsh cornering detected. Slow down.','تم رصد انعطاف حاد. خفف السرعة.','تیز موڑ کا پتہ چلا۔'),
+          'harsh_cornering'=>localizedAlert(lang,'Harsh cornering detected. Slow down.','تم رصد انعطاف حاد. خفف السرعة.','تیز موڑ کا پتہ چلا۔ رفتار کم کریں۔'),
           _=>localizedAlert(lang,'Speeding! Reduce your speed.','تجاوز السرعة! خفف سرعتك.','رفتار زیادہ ہے! رفتار کم کریں۔'),
         };
         final eventId='${id}_${at.microsecondsSinceEpoch}_$kind';
@@ -1886,7 +1886,7 @@ void nuqatiTrackingEntry(ServiceInstance service) async {
    final diff=priorAverage==null?null:average-priorAverage;
    final english=diff==null?'No trips yesterday for comparison.':diff>0.05?'Up ${diff.toStringAsFixed(1)} points from yesterday. Great progress!':diff< -0.05?'Down ${(-diff).toStringAsFixed(1)} points from yesterday. Tomorrow is another chance!':'Same as yesterday. Keep it up!';
    final arabic=diff==null?'لا توجد رحلات بالأمس للمقارنة.':diff>0.05?'تحسن بمقدار ${diff.toStringAsFixed(1)} نقطة عن الأمس!':diff< -0.05?'أقل بمقدار ${(-diff).toStringAsFixed(1)} نقطة عن الأمس. يمكنك التحسن غداً!':'نفس نتيجة الأمس. واصل!';
-   final urdu=diff==null?'کل کوئی سفر نہیں تھا۔':diff>0.05?'کل سے ${diff.toStringAsFixed(1)} پوائنٹس بہتر!':diff< -0.05?'کل سے ${(-diff).toStringAsFixed(1)} پوائنٹس کم۔':'کل جیسا اسکور۔';
+   final urdu=diff==null?'موازنے کے لیے کل کوئی سفر نہیں تھا۔':diff>0.05?'کل سے ${diff.toStringAsFixed(1)} پوائنٹس بہتر!':diff< -0.05?'کل سے ${(-diff).toStringAsFixed(1)} پوائنٹس کم۔ کل پھر موقع ہے!':'کل جیسا اسکور۔ اسی طرح جاری رکھیں!';
    final lang=await nuqatiLanguage();
    final message=localizedAlert(lang,'Today: ${scores.length} trips · Average ${average.toStringAsFixed(1)}/100. $english','اليوم: ${scores.length} رحلة · المتوسط ${average.toStringAsFixed(1)}/100. $arabic','آج: ${scores.length} ٹرپس · اوسط ${average.toStringAsFixed(1)}/100۔ $urdu');
    await nuqatiAlerts.show(2311,localizedAlert(lang,'Nuqati daily driving points','نقاط القيادة اليومية','نقاطی روزانہ پوائنٹس'),message,const NotificationDetails(android:AndroidNotificationDetails('nuqati_trip_updates_v1','Trip updates',timeoutAfter:nuqatiAlertLifetimeMs,importance:Importance.high)));
@@ -2320,7 +2320,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
    batterySaverDialogOpen=true;
    await showDialog<void>(context:context,builder:(context)=>AlertDialog(
     title:Text(localizedAlert(language,'Turn off Battery Saver','أوقف وضع توفير الطاقة','بیٹری سیور بند کریں')),
-    content:Text(localizedAlert(language,'Battery Saver can interrupt background trip recording. Disable it in Android settings, then return to Nuqati.','قد يوقف وضع توفير الطاقة تسجيل الرحلات في الخلفية. أوقفه من إعدادات أندرويد ثم ارجع إلى نقاطي.','بیٹری سیور پس منظر میں سفر کی ریکارڈنگ روک سکتا ہے۔ اسے اینڈرائیڈ سیٹنگز میں بند کریں۔')),
+    content:Text(localizedAlert(language,'Battery Saver can interrupt background trip recording. Disable it in Android settings, then return to Nuqati.','قد يوقف وضع توفير الطاقة تسجيل الرحلات في الخلفية. أوقفه من إعدادات أندرويد ثم ارجع إلى نقاطي.','بیٹری سیور پس منظر میں سفر کی ریکارڈنگ روک سکتا ہے۔ اسے اینڈرائیڈ سیٹنگز میں بند کریں، پھر نقاطی پر واپس آئیں۔')),
     actions:[TextButton(onPressed:()=>Navigator.pop(context),child:Text(localizedAlert(language,'Later','لاحقاً','بعد میں'))),TextButton(onPressed:(){nuqatiNative.invokeMethod('openPowerSaveSettings');Navigator.pop(context);},child:Text(localizedAlert(language,'Open settings','فتح الإعدادات','سیٹنگز کھولیں')))]));
   }catch(e){await nuqatiLog('POWER_SAVE_CHECK_FAILED',e);}finally{batterySaverDialogOpen=false;}
  }
@@ -2397,7 +2397,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
       : tr('To track automatically with the app closed, Android may require Allow all the time in App settings once. You can also review this later using Check tracking permissions.','للتتبع التلقائي بعد إغلاق التطبيق قد تحتاج إلى اختيار السماح طوال الوقت من إعدادات التطبيق لمرة واحدة. يمكنك المراجعة لاحقاً عبر فحص صلاحيات التتبع.')),
     actions:[
       TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr('Close','إغلاق'))),
-      if(!complete)TextButton(onPressed:(){Navigator.pop(ctx);Geolocator.openAppSettings();},child:Text(tr('App settings','صلاحيات التطبيق'))),
+      if(!complete)TextButton(onPressed:(){Navigator.pop(ctx);Geolocator.openAppSettings();},child:Text(tr('App settings','إعدادات التطبيق'))),
     ],
    ));
   } finally {permissionPromptInProgress=false;}
@@ -2419,20 +2419,22 @@ Future<void> checkTrackingRequirements() async {
 
  bool gpsReady=false, gpsChecking=false; String nativeGpsState='waiting'; int lastAlertedNativeEventId=0; int lastShownGeofenceSeq=0; int lastLoggedZoneCrossings=0; DateTime lastGeofenceLogAt=DateTime.fromMillisecondsSinceEpoch(0); int lastLoggedWakeCount=-1; DateTime lastIdleLogAt=DateTime.fromMillisecondsSinceEpoch(0); DateTime? lastGpsFix; Timer? gpsWatchdog; bool gpsWarningShown=false; bool permissionPromptInProgress=false;
  static const Map<String,String> urduLabels={
+ // added 18 December 2026: these showed Arabic to Urdu readers
+ 'Set up location once':'لوکیشن ایک بار سیٹ کریں','Later':'بعد میں','Continue':'جاری رکھیں','Thank you. Nuqati can now track trips in the background and send alerts reliably.':'شکریہ۔ نقاطی اب پس منظر میں سفر ریکارڈ کر سکتا ہے اور انتباہات بروقت بھیج سکتا ہے۔','To track automatically with the app closed, Android may require Allow all the time in App settings once. You can also review this later using Check tracking permissions.':'ایپ بند ہونے پر خودکار ٹریکنگ کے لیے اینڈرائیڈ میں ایک بار ایپ کی ترتیبات سے «ہر وقت اجازت دیں» منتخب کرنا پڑ سکتا ہے۔ آپ اسے بعد میں «ٹریکنگ اجازتیں چیک کریں» سے بھی دیکھ سکتے ہیں۔','Safety event saved · live coaching points updated':'حفاظتی واقعہ محفوظ ہو گیا · پوائنٹس اپ ڈیٹ ہو گئے','Time for a break':'وقفے کا وقت ہو گیا','Driving hours':'ڈرائیونگ کے اوقات','Privacy Mode approved and activated':'پرائیویسی موڈ منظور اور فعال ہو گیا','Privacy approval ended; tracking resumed':'پرائیویسی کی منظوری ختم؛ ٹریکنگ دوبارہ شروع','Background location needs attention':'پس منظر لوکیشن پر توجہ درکار ہے','Nuqati needs Location set to Allow all the time, with phone location services enabled, to record trips while the app is closed. Open Android app settings to update permission.':'ایپ بند ہونے پر سفر ریکارڈ کرنے کے لیے نقاطی کو لوکیشن کی «ہر وقت اجازت» اور فون کی لوکیشن سروسز آن چاہییں۔ اجازت بدلنے کے لیے اینڈرائیڈ میں ایپ کی ترتیبات کھولیں۔','Open settings':'سیٹنگز کھولیں','Tracking resumed':'ٹریکنگ دوبارہ شروع ہو گئی','Finish your active trip before requesting Privacy Mode.':'پرائیویسی موڈ کی درخواست سے پہلے جاری سفر ختم کریں۔','Privacy approval is pending. Tracking remains ON.':'پرائیویسی کی منظوری زیر التوا ہے۔ ٹریکنگ جاری ہے۔','Privacy request sent. Tracking remains ON until approved.':'پرائیویسی کی درخواست بھیج دی گئی۔ منظوری تک ٹریکنگ جاری رہے گی۔','Sign out the current driver before signing in again.':'دوبارہ سائن ان کرنے سے پہلے موجودہ ڈرائیور کو سائن آؤٹ کریں۔','Actual scheduled remaining':'شیڈول کے مطابق باقی','Overdue by':'تاخیر','Smart estimated remaining':'اندازے کے مطابق باقی','Smart estimate is advisory; GPS stationary time is not measured engine idling.':'اندازہ صرف رہنمائی کے لیے ہے؛ جی پی ایس پر رکنے کا وقت انجن کے چلتے رہنے کی پیمائش نہیں۔','Engine oil':'انجن آئل','Spark plugs':'اسپارک پلگ','Gear oil':'گیئر آئل','Tyres':'ٹائر','Initial vehicle maintenance details':'گاڑی کی دیکھ بھال کی ابتدائی معلومات','Enter the actual odometer. For each service, choose I don’t know or provide the last change / next due mileage. No unknown values will be guessed.':'اصل اوڈومیٹر درج کریں۔ ہر سروس کے لیے «مجھے معلوم نہیں» منتخب کریں یا پچھلی تبدیلی / اگلی سروس کی ریڈنگ درج کریں۔ نامعلوم قدروں کا اندازہ نہیں لگایا جائے گا۔','Current odometer (km)':'موجودہ اوڈومیٹر (کلومیٹر)','I know the service mileage':'مجھے سروس کی ریڈنگ معلوم ہے','Enter accurate details':'درست معلومات درج کریں','I do not know — record as unknown':'مجھے معلوم نہیں — نامعلوم درج کریں','Mileage provided':'ریڈنگ کی قسم','Last changed at (km)':'پچھلی تبدیلی (کلومیٹر)','Next change at (km)':'اگلی تبدیلی (کلومیٹر)','Odometer (km)':'اوڈومیٹر (کلومیٹر)','Oil type / change interval':'تیل کی قسم / تبدیلی کا وقفہ','5,000 km oil':'5,000 کلومیٹر والا تیل','10,000 km oil':'10,000 کلومیٹر والا تیل','Enter a valid current odometer':'درست موجودہ اوڈومیٹر درج کریں','Enter a valid mileage':'درست ریڈنگ درج کریں','Save details':'معلومات محفوظ کریں','Vehicle maintenance information saved':'گاڑی کی دیکھ بھال کی معلومات محفوظ ہو گئیں','Enter your actual dashboard odometer in kilometres. Do not enter trip distance.':'ڈیش بورڈ کا اصل اوڈومیٹر کلومیٹر میں درج کریں۔ سفر کا فاصلہ درج نہ کریں۔','Save':'محفوظ کریں','Odometer saved on server':'اوڈومیٹر سرور پر محفوظ ہو گیا','Could not save odometer':'اوڈومیٹر محفوظ نہیں ہو سکا','Confirm maintenance completed':'سروس مکمل ہونے کی تصدیق کریں','Only confirm if the service was actually completed. Enter the actual odometer.':'صرف تب تصدیق کریں جب سروس واقعی مکمل ہو۔ اصل اوڈومیٹر درج کریں۔','Service odometer (km)':'سروس کے وقت اوڈومیٹر (کلومیٹر)','Cancel':'منسوخ کریں','Service completed':'سروس مکمل','Service saved. Next maintenance interval started.':'سروس محفوظ ہو گئی۔ اگلی سروس کا وقفہ شروع ہو گیا۔','Could not confirm maintenance':'سروس کی تصدیق نہیں ہو سکی','Maintenance due / overdue':'سروس کا وقت / تاخیر','OVERDUE':'تاخیر','DUE SOON':'جلد درکار','Done — confirm service':'مکمل — سروس کی تصدیق کریں','Choose your own password':'اپنا پاس ورڈ منتخب کریں','Your company gave you a temporary password. Choose your own to continue.':'آپ کی کمپنی نے آپ کو عارضی پاس ورڈ دیا ہے۔ جاری رکھنے کے لیے اپنا پاس ورڈ منتخب کریں۔','Save my password':'میرا پاس ورڈ محفوظ کریں','Turn on phone location to start recording.':'ریکارڈنگ شروع کرنے کے لیے فون کی لوکیشن آن کریں۔','Allow location access to start recording.':'ریکارڈنگ شروع کرنے کے لیے لوکیشن کی اجازت دیں۔','Trip started. Acquiring GPS outdoors; points will record when a valid fix arrives.':'سفر شروع ہو گیا۔ کھلی جگہ پر جی پی ایس سگنل لیا جا رہا ہے؛ درست مقام ملنے پر ریکارڈنگ شروع ہو گی۔','Model':'ماڈل','Door number':'دروازہ نمبر','Odometer':'اوڈومیٹر','Excessive':'شدید','Local driving events · counted on this phone':'مقامی ڈرائیونگ واقعات · اسی فون پر شمار','This trip can now only be changed by your manager.':'اب یہ سفر صرف آپ کا مینیجر بدل سکتا ہے۔','Your company has been told where you are.':'آپ کی کمپنی کو آپ کے مقام کی اطلاع دے دی گئی ہے۔','Vehicle assignment verified online.':'گاڑی کی تفویض آن لائن تصدیق ہو گئی۔',
  'Periodic maintenance':'دوری دیکھ بھال','My Vehicle · Receive / Return':'میری گاڑی · وصولی / واپسی',
  'NUQATI · Driver':'نقاطی · ڈرائیور','A new version of Nuqati is ready':'نقاطی کا نیا ورژن تیار ہے','Restart to update':'اپ ڈیٹ کے لیے دوبارہ شروع کریں','My points':'میرے پوائنٹس','Driving':'ڈرائیونگ','Settings':'ترتیبات',
  'GPS status':'جی پی ایس کی حالت','Ready':'تیار','Check required':'جانچ ضروری','Check GPS':'جی پی ایس چیک کریں',
  'MY SAFE TRIP':'میرا محفوظ سفر','Start green. Stay safe. Earn a better score.':'محفوظ ڈرائیونگ کریں اور بہتر اسکور حاصل کریں۔',
  'Your driving summary':'ڈرائیونگ کا خلاصہ','Speeding':'تیز رفتاری','Braking':'سخت بریک','Acceleration':'تیز ایکسلریشن','Cornering':'تیز موڑ','Phone use':'فون کا استعمال',
- 'YOUR DRIVING COACH':'آپ کا ڈرائیونگ کوچ','Small changes make every trip safer and more efficient.':'چھوٹی تبدیلیاں ہر سفر کو محفوظ بناتی ہیں۔',
- 'Accelerate smoothly':'آہستہ رفتار بڑھائیں','Press the accelerator gently to avoid wasting fuel.':'ایندھن بچانے کے لیے ایکسلریٹر آہستہ دبائیں۔',
- 'Brake early and gently':'وقت پر آہستہ بریک لگائیں','Leave more distance to reduce sudden braking and brake wear.':'اچانک بریک سے بچنے کے لیے مناسب فاصلہ رکھیں۔',
- 'Keep a steady, safe speed':'محفوظ رفتار رکھیں','Follow posted speed limits and adapt to road conditions.':'رفتار کی حد اور سڑک کے حالات کا خیال رکھیں۔',
- 'Tips are general guidance. Your score is a GPS-based estimate, not a measured fuel saving.':'یہ عمومی مشورے ہیں؛ اسکور جی پی ایس کا تخمینہ ہے۔',
+ 'YOUR DRIVING COACH':'آپ کا ڈرائیونگ کوچ','Small changes make every trip safer and more efficient.':'چھوٹی تبدیلیاں ہر سفر کو زیادہ محفوظ اور مؤثر بناتی ہیں۔',
+ 'Accelerate smoothly':'رفتار نرمی سے بڑھائیں','Press the accelerator gently to avoid wasting fuel.':'ایندھن بچانے کے لیے ایکسلریٹر آہستہ دبائیں۔',
+ 'Brake early and gently':'وقت پر آہستہ بریک لگائیں','Leave more distance to reduce sudden braking and brake wear.':'اچانک بریک اور بریک کی گھسائی سے بچنے کے لیے زیادہ فاصلہ رکھیں۔',
+ 'Keep a steady, safe speed':'مستقل اور محفوظ رفتار رکھیں','Follow posted speed limits and adapt to road conditions.':'رفتار کی حد اور سڑک کے حالات کا خیال رکھیں۔',
+ 'Tips are general guidance. Your score is a GPS-based estimate, not a measured fuel saving.':'یہ عمومی مشورے ہیں۔ آپ کا اسکور جی پی ایس پر مبنی تخمینہ ہے، ایندھن کی بچت کی پیمائش نہیں۔',
  'Driving safety notifications':'ڈرائیونگ حفاظتی اطلاعات','Mute driving warnings only. Trips, scores and GPS continue.':'صرف ڈرائیونگ انتباہات بند ہوں گے۔ سفر، اسکور اور GPS جاری رہیں گے۔','Driving safety alerts are off':'ڈرائیونگ حفاظتی انتباہات بند ہیں','Enable alerts':'انتباہات فعال کریں','A trip has started. Enable safety notifications in Settings to receive driving warnings. GPS tracking and scoring continue when alerts are off.':'سفر شروع ہو گیا ہے۔ وارننگ کے لیے ترتیبات میں اطلاعات فعال کریں۔ GPS اور اسکور جاری رہیں گے۔',
  'CURRENT SPEED':'موجودہ رفتار','Company speed threshold':'کمپنی کی رفتار کی حد','Harsh braking':'سخت بریک','Harsh acceleration':'تیز ایکسلریشن','Harsh cornering':'تیز موڑ',
  'Acceleration / Deceleration':'رفتار بڑھنا / گھٹنا','Severe events':'شدید واقعات','Driver profile':'ڈرائیور کی معلومات',
- 'Name':'نام','Iqama / Saudi ID':'اقامہ / شناختی نمبر','Iqama / Saudi ID number':'اقامہ / شناختی نمبر',
+ 'Name':'نام','Iqama / Saudi ID':'اقامہ / سعودی شناختی نمبر','Iqama / Saudi ID number':'اقامہ / سعودی شناختی نمبر',
  'Phone':'فون','Not provided':'دستیاب نہیں','Company':'کمپنی','Language':'زبان',
  'Check tracking permissions':'ٹریکنگ اجازتیں چیک کریں','Change password':'پاس ورڈ تبدیل کریں',
  'Current password':'موجودہ پاس ورڈ','New password (8+, letters and numbers)':'نیا پاس ورڈ (کم از کم 8، حروف اور اعداد)',
@@ -2442,14 +2444,14 @@ Future<void> checkTrackingRequirements() async {
  'ENABLE PRIVACY MODE':'پرائیویسی موڈ آن کریں','DISABLE PRIVACY MODE':'پرائیویسی موڈ بند کریں',
  'Tracking setup':'ٹریکنگ کی ترتیب','Close':'بند کریں','App settings':'ایپ کی ترتیبات',
  'Location settings':'مقام کی ترتیبات','App permissions':'ایپ کی اجازتیں',
- 'GPS signal lost during trip. Restore location services.':'سفر کے دوران جی پی ایس سگنل ختم ہو گیا۔',
+ 'GPS signal lost during trip. Restore location services.':'سفر کے دوران جی پی ایس سگنل ختم ہو گیا۔ لوکیشن سروسز دوبارہ آن کریں۔',
  'Trip in progress':'سفر جاری ہے','Trip ended':'سفر ختم ہوا','Waiting for trip':'سفر کا انتظار',
  'Trip ending in':'سفر ختم ہونے میں','Ends in':'ختم ہونے میں','Speed limit':'رفتار کی حد','Trip':'سفر','In trip':'سفر میں','Ended':'ختم','2 pts per event · 3 severe':'واقعہ 2 پوائنٹس · شدید 3','GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.':'سفر کے دوران مقام ریکارڈ ہوتا ہے اور آن لائن ہونے پر اپ لوڈ ہوتا ہے۔ پوائنٹس تجرباتی اشارے ہیں، مصدقہ ریٹنگ نہیں۔','Driver':'ڈرائیور','Vehicle':'گاڑی',
  'Privacy Mode ON':'پرائیویسی موڈ فعال','Privacy Mode OFF':'پرائیویسی موڈ بند',
  'Fleet Driver Companion':'فلیٹ ڈرائیور ساتھی',
  'Select language':'زبان منتخب کریں','Show password':'پاس ورڈ دکھائیں','Hide password':'پاس ورڈ چھپائیں',
  'Enter first odometer reading':'پہلی بار اوڈومیٹر ریڈنگ درج کریں','Correct odometer reading':'اوڈومیٹر ریڈنگ درست کریں',
- 'By Al-Riadah Workshop':'ورشة الريادة کے تحت',
+ 'By Al-Riadah Workshop':'الریادہ ورکشاپ کی جانب سے',
  'Request workshop help':'ورکشاپ سے مدد طلب کریں',
  'Workshop assistance':'ورکشاپ کی مدد',
  'Workshop manager / complaint':'ورکشاپ مینیجر / شکایت',
@@ -2825,7 +2827,7 @@ Future<void> checkTrackingRequirements() async {
    if(!roadOverWarned&&now.difference(roadOverSince!).inSeconds>=roadLimits.holdSeconds){
     roadOverWarned=true;
     if(speedingCount<=roadCountAtOver){setState(()=>roadSpeedingCount+=1);unawaited(takePhoneUsePoints(roadLimits.mode=='on'?nuqatiRoadSpeedingKey:'${nuqatiRoadSpeedingKey}_trial'));}
-    unawaited(showViolationAlert(tr('Speed limit $limit km/h here. Please slow down.','حد السرعة هنا $limit كم/س. خفف السرعة من فضلك.'),2801,title:tr('Speed limit','حد السرعة')));
+    unawaited(showViolationAlert(say('Speed limit $limit km/h here. Please slow down.','حد السرعة هنا $limit كم/س. خفف السرعة من فضلك.','یہاں رفتار کی حد $limit کلومیٹر فی گھنٹہ ہے۔ براہ کرم رفتار کم کریں۔'),2801,title:tr('Speed limit','حد السرعة')));
    }
   }else{
    roadUnderSince??=now;
@@ -2857,15 +2859,15 @@ Future<void> checkTrackingRequirements() async {
   if(due!=null&&tripId!=null){
    final left=due.difference(DateTime.now().toUtc()).inSeconds/60.0;
    final mins=left.ceil();
-   line=mins<=0?tr('Time for a break','حان وقت الاستراحة'):tr('Break in ${breakText(mins)}','استراحة بعد ${breakText(mins)}');
+   line=mins<=0?tr('Time for a break','حان وقت الاستراحة'):say('Break in ${breakText(mins)}','استراحة بعد ${breakText(mins)}','وقفہ ${breakText(mins)} میں');
    final key=due.toIso8601String();
    for(final w in breakWarnBefore){
     if(left>0&&left<=w&&breakWarned.add('$key/$w')){
-     unawaited(showViolationAlert(tr('A $breakLengthMin-minute break is due in ${breakText(mins)}. Plan a safe place to stop.','الاستراحة ($breakLengthMin دقيقة) بعد ${breakText(mins)}. خطط لمكان آمن للتوقف.'),2700+w,title:tr('Driving hours','ساعات القيادة')));
+     unawaited(showViolationAlert(say('A $breakLengthMin-minute break is due in ${breakText(mins)}. Plan a safe place to stop.','الاستراحة ($breakLengthMin دقيقة) بعد ${breakText(mins)}. خطط لمكان آمن للتوقف.','$breakLengthMin منٹ کا وقفہ ${breakText(mins)} میں ہے۔ رکنے کے لیے محفوظ جگہ کا سوچ لیں۔'),2700+w,title:tr('Driving hours','ساعات القيادة')));
     }
    }
    if(left<=0&&breakWarned.add('$key/0')){
-    unawaited(showViolationAlert(tr('Time for a $breakLengthMin-minute break. Stop when it is safe.','حان وقت الاستراحة ($breakLengthMin دقيقة). توقف عندما يكون ذلك آمنًا.'),2700,title:tr('Driving hours','ساعات القيادة')));
+    unawaited(showViolationAlert(say('Time for a $breakLengthMin-minute break. Stop when it is safe.','حان وقت الاستراحة ($breakLengthMin دقيقة). توقف عندما يكون ذلك آمنًا.','$breakLengthMin منٹ کے وقفے کا وقت ہو گیا۔ محفوظ ہو تو رک جائیں۔'),2700,title:tr('Driving hours','ساعات القيادة')));
    }
   }
   if(line!=drivingHoursLine&&mounted)setState(()=>drivingHoursLine=line);
@@ -3170,7 +3172,7 @@ Future<void> checkTrackingRequirements() async {
    await showNotice(icon:Icons.hourglass_top_rounded,title:say('Request sent','تم إرسال الطلب','درخواست بھیج دی گئی'),
     message:privacyRequestStatus=='approved'
      ?say('Approved. Privacy Mode starts after the current trip.','تمت الموافقة. يبدأ وضع الخصوصية بعد الرحلة الحالية.','منظور ہو گیا۔ موجودہ سفر کے بعد پرائیویسی موڈ شروع ہوگا۔')
-     :say('Your manager has not answered yet. Tracking stays on until it is approved.','لم يرد المدير بعد. يستمر التتبع حتى الموافقة.','منیجر نے ابھی جواب نہیں دیا۔ منظوری تک ٹریکنگ جاری رہے گی۔'));
+     :say('Your manager has not answered yet. Tracking stays on until it is approved.','لم يرد المدير بعد. يستمر التتبع حتى الموافقة.','مینیجر نے ابھی جواب نہیں دیا۔ منظوری تک ٹریکنگ جاری رہے گی۔'));
    return;
   }
   await togglePrivacy();
@@ -3502,8 +3504,8 @@ Future<void> checkTrackingRequirements() async {
   String serviceTitle(String service){
     switch(service){
      case 'ENGINE_OIL':return tr('Engine oil','زيت المحرك');
-     case 'SPARK_PLUGS':return tr('Spark plugs','البواجي');
-     case 'TRANSMISSION_OIL':return tr('Gear oil','زيت القير');
+     case 'SPARK_PLUGS':return tr('Spark plugs','شمعات الاحتراق (البواجي)');
+     case 'TRANSMISSION_OIL':return tr('Gear oil','زيت ناقل الحركة (القير)');
      default:return tr('Tyres','الإطارات');
     }
   }
@@ -3542,7 +3544,7 @@ Future<void> checkTrackingRequirements() async {
         for(final service in services){
          if(!knowledge[service]!){entries.add({'service_type':service,'knowledge':'UNKNOWN'});continue;}
          final reading=double.tryParse(values[service]!.text.trim());
-         if(reading==null || reading<0){update(()=>errorText='${serviceTitle(service)}: ${tr('Enter a valid mileage','أدخل عداد صحيح')}');return;}
+         if(reading==null || reading<0){update(()=>errorText='${serviceTitle(service)}: ${tr('Enter a valid mileage','أدخل قراءة عداد صحيحة')}');return;}
          entries.add({'service_type':service,'knowledge':'KNOWN','reading_type':readingType[service],
           'reading_km':reading,'oil_interval_km':service=='ENGINE_OIL'?oilInterval:null});
         }
@@ -3855,7 +3857,7 @@ Future<void> checkTrackingRequirements() async {
     const SizedBox(height:2),
     Text(say('Trips keep recording and upload when you are back online.','يستمر تسجيل الرحلات وسيتم رفعها عند عودة الاتصال.','سفر ریکارڈ ہوتے رہیں گے اور کنکشن واپس آنے پر اپ لوڈ ہوں گے۔'),style:const TextStyle(color:Colors.white70,fontSize:12.5)),
    ])),
-   TextButton(onPressed:()=>unawaited(checkConnection()),child:Text(say('Retry','إعادة المحاولة','دوبارہ'),style:const TextStyle(color:Color(0xFFF2C14E)))),
+   TextButton(onPressed:()=>unawaited(checkConnection()),child:Text(say('Retry','إعادة المحاولة','دوبارہ کوشش کریں'),style:const TextStyle(color:Color(0xFFF2C14E)))),
   ]),
  );
  // ---- Face ID / fingerprint (nuqati_biometric.dart) ----
@@ -3924,9 +3926,9 @@ Future<void> checkTrackingRequirements() async {
   }
   final typed=TextEditingController();
   final entered=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
-   title:Text(say('Confirm your password','أكّد كلمة المرور','اپنا پاس ورڈ تصدیق کریں')),
+   title:Text(say('Confirm your password','أكّد كلمة المرور','اپنے پاس ورڈ کی تصدیق کریں')),
    content:TextField(controller:typed,obscureText:true,autofocus:true,decoration:InputDecoration(labelText:say('Password','كلمة المرور','پاس ورڈ'))),
-   actions:[TextButton(onPressed:()=>Navigator.of(ctx).pop(),child:Text(say('Cancel','إلغاء','منسوخ'))),
+   actions:[TextButton(onPressed:()=>Navigator.of(ctx).pop(),child:Text(say('Cancel','إلغاء','منسوخ کریں'))),
     FilledButton(onPressed:()=>Navigator.of(ctx).pop(typed.text),child:Text(say('Continue','متابعة','جاری رکھیں')))],
   ));
   typed.dispose();
@@ -4014,7 +4016,7 @@ Future<void> checkTrackingRequirements() async {
    const SizedBox(height:10),Row(children:[Icon(tripId!=null?Icons.directions_car:Icons.flag_outlined,color:lime,size:19),const SizedBox(width:7),Expanded(child:Text(tripId!=null&&displayedNumberForTrip==tripId&&displayedTripNumber!=null?'${tr('Trip','الرحلة')} #$displayedTripNumber · $tripStateLabel':tripStateLabel,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),if(tripId!=null&&tripEndRemaining!=null)Text('${tr('Ends in','تنتهي خلال')} $tripEndRemaining s',style:const TextStyle(color:Colors.orangeAccent,fontSize:12,fontWeight:FontWeight.bold))]),
    const SizedBox(height:9),NuqatiScoreRing(value:officialScoreReady&&officialScoreBreakdown?['score']==null?'—':score.toStringAsFixed(officialScoreReady?1:0),label:rating,progress:score/100,color:scoreColor),
    if(tripId!=null)Padding(padding:const EdgeInsets.only(top:10),child:NuqatiEqualGrid(spacing:7,minTileWidth:72,children:[
-    compactMetric(tr('Speeding','السرعة'),'${speedingCount+roadSpeedingCount}',Icons.speed),   // with the road's own limit, as on the Driving page
+    compactMetric(tr('Speeding','تجاوز السرعة'),'${speedingCount+roadSpeedingCount}',Icons.speed),   // with the road's own limit, as on the Driving page
     compactMetric(tr('Braking','الفرملة'),'$brakingCount',Icons.warning_amber),
     compactMetric(tr('Acceleration','التسارع'),'$accelerationCount',Icons.trending_up),
     compactMetric(tr('Cornering','الانعطاف'),'$corneringCount',Icons.turn_right),
@@ -4024,7 +4026,7 @@ Future<void> checkTrackingRequirements() async {
    ])),
    if(tripId==null&&completedTrip)const SizedBox(height:16),
    if(tripId==null&&completedTrip)Text(localizedAlert(language,'FINAL LOCAL TRIP POINTS','نقاط الرحلة المحلية النهائية','سفر کے حتمی مقامی پوائنٹس'),style:const TextStyle(color:lime,fontSize:11,fontWeight:FontWeight.bold)),
-   if(tripId==null&&completedTrip)Text(localizedAlert(language,'Trip points / 100 · App coaching only','نقاط الرحلة من ١٠٠ · التقييم المحلي','سفر کے پوائنٹس / 100 · صرف ایپ کی رہنمائی'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70,fontSize:10)),
+   if(tripId==null&&completedTrip)Text(localizedAlert(language,'Trip points / 100 · App coaching only','نقاط الرحلة من 100 · إرشاد من التطبيق فقط','سفر کے پوائنٹس / 100 · صرف ایپ کی رہنمائی'),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70,fontSize:10)),
    if(tripId==null&&completedTrip&&localTripFeedback.isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(localTripFeedback,textDirection:language=='en'?TextDirection.ltr:TextDirection.rtl,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:12))),
    // 14 below the ring: the sentence used to touch it
    if(alert.isNotEmpty)Padding(key:const Key('score-sentence'),padding:const EdgeInsets.only(top:14),child:Text(alert,textAlign:TextAlign.center,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white70,fontSize:11))),
@@ -4032,7 +4034,7 @@ Future<void> checkTrackingRequirements() async {
   if(featureOn('maintenance')&&careReminders.isNotEmpty)...[maintenanceDriverCard(),action(tr('Correct odometer reading','تصحيح قراءة العداد'),()=>showOdometerDialog())],
   if(featureOn('maintenance')&&monthlyOdometerDue)action(tr('Enter first odometer reading','أدخل قراءة العداد لأول مرة'),()=>showOdometerDialog()),
   if(featureOn('maintenance')&&shouldShowSmartOil)smartOilWarning(),
-  if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · independent of backend RAG','أحداث القيادة المحلية · منفصلة عن تقييم الخادم'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
+  if(tripId==null&&completedTrip)panel(child:Column(children:[Text(tr('Local driving events · counted on this phone','أحداث القيادة المحلية · محسوبة على هذا الهاتف'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiEqualGrid(spacing:6,minTileWidth:110,maxColumns:4,children:[compactMetric(tr('Speeding','تجاوز السرعة'),'$speedingCount',Icons.speed),compactMetric(tr('Braking','فرملة حادة'),'$brakingCount',Icons.warning_amber),compactMetric(tr('Acceleration','تسارع حاد'),'$accelerationCount',Icons.trending_up),compactMetric(tr('Cornering','انعطاف حاد'),'$corneringCount',Icons.turn_right)])])),
   // The passenger button: a plain button of the same shape and size as "Request workshop help", directly above it, with no card.
   // It is on Home only (it was also at the top of the Driving page until December 2026).
   // Android, until allowed (or "Later" for this session): why Nuqati asks for Usage access, and the way to the setting.
@@ -4115,7 +4117,7 @@ Future<void> checkTrackingRequirements() async {
     Row(children:[
      Container(width:44,height:44,decoration:BoxDecoration(color:lime.withOpacity(.16),shape:BoxShape.circle,border:Border.all(color:lime.withOpacity(.55))),child:const Icon(Icons.handyman_outlined,color:lime,size:24)),
      const SizedBox(width:12),
-     Expanded(child:Text(say('Workshop help','مساعدة الورشة','ورکشاپ مدد'),style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800))),
+     Expanded(child:Text(say('Workshop help','مساعدة الورشة','ورکشاپ سے مدد'),style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800))),
      IconButton(key:const Key('assistance-close'),onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:Colors.white70),tooltip:tr('Close','إغلاق')),
     ]),
     const SizedBox(height:14),
@@ -4164,8 +4166,8 @@ Future<void> checkTrackingRequirements() async {
   const SizedBox(height:10),
   Text(tr('Small changes make every trip safer and more efficient.','تغييرات بسيطة تجعل كل رحلة أكثر أماناً وكفاءة.'),style:const TextStyle(color:Colors.white70)),
   const SizedBox(height:16),
-  coachingTip(Icons.trending_up,tr('Accelerate smoothly','تسارع بسلاسة'),tr('Press the accelerator gently to avoid wasting fuel.','اضغط على دواسة الوقود تدريجياً لتقليل الهدر في الوقود.')),
-  coachingTip(Icons.pan_tool_outlined,tr('Brake early and gently','خفف السرعة مبكراً'),tr('Leave more distance to reduce sudden braking and brake wear.','اترك مسافة أمان لتقليل الفرملة الحادة وتآكل المكابح.')),
+  coachingTip(Icons.trending_up,tr('Accelerate smoothly','زِد السرعة بسلاسة'),tr('Press the accelerator gently to avoid wasting fuel.','اضغط على دواسة الوقود تدريجياً لتقليل الهدر في الوقود.')),
+  coachingTip(Icons.pan_tool_outlined,tr('Brake early and gently','اضغط المكابح مبكراً وبهدوء'),tr('Leave more distance to reduce sudden braking and brake wear.','اترك مسافة أمان لتقليل الفرملة الحادة وتآكل المكابح.')),
   coachingTip(Icons.speed,tr('Keep a steady, safe speed','حافظ على سرعة آمنة وثابتة'),tr('Follow posted speed limits and adapt to road conditions.','التزم بحدود السرعة وعدّل قيادتك حسب ظروف الطريق.')),
   const SizedBox(height:8),Text(tr('Tips are general guidance. Your score is a GPS-based estimate, not a measured fuel saving.','هذه نصائح عامة. نقاطك تقديرية من GPS وليست قياساً لتوفير الوقود.'),style:const TextStyle(color:Colors.white54,fontSize:11))
   ]
@@ -4200,7 +4202,7 @@ Future<void> checkTrackingRequirements() async {
    final sure=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
     title:Text(say('Turn on Passenger Mode?','تفعيل وضع الراكب؟','مسافر موڈ آن کریں؟')),
     content:Text(say('This trip will not count for your score. You cannot turn it off until the trip is done.','لن تُحتسب هذه الرحلة في نقاطك. لا يمكنك إيقافه حتى تنتهي الرحلة.','یہ سفر آپ کے اسکور میں شمار نہیں ہوگا۔ سفر ختم ہونے تک آپ اسے بند نہیں کر سکتے۔')),
-    actions:[TextButton(key:const Key('passenger-confirm-no'),onPressed:()=>Navigator.pop(ctx,false),child:Text(say('Cancel','إلغاء','منسوخ'))),
+    actions:[TextButton(key:const Key('passenger-confirm-no'),onPressed:()=>Navigator.pop(ctx,false),child:Text(say('Cancel','إلغاء','منسوخ کریں'))),
      ElevatedButton(key:const Key('passenger-confirm-yes'),onPressed:()=>Navigator.pop(ctx,true),child:Text(say('Turn on','تفعيل','آن کریں')))]));
    if(sure!=true||!mounted)return;
   }
@@ -4350,7 +4352,7 @@ Future<void> checkTrackingRequirements() async {
      IconButton(key:const Key('cleaning-close'),onPressed:()=>Navigator.pop(ctx,false),icon:const Icon(Icons.close,color:Colors.white70)),
     ]),
     const SizedBox(height:10),
-    Text(say('Take 1 to 4 photos of the clean vehicle now. Once a day.','التقط من صورة إلى 4 صور للمركبة النظيفة الآن. مرة واحدة يومياً.','صاف گاڑی کی ابھی 1 سے 4 تصاویر لیں۔ دن میں ایک بار۔'),style:const TextStyle(color:Colors.white70,fontSize:13)),
+    Text(say('Take 1 to 4 photos of the clean vehicle now. Once a day.','التقط من 1 إلى 4 صور للمركبة النظيفة الآن. مرة واحدة يومياً.','صاف گاڑی کی ابھی 1 سے 4 تصاویر لیں۔ دن میں ایک بار۔'),style:const TextStyle(color:Colors.white70,fontSize:13)),
     const SizedBox(height:12),
     if(taken.isNotEmpty)GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,mainAxisSpacing:8,crossAxisSpacing:8,childAspectRatio:4/3,children:[
      for(var i=0;i<taken.length;i++)Stack(fit:StackFit.expand,children:[
@@ -4738,7 +4740,7 @@ Future<void> checkTrackingRequirements() async {
    if(place.isNotEmpty){try{await call('/api/v1/mobile/sos',method:'POST',body:place);}catch(_){ }}
   }catch(e){
    await nuqatiLog('SOS_NOT_SENT',e);
-   if(mounted)setState((){sosState=NuqatiSosState.failed;riderMessageBad=true;riderMessage=say('SOS was NOT sent. Check your connection and hold the circle again, or call the office now.','لم يُرسل نداء الاستغاثة. تحقق من الاتصال واضغط الدائرة مجدداً، أو اتصل بالمكتب الآن.','ایس او ایس نہیں بھیجا گیا۔ کنکشن چیک کریں اور دائرہ دوبارہ دبائیں، یا ابھی دفتر کو کال کریں۔');});
+   if(mounted)setState((){sosState=NuqatiSosState.failed;riderMessageBad=true;riderMessage=say('SOS was NOT sent. Check your connection and hold the circle again, or call the office now.','لم يُرسل نداء الاستغاثة. تحقق من الاتصال واضغط مطولاً على الدائرة مجدداً، أو اتصل بالمكتب الآن.','ایس او ایس نہیں بھیجا گیا۔ کنکشن چیک کریں اور دائرے کو دوبارہ دبائے رکھیں، یا ابھی دفتر کو کال کریں۔');});
   }
  }
  Future<void> riderCall(String number) async {
@@ -4767,7 +4769,7 @@ Future<void> checkTrackingRequirements() async {
      style:const TextStyle(color:Colors.white,fontSize:24,letterSpacing:4,fontWeight:FontWeight.w800),
      decoration:const InputDecoration(hintText:'ABC 234',hintStyle:TextStyle(color:Colors.white24),counterText:'')),
    ]),
-   actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(say('Cancel','إلغاء','منسوخ'))),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(say('Cancel','إلغاء','منسوخ کریں'))),
     TextButton(onPressed:()=>Navigator.pop(ctx,box.text),child:Text(say('Check in','تسجيل الصعود','چیک اِن')))],
   ));
   if(typed!=null&&typed.trim().isNotEmpty&&mounted)await riderCheckIn(typed);
@@ -4980,7 +4982,7 @@ Future<void> checkTrackingRequirements() async {
       :say('Privacy Mode','وضع الخصوصية','پرائیویسی موڈ'),
      description:say('Pauses GPS recording while you are off duty. Your manager approves the request; it cannot start during a trip. Tracking stays on until it is approved.',
       'يوقف تسجيل الموقع خارج أوقات العمل. يوافق المدير على الطلب، ولا يمكن تفعيله أثناء الرحلة. يستمر التتبع حتى الموافقة.',
-      'ڈیوٹی کے بعد جی پی ایس ریکارڈنگ روکتا ہے۔ درخواست منیجر منظور کرتا ہے؛ سفر کے دوران شروع نہیں ہو سکتا۔ منظوری تک ٹریکنگ جاری رہتی ہے۔'),
+      'ڈیوٹی کے بعد جی پی ایس ریکارڈنگ روکتا ہے۔ درخواست مینیجر منظور کرتا ہے؛ سفر کے دوران شروع نہیں ہو سکتا۔ منظوری تک ٹریکنگ جاری رہتی ہے۔'),
      showLabel:localizedAlert(language,'Show details','عرض التفاصيل','تفصیل دکھائیں'),hideLabel:localizedAlert(language,'Hide details','إخفاء التفاصيل','تفصیل چھپائیں'),
      value:privacyMode,onChanged:(_)=>unawaited(privacySwitchTapped())),
    ]),
@@ -5060,9 +5062,9 @@ Future<void> checkTrackingRequirements() async {
  // The log is still sent to the server for support (nuqatiUploadDiagnostics), and errors are reported with a reference.
  @override Widget build(BuildContext context)=>Scaffold(
  backgroundColor:navy,
- appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(token.isNotEmpty&&isPassenger?say('NUQATI · Passenger','نقاطي · الراكب','نقاطی · مسافر'):tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[if(token.isNotEmpty)IconButton(tooltip:tr('Log out','خروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
+ appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(token.isNotEmpty&&isPassenger?say('NUQATI · Passenger','نقاطي · الراكب','نقاطی · مسافر'):tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[if(token.isNotEmpty)IconButton(tooltip:tr('Log out','تسجيل الخروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
  bottomNavigationBar:token.isEmpty||isPassenger?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
- body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&!isPassenger&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),AutofillGroup(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true,hints:const[AutofillHints.username]),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,autofillHints:const[AutofillHints.password],style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime))))])),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جار تسجيل الدخول'):tr('Sign in','دخول'),busy?null:login),Align(alignment:AlignmentDirectional.centerEnd,child:TextButton(key:const Key('forgot-password'),onPressed:busy?null:()=>unawaited(forgotPassword()),child:Text(say('Forgot password?','نسيت كلمة المرور؟','پاس ورڈ بھول گئے؟'),style:const TextStyle(color:lime)))),const SizedBox(height:4),NuqatiPublicLinks(language:language,onOpen:(page)=>unawaited(openPublicPage(page)))]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
+ body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&!isPassenger&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),AutofillGroup(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true,hints:const[AutofillHints.username]),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,autofillHints:const[AutofillHints.password],style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime))))])),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جارٍ تسجيل الدخول...'):tr('Sign in','تسجيل الدخول'),busy?null:login),Align(alignment:AlignmentDirectional.centerEnd,child:TextButton(key:const Key('forgot-password'),onPressed:busy?null:()=>unawaited(forgotPassword()),child:Text(say('Forgot password?','نسيت كلمة المرور؟','پاس ورڈ بھول گئے؟'),style:const TextStyle(color:lime)))),const SizedBox(height:4),NuqatiPublicLinks(language:language,onOpen:(page)=>unawaited(openPublicPage(page)))]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
 
 }
 
@@ -5129,7 +5131,7 @@ class _NuqatiMvpiScanPageState extends State<NuqatiMvpiScanPage> {
     }
     if (tries > 30) {
       poll?.cancel();
-      if (mounted) setState(() { problem = _t('The inspection page did not answer. Check the internet and try again, or choose the date yourself.', 'لم تستجب صفحة الفحص. تحقق من الإنترنت وحاول مرة أخرى، أو اختر التاريخ بنفسك.', 'معائنے کا صفحہ جواب نہیں دے رہا۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں یا خود تاریخ منتخب کریں۔'); web = null; link = null; tries = 0; });
+      if (mounted) setState(() { problem = _t('The inspection page did not answer. Check the internet and try again.', 'لم تستجب صفحة الفحص. تحقق من الإنترنت وحاول مرة أخرى.', 'معائنے کا صفحہ جواب نہیں دے رہا۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔'); web = null; link = null; tries = 0; });
     }
   }
 
