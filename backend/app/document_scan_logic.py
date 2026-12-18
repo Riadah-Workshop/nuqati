@@ -4,7 +4,8 @@ and English) and these rules pick the number and the expiry day out of it. Nothi
 
 Rules, kept simple because the text read from a photo is never perfect:
 
-* Arabic-Indic digits (٠١٢٣…, ۰۱۲۳…) count as digits.
+* Arabic-Indic digits (٠١٢٣…, ۰۱۲۳…) count as digits. The direction marks the readers put around them, the Arabic kashida and the
+  Arabic date separator are taken out first. A Hijri year read with its first digit as 0 (٠٤٤٩, the thin ١ is often read so) is 14xx.
 * Dates: day/month/year or year/month/day, with / - . or spaces. A year from 1400 to 1500 is Hijri (Umm al-Qura) and is turned into
   the Gregorian day. The expiry day is the latest date on the card (birth and issue days come before it).
 * Number: a licence and an Iqama / ID carry the holder's 10-digit ID number (starting with 1 for a citizen, 2 for a resident); the
@@ -27,8 +28,14 @@ _ID = re.compile(r'(?<!\d)([12]\d{9})(?!\d)')
 _SERIAL = re.compile(r'(?<!\d)(\d{8,9})(?!\d)')
 
 
+_MARKS = dict.fromkeys(map(ord, '\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u061c\u0640'), None)
+_YEAR_FIRST = re.compile(r'(?<!\d)0(4\d\d)(?=\s{0,2}[/\-.])')     # ٠٤٤٩/٠٧/٢٢: a Hijri year whose ١ was read as ٠
+_YEAR_LAST = re.compile(r'(?<=[/\-.])(\s{0,2})0(4\d\d)(?!\d)')
+
+
 def normalise(text: str) -> str:
-    return (text or '').translate(_DIGITS)
+    clean = (text or '').translate(_DIGITS).translate(_MARKS).replace('\u060d', '/').replace('\\', '/')
+    return _YEAR_LAST.sub(r'\g<1>1\2', _YEAR_FIRST.sub(r'1\1', clean))
 
 
 def _day(year: int, month: int, day_: int) -> date | None:
@@ -89,7 +96,7 @@ def read(text: str, kind: str, today: date) -> dict:
 # with, driver_metadata.id_number), the registration carries his vehicle's plate. Otherwise it is refused ("This is not your Iqama /
 # ID"). The expiry day is taken only from next to its label (تاريخ الانتهاء, EXP): a card without one (the older Iqama and
 # registration cards) gives none, so the issue day is never taken for it.
-EXPIRY_WORDS = re.compile(r'نتهاء|التهاء|نتقاء|انتها|EXP|Expir', re.IGNORECASE)
+EXPIRY_WORDS = re.compile(r'نتهاء|التهاء|نتقاء|انتها|ينتهي|تنتهي|EXP|Expir', re.IGNORECASE)
 # Saudi plate letters, Arabic to the Latin letters printed beside them
 PLATE_LETTERS = {'ا': 'A', 'أ': 'A', 'إ': 'A', 'ب': 'B', 'ح': 'J', 'د': 'D', 'ر': 'R', 'س': 'S', 'ص': 'X', 'ط': 'T', 'ع': 'E', 'ق': 'G',
                  'ك': 'K', 'ل': 'L', 'م': 'Z', 'ن': 'N', 'ه': 'H', 'هـ': 'H', 'و': 'U', 'ى': 'V', 'ي': 'V'}
@@ -159,7 +166,9 @@ def plate_verdict(text: str, own_plate: str) -> str:
 
 
 def expiry_in(text: str, today: date) -> str | None:
-    """The day next to an expiry label: on its line, else on the line before or after; the latest of them."""
+    """The day next to an expiry label: on its line, else on the line before or after; the latest of them. Without one (the label
+    misread), the latest day still to come: a card's issue day and its holder's birthday are never in the future (the owner, 18
+    December 2026: an expiry in Hijri or Gregorian, Arabic or English digits, must be read)."""
     lines = normalise(text).split('\n')
     found: list[date] = []
     for i, line in enumerate(lines):
@@ -170,6 +179,8 @@ def expiry_in(text: str, today: date) -> str | None:
             near = dates_in('\n'.join(lines[max(0, i - 1):i + 2]))
         found += near
     found = [d for d in found if date(2000, 1, 1) <= d <= today.replace(year=today.year + 15)]
+    if not found:
+        found = [d for d in dates_in('\n'.join(lines)) if today < d <= today.replace(year=today.year + 15)]
     return max(found).isoformat() if found else None
 
 
