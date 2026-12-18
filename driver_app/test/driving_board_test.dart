@@ -979,4 +979,32 @@ void main() {
       expect(find.byKey(const Key('polite-error-reference')), findsNothing);
     });
   });
+
+  testWidgets('Arabic and Urdu turn the whole app right to left, pages and dialogs alike (18 December 2026)', (tester) async {
+    TextDirection? page;
+    TextDirection? dialog;
+    addTearDown(() => nuqatiAppLanguage.value = 'en');
+    await tester.pumpWidget(MaterialApp(
+      builder: nuqatiAppShell,
+      home: Builder(builder: (context) {
+        page = Directionality.of(context);
+        return Scaffold(
+            body: TextButton(
+                onPressed: () => showDialog<void>(context: context, builder: (inner) {
+                      dialog = Directionality.of(inner);
+                      return const AlertDialog(content: Text('x'));
+                    }),
+                child: const Text('open')));
+      }),
+    ));
+    expect(page, TextDirection.ltr);
+    nuqatiAppLanguage.value = 'ar';
+    await tester.pump();
+    expect(page, TextDirection.rtl);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(dialog, TextDirection.rtl);
+    expect(nuqatiDirectionOf('ur'), TextDirection.rtl);
+    expect(nuqatiDirectionOf('en'), TextDirection.ltr);
+  });
 }
