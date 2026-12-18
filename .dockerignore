@@ -4,5 +4,6 @@
 !backend/
 !backend/Dockerfile
 !backend/requirements.txt
+!backend/docker/fetch_tessdata_best.py
 !backend/app/
 !backend/app/**
