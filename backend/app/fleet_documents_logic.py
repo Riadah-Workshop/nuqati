@@ -51,6 +51,19 @@ def clean_expiry(value, today: date):
     return value
 
 
+def clean_number(value) -> str | None:
+    """The document's number (18 December 2026: the ID number on a licence or an Iqama, the registration's serial): letters, digits,
+    spaces and - / only, at most 32. None or '' is no number."""
+    if value is None:
+        return None
+    text = ' '.join(str(value).split())[:32]
+    if not text:
+        return None
+    if not all(c.isalnum() or c in ' -/' for c in text):
+        raise DocumentError('The number may hold letters, digits, spaces, - and / only')
+    return text
+
+
 def status(has_record: bool, expires_on, today: date) -> str:
     """'missing' (nothing recorded), 'no_date' (a photo without an expiry day), 'expired', 'expiring' (30 days or fewer left), 'valid'."""
     if not has_record:

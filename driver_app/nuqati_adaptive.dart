@@ -2803,12 +2803,16 @@ class NuqatiPublicLinks extends StatelessWidget {
 
 /// One document as GET /api/v1/mobile/documents gives it.
 class NuqatiDocItem {
-  const NuqatiDocItem({required this.kind, this.status = 'missing', this.expiresOn, this.daysLeft, this.hasPhoto = false});
+  const NuqatiDocItem({required this.kind, this.status = 'missing', this.expiresOn, this.daysLeft, this.hasPhoto = false, this.number});
   final String kind;
   final String status; // missing, no_date, expired, expiring, valid
   final String? expiresOn; // 2027-05-31
   final int? daysLeft;
   final bool hasPhoto;
+  final String? number; // the ID number on a licence or Iqama, the registration's serial (18 December 2026)
+
+  /// Scanning fills the number and the expiry day: licence, Iqama and registration (18 December 2026).
+  bool get canScan => kind == 'licence' || kind == 'iqama' || kind == 'registration';
 
   bool get needsAttention => status != 'valid';
 
@@ -2823,6 +2827,7 @@ class NuqatiDocItem {
         expiresOn: item['expires_on'] is String ? item['expires_on'] as String : null,
         daysLeft: (item['days_left'] as num?)?.toInt(),
         hasPhoto: item['has_photo'] == true,
+        number: item['number'] is String && (item['number'] as String).isNotEmpty ? item['number'] as String : null,
       ));
     }
     return result;
@@ -2860,13 +2865,14 @@ Color nuqatiDocStatusColor(String status) => switch (status) {
 
 /// One document: its name, its state, and the three things to do with it.
 class NuqatiDocumentTile extends StatelessWidget {
-  const NuqatiDocumentTile({super.key, required this.item, required this.language, this.busy = false, this.onPhoto, this.onDate, this.onView});
+  const NuqatiDocumentTile({super.key, required this.item, required this.language, this.busy = false, this.onPhoto, this.onDate, this.onView, this.onScan});
   final NuqatiDocItem item;
   final String language;
   final bool busy;
   final VoidCallback? onPhoto;
   final VoidCallback? onDate;
   final VoidCallback? onView;
+  final VoidCallback? onScan;
 
   String _t(String en, String ar, String ur) => _pick(language, en, ar, ur);
 
@@ -2895,6 +2901,11 @@ class NuqatiDocumentTile extends StatelessWidget {
         Text(nuqatiDocKindName(item.kind, language), style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
         Text(nuqatiDocStatusText(item, language), key: Key('doc-status-${item.kind}'), style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700)),
+        if (item.number != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text('${_t('Number', 'الرقم', 'نمبر')}: ${item.number}', key: Key('doc-number-${item.kind}'), textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+          ),
         if (item.expiresOn != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
@@ -2902,6 +2913,7 @@ class NuqatiDocumentTile extends StatelessWidget {
           ),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
+          if (item.canScan && onScan != null) _button('doc-scan-${item.kind}', Icons.document_scanner_outlined, _t('Scan', 'مسح', 'اسکین'), onScan),
           _button('doc-photo-${item.kind}', Icons.photo_camera_outlined, item.hasPhoto ? _t('Replace photo', 'استبدال الصورة', 'تصویر بدلیں') : _t('Add photo', 'إضافة صورة', 'تصویر شامل کریں'), onPhoto),
           _button('doc-date-${item.kind}', Icons.event_outlined, _t('Expiry date', 'تاريخ الانتهاء', 'میعاد کی تاریخ'), onDate),
           if (item.hasPhoto) _button('doc-view-${item.kind}', Icons.visibility_outlined, _t('View', 'عرض', 'دیکھیں'), onView),
@@ -2926,6 +2938,7 @@ class NuqatiDocumentsPage extends StatelessWidget {
     this.onPhoto,
     this.onDate,
     this.onView,
+    this.onScan,
     this.onRefresh,
   });
   final String language;
@@ -2939,6 +2952,7 @@ class NuqatiDocumentsPage extends StatelessWidget {
   final void Function(NuqatiDocItem item)? onPhoto;
   final void Function(NuqatiDocItem item)? onDate;
   final void Function(NuqatiDocItem item)? onView;
+  final void Function(NuqatiDocItem item)? onScan;
   final Future<void> Function()? onRefresh;
 
   String _t(String en, String ar, String ur) => _pick(language, en, ar, ur);
@@ -2950,6 +2964,7 @@ class NuqatiDocumentsPage extends StatelessWidget {
         onPhoto: onPhoto == null ? null : () => onPhoto!(item),
         onDate: onDate == null ? null : () => onDate!(item),
         onView: onView == null ? null : () => onView!(item),
+        onScan: onScan == null ? null : () => onScan!(item),
       );
 
   @override

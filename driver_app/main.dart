@@ -4255,7 +4255,7 @@ Future<void> checkTrackingRequirements() async {
   unawaited(refreshDocuments());
   await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ValueListenableBuilder<int>(valueListenable:docsTick,builder:(_,__,___)=>NuqatiDocumentsPage(
    language:language,own:docsOwn,vehicle:docsVehicle,plate:docsPlate,loading:docsLoading,busyKind:docsBusy,message:docsMessage,messageIsProblem:docsProblem,
-   onPhoto:(item)=>unawaited(docPickPhoto(item)),onDate:(item)=>unawaited(docPickDate(item)),onView:(item)=>unawaited(docView(item)),onRefresh:refreshDocuments))));
+   onPhoto:(item)=>unawaited(docPickPhoto(item)),onDate:(item)=>unawaited(docPickDate(item)),onView:(item)=>unawaited(docView(item)),onScan:(item)=>unawaited(docScan(item)),onRefresh:refreshDocuments))));
  }
  Future<void> docSave(NuqatiDocItem item,Map<String,dynamic> body,String done) async {
   docsChanged((){docsBusy=item.kind;docsMessage='';docsProblem=false;});
@@ -4283,6 +4283,48 @@ Future<void> checkTrackingRequirements() async {
   if(bytes.length>940000){docsChanged((){docsMessage=say('The photo is too large. Take it again a little farther away.','الصورة كبيرة جداً. التقطها مرة أخرى من مسافة أبعد قليلاً.','تصویر بہت بڑی ہے۔ تھوڑا دور سے دوبارہ لیں۔');docsProblem=true;});return;}
   final png=bytes.length>4&&bytes[0]==0x89&&bytes[1]==0x50;
   await docSave(item,<String,dynamic>{'mime_type':png?'image/png':'image/jpeg','data_base64':base64Encode(bytes)},say('Photo saved.','تم حفظ الصورة.','تصویر محفوظ ہو گئی۔'));
+ }
+ // Scan (18 December 2026): the driver photographs the card with the camera; the server reads the number and the expiry day from it
+ // (POST .../read, nothing stored); he checks or corrects them and saves the photo, the day and the number together.
+ Future<void> docScan(NuqatiDocItem item) async {
+  Uint8List? bytes;
+  try{
+   final file=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:75,maxWidth:1800,maxHeight:1800);
+   if(file==null)return;
+   bytes=await file.readAsBytes();
+   try{await File(file.path).delete();}catch(_){ }
+  }catch(e){docsChanged((){docsMessage=say('The camera could not be opened. Check the permission in the phone settings.','تعذر فتح الكاميرا. تحقق من الصلاحية في إعدادات الهاتف.','کیمرہ نہیں کھل سکا۔ فون کی سیٹنگز میں اجازت چیک کریں۔');docsProblem=true;});return;}
+  if(bytes.length>940000){docsChanged((){docsMessage=say('The photo is too large. Take it again a little farther away.','الصورة كبيرة جداً. التقطها مرة أخرى من مسافة أبعد قليلاً.','تصویر بہت بڑی ہے۔ تھوڑا دور سے دوبارہ لیں۔');docsProblem=true;});return;}
+  final png=bytes.length>4&&bytes[0]==0x89&&bytes[1]==0x50;
+  final photo=<String,dynamic>{'mime_type':png?'image/png':'image/jpeg','data_base64':base64Encode(bytes)};
+  docsChanged((){docsBusy=item.kind;docsMessage=say('Reading the card…','جاري قراءة البطاقة…','کارڈ پڑھا جا رہا ہے…');docsProblem=false;});
+  Map<String,dynamic> found=const {};
+  try{found=await call('/api/v1/mobile/documents/${item.kind}/read',method:'POST',body:photo);}
+  catch(e){await nuqatiLog('DOCUMENT_SCAN_FAILED',e);}
+  finally{docsChanged((){docsBusy='';docsMessage='';});}
+  if(!mounted)return;
+  final number=TextEditingController(text:(found['number']??item.number??'').toString());
+  String? day=(found['expires_on'] as String?)??item.expiresOn;
+  final gotSomething=found['number']!=null||found['expires_on']!=null;
+  final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setInner)=>AlertDialog(backgroundColor:blue,
+   title:Text(nuqatiDocKindName(item.kind,language),style:const TextStyle(color:Colors.white)),
+   content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text(gotSomething?say('Check what was read and correct it if needed.','تحقق مما تمت قراءته وصححه إذا لزم.','جو پڑھا گیا اسے چیک کریں اور ضرورت ہو تو درست کریں۔')
+     :say('The card could not be read. Type the number and choose the expiry date.','تعذرت قراءة البطاقة. اكتب الرقم واختر تاريخ الانتهاء.','کارڈ پڑھا نہیں جا سکا۔ نمبر لکھیں اور میعاد کی تاریخ منتخب کریں۔'),style:const TextStyle(color:Colors.white70,fontSize:13.5)),
+    const SizedBox(height:12),
+    TextField(key:const Key('doc-scan-number'),controller:number,keyboardType:TextInputType.text,textDirection:TextDirection.ltr,maxLength:32,style:const TextStyle(color:Colors.white),
+     decoration:InputDecoration(labelText:say('Number','الرقم','نمبر'),labelStyle:const TextStyle(color:Colors.white60),counterText:'')),
+    const SizedBox(height:8),
+    OutlinedButton.icon(key:const Key('doc-scan-date'),icon:const Icon(Icons.event_outlined,size:18),style:OutlinedButton.styleFrom(foregroundColor:Colors.white),
+     label:Text(day==null?say('Choose the expiry date','اختر تاريخ الانتهاء','میعاد کی تاریخ منتخب کریں'):'${say('Expiry','الانتهاء','میعاد')}: $day',textDirection:TextDirection.ltr),
+     onPressed:()async{final now=DateTime.now();final first=DateTime(2000),last=DateTime(now.year+15,now.month,now.day);final cur=day==null?null:DateTime.tryParse(day!);
+      final picked=await showDatePicker(context:ctx,initialDate:cur==null||cur.isBefore(first)||cur.isAfter(last)?now:cur,firstDate:first,lastDate:last);
+      if(picked!=null)setInner(()=>day='${picked.year}-${picked.month.toString().padLeft(2,'0')}-${picked.day.toString().padLeft(2,'0')}');}),
+   ]),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(say('Cancel','إلغاء','منسوخ'))),
+    FilledButton(key:const Key('doc-scan-save'),onPressed:()=>Navigator.pop(ctx,true),child:Text(say('Save','حفظ','محفوظ کریں')))])));
+  if(ok!=true)return;
+  await docSave(item,<String,dynamic>{...photo,'number':number.text.trim(),if(day!=null)'expires_on':day},say('Saved.','تم الحفظ.','محفوظ ہو گیا۔'));
  }
  Future<void> docPickDate(NuqatiDocItem item) async {
   final today=DateTime.now();

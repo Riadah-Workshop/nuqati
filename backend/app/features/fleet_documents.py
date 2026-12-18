@@ -35,7 +35,7 @@ from .shared import own_driver
 MANAGER_ROLES = ('super_admin', 'company_admin', 'fleet_manager')
 _EXTENSION = {'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf'}
 
-ONE_SQL = '''SELECT id, kind, expires_on, mime_type, size_bytes, by_driver, updated_at FROM fleet_documents
+ONE_SQL = '''SELECT id, kind, expires_on, doc_number, mime_type, size_bytes, by_driver, updated_at FROM fleet_documents
              WHERE company_id = :c AND kind = :k
                AND ((CAST(:v AS integer) IS NOT NULL AND vehicle_id = CAST(:v AS integer))
                  OR (CAST(:d AS integer) IS NOT NULL AND driver_id = CAST(:d AS integer)))'''
@@ -44,6 +44,8 @@ ONE_SQL = '''SELECT id, kind, expires_on, mime_type, size_bytes, by_driver, upda
 class DocumentIn(BaseModel):
     # the day it expires (2027-05-31); None leaves the stored day as it is, '' clears it
     expires_on: str | None = Field(default=None, max_length=10)
+    # the document's number (18 December 2026); None leaves the stored number as it is, '' clears it
+    number: str | None = Field(default=None, max_length=40)
     mime_type: str | None = Field(default=None, max_length=24)
     data_base64: str | None = Field(default=None, max_length=1_300_000)
 
@@ -57,7 +59,8 @@ def _item(kind: str, row, today) -> dict:
     state = rules.status(row is not None, expires, today)
     return {'kind': kind, 'status': state, 'expires_on': expires.isoformat() if expires else None,
             'days_left': rules.days_left(expires, today), 'has_photo': bool(row and row['mime_type']),
-            'by_driver': bool(row and row['by_driver']), 'updated_at': row['updated_at'].isoformat() if row else None}
+            'by_driver': bool(row and row['by_driver']), 'updated_at': row['updated_at'].isoformat() if row else None,
+            'number': (row.get('doc_number') if row else None) or None}
 
 
 def _items(db: Session, company_id: int, kinds, *, vehicle_id=None, driver_id=None) -> list:
@@ -72,6 +75,7 @@ def _save_document(db: Session, *, company_id: int, kind: str, payload: Document
     today = _today()
     try:
         new_day = None if payload.expires_on is None else rules.clean_expiry(payload.expires_on, today)
+        new_number = None if payload.number is None else rules.clean_number(payload.number)
     except rules.DocumentError as error:
         raise HTTPException(422, str(error))
     photo = None
@@ -81,25 +85,29 @@ def _save_document(db: Session, *, company_id: int, kind: str, payload: Document
         except RecordError as error:
             raise HTTPException(422, str(error))
     current = db.execute(text(ONE_SQL), {'c': company_id, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
-    if current is None and photo is None and new_day is None:
+    if current is None and photo is None and new_day is None and new_number is None:
         raise HTTPException(422, 'Add a photo or the expiry date')
     if current is None:
-        db.execute(text('''INSERT INTO fleet_documents (company_id, vehicle_id, driver_id, kind, expires_on, mime_type, size_bytes, sha256, data,
-                                                        uploaded_by, by_driver)
-                           VALUES (:c, :v, :d, :k, :e, :m, :s, :h, :b, :u, :bd)'''),
-                   {'c': company_id, 'v': vehicle_id, 'd': driver_id, 'k': kind, 'e': new_day, 'm': photo.mime_type if photo else None,
+        db.execute(text('''INSERT INTO fleet_documents (company_id, vehicle_id, driver_id, kind, expires_on, doc_number, mime_type, size_bytes,
+                                                        sha256, data, uploaded_by, by_driver)
+                           VALUES (:c, :v, :d, :k, :e, :n, :m, :s, :h, :b, :u, :bd)'''),
+                   {'c': company_id, 'v': vehicle_id, 'd': driver_id, 'k': kind, 'e': new_day, 'n': new_number, 'm': photo.mime_type if photo else None,
                     's': photo.size if photo else 0, 'h': photo.sha256 if photo else None, 'b': photo.data if photo else None,
                     'u': user.id, 'bd': by_driver})
     else:
         if payload.expires_on is not None:
             db.execute(text('UPDATE fleet_documents SET expires_on = :e, updated_at = now(), uploaded_by = :u, by_driver = :bd WHERE id = :i'),
                        {'e': new_day, 'u': user.id, 'bd': by_driver, 'i': current['id']})
+        if payload.number is not None:
+            db.execute(text('UPDATE fleet_documents SET doc_number = :n, updated_at = now(), uploaded_by = :u, by_driver = :bd WHERE id = :i'),
+                       {'n': new_number, 'u': user.id, 'bd': by_driver, 'i': current['id']})
         if photo is not None:
             db.execute(text('''UPDATE fleet_documents SET mime_type = :m, size_bytes = :s, sha256 = :h, data = :b, updated_at = now(),
                                                          uploaded_by = :u, by_driver = :bd WHERE id = :i'''),
                        {'m': photo.mime_type, 's': photo.size, 'h': photo.sha256, 'b': photo.data, 'u': user.id, 'bd': by_driver, 'i': current['id']})
     audit(db, 'document.save', actor=user, target_type='vehicle' if vehicle_id else 'driver', target_id=vehicle_id or driver_id,
-          company_id=company_id, detail={'kind': kind, 'has_picture': photo is not None, 'expiry': payload.expires_on is not None, 'by_driver': by_driver})
+          company_id=company_id, detail={'kind': kind, 'has_picture': photo is not None, 'expiry': payload.expires_on is not None,
+                                             'number': payload.number is not None, 'by_driver': by_driver})
     db.commit()
     row = db.execute(text(ONE_SQL), {'c': company_id, 'k': kind, 'v': vehicle_id, 'd': driver_id}).mappings().first()
     return _item(kind, row, today)
@@ -179,7 +187,7 @@ def fleet_documents(company_id: int | None = None, db: Session = Depends(get_db)
         raise HTTPException(422, 'Select a company')
     scope(user, cid)
     today = _today()
-    rows = db.execute(text('''SELECT id, vehicle_id, driver_id, kind, expires_on, mime_type, size_bytes, by_driver, updated_at
+    rows = db.execute(text('''SELECT id, vehicle_id, driver_id, kind, expires_on, doc_number, mime_type, size_bytes, by_driver, updated_at
                               FROM fleet_documents WHERE company_id = :c'''), {'c': cid}).mappings().all()
     by_vehicle = {(r['vehicle_id'], r['kind']): r for r in rows if r['vehicle_id'] is not None}
     by_driver = {(r['driver_id'], r['kind']): r for r in rows if r['driver_id'] is not None}

@@ -3,7 +3,7 @@
 
 export type Lang = 'en' | 'ar';
 export type DocStatus = 'missing' | 'no_date' | 'expired' | 'expiring' | 'valid';
-export type DocItem = { kind: string; status: DocStatus; expires_on: string | null; days_left: number | null; has_photo: boolean; by_driver: boolean; updated_at: string | null };
+export type DocItem = { kind: string; status: DocStatus; expires_on: string | null; days_left: number | null; has_photo: boolean; by_driver: boolean; updated_at: string | null; number?: string | null };
 export type DocSubject = { id: number; name: string; note: string; items: DocItem[] };
 
 export const KIND_WORDS: Record<string, [string, string]> = {
