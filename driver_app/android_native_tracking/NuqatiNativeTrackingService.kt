@@ -237,6 +237,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         val id = tripId ?: return
         db.endTrip(id, now)
         closeSpeedingSessions(now)
+        NuqatiInCabAlerts.stopAll()
         notifyTripCompleted(id)
         tripId = null
         previousEvent = null
@@ -698,6 +699,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         }
     }
     private fun stopLocation() {
+        NuqatiInCabAlerts.stopAll()
         watchdog?.let { locationHandler.removeCallbacks(it) }
         watchdog = null
         fusedCallback?.let { fusedClient.removeLocationUpdates(it) }
@@ -1000,6 +1002,10 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         } else if (speedingStartedMs != null && speed < speedLimit - 3.0) {
             closeSpeedingSessions(now, fix.time)
         }
+        // In-vehicle buzzer / voice (19 December 2026): while the speeding lasts; the severe one alone while it lasts and sounds.
+        val severeSounds = aggressiveStartedMs != null && NuqatiInCabAlerts.sounds(lastPolicy, "excessive_speeding")
+        NuqatiInCabAlerts.update(this, lastPolicy, alertLanguage(), "speeding", speedingStartedMs != null && !severeSounds, speed)
+        NuqatiInCabAlerts.update(this, lastPolicy, alertLanguage(), "excessive_speeding", aggressiveStartedMs != null, speed)
         // accelerationMs2 (two fixes) is still what is stored with the point and uploaded; an event is judged over the window.
         val window = if (driving && accelerationMs2 != null) speedWindow() else null
         val windowMs2 = if (window != null && max(fix.speed.toDouble(), fix.speed - window.first) * 3.6 >= 15.0) window.first / window.second else null
@@ -1042,7 +1048,9 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         val policyVersion = lastPolicy.optString("policy_version", "offline")
         db.saveEvent(id, kind, value, capturedAt, policyVersion)
         notifySafety(kind)
+        NuqatiInCabAlerts.moment(this, lastPolicy, alertLanguage(), kind)   // buzzer / voice, when chosen (19 December 2026)
     }
+    private fun alertLanguage(): String = getSharedPreferences(PREFS, MODE_PRIVATE).getString("language", "en") ?: "en"
     private fun notifySafety(kind: String) {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         if (!prefs.getBoolean("alerts_enabled", true)) {

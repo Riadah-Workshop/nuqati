@@ -142,7 +142,7 @@ def test_driver_info_plist(project):
     info = _plist(project)
     assert info["CFBundleDisplayName"] == "Nuqati Driver"
     assert info["ITSAppUsesNonExemptEncryption"] is False
-    assert info["UIBackgroundModes"] == ["location", "fetch"]
+    assert info["UIBackgroundModes"] == ["location", "fetch", "audio"]
     # The background-service plugin registers this identifier; iOS 13+ crashes the app at start if it is not listed.
     assert info["BGTaskSchedulerPermittedIdentifiers"] == ["dev.flutter.background.refresh"]
     for key in ("NSLocationWhenInUseUsageDescription", "NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsageDescription",

@@ -1,0 +1,39 @@
+"""In-vehicle buzzer and voice on the phone (19 December 2026): the native recorders sound them, the app tells them about the road's
+limit and phone use, and the iPhone may play with the screen locked."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+APP = ROOT / 'driver_app'
+KOTLIN = (APP / 'android_native_tracking' / 'NuqatiInCabAlerts.kt').read_text(encoding='utf-8')
+SERVICE = (APP / 'android_native_tracking' / 'NuqatiNativeTrackingService.kt').read_text(encoding='utf-8')
+ACTIVITY = (APP / 'android_camera_activity' / 'MainActivity.kt').read_text(encoding='utf-8')
+SWIFT = (APP / 'ios_native_tracking' / 'NuqatiIOSNativeTracking.swift').read_text(encoding='utf-8')
+MAIN = (APP / 'main.dart').read_text(encoding='utf-8')
+
+
+def test_android_sounds_like_an_alarm_and_keeps_the_delay_duration_and_repeats():
+    assert 'ToneGenerator(AudioManager.STREAM_ALARM, 100)' in KOTLIN and 'AudioAttributes.USAGE_ALARM' in KOTLIN, 'heard on silent, screen locked'
+    assert 'if (now - since < s!!.optInt("delay_s", 10) * 1000L) return' in KOTLIN
+    assert 'if (playingKind == kind) stop()' in KOTLIN, 'it stops as soon as the event is over'
+    assert 'handler.postDelayed(run, s.optInt("delay_s", 0) * 1000L)' in KOTLIN
+    assert 'NuqatiInCabAlerts.update(this, lastPolicy, alertLanguage(), "speeding"' in SERVICE
+    assert 'NuqatiInCabAlerts.moment(this, lastPolicy, alertLanguage(), kind)' in SERVICE
+    assert SERVICE.count('NuqatiInCabAlerts.stopAll()') == 2, 'trip end and stop'
+    assert '"inCabAlert" ->' in ACTIVITY
+    for workflow in ('build-android.yml', 'build-driver-release.yml'):
+        assert 'cp android_native_tracking/NuqatiInCabAlerts.kt' in (ROOT / '.github' / 'workflows' / workflow).read_text(encoding='utf-8')
+
+
+def test_iphone_plays_through_the_silent_switch_and_with_the_screen_locked():
+    assert 'session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])' in SWIFT
+    assert 'alerts.update(policy: p, language: language, kind: "speeding"' in SWIFT
+    assert 'if harsh { NuqatiInCabAlerts.shared.moment(' in SWIFT
+    assert 'case "inCabAlert":' in SWIFT and SWIFT.count('NuqatiInCabAlerts.shared.stopAll()') == 2
+    prepare = (ROOT / 'ops' / 'ios' / 'prepare_ios_project.py').read_text(encoding='utf-8')
+    assert '"UIBackgroundModes": ["location", "fetch", "audio"]' in prepare
+
+
+def test_the_app_tells_the_recorder_about_the_roads_limit_and_phone_use():
+    assert "inCab('road_speeding',limit!=null&&speedKmh>limit+roadLimits.marginKmh,speedKmh);" in MAIN
+    assert "inCab('phone_use',calling||texting,speed);" in MAIN
+    assert "if(!active&&inCabActive[kind]!=true)return;" in MAIN, '"not going on" is sent once'

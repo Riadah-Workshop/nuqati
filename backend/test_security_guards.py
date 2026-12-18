@@ -113,6 +113,7 @@ REVIEWED_SQL_INTERPOLATIONS = {
     # change_log.read: the WHERE clause is joined from fixed predicates in the same function; every value is a bound parameter
     "change_log.py": {"where"},
     "features/assistance.py": {"where"},
+    "features/in_vehicle_alerts.py": {"where"},   # one of three literal conditions (company, group, vehicle level)
     "features/maintenance.py": {"where"},
     "features/mobile_audit.py": {"clause", "where"},
     "features/security_audit_log.py": {"where"},
@@ -303,6 +304,8 @@ AUDIT_HELPERS = {
     "_create": "service_record.create",  # features/service_records.py: the driver's and the manager's "add a record" routes
     "_attach": "service_record.attach",  # features/service_records.py: adding the invoice or warranty card later (driver and manager)
     "make_root": "user.root_assigned",  # app/make_root.py: the server command that sets the root account
+    "_save": "in_vehicle_alerts.save",  # features/in_vehicle_alerts.py: the buzzer / voice list of a company, group or vehicle
+    "_clear": "in_vehicle_alerts.clear",  # features/in_vehicle_alerts.py
     "_save_rule": "event_rules.rule_save",  # features/event_rules.py: the rule of a group and the exception of one vehicle
     "_clear_rule": "event_rules.rule_clear",
     "store_scan": "document.scan",  # features/fleet_documents.py: a scanned document is saved

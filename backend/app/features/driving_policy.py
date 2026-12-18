@@ -23,6 +23,7 @@ from ..models import (
     Vehicle,
 )
 from .fleet_settings import EVENT_KINDS, event_policy, event_policy_for_vehicle, event_values, event_values_for_vehicle
+from .in_vehicle_alerts import phone_alerts
 from .geofence_zones import _company_for_policy, _zone_contains, phase4_settings, phase4_zones
 from .scoring import score_policy
 from .shared import own_driver
@@ -102,7 +103,9 @@ def driver_mobile_policy_payload(db: Session, driver: Driver):
     t=event_values_for_vehicle(db,driver.company_id,held)
     payload={'company_id':driver.company_id,'speeding_kmh':t.speeding_kmh,'harsh_accel_ms2':t.harsh_accel_ms2,
             'harsh_brake_ms2':t.harsh_brake_ms2,'excessive_speed_margin_kmh':score_policy(db,driver.company_id)['excessive_speed_margin_kmh'],
-            'aggressive_brake_ms2':t.aggressive_brake_ms2,'aggressive_accel_ms2':t.aggressive_accel_ms2,**event_policy_for_vehicle(db,driver.company_id,held), 'phase4': phase4_settings(db,driver.company_id), 'geofence_speed_zones': _driver_geofence_rules(db,driver)}
+            'aggressive_brake_ms2':t.aggressive_brake_ms2,'aggressive_accel_ms2':t.aggressive_accel_ms2,**event_policy_for_vehicle(db,driver.company_id,held), 'phase4': phase4_settings(db,driver.company_id), 'geofence_speed_zones': _driver_geofence_rules(db,driver),
+            # buzzer and spoken alerts of the held vehicle (19 December 2026): only the events that sound
+            'in_cab_alerts': phone_alerts(db,driver.company_id,held)}
     payload['policy_version']=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str,separators=(',',':')).encode()).hexdigest()[:20]
     return payload
 

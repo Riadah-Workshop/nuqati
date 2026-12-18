@@ -4,14 +4,10 @@ WORKDIR /app
 # in Arabic and English. --no-install-recommends keeps the image small.
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
-# ... and Tesseract's most accurate Arabic-script model (tessdata_best, Apache-2.0), pinned to one commit and checked by its sha256:
-# the packaged model misreads Arabic-Indic digits, so a Hijri expiry printed in them was missed (December 2026).
-RUN python -c "import hashlib, os, urllib.request; \
-url = 'https://github.com/tesseract-ocr/tessdata_best/raw/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/script/Arabic.traineddata'; \
-data = urllib.request.urlopen(url, timeout=120).read(); \
-assert hashlib.sha256(data).hexdigest() == 'a80454f72df35c6f52550551dd69b8521ea6a62d834396d1c7dce4c35493902e', 'tessdata_best Arabic changed'; \
-os.makedirs('/opt/tessdata-best/script', exist_ok=True); \
-open('/opt/tessdata-best/script/Arabic.traineddata', 'wb').write(data)"
+# ... and Tesseract's most accurate Arabic-script model, which reads Arabic-Indic digits (a Hijri expiry): pinned, checked by its
+# sha256 and tried six times (backend/docker/fetch_tessdata_best.py).
+COPY backend/docker/fetch_tessdata_best.py /tmp/fetch_tessdata_best.py
+RUN python /tmp/fetch_tessdata_best.py && rm /tmp/fetch_tessdata_best.py
 COPY backend/requirements.txt ./requirements.txt
 # requirements.txt is generated from requirements.in with exact versions and checksums; pip refuses anything else.
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt

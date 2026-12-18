@@ -175,6 +175,15 @@ class MainActivity: FlutterFragmentActivity() {
             }
             // Phone use while driving (December 2026): see phoneUseState below.
             "phoneUseState" -> result.success(phoneUseState())
+            // in-vehicle buzzer / voice for what the app judges itself (the road's limit, phone use), 19 December 2026
+            "inCabAlert" -> {
+              val policy=runCatching { JSONObject(prefs.getString("policy","{}") ?: "{}") }.getOrDefault(JSONObject())
+              val kind=call.argument<String>("kind") ?: ""
+              val language=prefs.getString("language","en") ?: "en"
+              if (call.argument<Boolean>("moment") == true) NuqatiInCabAlerts.moment(this,policy,language,kind)
+              else NuqatiInCabAlerts.update(this,policy,language,kind,call.argument<Boolean>("active") == true,call.argument<Double>("speed_kmh") ?: 0.0)
+              result.success(NuqatiInCabAlerts.sounds(policy,kind))
+            }
             "openUsageAccess" -> { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); result.success(true) }
             // The score for the home screen widget (driver_app/android_score_widget). No "json": signed out, the widget forgets it.
             "updateScoreWidget" -> { NuqatiScoreWidgetProvider.save(applicationContext, call.argument<String>("json")); result.success(true) }
