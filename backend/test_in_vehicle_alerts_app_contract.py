@@ -37,3 +37,8 @@ def test_the_app_tells_the_recorder_about_the_roads_limit_and_phone_use():
     assert "inCab('road_speeding',limit!=null&&speedKmh>limit+roadLimits.marginKmh,speedKmh);" in MAIN
     assert "inCab('phone_use',calling||texting,speed);" in MAIN
     assert "if(!active&&inCabActive[kind]!=true)return;" in MAIN, '"not going on" is sent once'
+
+
+def test_urdu_falls_back_to_the_hindi_voice_not_to_english():
+    assert 'language == "ur" && usable(engine.setLanguage(Locale("hi", "IN"))) -> "ur_spoken"' in KOTLIN
+    assert 'language == "ur" && voice == nil, let hindi = AVSpeechSynthesisVoice(language: "hi-IN"), let spoken = words["ur_spoken"]' in SWIFT

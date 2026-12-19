@@ -41,3 +41,13 @@ def test_the_phone_gets_what_sounds_with_the_owners_words():
     assert told['harsh_cornering']['words']['ar'] == 'خفّف السرعة عند المنعطفات.' and told['harsh_cornering']['lasting'] is False
     assert all(set(v) == {'en', 'ar', 'ur'} for v in (dict(zip(('en', 'ar', 'ur'), w)) for w in a.WORDS.values()))
     assert set(a.WORDS) == set(a.KINDS)
+
+
+def test_urdu_is_spoken_in_urdu_even_without_an_urdu_voice():
+    """The owner, 19 December 2026: the Urdu voice spoke English. A phone without an Urdu voice reads the same Urdu in Devanagari
+    with its Hindi voice (an iPhone has none; on Android it must be downloaded)."""
+    assert set(a.URDU_SPOKEN) == set(a.KINDS)
+    assert all(any('\u0900' <= c <= '\u097f' for c in text) and not any('\u0600' <= c <= '\u06ff' for c in text) for text in a.URDU_SPOKEN.values())
+    told = a.for_phone(a.clean({'phone_use': {'mode': 'voice'}}))
+    assert told['phone_use']['words']['ur_spoken'] == 'गाड़ी चलाते हुए फ़ोन इस्तेमाल न करें।'
+    assert told['phone_use']['words']['ur'] == 'گاڑی چلاتے ہوئے فون استعمال نہ کریں۔'

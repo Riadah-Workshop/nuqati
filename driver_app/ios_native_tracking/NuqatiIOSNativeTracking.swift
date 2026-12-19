@@ -1621,6 +1621,11 @@ final class NuqatiInCabAlerts: NSObject {
             let code = language == "ar" ? "ar-SA" : language == "ur" ? "ur-PK" : "en-US"
             var voice = AVSpeechSynthesisVoice(language: code)
             var text = words[language] as? String ?? ""
+            // Urdu (19 December 2026, the owner: it spoke English): an iPhone has no Urdu voice, so the Hindi voice reads the same
+            // Urdu written in Devanagari (spoken Urdu and Hindi sound the same). English only when neither is there.
+            if language == "ur" && voice == nil, let hindi = AVSpeechSynthesisVoice(language: "hi-IN"), let spoken = words["ur_spoken"] as? String, !spoken.isEmpty {
+                voice = hindi; text = spoken
+            }
             if voice == nil || text.isEmpty { voice = AVSpeechSynthesisVoice(language: "en-US"); text = words["en"] as? String ?? "" }
             let utterance = AVSpeechUtterance(string: text)
             utterance.voice = voice
