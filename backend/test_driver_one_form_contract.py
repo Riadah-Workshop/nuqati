@@ -149,7 +149,7 @@ def test_the_vehicle_choice_is_limited_to_free_vehicles_of_the_same_company_in_b
 
 
 def test_a_new_driver_has_no_status_box_and_no_phone_sign_in_controls_because_nothing_exists_yet():
-    assert "{!creating&&<section className=\"nq-ve-section\" id=\"nq-driver-access\">" in EDITOR
+    assert "{!creating&&<fieldset className=\"nq-ve-locked\" disabled={cityOnly}><section className=\"nq-ve-section\" id=\"nq-driver-access\">" in EDITOR
     assert "{!creating&&canManageAccess&&<section" in EDITOR
     assert "{creating&&<section className=\"nq-ve-section\" id=\"nq-driver-signin\">" in EDITOR
     assert "{!creating&&<span className=\"nq-ve-availability\">" in EDITOR
