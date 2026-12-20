@@ -29,8 +29,8 @@ def test_documents_are_a_section_of_the_vehicle_form_and_of_the_driver_form():
     assert '<SubjectDocuments subject="driver" subjectId={driver.id} companyId={companyId}' in DRIVER_FORM
     for form in (VEHICLE_FORM, DRIVER_FORM):
         assert "Save" in form and "to add" in form, "a record that does not exist yet says to save first"
-    # inside a form, a document's buttons must not submit the form
-    assert DOCS.count('<button type="button"') == DOCS.count("<button ") == 4
+    # inside a form, a document's buttons must not submit the form (Ask again and Delete are in the ⋮ menu, whose buttons are type="button")
+    assert DOCS.count('<button type="button"') == DOCS.count("<button ") == 2 and "<RowMenu " in DOCS
 
 
 def test_cleaning_is_a_view_of_vehicle_handover():
@@ -59,13 +59,13 @@ def test_a_manager_adds_changes_and_deletes_a_document():
     assert "window.confirm(" in DOCS[DOCS.index("const remove = async"):], "a delete is asked first"
     # scan only (18 December 2026): a manager sets the number and the date, keeps no photo, and may ask the driver to scan again
     assert '<input type="date"' in DOCS and 'type="file"' not in DOCS and "data_base64" not in DOCS
-    assert "`${path}/rescan`,{method:'POST'}" in DOCS and "item.driver_scans!==false&&!item.can_scan&&" in DOCS
+    assert "`${path}/rescan`,{method:'POST'}" in DOCS and "item.driver_scans!==false&&!item.can_scan?" in DOCS
     assert "'/api/v1/fleet/document-settings',{method:'PUT'" in DOCS and 'min={1} max={60}' in DOCS
     assert "Authorization:`Bearer ${token}`" in DOCS
 
 
 def test_cleaning_shows_the_rate_and_lets_a_manager_delete_a_line():
     assert "`/api/v1/fleet/cleaning?${q}`" in CLEAN and "`/api/v1/fleet/cleaning/${line.id}`,{method:'DELETE'}" in CLEAN
-    assert "{canDelete&&<button" in CLEAN and "window.confirm(" in CLEAN
+    assert "{canDelete&&<RowMenu" in CLEAN and "window.confirm(" in CLEAN
     assert "rateText(d.rate,lang)" in CLEAN
     assert "canDelete={['super_admin','company_admin','fleet_manager'].includes(me.role)}" in APP

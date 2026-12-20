@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, BadgeCheck, CarFront, Check, ClipboardList, Copy, IdCard, KeyRound, LogOut, MapPin, Save, ShieldCheck, Smartphone, UserRound, Users } from 'lucide-react';
 import ProfilePhoto from './ProfilePhoto';
 import SubjectDocuments from './SubjectDocuments';
+import RowMenu from './RowMenu';
 import { MAX_ID_NUMBER, MAX_NAME, MAX_PASSWORD, MAX_PHONE, MAX_SITE, MIN_ID_NUMBER, MIN_NAME, MIN_PASSWORD, createBody, eligibleVehicles, formChanged, formFromDriver, formProblem, modeText, passwordProblem, updateBody, type DriverCreateBody, type DriverUpdateBody } from './driverFormUi';
 
 export type EditableDriver = {id:number;company_id:number;full_name:string;phone:string;status:string};
@@ -100,9 +101,10 @@ export default function DriverEditPage({driver,details,companyId,companyName,nee
         {!creating&&canManageAccess&&<section className="nq-ve-section" id="nq-driver-signin"><div className="nq-ve-section-heading"><span className="nq-ve-section-icon"><Smartphone size={19}/></span><div><h3>{t('Phone sign-in & password','دخول الهاتف وكلمة المرور')}</h3><p>{t("Free the driver's phone after a lost phone or a reinstall, or set a new password.",'حرّر هاتف السائق بعد فقدانه أو إعادة تثبيت التطبيق، أو عيّن كلمة مرور جديدة.')}</p></div></div>
           <div className="nq-da-status" role="status"><span className={`nq-da-dot${sessionActive?' on':''}`} aria-hidden="true"/><span>{sessionText}</span></div>
           <div className="nq-da-actions">
-            <button type="button" className="nq-ve-cancel nq-da-danger" disabled={!sessionActive||accessBusy} onClick={releasePhone}><LogOut size={16}/>{t("Sign out driver's phone",'تسجيل خروج هاتف السائق')}</button>
-            <button type="button" className="nq-ve-cancel" disabled={!sessionLinked||accessBusy} aria-expanded={resetOpen} onClick={()=>{setResetOpen(open=>!open);setAccessError('');}}><KeyRound size={16}/>{t('Reset password','إعادة تعيين كلمة المرور')}</button>
-            {onUnlockSignIn&&<button type="button" className="nq-ve-cancel" disabled={!sessionLinked||accessBusy} onClick={unlockSignIn} title={t('After too many wrong attempts the sign-in waits up to 5 minutes; this lets the driver try again now.','بعد محاولات خاطئة كثيرة ينتظر الدخول حتى 5 دقائق؛ هذا يتيح للسائق المحاولة الآن.')}><ShieldCheck size={16}/>{t('Unlock sign-in','فك حظر الدخول')}</button>}
+            <RowMenu lang={lang} label={t('Phone sign-in actions','إجراءات دخول الهاتف')} items={[
+              {id:'release',label:t("Sign out driver's phone",'تسجيل خروج هاتف السائق'),icon:<LogOut size={16}/>,danger:true,disabled:!sessionActive||accessBusy,onSelect:()=>void releasePhone()},
+              {id:'reset',label:t('Reset password','إعادة تعيين كلمة المرور'),icon:<KeyRound size={16}/>,disabled:!sessionLinked||accessBusy,onSelect:()=>{setResetOpen(open=>!open);setAccessError('');}},
+              ...(onUnlockSignIn?[{id:'unlock',label:t('Unlock sign-in (after wrong attempts)','فك حظر الدخول (بعد محاولات خاطئة)'),disabled:!sessionLinked||accessBusy,onSelect:()=>void unlockSignIn()}]:[])]}/>
           </div>
           {resetOpen&&<div className="nq-da-panel">
             <label className="nq-da-choice"><input type="radio" name="nq-da-mode" checked={resetMode==='generate'} onChange={()=>setResetMode('generate')}/><span><strong>{t('Create a temporary password (recommended)','إنشاء كلمة مرور مؤقتة (موصى به)')}</strong><small>{t('You see it once and give it to the driver; the app asks the driver to choose their own at the next sign-in.','تظهر لك مرة واحدة وتسلّمها للسائق؛ ويطلب التطبيق منه اختيار كلمة مرور خاصة به عند الدخول التالي.')}</small></span></label>

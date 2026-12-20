@@ -24,7 +24,7 @@ def test_the_dashboard_edits_a_zone_in_the_form_that_creates_one():
     assert "`/api/v1/fleet/phase4/zones/${editingZoneId}?company_id=${phase4Cid}`,{method:'PUT'" in DASHBOARD
     assert "JSON.stringify({...body,vehicle_ids:vehicleIds})" in DASHBOARD, "the vehicles of the zone are kept"
     assert "shape==='rectangle'&&stored.length===4?[stored[0],stored[2]]" in DASHBOARD, "a stored rectangle is drawn again from two opposite corners"
-    assert "onClick={()=>beginZoneEdit(zone)}>{lang==='en'?'Edit zone':'تعديل المنطقة'}" in DASHBOARD
+    assert "{id:'edit',label:lang==='en'?'Edit zone':'تعديل المنطقة',onSelect:()=>beginZoneEdit(zone)}" in DASHBOARD
     assert "onClick={cancelZoneEdit}>{lang==='en'?'Cancel editing':'إلغاء التعديل'}" in DASHBOARD
 
 

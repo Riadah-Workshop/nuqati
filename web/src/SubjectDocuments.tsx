@@ -6,6 +6,7 @@
 // the server is backend/app/features/fleet_documents.py.
 import { useEffect, useState } from 'react';
 import SecureImage from './SecureImage';
+import RowMenu from './RowMenu';
 import { kindText, scanText, statusText, type DocItem } from './documentsUi';
 
 type Lang = 'en'|'ar';
@@ -72,8 +73,9 @@ function DocumentRow({item,path,api,token,lang,canEdit,name,onChanged}:{item:Doc
     <label>{en?'Expiry date':'تاريخ الانتهاء'}<input type="date" value={day} disabled={!canEdit||busy} onChange={e=>setDay(e.target.value)}/></label>
     {canEdit&&<div className="nq-sd-actions">
       <button type="button" className="nq-sd-save" disabled={busy||!changed} onClick={()=>void save()}>{busy?(en?'Saving…':'جارٍ الحفظ…'):(en?'Save document':'حفظ المستند')}</button>
-      {item.driver_scans!==false&&!item.can_scan&&<button type="button" className="nq-sd-rescan" disabled={busy} onClick={()=>void rescan()}>{en?'Ask the driver to scan again':'اطلب من السائق المسح مرة أخرى'}</button>}
-      {item.status!=='missing'&&<button type="button" className="nq-sd-delete" disabled={busy} onClick={()=>void remove()}>{en?'Delete':'حذف'}</button>}
+      {((item.driver_scans!==false&&!item.can_scan)||item.status!=='missing')&&<RowMenu lang={lang} label={en?`Actions for ${kindText(item.kind,lang)}`:`إجراءات ${kindText(item.kind,lang)}`} items={[
+        ...(item.driver_scans!==false&&!item.can_scan?[{id:'rescan',label:en?'Ask the driver to scan again':'اطلب من السائق المسح مرة أخرى',disabled:busy,onSelect:()=>void rescan()}]:[]),
+        ...(item.status!=='missing'?[{id:'delete',label:en?'Delete':'حذف',danger:true,disabled:busy,onSelect:()=>void remove()}]:[])]}/>}
     </div>}
     {message&&<p className="nq-sd-message" role="status">{message}</p>}
   </div>;

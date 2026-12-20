@@ -711,3 +711,5 @@
 .nq-class-ev .nq-ev-row>span:nth-child(4){display:none}
 .nq-class-ev select{width:100%}
 @media (max-width:620px){.nq-rule-tabs button{flex:1 1 45%;justify-content:center}}
+/* the ⋮ button keeps its own size inside cards whose buttons are styled (20 December 2026) */
+.nq-iva .nq-rowmenu-trigger,.nq-tb .nq-rowmenu-trigger,.nq-er-groups .nq-rowmenu-trigger,.nq-sd-actions .nq-rowmenu-trigger,.nq-da-actions .nq-rowmenu-trigger{width:36px;height:36px;min-height:36px;padding:0;align-self:flex-start}

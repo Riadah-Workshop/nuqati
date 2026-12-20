@@ -3,6 +3,7 @@
 // are kept by the Super Admin for every company; a company turns one off for itself and adds its own. The server checks and keeps
 // them (backend/app/features/truck_bans.py); what is shown is decided in truckBansUi.ts.
 import { useEffect, useRef, useState } from 'react';
+import RowMenu from './RowMenu';
 import { ROLES, bannedNow, dayName, emptyDraft, fromDraft, outline, roleText, ruleSummary, toDraft, type Draft, type Lang, type Rule } from './truckBansUi';
 
 type Truck = {vehicle_id:number;plate_number:string;vehicle_class:string;truck_role:string};
@@ -73,8 +74,9 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
       <td>{on?<span className="nq-tb-now is-on">{en?'Ban on now':'المنع سارٍ الآن'}</span>:<span className="nq-tb-now">{en?'Allowed now':'مسموح الآن'}</span>}</td>
       <td><div className="nq-tb-actions">
         {r.national&&data.can_edit&&<label className="nq-tb-switch"><input type="checkbox" checked={!r.opted_out} disabled={busy} onChange={e=>optOut(r,!e.target.checked)}/>{en?'Applies to us':'تنطبق علينا'}</label>}
-        {mayEdit&&<button type="button" disabled={busy} onClick={()=>open(r,!!r.national)}>{en?'Edit':'تعديل'}</button>}
-        {mayEdit&&<button type="button" className="nq-iva-remove" disabled={busy} onClick={()=>remove(r)}>{en?'Remove':'حذف'}</button>}
+        {mayEdit&&<RowMenu lang={lang} label={en?`Actions for ${r.name_en}`:`إجراءات ${r.name_ar}`} items={[
+          {id:'edit',label:en?'Edit':'تعديل',disabled:busy,onSelect:()=>open(r,!!r.national)},
+          {id:'remove',label:en?'Remove':'حذف',danger:true,disabled:busy,onSelect:()=>remove(r)}]}/>}
       </div></td></tr>;
   };
   const table=(rules:Rule[])=><table><thead><tr><th>{en?'Rule':'القاعدة'}</th><th>{en?'When':'متى'}</th><th>{en?'Now':'الآن'}</th><th></th></tr></thead>

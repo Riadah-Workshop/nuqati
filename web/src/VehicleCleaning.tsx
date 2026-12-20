@@ -3,6 +3,7 @@
 // example photos of another car). The photos are removed 72 hours after they were taken; the line that it was done stays.
 // The server's side is backend/app/features/vehicle_cleaning.py.
 import { useEffect, useRef, useState } from 'react';
+import RowMenu from './RowMenu';
 import SecureImage from './SecureImage';
 import { rateClass, rateText } from './documentsUi';
 
@@ -54,7 +55,8 @@ export default function VehicleCleaning({lang,companyId,api,token,canDelete,load
     <div className="nq-clean-lines">
       {(data?.lines||[]).map(line=><article key={line.id} className="nq-clean-line">
         <header><div><strong dir="auto">{line.full_name}</strong><span dir="auto">{line.plate_number} · {line.day} · {clock(line.created_at)}</span></div>
-          {canDelete&&<button type="button" className="refresh nq-docs-delete" onClick={()=>void remove(line)}>{en?'Delete':'حذف'}</button>}</header>
+          {canDelete&&<RowMenu lang={lang} label={en?`Actions for ${line.plate_number} · ${line.day}`:`إجراءات ${line.plate_number} · ${line.day}`} items={[
+            {id:'delete',label:en?'Delete photos':'حذف الصور',danger:true,onSelect:()=>void remove(line)}]}/>}</header>
         {line.photo_ids.length>0
           ?<div className="nq-clean-photos">{line.photo_ids.map(id=><SecureImage key={id} api={api} token={token} path={`/api/v1/fleet/cleaning/${line.id}/photos/${id}`} alt={en?'Cleaning photo':'صورة تنظيف'} className="nq-clean-photo"/>)}</div>
           :<p className="nq-docs-empty">{en?`${line.photo_count} photos, removed after ${data?.photo_hours??72} hours.`:`${line.photo_count} صور، حُذفت بعد ${data?.photo_hours??72} ساعة.`}</p>}
