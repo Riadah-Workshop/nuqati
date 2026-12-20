@@ -94,9 +94,10 @@ def all_off() -> dict:
     return {kind: dict(DEFAULT, repeat=kind in LASTING) for kind in KINDS}
 
 
-def pick(vehicle, group, company):
-    """(the list that applies, its source). Each argument is a saved list or None."""
-    for found, source in ((vehicle, 'vehicle'), (group, 'group'), (company, 'company')):
+def pick(vehicle, group, company, vehicle_class=None):
+    """(the list that applies, its source): the vehicle's own, its group's, its class's (20 December 2026), the company's. Each argument
+    is a saved list or None."""
+    for found, source in ((vehicle, 'vehicle'), (group, 'group'), (vehicle_class, 'class'), (company, 'company')):
         if found is not None:
             return {kind: clean_one(kind, found.get(kind, {'mode': 'off'})) for kind in KINDS}, source
     return all_off(), 'none'

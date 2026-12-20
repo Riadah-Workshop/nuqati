@@ -39,6 +39,9 @@ import RolesAccess from './RolesAccess';
 import EventRules from './EventRules';
 import InVehicleAlerts from './InVehicleAlerts';
 import TruckBans from './TruckBans';
+import ClassTiles from './ClassTiles';
+import ClassEventSwitches from './ClassEventSwitches';
+import { isTruck, keepTab, tabText, tabsFor, type RuleTab } from './rulesByClassUi';
 import ServiceReminders from './ServiceReminders';
 import WorkshopTickets from './WorkshopTickets';
 import OverviewInsights from './OverviewInsights';
@@ -745,6 +748,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [brakeThreshold,setBrakeThreshold]=useState('3');
   // Which vehicles the event values are for: all, or one class (motorcycle, light vehicle, medium truck, heavy truck, bus).
   const [thresholdScope,setThresholdScope]=useState<'all'|VehicleClass>('all');
+  const [ruleTab,setRuleTab]=useState<RuleTab>('sensitivity');   // inside Company default or a class (20 December 2026)
   const [thresholdSettings,setThresholdSettings]=useState<any>(null);
   const [eventRulesRefresh,setEventRulesRefresh]=useState(0);
   // Vehicle Handover holds two views since December 2026: the handover records, and the daily cleaning photos
@@ -1683,12 +1687,17 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         {configCid?<><nav className="nq-config-nav" aria-label={lang==='en'?'Configuration sections':'أقسام الإعدادات'}>{([['cfg-thresholds','01',lang==='en'?'Event rules':'قواعد الأحداث'],['cfg-scoring','02',lang==='en'?'Driver scoring':'تقييم السائقين'],['cfg-risk','03',lang==='en'?'Risk levels':'مستويات المخاطر'],['cfg-delivery','04',lang==='en'?'Delivery status':'حالة الاستلام']] as const).map(([id,n,title])=><button type="button" key={id} className={cfgOpen===id?'nq-config-active':''} onClick={()=>setConfigSection(id)} aria-pressed={cfgOpen===id}><span>{n}</span>{title}</button>)}</nav>
         {cfgOpen==='cfg-thresholds'&&(me.role==='super_admin'||me.role==='company_admin')&&<section id="cfg-thresholds" className="nq-config-section"><header><div><h3>{lang==='en'?'Event rules':'قواعد الأحداث'}<InfoTip lang={lang} text={lang==='en'?'A rule goes with the vehicle, not the driver: a driver is judged by the vehicle he is driving on that trip. Three levels: the company default, a group of vehicles, one vehicle. The most specific one wins. Lower acceleration values detect gentler changes; all are in km/h per second.':'القاعدة تتبع المركبة لا السائق: يُحكم السائق بقاعدة المركبة التي يقودها في تلك الرحلة. ثلاثة مستويات: قيم الشركة، مجموعة مركبات، مركبة واحدة. الأكثر تحديداً هو النافذ. القيم الأقل للتسارع ترصد تغيّرات أخف، وكلها بوحدة كم/ساعة لكل ثانية.'}/></h3></div></header>
         <h4 className="nq-er-level"><b>1</b>{lang==='en'?'Company default and vehicle classes':'قيم الشركة وفئات المركبات'}</h4>
-        <div className="nq-class-scope" role="group" aria-label={lang==='en'?'Apply the values to':'تطبيق القيم على'}>
-          <strong>{lang==='en'?'Apply these values to':'تطبيق هذه القيم على'}</strong>
-          <div>{([['all',lang==='en'?'All vehicles':'كل المركبات'],...VEHICLE_CLASSES.map(cls=>[cls,classLabel(cls,lang)] as const)] as const).map(([key,text])=><button key={key} type="button" className={thresholdScope===key?'is-active':''} aria-pressed={thresholdScope===key} title={key==='all'?undefined:classCovers(key,lang)} onClick={()=>{setThresholdScope(key);if(thresholdSettings)fillThresholds(thresholdSettings,key);}}>{text}</button>)}</div>
-          <small>{thresholdScope==='all'?(lang==='en'?'Saving sets the company-wide values and makes every class follow them again.':'الحفظ يضبط قيم الشركة ويجعل كل الفئات تتبعها من جديد.'):(lang==='en'?`Saving changes the class "${vehicleClassName(thresholdScope,lang)}" only (${classCovers(thresholdScope,lang)}); the other classes keep their values.`:`الحفظ يغيّر فئة «${vehicleClassName(thresholdScope,lang)}» فقط (${classCovers(thresholdScope,lang)})، وتحتفظ الفئات الأخرى بقيمها.`)}</small>
-          {thresholdSettings?.classes&&<table className="nq-class-values"><thead><tr><th>{lang==='en'?'In use':'القيم المعمول بها'}</th><th>{lang==='en'?'Speed limit':'حد السرعة'}</th><th>{lang==='en'?'Harsh acc.':'تسارع عنيف'}</th><th>{lang==='en'?'Harsh braking':'فرملة عنيفة'}</th><th>{lang==='en'?'Source':'المصدر'}</th></tr></thead><tbody>{VEHICLE_CLASSES.filter(cls=>thresholdSettings.classes[cls]).map(cls=>{const v=thresholdSettings.classes[cls];return <tr key={cls}><td><span className={'nq-vclass nq-vclass-'+cls.toLowerCase()}>{cls}</span> {vehicleClassName(cls,lang)}</td><td>{v.speeding_kmh} {lang==='en'?'km/h':'كم/س'}</td><td>{(v.harsh_accel_ms2*3.6).toFixed(1)}</td><td>{(v.harsh_brake_ms2*3.6).toFixed(1)}</td><td>{v.own?(lang==='en'?'Own values':'قيم خاصة'):(lang==='en'?'Company-wide':'قيم الشركة')}</td></tr>;})}</tbody></table>}
+        {/* 20 December 2026, the owner: Company default and each class open as tiles; inside, Sensitivity, Events on/off, In-vehicle
+            alerts and, for trucks only, Truck ban times (rules: rulesByClassUi.ts) */}
+        <ClassTiles lang={lang} companyId={me.role==='super_admin'?configCid:''} scope={thresholdScope} classes={VEHICLE_CLASSES}
+          ownValues={Object.fromEntries(VEHICLE_CLASSES.map(cls=>[cls,!!thresholdSettings?.classes?.[cls]?.own]))}
+          name={cls=>vehicleClassName(cls,lang)} covers={cls=>classCovers(cls,lang)} refreshKey={eventRulesRefresh} load={request}
+          onPick={next=>{setThresholdScope(next);setRuleTab(tab=>keepTab(tab,next));if(thresholdSettings)fillThresholds(thresholdSettings,next);}}/>
+        <div className="nq-rule-tabs" role="tablist" aria-label={thresholdScope==='all'?(lang==='en'?'Company default':'قيم الشركة'):vehicleClassName(thresholdScope,lang)}>
+          {tabsFor(thresholdScope).map(tab=><button key={tab} type="button" role="tab" aria-selected={ruleTab===tab} className={(ruleTab===tab?'is-active':'')+(tab==='trucks'?' is-trucks':'')} onClick={()=>setRuleTab(tab)}>{tabText(tab,lang)}</button>)}
         </div>
+        {ruleTab==='sensitivity'&&<>
+        <p className="nq-er-help nq-rule-scope-note">{thresholdScope==='all'?(lang==='en'?'Saving sets the company-wide values and makes every class follow them again.':'الحفظ يضبط قيم الشركة ويجعل كل الفئات تتبعها من جديد.'):(lang==='en'?`Saving changes the class "${vehicleClassName(thresholdScope,lang)}" only (${classCovers(thresholdScope,lang)}); the other classes keep their values.`:`الحفظ يغيّر فئة «${vehicleClassName(thresholdScope,lang)}» فقط (${classCovers(thresholdScope,lang)})، وتحتفظ الفئات الأخرى بقيمها.`)}</p>
         <div className="nq-er-presets nq-er-company-presets" role="group" aria-label={lang==='en'?'Sensitivity':'الحساسية'}><span>{lang==='en'?`Sensitivity (${typeText(thresholdScope==='all'?'light':typeOfClass(thresholdScope),lang)})`:`الحساسية (${typeText(thresholdScope==='all'?'light':typeOfClass(thresholdScope),lang)})`}</span>
           {SENSITIVITIES.map(level=>{const type=thresholdScope==='all'?'light':typeOfClass(thresholdScope);const now=matchPreset(type,{harsh_accel_ms2:Number(accelThreshold)/3.6,harsh_brake_ms2:Number(brakeThreshold)/3.6,aggressive_accel_ms2:Number(aggressiveAccel)/3.6,aggressive_brake_ms2:Number(aggressiveBrake)/3.6});
             return <button key={level} type="button" className={now===level?'is-active':''} aria-pressed={now===level} onClick={()=>{const p=presetValues(type,level);setAccelThreshold(String(toKmhs(p.harsh_accel_ms2)));setBrakeThreshold(String(toKmhs(p.harsh_brake_ms2)));setAggressiveAccel(String(toKmhs(p.aggressive_accel_ms2)));setAggressiveBrake(String(toKmhs(p.aggressive_brake_ms2)));}}>{sensitivityText(level,lang)}</button>;})}
@@ -1700,6 +1709,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
           ['aggressive-accel',lang==='en'?'Severe acceleration':'التسارع الشديد جداً',lang==='en'?'Higher severity threshold':'حد الحدث شديد الخطورة',aggressiveAccel,setAggressiveAccel,'km/h/s',3.6,72,0.1],
           ['aggressive-brake',lang==='en'?'Severe braking':'الفرملة الشديدة جداً',lang==='en'?'Higher severity threshold':'حد الحدث شديد الخطورة',aggressiveBrake,setAggressiveBrake,'km/h/s',3.6,72,0.1]
         ] as const).map(([key,title,desc,value,setValue,unit,min,max,step])=><label className="nq-threshold-card" key={key} title={desc}><strong>{title}</strong><div className="nq-input-unit"><input aria-label={title} type="number" min={min} max={max} step={step} value={value} onChange={e=>setValue(e.target.value)}/><span>{unit}</span></div>{unit==='km/h/s'&&<small>{lang==='en'?'Equivalent:':'ما يعادل:'} {Number.isFinite(Number(value))?(Number(value)/3.6).toFixed(2):'—'} m/s²</small>}</label>)}</div><div className="nq-config-savebar"><button type="button" className="primary" disabled={!configCid||!speedThreshold||!accelThreshold||!brakeThreshold||!aggressiveAccel||!aggressiveBrake||Number(aggressiveAccel)<Number(accelThreshold)||Number(aggressiveBrake)<Number(brakeThreshold)} onClick={saveSpeed}>{lang==='en'?'Save event thresholds':'حفظ حدود الأحداث'}</button></div>
+        </>}
+        {ruleTab==='events'&&(thresholdScope==='all'?<>
         {/* December 2026, the owner: each event's on / off is a drop list, with its GPS conditions on the same row (rules: eventConditionsUi.ts) */}
         <div className="nq-er-block nq-ev">
           <header className="nq-ev-head"><h3>{lang==='en'?'Events on or off (company default)':'تفعيل الأحداث أو إيقافها (قيم الشركة)'}</h3>
@@ -1741,9 +1752,12 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
           </div>
           <div className="nq-config-savebar"><button type="button" className="primary" onClick={saveEventPolicy}>{lang==='en'?'Save event switches':'حفظ إعدادات الأحداث'}</button></div>
         </div>
-        <EventRules key={configCid} lang={lang} companyId={me.role==='super_admin'?configCid:''} refreshKey={eventRulesRefresh} load={request}/>
-        <InVehicleAlerts key={'iva'+configCid} lang={lang} companyId={me.role==='super_admin'?configCid:''} canEdit={me.role==='super_admin'||me.role==='company_admin'} load={request}/>
-        <TruckBans key={'tb'+configCid} lang={lang} companyId={me.role==='super_admin'?configCid:''} load={request}/>
+        </>:<ClassEventSwitches key={'ces'+configCid+thresholdScope} lang={lang} companyId={me.role==='super_admin'?configCid:''} vehicleClass={thresholdScope}
+          className={vehicleClassName(thresholdScope,lang)} load={request} onSaved={()=>setEventRulesRefresh(n=>n+1)}/>)}
+        {(ruleTab==='sensitivity'||ruleTab==='events')&&<EventRules key={configCid} lang={lang} companyId={me.role==='super_admin'?configCid:''} refreshKey={eventRulesRefresh} load={request} vehicleClass={thresholdScope==='all'?null:thresholdScope}/>}
+        {ruleTab==='alerts'&&<InVehicleAlerts key={'iva'+configCid+thresholdScope} lang={lang} companyId={me.role==='super_admin'?configCid:''} canEdit={me.role==='super_admin'||me.role==='company_admin'} load={request}
+          vehicleClass={thresholdScope==='all'?null:thresholdScope} className={thresholdScope==='all'?'':vehicleClassName(thresholdScope,lang)}/>}
+        {ruleTab==='trucks'&&isTruck(thresholdScope)&&<TruckBans key={'tb'+configCid+thresholdScope} lang={lang} companyId={me.role==='super_admin'?configCid:''} load={request} vehicleClass={thresholdScope}/>}
         </section>}
         {cfgOpen==='cfg-scoring'&&<section id="cfg-scoring" className="nq-config-section"><header><div><h3>{lang==='en'?'Driver score & penalties':'تقييم السائق والخصومات'}</h3></div></header>
         {(me.role==='super_admin'||me.role==='company_admin')&&<FlexibleRagSettings request={request} companyId={configCid} lang={lang}/>}

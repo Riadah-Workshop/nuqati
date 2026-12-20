@@ -66,7 +66,7 @@ def test_no_screen_or_route_still_knows_only_two_classes():
 def test_the_screens_list_the_classes_from_the_one_list():
     app = read("web", "src", "App.tsx")
     assert "{VEHICLE_CLASSES.map(cls=><option key={cls} value={cls}>{classLabel(cls,lang)}</option>)}" in app, "the vehicle list's filter"
-    assert "VEHICLE_CLASSES.filter(cls=>thresholdSettings.classes[cls]).map(" in app, "a server not yet updated sends two classes"
+    assert "!!thresholdSettings?.classes?.[cls]?.own" in app, "a server not yet updated sends two classes"
     assert "{VEHICLE_CLASSES.map(cls=><option key={cls} value={cls}>" in read("web", "src", "VehicleEditPage.tsx")
     assert "{VEHICLE_CLASSES.map(cls=><option key={cls} value={'class:'+cls}>" in read("web", "src", "ServiceReminders.tsx")
     assert "{VEHICLE_TYPES.map(type=><button" in read("web", "src", "EventRules.tsx")

@@ -9,6 +9,8 @@
 * `DELETE /api/v1/fleet/event-rules/groups/{group_id}/rule`   the group follows the level above it again
 * `PUT    /api/v1/fleet/event-rules/vehicles/{vehicle_id}/rule`     one vehicle's exception
 * `DELETE /api/v1/fleet/event-rules/vehicles/{vehicle_id}/rule`     the vehicle follows its group, class or company again
+* `PUT    /api/v1/fleet/event-rules/classes/{vehicle_class}/switches`  a class's own event switches (20 December 2026)
+* `DELETE /api/v1/fleet/event-rules/classes/{vehicle_class}/switches`  the class follows the company's switches again
 
 Reading: the roles that read the other settings. Changing: Super Admin and company admin. Changes go to the security audit.
 The company's default and the class values keep their own routes (`/api/v1/fleet/settings`, `/api/v1/fleet/event-policy`)."""
@@ -26,7 +28,8 @@ from ..audit import audit
 from ..auth import allow, chosen_company, current_user, scope
 from ..db import get_db
 from ..models import Company, User
-from .fleet_settings import (VEHICLE_CLASSES, _class_rows, _values_of, company_event_values, event_policy, forget_vehicle_rules)
+from .fleet_settings import (VEHICLE_CLASSES, _class_rows, _values_of, class_switches, company_event_values, event_policy, forget_class_switches,
+                             forget_vehicle_rules, switches_for)
 
 READERS = ('super_admin', 'company_admin', 'fleet_manager', 'representative', 'workshop_staff')
 MAX_GROUPS = 50
@@ -103,7 +106,10 @@ def event_rules(company_id: int | None = None, db: Session = Depends(get_db), us
     company = company_event_values(db, cid)
     policy = event_policy(db, cid)
     class_rows = _class_rows(db, cid)
-    classes = {cls: {**_plain(_values_of(class_rows[cls]) if cls in class_rows else company), 'own': cls in class_rows} for cls in VEHICLE_CLASSES}
+    by_class = class_switches(db, cid)
+    classes = {cls: {**_plain(_values_of(class_rows[cls]) if cls in class_rows else company), 'own': cls in class_rows,
+                     'switches': by_class.get(cls), 'enabled': {kind: switches_for(policy['enabled'], by_class.get(cls), None)[kind] for kind in rules.DRIVING_KINDS}}
+               for cls in VEHICLE_CLASSES}
     overrides = db.execute(text('''SELECT group_id, vehicle_id, speeding_kmh, harsh_accel_ms2, harsh_brake_ms2, aggressive_accel_ms2,
                                           aggressive_brake_ms2, enabled FROM event_rule_overrides WHERE company_id = :c'''), {'c': cid}).mappings().all()
     group_rules = {row['group_id']: row for row in overrides if row['group_id'] is not None}
@@ -122,7 +128,7 @@ def event_rules(company_id: int | None = None, db: Session = Depends(get_db), us
         own_switches = rules.clean_enabled(rule['enabled']) if source in ('vehicle', 'group') else None
         vehicles.append({'id': row['id'], 'plate': row['plate_number'], 'make_model': row['make_model'], 'vehicle_class': row['vehicle_class'],
                          'group_id': row['group_id'], 'source': source, 'values': values,
-                         'enabled': {kind: rules.merge_enabled(policy['enabled'], own_switches)[kind] for kind in rules.DRIVING_KINDS},
+                         'enabled': {kind: switches_for(policy['enabled'], by_class.get(row['vehicle_class']), own_switches)[kind] for kind in rules.DRIVING_KINDS},
                          'rule': _rule_view(vehicle_rules.get(row['id']))})
     return {'company_id': cid, 'company': {**_plain(company), 'enabled': policy['enabled'], 'enforce_gps_conditions': policy['enforce_gps_conditions']},
             'classes': classes, 'groups': groups, 'vehicles': vehicles, 'driving_kinds': list(rules.DRIVING_KINDS)}
@@ -239,3 +245,43 @@ def save_vehicle_rule(vehicle_id: int, payload: RuleIn, db: Session = Depends(ge
 def clear_vehicle_rule(vehicle_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     row = _vehicle(db, user, vehicle_id)
     return _clear_rule(db, user, row['company_id'], None, vehicle_id)
+
+
+class SwitchesIn(BaseModel):
+    enabled: dict
+    company_id: int | None = None
+
+
+def _class(vehicle_class: str) -> str:
+    if vehicle_class not in VEHICLE_CLASSES:
+        raise HTTPException(404, 'Unknown vehicle class')
+    return vehicle_class
+
+
+@app.put('/api/v1/fleet/event-rules/classes/{vehicle_class}/switches')
+def save_class_switches(vehicle_class: str, payload: SwitchesIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    cls = _class(vehicle_class)
+    cid = _company(db, user, payload.company_id, 'super_admin', 'company_admin')
+    enabled = rules.clean_enabled(payload.enabled)
+    if not enabled:
+        raise HTTPException(422, 'Choose at least one driving event, or remove the class switches')
+    db.execute(text('''INSERT INTO company_class_switches (company_id, vehicle_class, enabled, updated_by) VALUES (:c, :k, CAST(:e AS jsonb), :u)
+                       ON CONFLICT (company_id, vehicle_class) DO UPDATE SET enabled = EXCLUDED.enabled, updated_by = EXCLUDED.updated_by,
+                       updated_at = now()'''), {'c': cid, 'k': cls, 'e': json.dumps(enabled), 'u': user.id})
+    audit(db, 'event_rules.class_switches_save', actor=user, target_type='company', target_id=cid, company_id=cid,
+          detail={'vehicle_class': cls, 'off': sorted(kind for kind, on in enabled.items() if not on)})
+    db.commit()
+    forget_class_switches(db)
+    return {'vehicle_class': cls, 'enabled': enabled}
+
+
+@app.delete('/api/v1/fleet/event-rules/classes/{vehicle_class}/switches')
+def clear_class_switches(vehicle_class: str, company_id: int | None = None, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    cls = _class(vehicle_class)
+    cid = _company(db, user, company_id, 'super_admin', 'company_admin')
+    removed = db.execute(text('DELETE FROM company_class_switches WHERE company_id = :c AND vehicle_class = :k'), {'c': cid, 'k': cls}).rowcount
+    if removed:
+        audit(db, 'event_rules.class_switches_clear', actor=user, target_type='company', target_id=cid, company_id=cid, detail={'vehicle_class': cls})
+    db.commit()
+    forget_class_switches(db)
+    return {'cleared': bool(removed)}

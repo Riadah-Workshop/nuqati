@@ -63,7 +63,7 @@ def phone_truck_bans(db: Session, cid: int, vehicle_id) -> dict:
     today = datetime.now(bans.RIYADH).date().isoformat()
     keep = ('id', 'name_en', 'name_ar', 'group', 'area', 'days', 'windows', 'valid_from', 'valid_to', 'seasonal')
     rules = [{k: r.get(k) for k in keep} for r in rules_for_company(db, cid)
-             if r.get('enabled', True) and bans.applies(r, row[1]) and (not r.get('valid_to') or r['valid_to'] >= today)]
+             if r.get('enabled', True) and bans.applies(r, row[1], row[0]) and (not r.get('valid_to') or r['valid_to'] >= today)]
     return {'role': row[1], 'rules': rules} if rules else {}
 
 

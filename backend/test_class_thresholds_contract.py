@@ -95,10 +95,10 @@ def test_nothing_outside_fleet_settings_reads_the_single_company_speeding_limit(
 def test_the_web_screen_lets_the_manager_choose_which_vehicles():
     assert "useState<'all'|VehicleClass>('all')" in APP_TSX
     assert "apply_to:thresholdScope" in APP_TSX
-    # "All vehicles", then one button for each of the five classes, named by the shared list
-    assert "All vehicles" in APP_TSX and "...VEHICLE_CLASSES.map(cls=>[cls,classLabel(cls,lang)] as const)" in APP_TSX
-    assert "fillThresholds(settings,thresholdScope)" in APP_TSX and "thresholdSettings.classes[cls]" in APP_TSX
-    assert "nq-class-scope" in read("web", "src", "vehicle-editor.css")
+    # 20 December 2026: "Company default", then a tile for each of the five classes, named by the shared list (web/src/ClassTiles.tsx)
+    assert "<ClassTiles " in APP_TSX and "classes={VEHICLE_CLASSES}" in APP_TSX and "name={cls=>vehicleClassName(cls,lang)}" in APP_TSX
+    assert "fillThresholds(settings,thresholdScope)" in APP_TSX and "thresholdSettings?.classes?.[cls]?.own" in APP_TSX
+    assert "Company default" in read("web", "src", "ClassTiles.tsx") and ".nq-class-tile{" in read("web", "src", "live-tracking.css")
 
 
 def test_ci_runs_the_postgres_test_and_allows_the_new_table():
