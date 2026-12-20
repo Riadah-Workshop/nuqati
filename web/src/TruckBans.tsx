@@ -4,6 +4,7 @@
 // them (backend/app/features/truck_bans.py); what is shown is decided in truckBansUi.ts.
 import { useEffect, useRef, useState } from 'react';
 import RowMenu from './RowMenu';
+import TruckBanUpdates from './TruckBanUpdates';
 import { bansShown, cityName, type Catalog } from './placesUi';
 import { ROLES, bannedNow, dayName, emptyDraft, fromDraft, outline, roleText, ruleSummary, toDraft, type Draft, type Lang, type Rule } from './truckBansUi';
 
@@ -92,6 +93,7 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
     <div className="nq-er-head"><div><h4>{en?`Truck ban times · ${vehicleClass}`:`أوقات منع الشاحنات · ${vehicleClass}`}</h4>
       <small>{en?'This class\'s own list. The driver hears a buzzer and a voice before entering a city or road under ban, 30 and 10 minutes before a ban starts while inside, and when inside during the ban. Entries are listed below.'
         :'قائمة هذه الفئة الخاصة. يسمع السائق بزراً وصوتاً قبل دخول مدينة أو طريق وقت المنع، وقبل بدء المنع بـ30 و10 دقائق وهو بالداخل، وعند وجوده داخلها وقت المنع. حالات الدخول في الأسفل.'}</small></div></div>
+    {data.can_edit_national&&<TruckBanUpdates lang={lang} rules={data.rules} load={load} onApplied={()=>setReload(n=>n+1)}/>}
     <p className="nq-tb-warning">{en?'National times come from Muroor announcements. Check them against the latest announcement before relying on them; road lines are approximate and start off.'
       :'الأوقات الوطنية مأخوذة من إعلانات المرور. راجعها مع آخر إعلان قبل الاعتماد عليها؛ خطوط الطرق تقريبية وتبدأ متوقفة.'}</p>
 
