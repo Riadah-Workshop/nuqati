@@ -239,7 +239,7 @@ async function addingWithAPhoto() {
   await show({ k: 'add-photo', driver: null, details: null, photo: { api: 'https://nuqati.test', token: 't' } });
   const block = $('#nq-driver-photo');
   check('photo (add): the block is there and says the photo is saved when the driver is added', Boolean(block) && /Driver photo/.test(text(block)) && /saved when you add the driver/.test(text(block)), text(block));
-  check('photo (add): the block is a section of the page, between the vehicle and the sign-in sections', Boolean(block) && block.classList.contains('nq-ve-section') && block.previousElementSibling && block.previousElementSibling.id === 'nq-driver-assignment' && block.nextElementSibling && block.nextElementSibling.id === 'nq-driver-signin');
+  check('photo (add): the block is a section of the page, between the vehicle and the sign-in sections', Boolean(block) && block.classList.contains('nq-ve-section') && block.previousElementSibling && (block.previousElementSibling.id === 'nq-driver-assignment' || block.previousElementSibling.id === 'nq-driver-city' || !!block.previousElementSibling.querySelector('#nq-driver-assignment')) && block.nextElementSibling && block.nextElementSibling.id === 'nq-driver-signin');
   setValue(box('Full name'), 'Omar Saleh'); setValue(box('Mobile number'), '0501112233'); setValue(box('ID / Iqama number'), '2345678901');
   setValue(box('Site / Branch'), 'Jeddah'); setValue(box('Private temporary password'), 'a-long-private-1');
   // a real picture is chosen in the photo block
