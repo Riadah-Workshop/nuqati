@@ -1,7 +1,7 @@
 // The status of one vehicle, on its page (December 2026): the status now, changing it, and its history. Rules: vehicleStatusUi.ts.
 import { useEffect, useState } from 'react';
-import { STATUS_COLOUR, VEHICLE_STATUSES, asksToRemoveDriver, changeProblem, eventLine, readHistory, readStatus, statusBody, statusHelp, statusName,
-  type StatusEvent, type VehicleStatus } from './vehicleStatusUi';
+import { BACK_IN_SERVICE, STATUS_COLOUR, asksToRemoveDriver, changeProblem, choiceName, choicesFor, eventLine, readHistory, readStatus, statusBody, statusHelp, statusName,
+  type StatusChoice, type StatusEvent, type VehicleStatus } from './vehicleStatusUi';
 import './vehicle-status.css';
 
 type Lang = 'en' | 'ar';
@@ -12,7 +12,7 @@ export default function VehicleStatusCard({ vehicleId, plate, status, canChange,
   { vehicleId: number; plate: string; status: unknown; canChange: boolean; lang: Lang; request: Request; onChanged: () => void }) {
   const en = lang === 'en';
   const current = readStatus(status);
-  const [next, setNext] = useState<VehicleStatus>(current);
+  const [next, setNext] = useState<VehicleStatus | StatusChoice>(current);
   const [note, setNote] = useState('');
   const [accidentOn, setAccidentOn] = useState('');
   const [history, setHistory] = useState<StatusEvent[] | null>(null);
@@ -31,7 +31,7 @@ export default function VehicleStatusCard({ vehicleId, plate, status, canChange,
     setBusy(true); setError(''); setDone('');
     try {
       await request(`/api/v1/vehicles/${vehicleId}/status`, { method: 'PUT', body: JSON.stringify(statusBody(next, note, accidentOn, confirmUnassign)) });
-      setDone(en ? `${plate} is now ${statusName(next, lang)}.` : `${plate} الآن ${statusName(next, lang)}.`);
+      setDone(next === BACK_IN_SERVICE ? (en ? `${plate} is back in service.` : `${plate} عادت للخدمة.`) : (en ? `${plate} is now ${statusName(next, lang)}.` : `${plate} الآن ${statusName(next, lang)}.`));
       setNote(''); setAccidentOn(''); setReload(n => n + 1); onChanged();
     } catch (reason) {
       const text = String(reason);
@@ -47,16 +47,17 @@ export default function VehicleStatusCard({ vehicleId, plate, status, canChange,
       <span className="nq-vs-pill" style={{ ['--c' as any]: STATUS_COLOUR[current] }}>{statusName(current, lang)}</span>
       <small>{statusHelp(current, lang)}</small></header>
     {canChange && <div className="nq-vs-change">
+      <p className="nq-vs-muted">{en ? 'Active and Parked are set by themselves by the driver link. Choose In workshop or Accident when needed.' : 'نشطة ومتوقفة تُضبطان تلقائياً حسب ربط السائق. اختر «في الورشة» أو «حادث» عند الحاجة.'}</p>
       <div className="nq-vs-choices" role="radiogroup" aria-label={en ? 'New status' : 'الحالة الجديدة'}>
-        {VEHICLE_STATUSES.map(s => <button key={s} type="button" role="radio" aria-checked={next === s} className={next === s ? 'is-on' : ''} style={{ ['--c' as any]: STATUS_COLOUR[s] }}
-          disabled={busy} onClick={() => setNext(s)}><i aria-hidden="true"/>{statusName(s, lang)}</button>)}
+        {choicesFor(current).map(s => <button key={s} type="button" role="radio" aria-checked={next === s} className={next === s ? 'is-on' : ''} style={{ ['--c' as any]: s === BACK_IN_SERVICE ? STATUS_COLOUR.active : STATUS_COLOUR[s] }}
+          disabled={busy} onClick={() => setNext(s)}><i aria-hidden="true"/>{choiceName(s, lang)}</button>)}
       </div>
       {next !== current && <div className="nq-vs-form">
         {next === 'accident' && <label>{en ? 'Accident date' : 'تاريخ الحادث'}<input type="date" max={today()} value={accidentOn} onChange={e => setAccidentOn(e.target.value)}/></label>}
         <label className="nq-vs-note">{next === 'accident' ? (en ? 'What happened' : 'ماذا حدث') : (en ? 'Note (optional)' : 'ملاحظة (اختيارية)')}
           <input value={note} maxLength={500} onChange={e => setNote(e.target.value)} placeholder={en ? 'e.g. brakes, waiting for parts' : 'مثال: الفرامل، بانتظار قطع'}/></label>
         <button type="button" className="primary" disabled={busy || !!problem} title={problem || undefined} onClick={() => void save()}>
-          {busy ? (en ? 'Saving…' : 'جارٍ الحفظ…') : (en ? `Make it ${statusName(next, lang)}` : `تحويل إلى ${statusName(next, lang)}`)}</button>
+          {busy ? (en ? 'Saving…' : 'جارٍ الحفظ…') : next === BACK_IN_SERVICE ? (en ? 'Put it back in service' : 'إعادتها للخدمة') : (en ? `Make it ${statusName(next as VehicleStatus, lang)}` : `تحويل إلى ${statusName(next as VehicleStatus, lang)}`)}</button>
       </div>}
     </div>}
     {done && <p role="status" className="nq-vs-done">{done}</p>}

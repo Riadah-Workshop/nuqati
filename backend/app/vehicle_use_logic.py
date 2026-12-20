@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 IDLE_DAYS = 7
 # Parked, In workshop and Inactive vehicles are idle on purpose: they are counted by status, not listed as idle (December 2026).
 # An Accident vehicle is neither: it is counted by status too.
-NOT_LISTED_IDLE = ('parked', 'in_workshop', 'inactive', 'accident')
-STATUSES = ('active', 'parked', 'in_workshop', 'accident', 'inactive')
+NOT_LISTED_IDLE = ('parked', 'in_workshop', 'accident')
+STATUSES = ('active', 'parked', 'in_workshop', 'accident')   # 'inactive' removed on 20 December 2026
 IDLE_LIST_MAX = 8
 BUSIEST_MAX = 3
 

@@ -26,11 +26,8 @@ def set_status(db: Session, vehicle: Vehicle, new: str, *, actor: User | None, n
 
 
 def require_assignable(db: Session, vehicle: Vehicle, driver_id: int | None, *, actor: User | None, activate_parked: bool = False) -> None:
-    """Refuses (409) to give a driver to a vehicle that is not Active. A Parked vehicle is made Active when the caller said so (the
-    manager answered "Make it Active?", or a driver received it in the app)."""
+    """Refuses (409) to give a driver to a vehicle in the workshop or after an accident. Any other becomes Active by itself when the
+    driver is linked (the trigger of migration 0045); `activate_parked` is kept for the callers and no longer needed."""
     if driver_id is None or rules.can_have_driver(vehicle.status):
-        return
-    if vehicle.status == 'parked' and activate_parked:
-        set_status(db, vehicle, 'active', actor=actor, note='Given a driver', driver_id=driver_id)
         return
     raise HTTPException(409, rules.refusal(vehicle.plate_number, vehicle.status))

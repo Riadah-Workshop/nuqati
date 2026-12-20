@@ -23,47 +23,57 @@ def status_of(vehicle_id):
 
 def test_leaving_active_removes_the_driver_only_after_confirming_and_every_change_is_kept(world):
     with TestClient(app) as client:
-        manager, other = staff(client, world['manager_a']), staff(client, world['admin_b'])
+        admin, manager, other = staff(client, world['admin_a']), staff(client, world['manager_a']), staff(client, world['admin_b'])
         url = f"/api/v1/vehicles/{world['veh_lv']}/status"
         assert client.put(url, headers=other, json={'status': 'in_workshop'}).status_code == 403
-        assert client.put(url, headers=manager, json={'status': 'sold'}).status_code == 422
-        asked = client.put(url, headers=manager, json={'status': 'in_workshop', 'note': 'Brakes'})
+        assert client.put(url, headers=manager, json={'status': 'in_workshop'}).status_code == 403, 'only the company admin (20 December 2026)'
+        assert client.put(url, headers=admin, json={'status': 'sold'}).status_code == 422
+        assert client.put(url, headers=admin, json={'status': 'parked'}).status_code == 422, 'Active and Parked are not chosen'
+        assert client.put(url, headers=admin, json={'status': 'inactive'}).status_code == 422, 'Inactive is gone'
+        asked = client.put(url, headers=admin, json={'status': 'in_workshop', 'note': 'Brakes'})
         assert asked.status_code == 409 and 'Confirm to remove him' in asked.json()['detail']
         assert tuple(status_of(world['veh_lv'])) == ('active', world['lv']['id']), "nothing changes without the confirmation"
-        done = client.put(url, headers=manager, json={'status': 'in_workshop', 'note': 'Brakes', 'confirm_unassign': True})
+        done = client.put(url, headers=admin, json={'status': 'in_workshop', 'note': 'Brakes', 'confirm_unassign': True})
         assert done.status_code == 200 and done.json()['driver_removed_id'] == world['lv']['id']
         assert tuple(status_of(world['veh_lv'])) == ('in_workshop', None)
         # an accident needs its date and a note
-        assert client.put(url, headers=manager, json={'status': 'accident'}).status_code == 422
-        assert client.put(url, headers=manager, json={'status': 'accident', 'note': 'Rear hit', 'accident_on': '2026-12-15'}).status_code == 200
+        assert client.put(url, headers=admin, json={'status': 'accident'}).status_code == 422
+        assert client.put(url, headers=admin, json={'status': 'accident', 'note': 'Rear hit', 'accident_on': '2026-12-15'}).status_code == 200
         history = client.get(f"/api/v1/vehicles/{world['veh_lv']}/status-history", headers=manager).json()
         assert history['status'] == 'accident' and [e['to'] for e in history['events']] == ['accident', 'in_workshop']
         first = history['events'][1]
-        assert first['from'] == 'active' and first['note'] == 'Brakes' and first['driver'].startswith('lv ') and first['by'].startswith('manager_a')
+        assert first['from'] == 'active' and first['note'] == 'Brakes' and first['driver'].startswith('lv ') and first['by'].startswith('admin_a')
         assert history['events'][0]['accident_on'] == '2026-12-15'
+        # back in service: no driver now, so Parked
+        assert client.put(url, headers=admin, json={'status': 'in_service'}).json()['status'] == 'parked'
+        assert client.put(url, headers=admin, json={'status': 'in_service'}).status_code == 422, 'already in service'
         with SessionLocal() as db:
             detail = db.execute(text("SELECT detail FROM security_audit WHERE action = 'vehicle.status_update' AND target_id = :v ORDER BY id LIMIT 1"),
                                 {'v': str(world['veh_lv'])}).scalar()
         assert json.loads(detail) == {'from': 'active', 'to': 'in_workshop', 'driver_removed': True}
 
 
-def test_only_an_active_vehicle_gets_a_driver_and_a_parked_one_asks_first(world):
+def test_active_and_parked_follow_the_driver_link_by_themselves(world):
     with TestClient(app) as client:
         admin, manager = staff(client, world['admin_a']), staff(client, world['manager_a'])
         spare = world['veh_spare']
-        assert client.put(f'/api/v1/vehicles/{spare}/status', headers=manager, json={'status': 'inactive'}).status_code == 200
+        assert tuple(status_of(spare)) == ('parked', None), 'a vehicle without a driver is Parked from the start'
         board = {'company_id': world['company_a'], 'links': [{'vehicle_id': spare, 'driver_id': world['none']['id']}]}
-        refused = client.put('/api/v1/fleet/assignment-board/links', headers=manager, json=board)
-        assert refused.status_code == 409 and refused.json()['detail'].endswith('is Inactive. Only an Active vehicle can have a driver.')
-        refused = client.patch(f'/api/v1/vehicles/{spare}', headers=admin, json={'assigned_driver_id': world['none']['id']})
-        assert refused.status_code == 409
-        assert client.put(f'/api/v1/vehicles/{spare}/status', headers=manager, json={'status': 'parked'}).status_code == 200
-        asked = client.put('/api/v1/fleet/assignment-board/links', headers=manager, json=board)
-        assert asked.status_code == 409 and 'Make it Active' in asked.json()['detail']
-        assert client.put('/api/v1/fleet/assignment-board/links', headers=manager, json={**board, 'activate_parked': True}).status_code == 200
+        assert client.put('/api/v1/fleet/assignment-board/links', headers=manager, json=board).status_code == 200, 'no "Make it Active?" any more'
         assert tuple(status_of(spare)) == ('active', world['none']['id'])
         history = client.get(f'/api/v1/vehicles/{spare}/status-history', headers=manager).json()['events']
-        assert history[0]['from'] == 'parked' and history[0]['to'] == 'active' and history[0]['note'] == 'Given a driver'
+        assert history[0]['from'] == 'parked' and history[0]['to'] == 'active' and history[0]['note'] == 'Automatic: a driver was linked'
+        # unlinking makes it Parked again, by any route
+        assert client.patch(f'/api/v1/vehicles/{spare}', headers=admin, json={'assigned_driver_id': None}).status_code == 200
+        assert tuple(status_of(spare)) == ('parked', None)
+        # a vehicle in the workshop gets no driver until it is back in service
+        assert client.put(f'/api/v1/vehicles/{spare}/status', headers=admin, json={'status': 'in_workshop'}).status_code == 200
+        refused = client.put('/api/v1/fleet/assignment-board/links', headers=manager, json=board)
+        assert refused.status_code == 409 and refused.json()['detail'].endswith('is In workshop. Put it back in service to give it a driver.')
+        assert client.patch(f'/api/v1/vehicles/{spare}', headers=admin, json={'assigned_driver_id': world['none']['id']}).status_code == 409
+        assert client.put(f'/api/v1/vehicles/{spare}/status', headers=admin, json={'status': 'in_service'}).json()['status'] == 'parked'
+        assert client.put('/api/v1/fleet/assignment-board/links', headers=manager, json=board).status_code == 200
+        assert tuple(status_of(spare)) == ('active', world['none']['id'])
 
 
 def test_a_trip_in_a_vehicle_that_is_not_active_is_kept_and_noted(world):
@@ -81,7 +91,7 @@ def test_a_trip_in_a_vehicle_that_is_not_active_is_kept_and_noted(world):
 
 def test_the_driver_app_is_told_which_vehicle_was_taken_off_him_and_why(world):
     with TestClient(app) as client:
-        manager = staff(client, world['manager_a'])
+        manager = staff(client, world['admin_a'])
         lv = driver_login(client, world, 'lv')
         me = client.get('/api/v1/mobile/me', headers=lv).json()
         assert me['vehicle']['status'] == 'active' and me['vehicle_notice'] is None

@@ -1,7 +1,8 @@
 """Vehicle status routes (December 2026; rules: app/vehicle_status_logic.py).
 
-* `PUT /api/v1/vehicles/{id}/status`          company admin, fleet manager, Super Admin: change the status. Leaving Active with a
-                                               driver needs `confirm_unassign`; the answer without it is 409 naming the driver.
+* `PUT /api/v1/vehicles/{id}/status`          company admin, Super Admin (20 December 2026): In workshop, Accident, or `in_service` to
+                                               put it back (then Active or Parked by its driver link). Leaving Active with a driver needs
+                                               `confirm_unassign`; the answer without it is 409 naming the driver.
 * `GET /api/v1/vehicles/{id}/status-history`  the changes and the trips driven while not Active, newest first.
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ from ..vehicle_handover import HandoverAssignment, log_action, utc_now
 from .push import notify_drivers
 
 MANAGERS = ('super_admin', 'company_admin', 'fleet_manager')
+CHANGERS = ('super_admin', 'company_admin')    # the owner, 20 December 2026: only the company admin chooses In workshop or Accident
 RIYADH = timezone(timedelta(hours=3))
 
 
@@ -36,7 +38,7 @@ class StatusIn(BaseModel):
 
 @app.put('/api/v1/vehicles/{vehicle_id}/status')
 def put_vehicle_status(vehicle_id: int, payload: StatusIn, request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    allow(user, *MANAGERS)
+    allow(user, *CHANGERS)
     vehicle = db.scalar(select(Vehicle).where(Vehicle.id == vehicle_id).with_for_update())
     if vehicle is None:
         raise HTTPException(404, 'Vehicle not found')
@@ -46,8 +48,9 @@ def put_vehicle_status(vehicle_id: int, payload: StatusIn, request: Request, db:
     why = rules.change_problem(current, payload.status, payload.note, payload.accident_on, today)
     if why:
         raise HTTPException(422, why)
+    target = rules.automatic(vehicle.assigned_driver_id) if payload.status == rules.BACK_IN_SERVICE else payload.status
     removed = None
-    if vehicle.assigned_driver_id is not None and not rules.can_have_driver(payload.status):
+    if vehicle.assigned_driver_id is not None and not rules.can_have_driver(target):
         driver = db.get(Driver, vehicle.assigned_driver_id)
         name = driver.full_name if driver else f'#{vehicle.assigned_driver_id}'
         if not payload.confirm_unassign:
@@ -60,11 +63,11 @@ def put_vehicle_status(vehicle_id: int, payload: StatusIn, request: Request, db:
                                                                 HandoverAssignment.ended_at.is_(None))).all():
             held.status = 'administratively_released'
             held.ended_at = utc_now()
-            log_action(db, vehicle.company_id, vehicle.id, held.id, user, 'administrative_release', f'Vehicle status: {rules.name(payload.status)}')
+            log_action(db, vehicle.company_id, vehicle.id, held.id, user, 'administrative_release', f'Vehicle status: {rules.name(target)}')
         vehicle.assigned_driver_id = None
-    set_status(db, vehicle, payload.status, actor=user, note=payload.note, accident_on=payload.accident_on, driver_id=removed)
+    set_status(db, vehicle, target, actor=user, note=payload.note, accident_on=payload.accident_on, driver_id=removed)
     audit(db, 'vehicle.status_update', actor=user, target_type='vehicle', target_id=vehicle.id, company_id=vehicle.company_id, request=request,
-          detail={'from': current, 'to': payload.status, 'driver_removed': removed is not None})
+          detail={'from': current, 'to': target, 'driver_removed': removed is not None})
     db.commit()
     if removed is not None:
         notify_drivers([removed], 'vehicle')    # "Your vehicle was changed by your company"; never blocks
