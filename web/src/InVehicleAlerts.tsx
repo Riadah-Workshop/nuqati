@@ -3,6 +3,7 @@
 // vehicles or one vehicle. Off unless chosen. The rules are on the server (backend/app/in_vehicle_alerts_logic.py); what is
 // shown is decided in inVehicleAlertsUi.ts.
 import { useEffect, useRef, useState } from 'react';
+import RowMenu from './RowMenu';
 import { KINDS, LASTING, MODES, SPEED_KINDS, fullList, kindText, listProblem, modeText, sourceText, summary, toSave,
   type AlertList, type AlertOne, type Lang, type Mode } from './inVehicleAlertsUi';
 
@@ -68,21 +69,24 @@ export default function InVehicleAlerts({lang,companyId,canEdit,load,vehicleClas
         :'اختياري بجانب كل حدث. يصدر من الجوال والشاشة مقفلة وعلى الوضع الصامت. قائمة المركبة أولاً، ثم مجموعتها، ثم فئتها، ثم الشركة.'}</small></div></div>
     <div className="nq-iva-levels">
       {vehicleClass?<div className="nq-iva-card"><strong>{className||vehicleClass}</strong><span>{classList?summary(classList,lang):(en?`Follows the company: ${summary(data.company,lang)}`:`يتبع الشركة: ${summary(data.company,lang)}`)}</span>
-        {canEdit&&<button type="button" disabled={busy} onClick={()=>open({kind:'class',id:vehicleClass,label:className||vehicleClass},classList||data.company)}>{classList?(en?'Edit':'تعديل'):(en?'Set its own':'تخصيص')}</button>}
-        {canEdit&&classList&&<button type="button" className="nq-iva-remove" disabled={busy} onClick={()=>clear({kind:'class',id:vehicleClass,label:className||vehicleClass})}>{en?'Remove':'إزالة'}</button>}</div>
+        {canEdit&&<RowMenu lang={lang} label={en?`Actions for ${className||vehicleClass}`:`إجراءات ${className||vehicleClass}`} items={[
+          {id:'edit',label:classList?(en?'Edit':'تعديل'):(en?'Set its own':'تخصيص'),disabled:busy,onSelect:()=>open({kind:'class',id:vehicleClass,label:className||vehicleClass},classList||data.company)},
+          ...(classList?[{id:'remove',label:en?'Remove (follow the company)':'إزالة (اتباع الشركة)',danger:true,disabled:busy,onSelect:()=>clear({kind:'class',id:vehicleClass,label:className||vehicleClass})}]:[])]}/>}</div>
       :<div className="nq-iva-card"><strong>{en?'Company':'الشركة'}</strong><span>{summary(data.company,lang)}</span>
-        {canEdit&&<button type="button" disabled={busy} onClick={()=>open({kind:'company',id:null,label:en?'Company':'الشركة'},data.company)}>{en?'Edit':'تعديل'}</button>}</div>}
+        {canEdit&&<RowMenu lang={lang} label={en?'Actions for the company':'إجراءات الشركة'} items={[{id:'edit',label:en?'Edit':'تعديل',disabled:busy,onSelect:()=>open({kind:'company',id:null,label:en?'Company':'الشركة'},data.company)}]}/>}</div>}
       {groups.map(g=><div key={g.group_id} className="nq-iva-card"><strong>{g.name}</strong><span>{g.settings?summary(g.settings,lang):(vehicleClass?(en?'Follows the class':'يتبع الفئة'):(en?'Follows the company':'يتبع الشركة'))}</span>
-        {canEdit&&<button type="button" disabled={busy} onClick={()=>open({kind:'group',id:g.group_id,label:g.name},g.settings||above)}>{g.settings?(en?'Edit':'تعديل'):(en?'Set its own':'تخصيص')}</button>}
-        {canEdit&&g.settings&&<button type="button" className="nq-iva-remove" disabled={busy} onClick={()=>clear({kind:'group',id:g.group_id,label:g.name})}>{en?'Remove':'إزالة'}</button>}</div>)}
+        {canEdit&&<RowMenu lang={lang} label={en?`Actions for ${g.name}`:`إجراءات ${g.name}`} items={[
+          {id:'edit',label:g.settings?(en?'Edit':'تعديل'):(en?'Set its own':'تخصيص'),disabled:busy,onSelect:()=>open({kind:'group',id:g.group_id,label:g.name},g.settings||above)},
+          ...(g.settings?[{id:'remove',label:en?'Remove its own list':'إزالة قائمتها الخاصة',danger:true,disabled:busy,onSelect:()=>clear({kind:'group',id:g.group_id,label:g.name})}]:[])]}/>}</div>)}
     </div>
     <details className="nq-iva-vehicles"><summary>{en?`Vehicles (${exceptions.length} with their own list)`:`المركبات (${exceptions.length} لها قائمة خاصة)`}</summary>
       <table><thead><tr><th>{en?'Vehicle':'المركبة'}</th><th>{en?'Follows':'يتبع'}</th><th>{en?'What sounds':'ما يصدر صوتاً'}</th><th></th></tr></thead><tbody>
       {vehicles.map(v=>{const own=v.settings, group=data.groups.find(g=>g.group_id===v.group_id);
         const applied=own||group?.settings||(v.vehicle_class&&data.classes?.[v.vehicle_class])||data.company;
         return <tr key={v.vehicle_id}><td dir="ltr">{v.plate_number}</td><td>{sourceText(v.source,lang)}</td><td>{summary(applied,lang)}</td>
-          <td>{canEdit&&<><button type="button" disabled={busy} onClick={()=>open({kind:'vehicle',id:v.vehicle_id,label:v.plate_number},applied)}>{own?(en?'Edit':'تعديل'):(en?'Set its own':'تخصيص')}</button>
-            {own&&<button type="button" className="nq-iva-remove" disabled={busy} onClick={()=>clear({kind:'vehicle',id:v.vehicle_id,label:v.plate_number})}>{en?'Remove':'إزالة'}</button>}</>}</td></tr>;})}
+          <td>{canEdit&&<RowMenu lang={lang} label={en?`Actions for ${v.plate_number}`:`إجراءات ${v.plate_number}`} items={[
+            {id:'edit',label:own?(en?'Edit':'تعديل'):(en?'Set its own':'تخصيص'),disabled:busy,onSelect:()=>open({kind:'vehicle',id:v.vehicle_id,label:v.plate_number},applied)},
+            ...(own?[{id:'remove',label:en?'Remove its own list':'إزالة قائمتها الخاصة',danger:true,disabled:busy,onSelect:()=>clear({kind:'vehicle',id:v.vehicle_id,label:v.plate_number})}]:[])]}/>}</td></tr>;})}
       </tbody></table></details>
     {level&&draft&&<div className="nq-iva-editor">
       <h5>{en?`In-vehicle alerts: ${level.label}`:`التنبيه داخل المركبة: ${level.label}`}</h5>

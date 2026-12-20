@@ -2,6 +2,7 @@
 // most urgent first; add, change, mark done, delete; and programs that put a set of services on all vehicles, a class or a group.
 // The server computes every state (backend/app/features/service_reminders.py); what is shown is decided in serviceRemindersUi.ts.
 import { useEffect, useRef, useState } from 'react';
+import RowMenu from './RowMenu';
 import { VEHICLE_CLASSES, classLabel } from './vehicleClasses';
 import { SUGGESTED, everyText, filterReminders, intervalProblem, lastText, leftText, numberOrNull, serviceText, stateText, targetText,
   type Filter, type Lang, type Program, type Reminder, type Service, type State } from './serviceRemindersUi';
@@ -164,10 +165,11 @@ export default function ServiceReminders({lang,companyId,vehicles,load}:Props){
             <td>{leftText(item,lang)}{item.used!==null&&<span className={`nq-sr-meter is-${item.status.toLowerCase()}`} aria-hidden="true"><i style={{width:`${Math.round(item.used*100)}%`}}/></span>}</td>
             <td>{item.expected_on||'—'}{item.forecast_on&&item.expected_on===item.forecast_on&&<small>{en?'forecast from daily km':'تقدير من المسافة اليومية'}</small>}</td>
             <td><span className={`nq-sr-state is-${item.status.toLowerCase()}`}>{stateText(item.status,lang)}</span></td>
-            {can&&<td className="nq-sr-row-actions"><button type="button" className="refresh" onClick={()=>{setDone({item,km:text(item.odometer_km),on:data.today});setDraft(null);setMessage('');}}>{en?'Done':'تمت'}</button>
-              {(item.status==='OVERDUE'||item.status==='DUE_SOON')&&<button type="button" className="refresh" disabled={busy} onClick={()=>openTicket(item)}>{en?'Ticket':'تذكرة'}</button>}
-              <button type="button" className="refresh" onClick={()=>editReminder(item)}>{en?'Edit':'تعديل'}</button>
-              {item.service_type!=='TYRES'&&<button type="button" className="refresh nq-sr-danger" onClick={()=>removeReminder(item)}>{en?'Delete':'حذف'}</button>}</td>}
+            {can&&<td className="nq-sr-row-actions"><RowMenu lang={lang} label={en?`Actions for ${item.plate}`:`إجراءات ${item.plate}`} items={[
+              {id:'done',label:en?'Mark done':'تمت',onSelect:()=>{setDone({item,km:text(item.odometer_km),on:data.today});setDraft(null);setMessage('');}},
+              ...((item.status==='OVERDUE'||item.status==='DUE_SOON')?[{id:'ticket',label:en?'Open a workshop ticket':'فتح تذكرة ورشة',disabled:busy,onSelect:()=>void openTicket(item)}]:[]),
+              {id:'edit',label:en?'Edit':'تعديل',onSelect:()=>editReminder(item)},
+              ...(item.service_type!=='TYRES'?[{id:'delete',label:en?'Delete':'حذف',danger:true,onSelect:()=>void removeReminder(item)}]:[])]}/></td>}
           </tr>)}
           {shown.length===0&&<tr><td colSpan={can?7:6}>{data.reminders.length===0?(en?'No reminders yet. Add one, or make a service program for a group of vehicles.':'لا تذكيرات بعد. أضف تذكيراً أو أنشئ برنامج صيانة لمجموعة مركبات.'):(en?'No reminders match.':'لا تذكيرات مطابقة.')}</td></tr>}
         </tbody></table></div>
@@ -200,9 +202,9 @@ export default function ServiceReminders({lang,companyId,vehicles,load}:Props){
         <ul>{program.items.map((item,index)=><li key={index}><span>{serviceText(item,lang)}</span><small>{everyText(item,lang)}</small></li>)}</ul>
         <small className="nq-sr-help">{program.applied_at?(en?`Last applied ${new Date(program.applied_at).toLocaleDateString('en-GB',{timeZone:'Asia/Riyadh'})}`:`آخر تطبيق ${new Date(program.applied_at).toLocaleDateString('ar-SA',{timeZone:'Asia/Riyadh'})}`):(en?'Not applied yet':'لم يُطبَّق بعد')}</small>
         {can&&<footer><button type="button" className="primary" disabled={busy||program.vehicles===0} onClick={()=>applyProgram(program)}>{en?'Apply to vehicles':'تطبيق على المركبات'}</button>
-          <button type="button" className="refresh" onClick={()=>{setProgramDraft({id:program.id,name:program.name,target:program.target_kind==='class'?`class:${program.target_class}`:program.target_kind==='group'&&program.group_id!==null?`group:${program.group_id}`:'all:',
-            items:program.items.map(item=>({service_type:item.service_type,custom_name:item.custom_name,interval_km:text(item.interval_km),interval_months:text(item.interval_months)}))});setMessage('');}}>{en?'Edit':'تعديل'}</button>
-          <button type="button" className="refresh nq-sr-danger" onClick={()=>removeProgram(program)}>{en?'Delete':'حذف'}</button></footer>}
+          <RowMenu lang={lang} label={en?`Actions for ${program.name}`:`إجراءات ${program.name}`} items={[{id:'edit',label:en?'Edit':'تعديل',onSelect:()=>{setProgramDraft({id:program.id,name:program.name,target:program.target_kind==='class'?`class:${program.target_class}`:program.target_kind==='group'&&program.group_id!==null?`group:${program.group_id}`:'all:',
+            items:program.items.map(item=>({service_type:item.service_type,custom_name:item.custom_name,interval_km:text(item.interval_km),interval_months:text(item.interval_months)}))});setMessage('');}},
+            {id:'delete',label:en?'Delete':'حذف',danger:true,onSelect:()=>void removeProgram(program)}]}/></footer>}
       </article>)}
       {programs.programs.length===0&&<p className="nq-sr-help">{en?'A program is a set of services with their intervals (engine oil every 10,000 km, gear oil every 40,000 km…) that you put on all vehicles, a class or a group in one step. A vehicle added to the group later gets it when you apply again.':'البرنامج مجموعة خدمات بفواصلها (زيت المحرك كل 10,000 كم، زيت القير كل 40,000 كم…) تضعها على كل المركبات أو فئة أو مجموعة بخطوة واحدة. المركبة التي تُضاف للمجموعة لاحقاً تأخذه عند التطبيق مجدداً.'}</p>}
     </div>}

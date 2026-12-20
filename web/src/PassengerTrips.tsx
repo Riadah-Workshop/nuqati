@@ -3,6 +3,7 @@
 // not the vehicle's and not the driver's driving: no odometer, no score, no reports. From here a manager can look at one on the map,
 // turn it back into a driving trip (it then moves to Historical Tracking) or delete it.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import RowMenu from './RowMenu';
 import LiveFleetMap, { type LiveTrail } from './LiveFleetMap';
 import { DAY_MS, dayPoints, durationText, type Route } from './liveTrackingUi';
 
@@ -112,8 +113,9 @@ export default function PassengerTrips({lang,companyId,canConvert,canDelete,plat
         </div>
         <p className="nq-lt-panel-empty">{en?'Not counted: odometer, score, violations, reports.':'لا تُحتسب: العداد، التقييم، المخالفات، التقارير.'}</p>
         <div className="nq-lt-panel-actions">
-          {canConvert&&<button type="button" disabled={busy} onClick={()=>void makeDriving(open)}>{en?'Make it a driving trip':'تحويل إلى رحلة قيادة'}</button>}
-          {canDelete&&open.status!=='active'&&<button type="button" className="nq-pt-danger" disabled={busy} onClick={()=>void remove(open)}>{en?'Delete':'حذف'}</button>}
+          {(canConvert||(canDelete&&open.status!=='active'))&&<RowMenu lang={lang} label={en?'Trip actions':'إجراءات الرحلة'} items={[
+            ...(canConvert?[{id:'convert',label:en?'Make it a driving trip':'تحويل إلى رحلة قيادة',disabled:busy,onSelect:()=>void makeDriving(open)}]:[]),
+            ...(canDelete&&open.status!=='active'?[{id:'delete',label:en?'Delete':'حذف',danger:true,disabled:busy,onSelect:()=>void remove(open)}]:[])]}/>}
         </div>
       </aside>}
     </div>

@@ -274,7 +274,17 @@ async function editing(canManageAccess, name) {
   check(n('the boxes hold the driver as he is recorded'), box('Full name').value === 'Ali Hassan' && box('Mobile number').value === '+966501234567' && box('ID / Iqama number').value === '1234567890' && box('Site / Branch').value === 'Riyadh depot' && box('Assigned vehicle').value === '1' && box('Driver status').value === 'active');
   check(n('there is no password box (a password is reset in its own section)'), !label('Private temporary password'));
   check(n('there is nothing to save yet'), saveButtons().every((b) => b.disabled && text(b) === 'Save all changes') && footerText() === 'All fields are up to date', footerText());
-  check(n('the phone sign-in controls are shown only to who may use them'), canManageAccess ? (!!buttonWith('Reset password') && !!buttonWith("Sign out driver's phone")) : (!buttonWith('Reset password') && !buttonWith("Sign out driver's phone")));
+  // 20 December 2026: sign out, reset password and unlock are in the ⋮ menu of the section
+  const phoneMenu = page.querySelector('.nq-da-actions button[aria-label="Phone sign-in actions"]');
+  check(n('the phone sign-in controls are shown only to who may use them'), canManageAccess ? !!phoneMenu : !phoneMenu);
+  if (canManageAccess && phoneMenu) {
+    phoneMenu.click();
+    await new Promise((r) => setTimeout(r, 50));
+    const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) => text(el));
+    check(n('its ⋮ menu holds sign out and reset password'), items.some((t) => t.includes("Sign out driver's phone")) && items.some((t) => t.includes('Reset password')), items.join(' | '));
+    phoneMenu.click();   // closes it again
+    await new Promise((r) => setTimeout(r, 50));
+  }
   check(n('the last app login is shown'), !!label('Last app login') && box('Last app login').readOnly && !/Never/.test(box('Last app login').value), box('Last app login') && box('Last app login').value);
   const vehicles = optionTexts(box('Assigned vehicle'));
   check(n('the vehicles offered are the free ones and the driver\'s own'), vehicles.length === 4 && vehicles[0].startsWith('Unassigned') && vehicles.some((v) => v.startsWith('ABC 1234')) && vehicles.some((v) => v.startsWith('DEF 5678')) && vehicles.some((v) => v.startsWith('MNO 7777')) && !vehicles.some((v) => v.startsWith('GHI 9012')) && !vehicles.some((v) => v.startsWith('JKL 3456')), vehicles.join(' | '));

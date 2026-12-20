@@ -167,7 +167,7 @@ def test_the_dashboard_screens():
     assert "label: en ? 'Unlock sign-in' : 'فك حظر الدخول'" in users
     assert "canReset={u=>canSendResetLink(me,u)} canUnlock={u=>canUnlock(me,u)}" in WEB
     assert "onUnlockSignIn={unlockDriverSignIn}" in WEB
-    assert "{t('Unlock sign-in','فك حظر الدخول')}" in DRIVER_PAGE
+    assert "t('Unlock sign-in (after wrong attempts)','فك حظر الدخول (بعد محاولات خاطئة)')" in DRIVER_PAGE
 
 
 def test_the_store_documents_say_who_the_apps_are_for():

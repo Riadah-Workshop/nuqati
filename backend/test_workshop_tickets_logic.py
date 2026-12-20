@@ -116,4 +116,4 @@ def test_the_dashboard_has_the_ticket_desk():
     for word in t.STATUSES + t.PRIORITIES:
         assert f"{word}:[" in ui or f"'{word}'" in ui, word
     reminders = (web / "ServiceReminders.tsx").read_text(encoding="utf-8")
-    assert "reminder_id:item.id" in reminders and "(item.status==='OVERDUE'||item.status==='DUE_SOON')&&<button" in reminders, "a due reminder can be sent to the workshop"
+    assert "reminder_id:item.id" in reminders and "...((item.status==='OVERDUE'||item.status==='DUE_SOON')?[{id:'ticket'" in reminders, "a due reminder can be sent to the workshop"

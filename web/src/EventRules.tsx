@@ -2,6 +2,7 @@
 // default with the values of its vehicle classes, is edited above this in App.tsx. The server decides which rule judges a vehicle
 // (backend/app/event_rules_logic.py); this screen shows that answer for every vehicle. What is shown is decided in eventRulesUi.ts.
 import { useEffect, useRef, useState } from 'react';
+import RowMenu from './RowMenu';
 import { DRIVING_KINDS, SENSITIVITIES, countBySource, fromKmhs, kindText, matchPreset, offLine, presetValues, ruleProblem, searchVehicles, sensitivityText, sourceText, toKmhs, typeOfClass, typeOfValues, typeText, valuesLine,
   type Group, type Lang, type Rule, type RuleValues, type RuleVehicle, type VehicleType, VEHICLE_TYPES } from './eventRulesUi';
 import type { VehicleClass } from './vehicleClasses';
@@ -131,10 +132,11 @@ export default function EventRules({lang,companyId,refreshKey,load,vehicleClass=
         <header><strong dir="auto">{group.name}</strong><span>{group.vehicles} {en?'vehicles':'مركبة'}</span></header>
         {group.rule?<p>{valuesLine(group.rule,lang)}<small>{offLine(group.rule.enabled,lang)}</small></p>:<p className="is-follow">{en?'No rule of its own: its vehicles follow their class or the company default.':'بلا قاعدة خاصة: مركباتها تتبع فئتها أو قيم الشركة.'}</p>}
         <footer>
-          <button type="button" className="refresh" onClick={()=>openRule({kind:'group',id:group.id,label:group.name},group.rule||data.company,group.rule,group.rule?typeOfValues(group.rule):'light')}>{group.rule?(en?'Edit rule':'تعديل القاعدة'):(en?'Set a rule':'ضبط قاعدة')}</button>
-          <button type="button" className="refresh" onClick={()=>{setGroupDraft({id:group.id,name:group.name,members:new Set(data.vehicles.filter(v=>v.group_id===group.id).map(v=>v.id)),search:''});setRule(null);setMessage('');}}>{en?'Name & vehicles':'الاسم والمركبات'}</button>
-          {group.rule&&<button type="button" className="refresh" onClick={()=>clearRule('group',group.id,group.name)}>{en?'Remove rule':'إزالة القاعدة'}</button>}
-          <button type="button" className="refresh nq-er-danger" onClick={()=>deleteGroup(group)}>{en?'Delete':'حذف'}</button>
+          <RowMenu lang={lang} label={en?`Actions for ${group.name}`:`إجراءات ${group.name}`} items={[
+            {id:'rule',label:group.rule?(en?'Edit rule':'تعديل القاعدة'):(en?'Set a rule':'ضبط قاعدة'),onSelect:()=>openRule({kind:'group',id:group.id,label:group.name},group.rule||data.company,group.rule,group.rule?typeOfValues(group.rule):'light')},
+            {id:'members',label:en?'Name & vehicles':'الاسم والمركبات',onSelect:()=>{setGroupDraft({id:group.id,name:group.name,members:new Set(data.vehicles.filter(v=>v.group_id===group.id).map(v=>v.id)),search:''});setRule(null);setMessage('');}},
+            ...(group.rule?[{id:'clear',label:en?'Remove rule':'إزالة القاعدة',onSelect:()=>void clearRule('group',group.id,group.name)}]:[]),
+            {id:'delete',label:en?'Delete group':'حذف المجموعة',danger:true,onSelect:()=>void deleteGroup(group)}]}/>
         </footer>
       </article>)}
       {classGroups.length===0&&<p className="nq-er-help">{en?'No groups yet. Each vehicle class can already have its own values above; make a group when some vehicles need a different rule.':'لا مجموعات بعد. لكل فئة مركبات قيمها الخاصة أعلاه إن أردت؛ أنشئ مجموعة عندما تحتاج بعض المركبات إلى قاعدة مختلفة.'}</p>}
@@ -155,8 +157,9 @@ export default function EventRules({lang,companyId,refreshKey,load,vehicleClass=
           <td dir="auto">{groupName(vehicle.group_id)||'—'}</td>
           <td><span className={'nq-er-source is-'+vehicle.source}>{sourceText(vehicle.source,lang,groupName(vehicle.group_id),vehicle.vehicle_class)}</span></td>
           <td>{valuesLine(vehicle.values,lang)}<small>{offLine(vehicle.enabled,lang)}</small></td>
-          <td><button type="button" className="refresh" onClick={()=>openRule({kind:'vehicle',id:vehicle.id,label:vehicle.plate},vehicle.rule||vehicle.values,vehicle.rule,typeOfClass(vehicle.vehicle_class))}>{vehicle.rule?(en?'Edit':'تعديل'):(en?'Add':'إضافة')}</button>
-            {vehicle.rule&&<>{' '}<button type="button" className="refresh nq-er-danger" onClick={()=>clearRule('vehicle',vehicle.id,vehicle.plate)}>{en?'Remove':'إزالة'}</button></>}</td>
+          <td><RowMenu lang={lang} label={en?`Actions for ${vehicle.plate}`:`إجراءات ${vehicle.plate}`} items={[
+            {id:'rule',label:vehicle.rule?(en?'Edit exception':'تعديل الاستثناء'):(en?'Add an exception':'إضافة استثناء'),onSelect:()=>openRule({kind:'vehicle',id:vehicle.id,label:vehicle.plate},vehicle.rule||vehicle.values,vehicle.rule,typeOfClass(vehicle.vehicle_class))},
+            ...(vehicle.rule?[{id:'clear',label:en?'Remove exception':'إزالة الاستثناء',danger:true,onSelect:()=>void clearRule('vehicle',vehicle.id,vehicle.plate)}]:[])]}/></td>
         </tr>)}
         {shown.length===0&&<tr><td colSpan={6}>{en?'No vehicles match.':'لا مركبات مطابقة.'}</td></tr>}
       </tbody></table></div>

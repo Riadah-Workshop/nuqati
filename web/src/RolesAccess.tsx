@@ -3,6 +3,7 @@
 // and a short form to add a fleet manager or a representative. A role only reduces what the user's account type allows; the
 // server enforces it on every request (backend/app/access_control.py). What is shown is decided in accessUi.ts.
 import { useEffect, useRef, useState } from 'react';
+import RowMenu from './RowMenu';
 import { ROLE_PAGES, blankPermissions, can, levelText, roleProblem, summary, userProblem, type Level, type Permissions, type Role } from './accessUi';
 
 type Lang = 'en'|'ar';
@@ -82,8 +83,9 @@ export default function RolesAccess({lang,companyId,meId,meRole,myPermissions,lo
       <thead><tr><th>{en?'Role':'الدور'}</th><th>{en?'Pages':'الصفحات'}</th><th>{en?'Users':'المستخدمون'}</th><th>{en?'Actions':'الإجراءات'}</th></tr></thead>
       <tbody>
         {(roles||[]).map(role=><tr key={role.id}><td dir="auto"><strong>{role.name}</strong></td><td>{summary(role.permissions,lang)}</td><td>{role.holders}</td>
-          <td><button type="button" className="refresh" onClick={()=>{setEditing({id:role.id,name:role.name,permissions:{...blankPermissions(),...role.permissions}});setMessage('');}}>{en?'Edit':'تعديل'}</button>{' '}
-            <button type="button" className="refresh nq-docs-delete" disabled={role.holders>0} title={role.holders>0?(en?'Users hold this role':'يوجد مستخدمون بهذا الدور'):''} onClick={()=>void deleteRole(role)}>{en?'Delete':'حذف'}</button></td></tr>)}
+          <td><RowMenu lang={lang} label={en?`Actions for ${role.name}`:`إجراءات ${role.name}`} items={[
+            {id:'edit',label:en?'Edit':'تعديل',onSelect:()=>{setEditing({id:role.id,name:role.name,permissions:{...blankPermissions(),...role.permissions}});setMessage('');}},
+            {id:'delete',label:role.holders>0?(en?'Delete (users hold this role)':'حذف (يوجد مستخدمون بهذا الدور)'):(en?'Delete':'حذف'),danger:true,disabled:role.holders>0,onSelect:()=>void deleteRole(role)}]}/></td></tr>)}
         {roles&&roles.length===0&&<tr><td colSpan={4}>{en?'No roles yet. Without a role, a user sees everything his account type allows.':'لا أدوار بعد. بدون دور يرى المستخدم كل ما يتيحه نوع حسابه.'}</td></tr>}
       </tbody></table></div>}
 

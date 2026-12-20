@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import RowMenu from './RowMenu';
 type Vehicle={id:number;company_id:number;plate_number:string};
 type Device={id:number;vehicle_id:number;vendor:string;model:string;imei:string;enabled:boolean;last_seen_at:string|null};
 const API=import.meta.env.VITE_API_BASE_URL ?? '';
@@ -31,7 +32,9 @@ export default function HardwareDevices({vehicles,token,lang}:{vehicles:Vehicle[
  {error&&<p role="alert">{error}</p>}
  <button type="button" className="refresh" onClick={refresh}>{ar?'تحديث':'Refresh devices'}</button>
  <div className="table-wrap"><table><thead><tr><th>{ar?'المركبة':'Vehicle'}</th><th>{ar?'الموديل':'Device'}</th><th>IMEI</th><th>{ar?'آخر اتصال':'Last seen'}</th><th>{ar?'الحالة':'Status'}</th><th>{ar?'الإجراء':'Action'}</th></tr></thead><tbody>
- {devices.map(d=><tr key={d.id}><td>{vehicles.find(v=>v.id===d.vehicle_id)?.plate_number||`#${d.vehicle_id}`}</td><td>{d.vendor} {d.model}</td><td>{d.imei}</td><td>{d.last_seen_at?new Date(d.last_seen_at).toLocaleString():'—'}</td><td>{d.enabled?'Enabled':'Disabled'}</td><td><button type="button" className="refresh" onClick={()=>showLatest(d)}>{ar?'آخر موقع':'Latest position'}</button><button type="button" className="refresh" onClick={()=>toggle(d)}>{d.enabled?(ar?'تعطيل':'Disable'):(ar?'تفعيل':'Enable')}</button></td></tr>)}
+ {devices.map(d=><tr key={d.id}><td>{vehicles.find(v=>v.id===d.vehicle_id)?.plate_number||`#${d.vehicle_id}`}</td><td>{d.vendor} {d.model}</td><td>{d.imei}</td><td>{d.last_seen_at?new Date(d.last_seen_at).toLocaleString():'—'}</td><td>{d.enabled?'Enabled':'Disabled'}</td><td><RowMenu lang={ar?'ar':'en'} label={ar?`إجراءات ${d.imei}`:`Actions for ${d.imei}`} items={[
+  {id:'latest',label:ar?'آخر موقع':'Latest position',onSelect:()=>void showLatest(d)},
+  {id:'toggle',label:d.enabled?(ar?'تعطيل':'Disable'):(ar?'تفعيل':'Enable'),danger:d.enabled,onSelect:()=>void toggle(d)}]}/></td></tr>)}
  </tbody></table></div>
  {latest&&<p>{ar?'آخر بيانات الجهاز':'Latest device telemetry'}: {latest.latest?`${latest.latest.latitude.toFixed(6)}, ${latest.latest.longitude.toFixed(6)} · ${latest.latest.speed_kmh} km/h · ${new Date(latest.latest.recorded_at).toLocaleString()}`:(ar?'لا توجد بيانات بعد':'No points received yet')}</p>}
  <small>{ar?'استقبال Ruptela يحتاج بروتوكول الشركة الرسمي؛ الربط متاح لكن الاستقبال غير مفعل.':'Ruptela ingestion requires official protocol documentation; linking is available but ingestion is not enabled.'}</small>

@@ -160,6 +160,6 @@ def test_the_dashboard_follows_a_role_and_has_the_page_to_make_them():
     for call in ("`/api/v1/roles${query}`", "'/api/v1/roles',{method:'POST',body}", "`/api/v1/roles/${editing.id}`,{method:'PUT',body}",
                  "`/api/v1/roles/${role.id}`,{method:'DELETE'}", "`/api/v1/users/${person.id}/role`,{method:'PUT'", "'/api/v1/users',{method:'POST'"):
         assert call in page, call
-    assert "disabled={role.holders>0}" in page, "a role that someone holds cannot be deleted from the page either"
+    assert "disabled:role.holders>0" in page, "a role that someone holds cannot be deleted from the page either"
     assert "disabled={!allowed}" in page, "someone limited himself cannot tick more than he has"
     assert "localStorage" not in page and "dangerouslySetInnerHTML" not in page
