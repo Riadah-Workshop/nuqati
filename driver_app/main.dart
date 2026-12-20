@@ -2276,6 +2276,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
        final phase4=policy['phase4'];
        final cameraSpeed=phase4 is Map?phase4['camera_use_speed_kmh']:null;
        if(cameraSpeed is num&&cameraSpeed>0)cameraWarningSpeedKmh=cameraSpeed.toDouble();
+       truckBanRules=nuqatiTruckBanRules(policy);   // truck ban times for the truck held (20 December 2026)
      });
    }
    // Load cached thresholds immediately, even without connectivity.
@@ -2790,6 +2791,46 @@ Future<void> checkTrackingRequirements() async {
  final NuqatiRoadLimits roadLimits=NuqatiRoadLimits(); final NuqatiRoadStore roadStore=NuqatiRoadStore(); bool roadSyncing=false; bool roadSpeedOn=false, roadFetching=false, roadOverWarned=false;
  int? roadLimitKmh; int roadSpeedingCount=0, roadCountAtOver=0; int? roadTrip; DateTime roadNextAsk=DateTime.fromMillisecondsSinceEpoch(0);
  DateTime? roadOverSince, roadUnderSince; List<double>? roadLastPoint; double? roadHeading;
+ // Truck ban times (20 December 2026, the owner): for a truck (HV/MT) that is not exempt, the policy carries the cities' and roads'
+ // ban hours (backend/app/features/truck_bans.py). A line on the Driving page says whether trucks may enter the nearest one now and
+ // until when; during a trip the driver hears a buzzer and a voice when approaching a city under ban, a banned road ahead, a ban
+ // starting in 30 and 10 minutes while inside, and when inside during the ban. An entry from outside during the ban is sent to the
+ // server, which checks it before the manager sees it (and before it counts in the score, if the company chose so).
+ List<Map<String,dynamic>> truckBanRules=const []; final NuqatiTruckBanWatch truckBanWatch=NuqatiTruckBanWatch();
+ String truckBanLine=''; bool truckBanOn=false; int? truckBanTrip;
+ DateTime truckBanLineAt=DateTime.fromMillisecondsSinceEpoch(0), truckBanCheckedAt=DateTime.fromMillisecondsSinceEpoch(0);
+ void tickTruckBans(Map<String,dynamic> state){
+  if(!mounted||token.isEmpty||privacyMode||isPassenger||truckBanRules.isEmpty){
+   if(truckBanLine.isNotEmpty&&mounted)setState(()=>truckBanLine='');
+   return;
+  }
+  final parts=(state['last_position']??'').toString().split(',');
+  final lat=parts.length>=2?double.tryParse(parts[0]):null, lon=parts.length>=2?double.tryParse(parts[1]):null;
+  final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;
+  final now=DateTime.now();
+  final fresh=lat!=null&&lon!=null&&now.millisecondsSinceEpoch-fixMs<30000;
+  if(now.difference(truckBanLineAt).inSeconds>=30){
+   truckBanLineAt=now;
+   final status=nuqatiTruckBanStatus(truckBanRules,lat,lon,now,language);
+   if(status.text!=truckBanLine||status.banned!=truckBanOn)setState((){truckBanLine=status.text;truckBanOn=status.banned;});
+  }
+  if(tripId==null){if(truckBanTrip!=null){truckBanWatch.reset();truckBanTrip=null;}return;}
+  if(truckBanTrip!=tripId){truckBanWatch.reset();truckBanTrip=tripId;}
+  if(!fresh||now.difference(truckBanCheckedAt).inSeconds<10)return;
+  truckBanCheckedAt=now;
+  final la=lat!, lo=lon!;
+  for(final alert in truckBanWatch.check(truckBanRules,la,lo,now)){
+   final words=nuqatiTruckBanWords(alert);
+   unawaited(nuqatiNative.invokeMethod('inCabSay',{'words':words}).catchError((Object e)=>nuqatiLog('TRUCK_BAN_SAY_FAILED',e)));
+   unawaited(showViolationAlert(words[language=='ar'?'ar':language=='ur'?'ur':'en']!,2900,title:say('Truck ban','منع الشاحنات','ٹرکوں پر پابندی')));
+   unawaited(nuqatiLog('TRUCK_BAN_ALERT kind=${alert.kind} rule=${alert.rule['id']}'));
+   if(alert.report)unawaited(reportTruckBanEntry(alert.rule,now,la,lo));
+  }
+ }
+ Future<void> reportTruckBanEntry(Map<String,dynamic> rule,DateTime at,double lat,double lon) async {
+  try{await call('/api/v1/mobile/truck-bans/entered',method:'POST',body:{'rule_id':rule['id'],'at':at.toUtc().toIso8601String(),'lat':lat,'lon':lon});}
+  catch(e){await nuqatiLog('TRUCK_BAN_ENTRY_NOT_SENT',e);}
+ }
  void tickRoadSpeed(Map<String,dynamic> state){
   if(!mounted||token.isEmpty||privacyMode||isPassenger||tripId==null){
    if(roadLimitKmh!=null&&mounted)setState(()=>roadLimitKmh=null);
@@ -2885,7 +2926,7 @@ Future<void> checkTrackingRequirements() async {
   }
   if(line!=drivingHoursLine&&mounted)setState(()=>drivingHoursLine=line);
  }
- @override void initState(){super.initState();drivingHoursTimer=Timer.periodic(const Duration(minutes:5),(_)=>unawaited(refreshDrivingHours()));drivingHoursTick=Timer.periodic(const Duration(seconds:30),(_)=>tickDrivingHours());unawaited(Future<void>.delayed(const Duration(seconds:15),refreshDrivingHours));passengerTimer=Timer.periodic(const Duration(seconds:5),(_)=>unawaited(refreshPassenger()));unawaited(refreshPassenger());updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) async { if(!mounted || privacyMode) return; if(token.isNotEmpty || (await nuqatiUploadPasses()).isNotEmpty) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();unawaited(handleCrashCandidate(state['crash_candidate']));tickRoadSpeed(state);final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
+ @override void initState(){super.initState();drivingHoursTimer=Timer.periodic(const Duration(minutes:5),(_)=>unawaited(refreshDrivingHours()));drivingHoursTick=Timer.periodic(const Duration(seconds:30),(_)=>tickDrivingHours());unawaited(Future<void>.delayed(const Duration(seconds:15),refreshDrivingHours));passengerTimer=Timer.periodic(const Duration(seconds:5),(_)=>unawaited(refreshPassenger()));unawaited(refreshPassenger());updateTimer=Timer.periodic(const Duration(minutes:2),(_){if(mounted&&token.isNotEmpty)unawaited(checkForAppUpdate());});unawaited(Future<void>.delayed(const Duration(seconds:20),checkForAppUpdate));privacyApprovalTimer=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&token.isNotEmpty)unawaited(refreshPrivacyApproval());});permissionAuditTimer=Timer.periodic(const Duration(minutes:5),(_){if(mounted&&token.isNotEmpty)unawaited(verifyAlwaysLocationPermission());});nativeSyncTimer=Timer.periodic(const Duration(seconds:30), (_) async { if(!mounted || privacyMode) return; if(token.isNotEmpty || (await nuqatiUploadPasses()).isNotEmpty) unawaited(syncPendingTripsOnce()); });nativeStatusTimer=Timer.periodic(const Duration(seconds:2),(_) async {if(nativeStatusPolling||!mounted||token.isEmpty||privacyMode)return;nativeStatusPolling=true;try{final state=await nuqatiNativeStatus();unawaited(handleCrashCandidate(state['crash_candidate']));tickRoadSpeed(state);tickTruckBans(state);final id=(state['active_trip_id'] as num?)?.toInt();final previousTrip=tripId;final previousKm=liveTripKm;final fixMs=(state['last_accepted_fix_ms'] as num?)?.toInt()??0;final fresh=fixMs>0&&DateTime.now().millisecondsSinceEpoch-fixMs<15000;final nativeSpeed=(state['last_speed_kmh'] as num?)?.toDouble()??0.0;final accelerationAt=(state['last_acceleration_at_ms'] as num?)?.toInt()??0;final accelerationFresh=fresh&&accelerationAt>0&&DateTime.now().millisecondsSinceEpoch-accelerationAt<6000;final nativeAcceleration=(state['last_acceleration_valid']==true&&accelerationFresh)?(((state['last_acceleration_ms2'] as num?)?.toDouble()??0.0)*3.6):0.0;final stationaryMs=(state['stationary_since_ms'] as num?)?.toInt()??0;final endDelay=(state['trip_end_delay_s'] as num?)?.toInt()??240;final nativeCountdown=id!=null&&stationaryMs>0?(endDelay-((DateTime.now().millisecondsSinceEpoch-stationaryMs)~/1000)).clamp(0,endDelay):null;final gpsState=(state['gps_state']??'unknown').toString();nativeGpsState=gpsState;final callbackMs=(state['last_gps_callback_ms'] as num?)?.toInt()??0;if(!fresh && gpsState!=lastNativeGpsState){lastNativeGpsState=gpsState;unawaited(nuqatiLog('NATIVE_GPS_STATUS state=$gpsState callback_age_s=${callbackMs>0?(DateTime.now().millisecondsSinceEpoch-callbackMs)~/1000:-1}'));}
       // One line a minute while a trip is recorded, numbers only (no position): shows in Maintenance > App Diagnostics whether the phone is counting distance and why not.
       if(Platform.isIOS&&id!=null&&DateTime.now().difference(lastNativeLiveLogAt).inSeconds>=60){lastNativeLiveLogAt=DateTime.now();unawaited(nuqatiLog('IOS_TRIP_LIVE distance_m=${((state['distance_m'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} step_s=${((state['last_step_s'] as num?)?.toDouble()??0.0).toStringAsFixed(2)} speed_kmh=${nativeSpeed.toStringAsFixed(0)} gps=$gpsState fresh=$fresh notifications=${state['notification_auth']} last_alert_error=${state['last_alert_error']} presenter=${state['presenter']} stopped_notice=${state['stopped_notice']} trip_notices=${state['trip_notices']} limit_kmh=${state['limit_kmh']} peak_kmh=${((state['peak_speed_kmh'] as num?)?.toDouble()??0.0).toStringAsFixed(0)} brake_limit=${state['brake_limit_ms2']} peak_brake=${((state['peak_brake_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} accel_limit=${state['accel_limit_ms2']} peak_accel=${((state['peak_accel_ms2'] as num?)?.toDouble()??0.0).toStringAsFixed(1)} policy=${state['policy_loaded']} zones=${state['zone_count']}'));}
       // With no trip: once in 5 minutes, what decides whether a closed app starts a trip by itself (numbers and words only, no position).
@@ -4817,6 +4858,7 @@ Future<void> checkTrackingRequirements() async {
   return Padding(padding:EdgeInsets.fromLTRB(side,screen.fit(10),side,screen.fit(10)),child:Column(children:[
    if(powerSaveOn)Padding(padding:EdgeInsets.only(bottom:screen.fit(8)),child:powerSaveBanner()),
    if(drivingHoursLine.isNotEmpty)Padding(padding:EdgeInsets.only(bottom:screen.fit(8)),child:NuqatiBreakLine(text:drivingHoursLine,due:breakDueAt!=null&&!breakDueAt!.isAfter(DateTime.now().toUtc()))),
+   if(truckBanLine.isNotEmpty)Padding(padding:EdgeInsets.only(bottom:screen.fit(8)),child:NuqatiBreakLine(text:truckBanLine,due:truckBanOn)),
    Expanded(child:NuqatiDrivingBoard(
     speedKmh:speedKmh,limitKmh:roadSpeedOn&&roadLimitKmh!=null?roadLimitKmh!.toDouble():speedLimit,
     speedLabel:tr('CURRENT SPEED','السرعة الحالية'),limitLabel:tr('Speed limit','حد السرعة'),

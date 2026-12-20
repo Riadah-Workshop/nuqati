@@ -808,4 +808,85 @@ void main() {
     expect(nuqatiMvpiReadPage('Loading…'), {'expires_on': null, 'state': ''});
     expect(nuqatiMvpiReadPage('تاريخ انتهاء صلاحية الفحص 31/2/2027')['expires_on'], isNull);
   });
+
+  group('truck ban times (20 December 2026)', () {
+    final box = {'kind': 'polygon', 'points': [[24.4, 46.4], [24.4, 47.05], [25.05, 47.05], [25.05, 46.4]]};
+    Map<String, dynamic> rule({List<int> days = const [0, 1, 2, 3, 4], List windows = const [['06:00', '23:00']], Map? area, Object id = 1,
+            String group = 'riyadh', bool seasonal = false, String? from, String? to}) =>
+        {'id': id, 'name_en': 'Riyadh: truck ban', 'name_ar': 'الرياض: منع الشاحنات', 'group': group, 'area': area ?? box, 'days': days,
+         'windows': windows, 'seasonal': seasonal, 'valid_from': from, 'valid_to': to};
+    DateTime riyadh(String text) => DateTime.parse('${text}+03:00');
+
+    test('the policy is read safely', () {
+      expect(nuqatiTruckBanRules({'truck_bans': {}}), isEmpty);
+      expect(nuqatiTruckBanRules({'truck_bans': {'rules': [rule(), {'id': 2}]}}).length, 1);
+      expect(nuqatiTruckBanRules(null), isEmpty);
+    });
+
+    test('day and time, Riyadh clock, windows past midnight', () {
+      final r = rule();
+      expect(nuqatiBannedAt(r, riyadh('2026-12-20T10:00:00')), isTrue);   // Sunday
+      expect(nuqatiBannedAt(r, riyadh('2026-12-20T05:59:00')), isFalse);
+      expect(nuqatiBannedAt(r, riyadh('2026-12-20T23:00:00')), isFalse);
+      expect(nuqatiBannedAt(r, riyadh('2026-12-25T10:00:00')), isFalse);  // Friday
+      final weekend = rule(days: [5, 6], windows: [['14:00', '02:00']]);
+      expect(nuqatiBannedAt(weekend, riyadh('2026-12-27T01:30:00')), isTrue);   // Saturday's window, early Sunday
+      expect(nuqatiBannedAt(weekend, riyadh('2026-12-25T01:00:00')), isFalse);  // Thursday has none
+      expect(nuqatiMinutesUntilBan(r, riyadh('2026-12-20T05:30:00')), 30);
+      expect(nuqatiNextBanChange(r, riyadh('2026-12-20T22:15:00'), on: false), riyadh('2026-12-20T23:00:00'));
+    });
+
+    test('Ramadan pauses the ordinary rules of its city', () {
+      final ordinary = rule(), ramadan = rule(id: 2, seasonal: true, from: '2027-02-08', to: '2027-03-08');
+      expect(nuqatiActiveBanRules([ordinary, ramadan], riyadh('2027-02-10T12:00:00')).map((r) => r['id']), [2]);
+      expect(nuqatiActiveBanRules([ordinary, ramadan], riyadh('2027-03-09T12:00:00')).map((r) => r['id']), [1]);
+    });
+
+    test('distance to a city and to a road, as the server measures it', () {
+      expect(nuqatiBanDistanceM(24.7, 46.7, box), 0);
+      expect(nuqatiBanDistanceM(24.35, 46.7, box), inInclusiveRange(4000, 7000));
+      final road = {'kind': 'road', 'points': [[24.70, 46.60], [24.80, 46.60]], 'width_m': 60};
+      expect(nuqatiBanDistanceM(24.75, 46.6002, road), 0);
+      expect(nuqatiBanDistanceM(24.75, 46.61, road), inInclusiveRange(900, 1100));
+    });
+
+    test('warnings: approaching, starting soon, entered, each once', () {
+      final watch = NuqatiTruckBanWatch(), rules = [rule()];
+      final kinds = (List<NuqatiTruckBanAlert> a) => a.map((x) => x.kind).toList();
+      expect(kinds(watch.check(rules, 24.36, 46.7, riyadh('2026-12-20T10:00:00'))), ['approaching']);
+      expect(watch.check(rules, 24.37, 46.7, riyadh('2026-12-20T10:05:00')), isEmpty, reason: 'once in 30 minutes');
+      final entered = watch.check(rules, 24.5, 46.7, riyadh('2026-12-20T10:10:00'));
+      expect(kinds(entered), ['entered']);
+      expect(entered.single.report, isTrue);
+      expect(watch.check(rules, 24.6, 46.7, riyadh('2026-12-20T10:12:00')), isEmpty);
+
+      final early = NuqatiTruckBanWatch();
+      expect(kinds(early.check(rules, 24.7, 46.7, riyadh('2026-12-21T05:31:00'))), ['starts_30']);
+      expect(early.check(rules, 24.7, 46.7, riyadh('2026-12-21T05:40:00')), isEmpty);
+      expect(kinds(early.check(rules, 24.7, 46.7, riyadh('2026-12-21T05:51:00'))), ['starts_10']);
+      final on = early.check(rules, 24.7, 46.7, riyadh('2026-12-21T06:01:00'));
+      expect(kinds(on), ['inside_now'], reason: 'already inside when the ban began: a warning, not an entry');
+      expect(on.single.report, isFalse);
+    });
+
+    test('a road ahead', () {
+      final road = rule(area: {'kind': 'road', 'points': [[24.70, 46.60], [24.80, 46.60]], 'width_m': 60});
+      expect(NuqatiTruckBanWatch().check([road], 24.75, 46.605, riyadh('2026-12-20T10:00:00')).single.kind, 'road_ahead');
+    });
+
+    test('words in every language, and the line on the Driving page', () {
+      for (final kind in ['approaching', 'road_ahead', 'starts_30', 'starts_10', 'entered', 'inside_now']) {
+        final words = nuqatiTruckBanWords(NuqatiTruckBanAlert(kind, rule()));
+        expect(words.keys.toSet(), {'en', 'ar', 'ur', 'ur_spoken'});
+        expect(words.values.every((w) => w.trim().isNotEmpty), isTrue);
+      }
+      final now = nuqatiTruckBanStatus([rule()], 24.7, 46.7, riyadh('2026-12-20T10:00:00'), 'en');
+      expect(now.banned, isTrue);
+      expect(now.text, 'Trucks banned now · Riyadh · allowed from 23:00');
+      final later = nuqatiTruckBanStatus([rule()], 24.7, 46.7, riyadh('2026-12-20T23:30:00'), 'ar');
+      expect(later.banned, isFalse);
+      expect(later.text, 'الشاحنات مسموحة الآن · الرياض · المنع من 06:00');
+      expect(nuqatiTruckBanStatus([rule()], 21.5, 39.2, riyadh('2026-12-20T10:00:00'), 'en').text, '', reason: 'nothing near');
+    });
+  });
 }
