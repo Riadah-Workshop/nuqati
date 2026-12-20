@@ -315,6 +315,8 @@ AUDIT_HELPERS = {
     "_save_rule": "event_rules.rule_save",  # features/event_rules.py: the rule of a group and the exception of one vehicle
     "_clear_rule": "event_rules.rule_clear",
     "put_driver_city": "driver.city",  # features/places.py (20 December 2026)
+    "apply_truck_ban_update": "truck_ban.update_apply",  # features/truck_ban_watch.py
+    "ignore_truck_ban_update": "truck_ban.update_close",
     "save_class_switches": "event_rules.class_switches_save",  # features/event_rules.py (20 December 2026)
     "clear_class_switches": "event_rules.class_switches_clear",
     "store_scan": "document.scan",  # features/fleet_documents.py: a scanned document is saved

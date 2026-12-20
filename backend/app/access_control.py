@@ -83,6 +83,7 @@ RULES = (
     ('/api/v1/fleet/event-rules', ('configuration',), ('vehicles', 'safety', 'reports'), False),
     ('/api/v1/fleet/in-vehicle-alerts', ('configuration',), ('vehicles', 'safety', 'reports'), False),   # buzzer and voice (19 December 2026)
     ('/api/v1/fleet/truck-bans', ('configuration',), ('vehicles', 'safety', 'reports'), False),   # truck ban times (20 December 2026)
+    ('/api/v1/fleet/truck-ban-updates', ('configuration',), (), False),   # Muroor watcher (20 December 2026)
     ('/api/v1/fleet/places', ('drivers',), ('configuration', 'vehicles', 'safety', 'reports'), False),   # countries and cities (20 December 2026)
     ('/api/v1/fleet/company-place', ('drivers',), ('configuration', 'vehicles', 'safety', 'reports'), False),
     ('/api/v1/fleet/truck-bans-settings', ('configuration',), (), False),

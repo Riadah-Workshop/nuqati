@@ -226,6 +226,16 @@ def install_connection_monitor(app) -> None:
                         log.info('NUQATI_SERVICE_REMINDERS_SENT drivers=%s', reminded)
                 except Exception:
                     log.exception('NUQATI_SERVICE_REMINDERS_FAILED')
+                # and keep the truck ban times current: reminders to the Super Admin, and the Muroor watcher (features/truck_ban_watch.py)
+                try:
+                    from .db import SessionLocal
+                    from .features.truck_ban_watch import run_ban_watch
+                    with SessionLocal() as session:
+                        filed = run_ban_watch(session)
+                    if filed:
+                        log.info('NUQATI_TRUCK_BAN_REMINDERS filed=%s', filed)
+                except Exception:
+                    log.exception('NUQATI_TRUCK_BAN_WATCH_FAILED')
             # About every six hours: delete GPS points older than NUQATI_GPS_RETENTION_DAYS (app/gps_retention.py). Off while unset.
             if rounds % 360 == 1:
                 try:
