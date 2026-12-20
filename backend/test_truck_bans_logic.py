@@ -101,3 +101,12 @@ def test_national_rules_are_valid():
     assert late and all(r['seasonal'] for r in late)
     assert any(bans.banned_at(r, at('2027-03-01T18:00')) for r in late)
     assert not any(bans.banned_at(r, at('2027-03-01T10:00')) for r in late)
+
+
+def test_each_truck_class_has_its_own_rules():
+    mt = rule(vehicle_class='MT')
+    assert mt['vehicle_class'] == 'MT' and rule()['vehicle_class'] is None
+    assert bans.applies(mt, 'normal', 'MT') and not bans.applies(mt, 'normal', 'HV')
+    assert bans.applies(rule(), 'normal', 'HV'), 'a rule from before (no class) is for both'
+    with pytest.raises(bans.BanError):
+        rule(vehicle_class='LV')

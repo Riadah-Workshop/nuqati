@@ -72,5 +72,5 @@ export function toSave(list: AlertList): Record<string, AlertOne> {
 }
 
 export const sourceText = (source: string, lang: Lang) => ({
-  vehicle: ['Its own', 'خاص بها'], group: ['Its group', 'مجموعتها'], company: ['Company', 'الشركة'], none: ['Nothing chosen', 'لم يُختر شيء'],
+  vehicle: ['Its own', 'خاص بها'], group: ['Its group', 'مجموعتها'], class: ['Its class', 'فئتها'], company: ['Company', 'الشركة'], none: ['Nothing chosen', 'لم يُختر شيء'],
 } as Record<string, [string, string]>)[source]?.[lang === 'ar' ? 1 : 0] ?? source;

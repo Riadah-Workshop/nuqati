@@ -119,7 +119,11 @@ def clean_rule(raw) -> dict:
     if valid['valid_from'] and valid['valid_to'] and valid['valid_from'] > valid['valid_to']:
         raise BanError('valid_from must be before valid_to')
     note = str(raw.get('note') or '').strip()[:300]
-    return {**names, 'group': group, 'area': clean_area, 'days': sorted(set(days)), 'windows': clean_windows, 'audience': audience,
+    # each truck class has its own list (20 December 2026); a rule without a class (only from before then) is for both
+    vehicle_class = raw.get('vehicle_class')
+    if vehicle_class not in (None, '', *TRUCK_CLASSES):
+        raise BanError('vehicle_class must be HV or MT')
+    return {**names, 'vehicle_class': vehicle_class or None, 'group': group, 'area': clean_area, 'days': sorted(set(days)), 'windows': clean_windows, 'audience': audience,
             **valid, 'seasonal': bool(raw.get('seasonal', False)), 'enabled': bool(raw.get('enabled', True)), 'note': note}
 
 
@@ -127,9 +131,11 @@ def is_truck(vehicle_class) -> bool:
     return vehicle_class in TRUCK_CLASSES
 
 
-def applies(rule: dict, role: str) -> bool:
-    """Is this truck (by its role) under this rule? An exempt truck never is."""
+def applies(rule: dict, role: str, vehicle_class=None) -> bool:
+    """Is this truck (by its role and class) under this rule? An exempt truck never is."""
     if role == 'exempt':
+        return False
+    if vehicle_class is not None and rule.get('vehicle_class') not in (None, vehicle_class):
         return False
     audience = rule.get('audience', 'normal')
     return audience == 'all' or audience == role

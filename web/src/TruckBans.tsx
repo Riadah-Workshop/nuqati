@@ -9,9 +9,11 @@ type Truck = {vehicle_id:number;plate_number:string;vehicle_class:string;truck_r
 type Entry = {id:number;entered_at:string;rule_name:string;plate_number:string|null;full_name:string|null;lat:number;lon:number};
 type Data = {rules:Rule[];trucks:Truck[];entries:Entry[];scores:boolean;points:number;can_edit:boolean;can_edit_national:boolean};
 type Editing = {id:number|null;national:boolean};
-type Props = {lang:Lang;companyId:string;load:(path:string,options?:RequestInit)=>Promise<unknown>};
+type Props = {lang:Lang;companyId:string;load:(path:string,options?:RequestInit)=>Promise<unknown>;
+  // each truck class has its own list (20 December 2026): the rules, trucks and entries of this class only
+  vehicleClass:'HV'|'MT'};
 
-export default function TruckBans({lang,companyId,load}:Props){
+export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
   const en = lang==='en';
   const loader = useRef(load); loader.current = load;
   const [data,setData] = useState<Data|null>(null);
@@ -41,7 +43,7 @@ export default function TruckBans({lang,companyId,load}:Props){
     if(!editing)return;
     const {rule,problem}=fromDraft(draft,lang);
     if(!rule){setMessage(problem||'');return;}
-    const body=JSON.stringify({rule,...company,national:editing.national});
+    const body=JSON.stringify({rule:{...rule,vehicle_class:vehicleClass},...company,national:editing.national});
     void run(()=>loader.current(editing.id?`/api/v1/fleet/truck-bans/${editing.id}`:'/api/v1/fleet/truck-bans',{method:editing.id?'PUT':'POST',body}),saved);
   };
   const remove = (rule:Rule)=>{
@@ -56,7 +58,11 @@ export default function TruckBans({lang,companyId,load}:Props){
   if(!data)return <div className="nq-iva"><p className="nq-er-help">{message||(en?'Loading truck ban times…':'جارٍ تحميل أوقات منع الشاحنات…')}</p></div>;
   const now=new Date();
   const name=(r:Rule)=>en?r.name_en:r.name_ar;
-  const national=data.rules.filter(r=>r.national), own=data.rules.filter(r=>!r.national);
+  const mine=data.rules.filter(r=>!r.vehicle_class||r.vehicle_class===vehicleClass);
+  const national=mine.filter(r=>r.national), own=mine.filter(r=>!r.national);
+  const trucks=data.trucks.filter(t=>t.vehicle_class===vehicleClass);
+  const plates=new Set(trucks.map(t=>t.plate_number));
+  const entries=data.entries.filter(x=>x.plate_number!==null&&plates.has(x.plate_number));
   const row=(r:Rule)=>{
     const on=!r.opted_out&&bannedNow(r,now);
     const mayEdit=r.national?data.can_edit_national:data.can_edit;
@@ -65,20 +71,20 @@ export default function TruckBans({lang,companyId,load}:Props){
         {r.note&&<div><small className="nq-tb-note">{r.note}</small></div>}</td>
       <td>{ruleSummary(r,lang)}</td>
       <td>{on?<span className="nq-tb-now is-on">{en?'Ban on now':'المنع سارٍ الآن'}</span>:<span className="nq-tb-now">{en?'Allowed now':'مسموح الآن'}</span>}</td>
-      <td className="nq-tb-actions">
+      <td><div className="nq-tb-actions">
         {r.national&&data.can_edit&&<label className="nq-tb-switch"><input type="checkbox" checked={!r.opted_out} disabled={busy} onChange={e=>optOut(r,!e.target.checked)}/>{en?'Applies to us':'تنطبق علينا'}</label>}
         {mayEdit&&<button type="button" disabled={busy} onClick={()=>open(r,!!r.national)}>{en?'Edit':'تعديل'}</button>}
         {mayEdit&&<button type="button" className="nq-iva-remove" disabled={busy} onClick={()=>remove(r)}>{en?'Remove':'حذف'}</button>}
-      </td></tr>;
+      </div></td></tr>;
   };
   const table=(rules:Rule[])=><table><thead><tr><th>{en?'Rule':'القاعدة'}</th><th>{en?'When':'متى'}</th><th>{en?'Now':'الآن'}</th><th></th></tr></thead>
     <tbody>{rules.map(row)}</tbody></table>;
   const shape=outline(fromDraft({...draft,name_en:'xx',name_ar:'xx',group:draft.group||'xx'},lang).rule?.area.points??[]);
 
   return <div className="nq-iva nq-tb" dir={en?'ltr':'rtl'}>
-    <div className="nq-er-head"><div><h4>{en?'Truck ban times':'أوقات منع الشاحنات'}</h4>
-      <small>{en?'Heavy and medium trucks (HV, MT). The driver hears a buzzer and a voice before entering a city or road under ban, 30 and 10 minutes before a ban starts while inside, and when inside during the ban. Entries are listed below.'
-        :'الشاحنات الثقيلة والمتوسطة (HV وMT). يسمع السائق بزراً وصوتاً قبل دخول مدينة أو طريق وقت المنع، وقبل بدء المنع بـ30 و10 دقائق وهو بالداخل، وعند وجوده داخلها وقت المنع. حالات الدخول في الأسفل.'}</small></div></div>
+    <div className="nq-er-head"><div><h4>{en?`Truck ban times · ${vehicleClass}`:`أوقات منع الشاحنات · ${vehicleClass}`}</h4>
+      <small>{en?'This class\'s own list. The driver hears a buzzer and a voice before entering a city or road under ban, 30 and 10 minutes before a ban starts while inside, and when inside during the ban. Entries are listed below.'
+        :'قائمة هذه الفئة الخاصة. يسمع السائق بزراً وصوتاً قبل دخول مدينة أو طريق وقت المنع، وقبل بدء المنع بـ30 و10 دقائق وهو بالداخل، وعند وجوده داخلها وقت المنع. حالات الدخول في الأسفل.'}</small></div></div>
     <p className="nq-tb-warning">{en?'National times come from Muroor announcements. Check them against the latest announcement before relying on them; road lines are approximate and start off.'
       :'الأوقات الوطنية مأخوذة من إعلانات المرور. راجعها مع آخر إعلان قبل الاعتماد عليها؛ خطوط الطرق تقريبية وتبدأ متوقفة.'}</p>
 
@@ -125,18 +131,18 @@ export default function TruckBans({lang,companyId,load}:Props){
     </div>}
 
     <h5>{en?'Trucks':'الشاحنات'}</h5>
-    {data.trucks.length?<table><thead><tr><th>{en?'Vehicle':'المركبة'}</th><th>{en?'Class':'الفئة'}</th><th>{en?'Role':'الدور'}</th></tr></thead><tbody>
-      {data.trucks.map(t=><tr key={t.vehicle_id}><td dir="ltr">{t.plate_number}</td><td>{t.vehicle_class}</td>
+    {trucks.length?<table><thead><tr><th>{en?'Vehicle':'المركبة'}</th><th>{en?'Class':'الفئة'}</th><th>{en?'Role':'الدور'}</th></tr></thead><tbody>
+      {trucks.map(t=><tr key={t.vehicle_id}><td dir="ltr">{t.plate_number}</td><td>{t.vehicle_class}</td>
         <td>{data.can_edit?<select value={t.truck_role} disabled={busy} onChange={e=>setRole(t,e.target.value)}>{ROLES.map(r=><option key={r} value={r}>{roleText(r,lang)}</option>)}</select>:roleText(t.truck_role,lang)}</td></tr>)}
-    </tbody></table>:<p className="nq-er-help">{en?'No HV or MT vehicles. Set a vehicle\'s class on its page.':'لا توجد مركبات HV أو MT. حدّد فئة المركبة من صفحتها.'}</p>}
+    </tbody></table>:<p className="nq-er-help">{en?`No ${vehicleClass} vehicles. Set a vehicle\'s class on its page.`:`لا توجد مركبات ${vehicleClass}. حدّد فئة المركبة من صفحتها.`}</p>}
     <p className="nq-er-help">{en?'Service: trucks with a municipal service permit (their own hours). Exempt: a permit to enter at any time — no warnings.':'خدمية: شاحنات بتصريح خدمات (لها أوقاتها). مستثناة: تصريح دخول في أي وقت — بلا تنبيهات.'}</p>
 
     <label className="nq-tb-switch nq-tb-score"><input type="checkbox" checked={data.scores} disabled={!data.can_edit||busy} onChange={e=>setScores(e.target.checked)}/>
       {en?`Count an entry during a ban in the driver's score (−${data.points} points each)`:`احتساب الدخول وقت المنع في تقييم السائق (−${data.points} نقاط لكل مرة)`}</label>
 
     <h5>{en?'Entries during a ban (30 days)':'الدخول وقت المنع (30 يوماً)'}</h5>
-    {data.entries.length?<table><thead><tr><th>{en?'When':'متى'}</th><th>{en?'Vehicle':'المركبة'}</th><th>{en?'Driver':'السائق'}</th><th>{en?'Rule':'القاعدة'}</th><th></th></tr></thead><tbody>
-      {data.entries.map(x=><tr key={x.id}><td dir="ltr">{new Date(x.entered_at).toLocaleString(en?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'})}</td>
+    {entries.length?<table><thead><tr><th>{en?'When':'متى'}</th><th>{en?'Vehicle':'المركبة'}</th><th>{en?'Driver':'السائق'}</th><th>{en?'Rule':'القاعدة'}</th><th></th></tr></thead><tbody>
+      {entries.map(x=><tr key={x.id}><td dir="ltr">{new Date(x.entered_at).toLocaleString(en?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'})}</td>
         <td dir="ltr">{x.plate_number??'—'}</td><td>{x.full_name??'—'}</td><td>{x.rule_name}</td>
         <td><a href={`https://www.google.com/maps?q=${x.lat},${x.lon}`} target="_blank" rel="noreferrer">{en?'Map':'الخريطة'}</a></td></tr>)}
     </tbody></table>:<p className="nq-er-help">{en?'None.':'لا يوجد.'}</p>}

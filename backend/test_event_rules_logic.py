@@ -88,7 +88,7 @@ def test_the_dashboard_has_one_tab_for_the_three_levels():
     # December 2026: the switches and the GPS conditions are one table (each event's On / Off and its conditions), before the groups
     order = [section.index(mark) for mark in ("nq-er-level", "nq-threshold-grid", "saveSpeed", "nq-ev-table", "saveEventCondition", "saveEventPolicy", "<EventRules ")]
     assert order == sorted(order), "company default, then each event with its GPS conditions, then groups and vehicles"
-    assert "refreshKey={eventRulesRefresh}" in section and app.count("setEventRulesRefresh(n=>n+1)") == 2, "the vehicles table is read again after a company save"
+    assert "refreshKey={eventRulesRefresh}" in section and app.count("setEventRulesRefresh(n=>n+1)") == 3, "the vehicles table is read again after a company or class save"
     assert "presetValues(type,level)" in section, "ready-made sensitivity for the company and class values"
     page = (web / "EventRules.tsx").read_text(encoding="utf-8")
     for call in ("`/api/v1/fleet/event-rules${query}`", "'/api/v1/fleet/event-rules/groups',{method:'POST',body}", "`/api/v1/fleet/event-rules/groups/${groupDraft.id}`,{method:'PUT',body}",

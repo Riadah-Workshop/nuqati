@@ -51,3 +51,10 @@ def test_urdu_is_spoken_in_urdu_even_without_an_urdu_voice():
     told = a.for_phone(a.clean({'phone_use': {'mode': 'voice'}}))
     assert told['phone_use']['words']['ur_spoken'] == 'गाड़ी चलाते हुए फ़ोन इस्तेमाल न करें।'
     assert told['phone_use']['words']['ur'] == 'گاڑی چلاتے ہوئے فون استعمال نہ کریں۔'
+
+
+def test_a_class_list_sits_between_the_group_and_the_company():
+    company, by_class, group = {'speeding': {'mode': 'buzzer'}}, {'phone_use': {'mode': 'voice'}}, {'harsh_braking': {'mode': 'both'}}
+    assert a.pick(None, None, company, by_class)[1] == 'class'
+    assert a.pick(None, group, company, by_class)[1] == 'group'
+    assert a.pick(None, None, company, None)[1] == 'company'

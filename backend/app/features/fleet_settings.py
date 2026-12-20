@@ -109,11 +109,32 @@ def event_values_for_vehicle(db,cid,vehicle_id):
     """Values for the vehicle of a trip (see vehicle_rule)."""
     return vehicle_rule(db,cid,vehicle_id)[0]
 
+def class_switches(db,cid):
+    """Each vehicle class's own event switches (20 December 2026): {class: {event: on/off}} for the classes that carry some."""
+    kept=db.info.setdefault('nuqati_class_switches',{})
+    if cid not in kept:
+        rows=db.execute(text('SELECT vehicle_class, enabled FROM company_class_switches WHERE company_id = :c'),{'c':cid}).all()
+        kept[cid]={cls:rules.clean_enabled(e if isinstance(e,dict) else json.loads(e)) for cls,e in rows}
+        kept[cid]={cls:e for cls,e in kept[cid].items() if e}
+    return kept[cid]
+
+def forget_class_switches(db):
+    db.info.pop('nuqati_class_switches',None)
+
+def switches_for(company_enabled,class_enabled,own_enabled):
+    """The company's switches, then the class's, then the vehicle's own rule (or its group's): the most specific wins."""
+    return rules.merge_enabled(rules.merge_enabled(company_enabled,class_enabled),own_enabled)
+
 def event_policy_for_vehicle(db,cid,vehicle_id):
-    """The company's event switches with the switches of the vehicle's own rule (or its group's) laid over them."""
+    """The company's event switches with the vehicle's class switches and then its own rule's (or its group's) laid over them."""
     policy=event_policy(db,cid)
     own=vehicle_rule(db,cid,vehicle_id)[2]
-    return {**policy,'enabled':rules.merge_enabled(policy['enabled'],own)} if own else policy
+    cls=None
+    if vehicle_id is not None:
+        cls=db.execute(text('SELECT vehicle_class FROM vehicles WHERE id = :v AND company_id = :c'),{'v':vehicle_id,'c':cid}).scalar()
+    by_class=class_switches(db,cid).get(cls)
+    if not own and not by_class:return policy
+    return {**policy,'enabled':switches_for(policy['enabled'],by_class,own)}
 
 def speed_limits_for_trips(db,cid,trips):
     """The speeding limit of every trip in `trips` (one lookup for the whole list), for scoring and reports."""

@@ -7,11 +7,13 @@ import { DRIVING_KINDS, SENSITIVITIES, countBySource, fromKmhs, kindText, matchP
 import type { VehicleClass } from './vehicleClasses';
 
 type Data = {company:RuleValues&{enabled:Record<string,boolean>};classes:Record<VehicleClass,RuleValues&{own:boolean}>;groups:Group[];vehicles:RuleVehicle[]};
-type Props = {lang:Lang;companyId:string;refreshKey:number;load:(path:string,options?:RequestInit)=>Promise<unknown>};
+type Props = {lang:Lang;companyId:string;refreshKey:number;load:(path:string,options?:RequestInit)=>Promise<unknown>;
+  // inside a vehicle class (20 December 2026): only that class's vehicles, and the groups that hold some of them
+  vehicleClass?:VehicleClass|null};
 type RuleDraft = {target:{kind:'group'|'vehicle';id:number;label:string};type:VehicleType;speed:string;accel:string;brake:string;aggressiveAccel:string;aggressiveBrake:string;ownSwitches:boolean;enabled:Record<string,boolean>};
 type GroupDraft = {id:number|null;name:string;members:Set<number>;search:string};
 
-export default function EventRules({lang,companyId,refreshKey,load}:Props){
+export default function EventRules({lang,companyId,refreshKey,load,vehicleClass=null}:Props){
   const en = lang==='en';
   const loader = useRef(load); loader.current = load;
   const [data,setData] = useState<Data|null>(null);
@@ -78,8 +80,11 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
   };
 
   if(!data)return <div className="nq-er"><p className="nq-er-help">{message||(en?'Loading the rules…':'جارٍ تحميل القواعد…')}</p></div>;
-  const counts=countBySource(data.vehicles);
-  const shown=searchVehicles(data.vehicles,search,data.groups).filter(vehicle=>!onlyExceptions||vehicle.source==='vehicle');
+  // the lists shown; a group's members are always edited from the full list, so no vehicle of another class is dropped from it
+  const classVehicles=vehicleClass?data.vehicles.filter(vehicle=>vehicle.vehicle_class===vehicleClass):data.vehicles;
+  const classGroups=vehicleClass?data.groups.filter(group=>classVehicles.some(vehicle=>vehicle.group_id===group.id)):data.groups;
+  const counts=countBySource(classVehicles);
+  const shown=searchVehicles(classVehicles,search,data.groups).filter(vehicle=>!onlyExceptions||vehicle.source==='vehicle');
   const preset=rule?matchPreset(rule.type,draftValues(rule)):'custom';
 
   return <div className="nq-er" dir={en?'ltr':'rtl'}>
@@ -106,7 +111,7 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
         <button type="button" className="refresh" disabled={busy} onClick={()=>{setRule(null);setMessage('');}}>{en?'Cancel':'إلغاء'}</button></div>
     </div>}
 
-    <details className="nq-er-fold" open={groupDraft?true:undefined}><summary><b>2</b>{en?`Vehicle groups (${data.groups.length})`:`مجموعات المركبات (${data.groups.length})`}</summary>
+    <details className="nq-er-fold" open={groupDraft?true:undefined}><summary><b>2</b>{en?`Vehicle groups (${classGroups.length})`:`مجموعات المركبات (${classGroups.length})`}</summary>
     <div className="nq-er-head"><div><h4><b>2</b>{en?'Vehicle groups':'مجموعات المركبات'}</h4><small>{en?'Buses, pickups, tankers: one rule for all the vehicles in the group.':'حافلات، بيك أب، صهاريج: قاعدة واحدة لكل مركبات المجموعة.'}</small></div>
       {!groupDraft&&<button type="button" className="primary" onClick={()=>{setGroupDraft({id:null,name:'',members:new Set(),search:''});setRule(null);setMessage('');}}>{en?'New group':'مجموعة جديدة'}</button>}</div>
     {groupDraft&&<div className="nq-er-editor">
@@ -122,7 +127,7 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
         <button type="button" className="refresh" disabled={busy} onClick={()=>{setGroupDraft(null);setMessage('');}}>{en?'Cancel':'إلغاء'}</button></div>
     </div>}
     {!groupDraft&&<div className="nq-er-groups">
-      {data.groups.map(group=><article key={group.id} className={group.rule?'has-rule':''}>
+      {classGroups.map(group=><article key={group.id} className={group.rule?'has-rule':''}>
         <header><strong dir="auto">{group.name}</strong><span>{group.vehicles} {en?'vehicles':'مركبة'}</span></header>
         {group.rule?<p>{valuesLine(group.rule,lang)}<small>{offLine(group.rule.enabled,lang)}</small></p>:<p className="is-follow">{en?'No rule of its own: its vehicles follow their class or the company default.':'بلا قاعدة خاصة: مركباتها تتبع فئتها أو قيم الشركة.'}</p>}
         <footer>
@@ -132,11 +137,11 @@ export default function EventRules({lang,companyId,refreshKey,load}:Props){
           <button type="button" className="refresh nq-er-danger" onClick={()=>deleteGroup(group)}>{en?'Delete':'حذف'}</button>
         </footer>
       </article>)}
-      {data.groups.length===0&&<p className="nq-er-help">{en?'No groups yet. Each vehicle class can already have its own values above; make a group when some vehicles need a different rule.':'لا مجموعات بعد. لكل فئة مركبات قيمها الخاصة أعلاه إن أردت؛ أنشئ مجموعة عندما تحتاج بعض المركبات إلى قاعدة مختلفة.'}</p>}
+      {classGroups.length===0&&<p className="nq-er-help">{en?'No groups yet. Each vehicle class can already have its own values above; make a group when some vehicles need a different rule.':'لا مجموعات بعد. لكل فئة مركبات قيمها الخاصة أعلاه إن أردت؛ أنشئ مجموعة عندما تحتاج بعض المركبات إلى قاعدة مختلفة.'}</p>}
     </div>}
     </details>
 
-    <details className="nq-er-fold"><summary><b>3</b>{en?`Vehicles and their rules (${data.vehicles.length} · ${counts.vehicle} exceptions)`:`المركبات وقواعدها (${data.vehicles.length} · ${counts.vehicle} استثناء)`}</summary>
+    <details className="nq-er-fold"><summary><b>3</b>{en?`Vehicles and their rules (${classVehicles.length} · ${counts.vehicle} exceptions)`:`المركبات وقواعدها (${classVehicles.length} · ${counts.vehicle} استثناء)`}</summary>
     <div className="nq-er-head"><div><h4><b>3</b>{en?'Vehicles: which rule judges each one':'المركبات: أي قاعدة تحكم كل مركبة'}</h4>
       <small>{en?`${counts.vehicle} by their own exception · ${counts.group} by a group · ${counts.class} by their class · ${counts.company} by the company default`:`${counts.vehicle} باستثناء خاص · ${counts.group} بمجموعة · ${counts.class} بفئتها · ${counts.company} بقيم الشركة`}</small></div></div>
     <div className="nq-er-filter"><input type="search" value={search} placeholder={en?'Search plate, model or group':'ابحث باللوحة أو الطراز أو المجموعة'} onChange={e=>setSearch(e.target.value)}/>

@@ -692,3 +692,22 @@
 .nq-tb-shape polygon{fill:rgba(255,138,128,.25);stroke:#ff8a80;stroke-width:1.5}
 .nq-tb-shape polyline{fill:none;stroke:#ff8a80;stroke-width:3}
 @media (max-width:760px){.nq-tb table{display:block;overflow-x:auto}.nq-tb-area{grid-template-columns:1fr}}
+/* Event rules by class (20 December 2026): the tiles and the tabs inside a class */
+.nq-class-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:10px 0 14px}
+.nq-class-tile{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:start;padding:12px 14px;border-radius:14px;border:1px solid #2e4150;background:#0d1822;color:#e6eef3;cursor:pointer;min-height:68px}
+.nq-class-tile b{font-size:14px;display:flex;align-items:center;gap:6px}
+.nq-class-tile small{font-size:12px;color:#a9becd}
+.nq-class-tile:hover{border-color:#4d6a7d}
+.nq-class-tile.is-active{border:2px solid #a8d941;background:#14241a}
+.nq-rule-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px;padding:4px;border:1px solid #2e4150;border-radius:14px;background:#0b141c}
+.nq-rule-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:6px 14px;border-radius:10px;border:0;background:transparent;color:#c9d8e2;font-weight:650;cursor:pointer}
+.nq-rule-tabs button.is-active{background:#1d3324;color:#e9f7d4}
+.nq-rule-tabs button.is-trucks.is-active{background:#3a2c10;color:#f8e1a8}
+.nq-rule-scope-note{margin:0 0 8px}
+.nq-tb table,.nq-iva table{white-space:normal;table-layout:auto}
+.nq-tb td:nth-child(2){min-width:220px}
+.nq-tb td:last-child{min-width:150px}
+.nq-class-ev .nq-ev-row{grid-template-columns:minmax(170px,1.2fr) 200px minmax(120px,1fr)}
+.nq-class-ev .nq-ev-row>span:nth-child(4){display:none}
+.nq-class-ev select{width:100%}
+@media (max-width:620px){.nq-rule-tabs button{flex:1 1 45%;justify-content:center}}
