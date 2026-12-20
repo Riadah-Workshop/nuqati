@@ -282,6 +282,14 @@ EXPECTED = {
     ('GET', '/api/v1/fleet/documents/{subject}/{subject_id}/{kind}/photo'): 'report',
     ('POST', '/api/v1/fleet/documents/{subject}/{subject_id}/{kind}/rescan'): 'service_upload',   # ask to scan again (18 December 2026)
     ('PUT', '/api/v1/fleet/document-settings'): 'service_upload',
+    # truck ban times (20 December 2026)
+    ('POST', '/api/v1/fleet/truck-bans'): 'service_upload',
+    ('PUT', '/api/v1/fleet/truck-bans/{rule_id}'): 'service_upload',
+    ('DELETE', '/api/v1/fleet/truck-bans/{rule_id}'): 'service_upload',
+    ('PUT', '/api/v1/fleet/truck-bans/{rule_id}/opt-out'): 'service_upload',
+    ('PUT', '/api/v1/fleet/truck-bans-settings'): 'service_upload',
+    ('PUT', '/api/v1/fleet/truck-bans-vehicles/{vehicle_id}'): 'service_upload',
+    ('POST', '/api/v1/mobile/truck-bans/entered'): 'safety_event',
     ('GET', '/api/v1/mobile/cleaning/today'): 'report',
     ('POST', '/api/v1/mobile/cleaning/photo'): 'service_upload',
     ('GET', '/api/v1/fleet/cleaning'): 'report',

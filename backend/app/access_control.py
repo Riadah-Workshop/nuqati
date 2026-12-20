@@ -82,6 +82,9 @@ RULES = (
     ('/api/v1/fleet/phase4', ('safety', 'configuration'), ('live-tracking', 'historical-tracking', 'reports', 'overview'), False),
     ('/api/v1/fleet/event-rules', ('configuration',), ('vehicles', 'safety', 'reports'), False),
     ('/api/v1/fleet/in-vehicle-alerts', ('configuration',), ('vehicles', 'safety', 'reports'), False),   # buzzer and voice (19 December 2026)
+    ('/api/v1/fleet/truck-bans', ('configuration',), ('vehicles', 'safety', 'reports'), False),   # truck ban times (20 December 2026)
+    ('/api/v1/fleet/truck-bans-settings', ('configuration',), (), False),
+    ('/api/v1/fleet/truck-bans-vehicles', ('configuration',), (), False),
     ('/api/v1/fleet/event-policy', ('configuration',), ('safety', 'reports'), False),
     ('/api/v1/fleet/event-conditions', ('configuration',), ('safety', 'reports'), False),
     ('/api/v1/fleet/driving-policy', ('configuration',), ('drivers', 'reports'), False),
