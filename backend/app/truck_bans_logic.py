@@ -25,6 +25,8 @@ that on (TRUCK_BAN_POINTS each, like phone use)."""
 from datetime import date, datetime, time, timedelta, timezone
 import math
 
+from . import places_logic as places
+
 RIYADH = timezone(timedelta(hours=3))
 TRUCK_CLASSES = ('HV', 'MT')
 ROLES = ('normal', 'service', 'exempt')
@@ -123,7 +125,14 @@ def clean_rule(raw) -> dict:
     vehicle_class = raw.get('vehicle_class')
     if vehicle_class not in (None, '', *TRUCK_CLASSES):
         raise BanError('vehicle_class must be HV or MT')
-    return {**names, 'vehicle_class': vehicle_class or None, 'group': group, 'area': clean_area, 'days': sorted(set(days)), 'windows': clean_windows, 'audience': audience,
+    # the country and the cities the rule covers (20 December 2026): a company is shown the bans of its sites' cities
+    country = str(raw.get('country') or 'SA').upper()
+    if country not in places.COUNTRIES:
+        raise BanError('country must be a known country code')
+    cities = raw.get('cities') or []
+    if not isinstance(cities, list) or len(cities) > 20 or any(not places.city_ok(c, country) for c in cities):
+        raise BanError('cities must be cities of the rule\'s country')
+    return {**names, 'vehicle_class': vehicle_class or None, 'country': country, 'cities': sorted(set(cities)), 'group': group, 'area': clean_area, 'days': sorted(set(days)), 'windows': clean_windows, 'audience': audience,
             **valid, 'seasonal': bool(raw.get('seasonal', False)), 'enabled': bool(raw.get('enabled', True)), 'note': note}
 
 
@@ -320,5 +329,5 @@ def national_rules(ramadan: tuple, riyadh_second: tuple) -> list:
              group='eastern', area=_box('eastern'), days=FRI_SAT, windows=[['15:00', '18:00'], ['21:00', '24:00']],
              audience='all', valid_from=r1, valid_to=r_end, seasonal=True, note=ramadan_note),
     ]
-    return [clean_rule(r) for r in rules]
+    return [clean_rule({**r, 'cities': places.rule_cities(r)}) for r in rules]
 

@@ -4,12 +4,13 @@
 // them (backend/app/features/truck_bans.py); what is shown is decided in truckBansUi.ts.
 import { useEffect, useRef, useState } from 'react';
 import RowMenu from './RowMenu';
+import { bansShown, cityName, type Catalog } from './sitesUi';
 import { ROLES, bannedNow, dayName, emptyDraft, fromDraft, outline, roleText, ruleSummary, toDraft, type Draft, type Lang, type Rule } from './truckBansUi';
 
 type Truck = {vehicle_id:number;plate_number:string;vehicle_class:string;truck_role:string};
 type Entry = {id:number;entered_at:string;rule_name:string;plate_number:string|null;full_name:string|null;lat:number;lon:number};
-type Data = {rules:Rule[];trucks:Truck[];entries:Entry[];scores:boolean;points:number;can_edit:boolean;can_edit_national:boolean};
-type Editing = {id:number|null;national:boolean};
+type Data = {rules:Rule[];trucks:Truck[];entries:Entry[];scores:boolean;points:number;can_edit:boolean;can_edit_national:boolean;site_cities?:string[];countries?:string[]};
+type Editing = {id:number|null;national:boolean;country:string;cities:string[]};
 type Props = {lang:Lang;companyId:string;load:(path:string,options?:RequestInit)=>Promise<unknown>;
   // each truck class has its own list (20 December 2026): the rules, trucks and entries of this class only
   vehicleClass:'HV'|'MT'};
@@ -23,6 +24,8 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [reload,setReload] = useState(0);
+  const [showAll,setShowAll] = useState(false);   // every city, not only those of the company's sites
+  const [places,setPlaces] = useState<Catalog|null>(null);
   const query = companyId?`?company_id=${encodeURIComponent(companyId)}`:'';
   const company = companyId?{company_id:Number(companyId)}:{};
 
@@ -32,6 +35,7 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
     return ()=>{alive=false;};
   },[query,reload]);
 
+  useEffect(()=>{loader.current('/api/v1/fleet/places').then(r=>setPlaces(r as Catalog)).catch(()=>{});},[]);
   const run = async(work:()=>Promise<unknown>,done:string)=>{
     setBusy(true);setMessage('');
     try{await work();setEditing(null);setReload(n=>n+1);setMessage(done);}
@@ -39,12 +43,12 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
     finally{setBusy(false);}
   };
   const saved = en?'Saved. Truck phones receive it within a few minutes.':'تم الحفظ. تصل إلى جوالات الشاحنات خلال دقائق.';
-  const open = (rule:Rule|null,national:boolean)=>{setEditing({id:rule?.id??null,national});setDraft(rule?toDraft(rule):emptyDraft());setMessage('');};
+  const open = (rule:Rule|null,national:boolean)=>{setEditing({id:rule?.id??null,national,country:rule?.country||data?.countries?.[0]||'SA',cities:rule?.cities||[]});setDraft(rule?toDraft(rule):emptyDraft());setMessage('');};
   const save = ()=>{
     if(!editing)return;
     const {rule,problem}=fromDraft(draft,lang);
     if(!rule){setMessage(problem||'');return;}
-    const body=JSON.stringify({rule:{...rule,vehicle_class:vehicleClass},...company,national:editing.national});
+    const body=JSON.stringify({rule:{...rule,vehicle_class:vehicleClass,country:editing.country,cities:editing.cities},...company,national:editing.national});
     void run(()=>loader.current(editing.id?`/api/v1/fleet/truck-bans/${editing.id}`:'/api/v1/fleet/truck-bans',{method:editing.id?'PUT':'POST',body}),saved);
   };
   const remove = (rule:Rule)=>{
@@ -59,7 +63,8 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
   if(!data)return <div className="nq-iva"><p className="nq-er-help">{message||(en?'Loading truck ban times…':'جارٍ تحميل أوقات منع الشاحنات…')}</p></div>;
   const now=new Date();
   const name=(r:Rule)=>en?r.name_en:r.name_ar;
-  const mine=data.rules.filter(r=>!r.vehicle_class||r.vehicle_class===vehicleClass);
+  const siteCities=data.site_cities||[];
+  const mine=bansShown(data.rules.filter(r=>!r.vehicle_class||r.vehicle_class===vehicleClass),siteCities,showAll);
   const national=mine.filter(r=>r.national), own=mine.filter(r=>!r.national);
   const trucks=data.trucks.filter(t=>t.vehicle_class===vehicleClass);
   const plates=new Set(trucks.map(t=>t.plate_number));
@@ -90,6 +95,9 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
     <p className="nq-tb-warning">{en?'National times come from Muroor announcements. Check them against the latest announcement before relying on them; road lines are approximate and start off.'
       :'الأوقات الوطنية مأخوذة من إعلانات المرور. راجعها مع آخر إعلان قبل الاعتماد عليها؛ خطوط الطرق تقريبية وتبدأ متوقفة.'}</p>
 
+    <label className="nq-tb-switch nq-tb-cities"><input type="checkbox" checked={showAll||siteCities.length===0} disabled={siteCities.length===0} onChange={e=>setShowAll(e.target.checked)}/>
+      {siteCities.length?(en?`Show every city (now: ${siteCities.map(c=>places?cityName(places,c,lang):c).join(', ')})`:`عرض كل المدن (الآن: ${siteCities.map(c=>places?cityName(places,c,lang):c).join('، ')})`)
+        :(en?'Showing every city: give your sites a city in Sites & countries to see only theirs.':'تُعرض كل المدن: حدّد مدن مواقعك في «المواقع والدول» لترى مدنها فقط.')}</label>
     <h5>{en?'National rules':'القواعد الوطنية'}{data.can_edit_national&&<button type="button" className="nq-tb-add" disabled={busy} onClick={()=>open(null,true)}>{en?'+ National rule':'+ قاعدة وطنية'}</button>}</h5>
     {table(national)}
     <h5>{en?'Our own rules':'قواعدنا الخاصة'}{data.can_edit&&<button type="button" className="nq-tb-add" disabled={busy} onClick={()=>open(null,false)}>{en?'+ Rule':'+ قاعدة'}</button>}</h5>
@@ -115,6 +123,11 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
         <label className="nq-tb-check"><input type="checkbox" checked={draft.seasonal} onChange={e=>set({seasonal:e.target.checked})}/>{en?'Seasonal (Ramadan, Hajj…)':'موسمية (رمضان، الحج…)'}</label>
         <label className="nq-tb-check"><input type="checkbox" checked={draft.enabled} onChange={e=>set({enabled:e.target.checked})}/>{en?'On':'مفعّلة'}</label>
       </div>
+      {places&&<fieldset className="nq-tb-days"><legend>{en?'Cities it covers (who sees it)':'المدن التي تشملها (من يراها)'}</legend>
+        <select aria-label={en?'Country':'الدولة'} value={editing.country} onChange={e=>setEditing({...editing,country:e.target.value,cities:[]})}>
+          {places.countries.map(c=><option key={c.code} value={c.code}>{en?c.en:c.ar}</option>)}</select>
+        {places.cities.filter(c=>c.country===editing.country).map(c=><label key={c.code}><input type="checkbox" checked={editing.cities.includes(c.code)}
+          onChange={e=>setEditing({...editing,cities:e.target.checked?[...editing.cities,c.code]:editing.cities.filter(x=>x!==c.code)})}/>{en?c.en:c.ar}</label>)}</fieldset>}
       <div className="nq-tb-area">
         <div>
           <label>{en?'Place':'المكان'}<select value={draft.kind} onChange={e=>set({kind:e.target.value as Draft['kind']})}>

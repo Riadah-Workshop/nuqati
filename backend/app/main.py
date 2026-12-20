@@ -13,6 +13,7 @@ from .features import location_shares  # noqa: F401  (share a vehicle's live loc
 from .features import document_scan  # noqa: F401  (scan a document to fill its number and expiry day)
 from .features import in_vehicle_alerts  # noqa: F401  (buzzer and spoken alerts on the phone, 19 December 2026)
 from .features import truck_bans  # noqa: F401  (truck ban times and alerts, 20 December 2026)
+from .features import sites  # noqa: F401  (countries and sites, 20 December 2026)
 from .features import change_log_view  # noqa: F401  (the change log: what changed and who changed it)
 from .features import history_map  # noqa: F401  (Historical Tracking on a map: violation hotspots and "who was here?")
 from .features import auth_accounts  # noqa: F401  (login, password reset, e-mail change, driver login)

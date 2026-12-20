@@ -4,7 +4,7 @@
 export type Lang = 'en' | 'ar';
 export type Area = { kind: 'polygon' | 'road'; points: number[][]; width_m?: number };
 export type Rule = {
-  id?: number; national?: boolean; opted_out?: boolean; vehicle_class?: 'HV' | 'MT' | null;
+  id?: number; national?: boolean; opted_out?: boolean; vehicle_class?: 'HV' | 'MT' | null; country?: string; cities?: string[];
   name_en: string; name_ar: string; group: string; area: Area; days: number[]; windows: string[][];
   audience: 'normal' | 'service' | 'all'; valid_from: string | null; valid_to: string | null; seasonal: boolean; enabled: boolean; note: string;
 };
