@@ -37,3 +37,19 @@ export function tileLine(own: { values?: boolean; switches?: boolean; alerts?: b
   if (!parts.length) return lang === 'en' ? 'Follows the company' : 'يتبع الشركة';
   return (lang === 'en' ? 'Own: ' : 'خاص: ') + parts.join(lang === 'en' ? ', ' : '، ');
 }
+
+/** How many vehicles each class holds, and all of them ('all'). A vehicle with no class is counted in 'all' only. */
+export function vehiclesByClass(vehicles: { vehicle_class?: string | null }[]): Record<string, number> {
+  const out: Record<string, number> = { all: vehicles.length };
+  for (const v of vehicles) if (v.vehicle_class) out[v.vehicle_class] = (out[v.vehicle_class] || 0) + 1;
+  return out;
+}
+
+/** "12 vehicles", "1 vehicle", "لا مركبات". */
+export function countLine(n: number, lang: Lang): string {
+  if (lang === 'en') return n === 1 ? '1 vehicle' : `${n} vehicles`;
+  if (n === 0) return 'لا مركبات';
+  if (n === 1) return 'مركبة واحدة';
+  if (n === 2) return 'مركبتان';
+  return n <= 10 ? `${n} مركبات` : `${n} مركبة`;
+}
