@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import Boolean, CheckConstraint, Date, Index, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
+from sqlalchemy import Boolean, CheckConstraint, Date, FetchedValue, Index, String, Integer, Float, DateTime, ForeignKey, Text, text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -41,7 +41,7 @@ class Vehicle(Base):
     # MC motorcycle, LV light vehicle, MT medium truck, HV heavy truck, BU bus (vehicle_classes.py). Decides which event values (speeding, harsh braking ...) apply to the vehicle.
     # status (December 2026, app/vehicle_status_logic.py): only an Active vehicle can have a driver; every change is in vehicle_status_events
     __table_args__ = (CheckConstraint("vehicle_class IN ('MC','LV','MT','HV','BU')", name="vehicles_vehicle_class_check"),
-                      CheckConstraint("status IN ('active','parked','in_workshop','accident','inactive')", name="vehicles_status_check"))
+                      CheckConstraint("status IN ('active','parked','in_workshop','accident')", name="vehicles_status_check"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     plate_number: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
@@ -53,7 +53,8 @@ class Vehicle(Base):
     vehicle_class: Mapped[str] = mapped_column(String(2), nullable=False, default="LV", server_default=sql_text("'LV'"))
     # the code on the bus's boarding sticker; made the first time a manager asks for it (features/passenger_accounts.py)
     boarding_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default=sql_text("'active'"))
+    # Active / Parked are set by the database by the driver link (trigger vehicles_auto_status, migration 0045): read back after a write
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=sql_text("'active'"), server_onupdate=FetchedValue())
     status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class VehicleStatusEvent(Base):

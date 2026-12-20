@@ -2092,7 +2092,7 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         : editingVehicleId!==null
         ? (()=>{const target=vehicles.find(v=>v.id===editingVehicleId);
           return target?<><VehicleStatusCard key={'status-'+target.id} vehicleId={target.id} plate={target.plate_number} status={target.status} lang={lang} request={request}
-              canChange={['super_admin','company_admin','fleet_manager'].includes(me.role)} onChanged={()=>{void load();}}/>
+              canChange={['super_admin','company_admin'].includes(me.role)} onChanged={()=>{void load();}}/>
             <VehicleEditPage key={target.id} vehicle={target} companyId={target.company_id}
             companyName={companies.find(c=>c.id===target.company_id)?.name||`#${target.company_id}`}
             drivers={drivers} vehicles={vehicles} lang={lang}
