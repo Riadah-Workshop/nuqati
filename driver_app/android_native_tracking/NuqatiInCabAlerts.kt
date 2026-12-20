@@ -78,6 +78,12 @@ object NuqatiInCabAlerts {
         handler.postDelayed(run, s.optInt("delay_s", 0) * 1000L)
     }
 
+    /** Words the app chose itself (truck ban times, 20 December 2026): a short buzzer, then the words spoken. Not the company's
+     *  per-event settings: these warnings always sound, unless the driver turned alerts off. */
+    @Synchronized
+    fun announce(context: Context, language: String, words: JSONObject): Boolean =
+        play(context, "announce", JSONObject().put("mode", "both").put("duration_s", 2).put("words", words), language)
+
     /** The trip ended, privacy mode, sign-out: nothing sounds any more. */
     @Synchronized
     fun stopAll() {

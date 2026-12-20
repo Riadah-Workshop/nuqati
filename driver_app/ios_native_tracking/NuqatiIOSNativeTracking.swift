@@ -566,6 +566,13 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                                                         speedKmh: (args["speed_kmh"] as? NSNumber)?.doubleValue ?? 0) }
             }
             reply(NuqatiInCabAlerts.settings(p, kind) != nil)
+        case "inCabSay":   // truck ban times (20 December 2026): buzzer and the app's own words
+            let language = prefs.string(forKey: "nuqati_language") ?? "en"
+            var said = false
+            if prefs.object(forKey: "nuqati_alerts") as? Bool != false {
+                said = NuqatiInCabAlerts.shared.announce(language: language, words: args["words"] as? [String: Any] ?? [:])
+            }
+            reply(said)
         case "phoneUseState":
             // Asked by the app about every two seconds while a trip is above the company's speed. Keeps the motion sensors on for
             // twenty more seconds, so they stop by themselves when the app stops asking.
@@ -1583,6 +1590,12 @@ final class NuqatiInCabAlerts: NSObject {
         let work = DispatchWorkItem { [weak self] in self?.pending[kind] = nil; _ = self?.play(base, one, language) }
         pending[kind] = work
         DispatchQueue.main.asyncAfter(deadline: .now() + NuqatiInCabAlerts.number(one, "delay_s", 0), execute: work)
+    }
+
+    /// Words the app chose itself (truck ban times, 20 December 2026): a short buzzer, then the words spoken.
+    @discardableResult
+    func announce(language: String, words: [String: Any]) -> Bool {
+        return play("announce", ["mode": "both", "duration_s": 2, "words": words], language)
     }
 
     func stopAll() {

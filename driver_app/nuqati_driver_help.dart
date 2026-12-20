@@ -808,3 +808,278 @@ Future<NuqatiPlace?> nuqatiAssistancePlace({
   } catch (_) {}
   return null;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Truck ban times (20 December 2026, the owner). The server sends the rules that apply to the truck the driver holds (the driving
+// policy's `truck_bans`, backend/app/truck_bans_logic.py); the phone works out, as the server does, when a ban is on and where, and
+// warns the driver: approaching a city under ban, a banned road ahead, a ban starting in 30 and 10 minutes while inside, and inside
+// during the ban. Times are Riyadh time (UTC+3, no summer time); a window that runs past midnight belongs to the day it starts on.
+
+/// The moment as a Riyadh wall clock (read its fields, not its time zone).
+DateTime nuqatiRiyadhClock(DateTime moment) => moment.toUtc().add(const Duration(hours: 3));
+
+int _banMinute(String text) {
+  final parts = text.split(':');
+  return int.parse(parts[0]) * 60 + int.parse(parts[1]);
+}
+
+String _banDay(DateTime riyadh) =>
+    '${riyadh.year.toString().padLeft(4, '0')}-${riyadh.month.toString().padLeft(2, '0')}-${riyadh.day.toString().padLeft(2, '0')}';
+
+bool _banInDates(Map rule, String day) {
+  final from = rule['valid_from']?.toString(), to = rule['valid_to']?.toString();
+  return (from == null || from.isEmpty || day.compareTo(from) >= 0) && (to == null || to.isEmpty || day.compareTo(to) <= 0);
+}
+
+/// The rules sent by the server, safely read (anything unreadable is left out).
+List<Map<String, dynamic>> nuqatiTruckBanRules(dynamic policy) {
+  final bans = policy is Map ? policy['truck_bans'] : null;
+  final rules = bans is Map ? bans['rules'] : null;
+  if (rules is! List) return const [];
+  final out = <Map<String, dynamic>>[];
+  for (final r in rules) {
+    if (r is Map && r['windows'] is List && r['days'] is List && r['area'] is Map && (r['area']['points'] as List?)?.isNotEmpty == true) {
+      out.add(Map<String, dynamic>.from(r));
+    }
+  }
+  return out;
+}
+
+/// Is the rule's ban on at this moment?
+bool nuqatiBannedAt(Map rule, DateTime moment) {
+  final local = nuqatiRiyadhClock(moment);
+  final minute = local.hour * 60 + local.minute;
+  final yesterday = local.subtract(const Duration(days: 1));
+  final days = (rule['days'] as List).map((d) => (d as num).toInt()).toSet();
+  for (final window in rule['windows'] as List) {
+    final start = _banMinute(window[0].toString()), end = _banMinute(window[1].toString());
+    final overnight = end <= start;
+    if (days.contains(local.weekday % 7) && _banInDates(rule, _banDay(local)) && minute >= start && minute < (overnight ? 24 * 60 : end)) {
+      return true;
+    }
+    if (overnight && days.contains(yesterday.weekday % 7) && _banInDates(rule, _banDay(yesterday)) && minute < end) return true;
+  }
+  return false;
+}
+
+/// The rules that count today: within their dates, and an ordinary rule paused while a seasonal one (Ramadan) of its city runs.
+List<Map<String, dynamic>> nuqatiActiveBanRules(List<Map<String, dynamic>> rules, DateTime moment) {
+  final day = _banDay(nuqatiRiyadhClock(moment));
+  final live = rules.where((r) => r['enabled'] != false && _banInDates(r, day)).toList();
+  final seasonal = live.where((r) => r['seasonal'] == true).map((r) => r['group']).toSet();
+  return live.where((r) => r['seasonal'] == true || !seasonal.contains(r['group'])).toList();
+}
+
+/// Minutes until the ban starts (0 = on now), or null when it does not start within [horizon] minutes.
+int? nuqatiMinutesUntilBan(Map rule, DateTime moment, {int horizon = 40}) {
+  for (var step = 0; step <= horizon; step++) {
+    if (nuqatiBannedAt(rule, moment.add(Duration(minutes: step)))) return step;
+  }
+  return null;
+}
+
+/// The first minute (at most a day ahead) at which the rule's ban is [on] (true) or off (false); null if none.
+DateTime? nuqatiNextBanChange(Map rule, DateTime moment, {required bool on}) {
+  final start = DateTime.fromMillisecondsSinceEpoch(moment.millisecondsSinceEpoch ~/ 60000 * 60000, isUtc: true);
+  for (var step = 1; step <= 24 * 60; step++) {
+    final at = start.add(Duration(minutes: step));
+    if (nuqatiBannedAt(rule, at) == on) return at;
+  }
+  return null;
+}
+
+double _banMetres(double lat1, double lon1, double lat2, double lon2) {
+  final x = (lon2 - lon1) * math.pi / 180 * math.cos((lat1 + lat2) / 2 * math.pi / 180);
+  final y = (lat2 - lat1) * math.pi / 180;
+  return 6371000 * math.sqrt(x * x + y * y);
+}
+
+bool _banInsidePolygon(double lat, double lon, List points) {
+  var inside = false;
+  for (var i = 0, j = points.length - 1; i < points.length; j = i++) {
+    final yi = (points[i][0] as num).toDouble(), xi = (points[i][1] as num).toDouble();
+    final yj = (points[j][0] as num).toDouble(), xj = (points[j][1] as num).toDouble();
+    final dy = (yj - yi) == 0 ? 1e-12 : (yj - yi);
+    if ((yi > lat) != (yj > lat) && lon < (xj - xi) * (lat - yi) / dy + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/// Metres to the area: 0 inside; a road: to its line, less half its width.
+double nuqatiBanDistanceM(double lat, double lon, Map area) {
+  final points = area['points'] as List;
+  final polygon = area['kind'] == 'polygon';
+  if (polygon && _banInsidePolygon(lat, lon, points)) return 0;
+  final ring = polygon ? [...points, points.first] : points;
+  final scale = math.cos(lat * math.pi / 180);
+  var best = double.infinity;
+  for (var i = 0; i + 1 < ring.length; i++) {
+    final double ax = (ring[i][1] as num).toDouble() * scale, ay = (ring[i][0] as num).toDouble();
+    final double bx = (ring[i + 1][1] as num).toDouble() * scale, by = (ring[i + 1][0] as num).toDouble();
+    final double px = lon * scale, py = lat;
+    final double dx = bx - ax, dy = by - ay;
+    final double t = (dx == 0 && dy == 0) ? 0.0 : (((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0).toDouble();
+    best = math.min(best, _banMetres(lat, lon, ay + t * dy, (ax + t * dx) / scale));
+  }
+  if (!polygon) return math.max(0.0, best - ((area['width_m'] as num?) ?? 60).toDouble() / 2);
+  return best;
+}
+
+/// What the driver is told, and whether the server is told of an entry.
+class NuqatiTruckBanAlert {
+  const NuqatiTruckBanAlert(this.kind, this.rule, {this.minutes = 0});
+  final String kind; // approaching, road_ahead, starts_30, starts_10, entered, inside_now
+  final Map<String, dynamic> rule;
+  final int minutes;
+  bool get report => kind == 'entered';
+}
+
+/// Remembers what was already said on this trip, so each warning is heard once (an approach again after 30 minutes).
+class NuqatiTruckBanWatch {
+  final Map<Object?, DateTime> _approached = {};
+  final Set<String> _warned = {};
+  final Map<Object?, String> _where = {}; // out, in (ban off), banned (inside during the ban)
+  final Map<Object?, DateTime> _entered = {};
+  static const approachMetres = 5000.0, roadAheadMetres = 1000.0;
+
+  void reset() {
+    _approached.clear();
+    _warned.clear();
+    _where.clear();
+    _entered.clear();
+  }
+
+  List<NuqatiTruckBanAlert> check(List<Map<String, dynamic>> rules, double lat, double lon, DateTime now) {
+    final out = <NuqatiTruckBanAlert>[];
+    for (final rule in nuqatiActiveBanRules(rules, now)) {
+      final id = rule['id'];
+      final area = rule['area'] as Map;
+      final distance = nuqatiBanDistanceM(lat, lon, area);
+      final banned = nuqatiBannedAt(rule, now);
+      if (distance == 0) {
+        final before = _where[id];
+        if (banned && before != 'banned') {
+          final last = _entered[id];
+          if (before == 'out') {
+            // came in from outside during the ban: an entry (told to the server once in two hours)
+            if (last == null || now.difference(last).inHours >= 2) {
+              _entered[id] = now;
+              out.add(NuqatiTruckBanAlert('entered', rule));
+            }
+          } else {
+            // already inside when the trip started or when the ban began: a warning only
+            out.add(NuqatiTruckBanAlert('inside_now', rule));
+          }
+        }
+        if (!banned) {
+          final minutes = nuqatiMinutesUntilBan(rule, now, horizon: 30);
+          if (minutes != null && minutes > 0) {
+            final startsAt = now.add(Duration(minutes: minutes));
+            final key = '$id@${startsAt.millisecondsSinceEpoch ~/ 60000}';
+            if (minutes <= 10 && _warned.add('$key:10')) {
+              _warned.add('$key:30');
+              out.add(NuqatiTruckBanAlert('starts_10', rule, minutes: minutes));
+            } else if (minutes > 10 && _warned.add('$key:30')) {
+              out.add(NuqatiTruckBanAlert('starts_30', rule, minutes: minutes));
+            }
+          }
+        }
+        _where[id] = banned ? 'banned' : 'in';
+        continue;
+      }
+      _where[id] = 'out';
+      final road = area['kind'] == 'road';
+      if (banned && distance <= (road ? roadAheadMetres : approachMetres)) {
+        final last = _approached[id];
+        if (last == null || now.difference(last).inMinutes >= 30) {
+          _approached[id] = now;
+          out.add(NuqatiTruckBanAlert(road ? 'road_ahead' : 'approaching', rule));
+        }
+      }
+    }
+    return out;
+  }
+}
+
+/// The spoken and shown words of an alert: en, ar, ur, and ur_spoken (the same Urdu in Devanagari, read by a Hindi voice when the
+/// phone has no Urdu voice).
+Map<String, String> nuqatiTruckBanWords(NuqatiTruckBanAlert alert) {
+  switch (alert.kind) {
+    case 'approaching':
+      return const {
+        'en': 'Truck ban in force ahead. Do not enter the city now.',
+        'ar': 'منع دخول الشاحنات سارٍ أمامك. لا تدخل المدينة الآن.',
+        'ur': 'آگے ٹرکوں پر پابندی نافذ ہے۔ ابھی شہر میں داخل نہ ہوں۔',
+        'ur_spoken': 'आगे ट्रकों पर पाबंदी लागू है। अभी शहर में दाख़िल न हों।',
+      };
+    case 'road_ahead':
+      return const {
+        'en': 'Trucks are banned on the road ahead now. Take another road.',
+        'ar': 'الطريق أمامك ممنوع على الشاحنات الآن. خذ طريقاً آخر.',
+        'ur': 'آگے والی سڑک پر ابھی ٹرکوں پر پابندی ہے۔ دوسری سڑک لیں۔',
+        'ur_spoken': 'आगे वाली सड़क पर अभी ट्रकों पर पाबंदी है। दूसरी सड़क लें।',
+      };
+    case 'starts_30':
+    case 'starts_10':
+      final ten = alert.kind == 'starts_10';
+      final n = ten ? 10 : 30;
+      return {
+        'en': 'Truck ban starts in $n minutes. Plan to leave the area.',
+        'ar': 'يبدأ منع الشاحنات بعد $n دقيقة. خطط للخروج من المنطقة.',
+        'ur': 'ٹرکوں پر پابندی $n منٹ میں شروع ہوگی۔ علاقے سے نکلنے کا انتظام کریں۔',
+        'ur_spoken': 'ट्रकों पर पाबंदी ${ten ? 'दस' : 'तीस'} मिनट में शुरू होगी। इलाक़े से निकलने का इंतज़ाम करें।',
+      };
+    default: // entered, inside_now
+      return const {
+        'en': 'You are in a truck ban area during the ban. Leave as soon as it is safe.',
+        'ar': 'أنت داخل منطقة منع الشاحنات وقت المنع. اخرج منها متى كان ذلك آمناً.',
+        'ur': 'آپ پابندی کے وقت ٹرکوں کی ممنوعہ حدود میں ہیں۔ محفوظ ہوتے ہی باہر نکلیں۔',
+        'ur_spoken': 'आप पाबंदी के वक़्त ट्रकों की ममनूआ हदूद में हैं। महफ़ूज़ होते ही बाहर निकलें।',
+      };
+  }
+}
+
+String _banClock(DateTime moment) {
+  final local = nuqatiRiyadhClock(moment);
+  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+}
+
+/// The line on the Driving page: for the nearest city or road (within 50 km), whether trucks may enter now and until when.
+/// Empty when the driver holds no truck under a ban, or none is near. `banned` colours the line.
+({String text, bool banned}) nuqatiTruckBanStatus(List<Map<String, dynamic>> rules, double? lat, double? lon, DateTime now, String language) {
+  if (lat == null || lon == null) return (text: '', banned: false);
+  Map<String, dynamic>? nearest;
+  var best = double.infinity;
+  // within 50 km: a rule that bans now comes first, then the nearest
+  for (final rule in nuqatiActiveBanRules(rules, now)) {
+    final distance = nuqatiBanDistanceM(lat, lon, rule['area'] as Map);
+    if (distance > 50000) continue;
+    final d = distance - (nuqatiBannedAt(rule, now) ? 1e6 : 0);
+    if (d < best) {
+      best = d;
+      nearest = rule;
+    }
+  }
+  if (nearest == null) return (text: '', banned: false);
+  final name = language == 'ar' ? (nearest['name_ar'] ?? nearest['name_en']).toString() : nearest['name_en'].toString();
+  final place = name.split(':').first.trim();
+  if (nuqatiBannedAt(nearest, now)) {
+    final until = nuqatiNextBanChange(nearest, now, on: false);
+    final at = until == null ? '' : _banClock(until);
+    return (
+      text: nuqatiPick(language, 'Trucks banned now · $place · allowed from $at', 'الشاحنات ممنوعة الآن · $place · مسموح من $at',
+          'ٹرکوں پر ابھی پابندی · $place · $at سے اجازت'),
+      banned: true,
+    );
+  }
+  final next = nuqatiNextBanChange(nearest, now, on: true);
+  if (next == null) {
+    return (text: nuqatiPick(language, 'Trucks allowed now · $place', 'الشاحنات مسموحة الآن · $place', 'ٹرکوں کو ابھی اجازت ہے · $place'), banned: false);
+  }
+  final at = _banClock(next);
+  return (
+    text: nuqatiPick(language, 'Trucks allowed now · $place · ban from $at', 'الشاحنات مسموحة الآن · $place · المنع من $at',
+        'ٹرکوں کو ابھی اجازت ہے · $place · $at سے پابندی'),
+    banned: false,
+  );
+}

@@ -184,6 +184,11 @@ class MainActivity: FlutterFragmentActivity() {
               else NuqatiInCabAlerts.update(this,policy,language,kind,call.argument<Boolean>("active") == true,call.argument<Double>("speed_kmh") ?: 0.0)
               result.success(NuqatiInCabAlerts.sounds(policy,kind))
             }
+            "inCabSay" -> {   // truck ban times (20 December 2026): the words come from the app
+              val language=prefs.getString("language","en") ?: "en"
+              val words=JSONObject(); (call.argument<Map<String,String>>("words") ?: emptyMap()).forEach { (k,v) -> words.put(k,v) }
+              result.success(NuqatiInCabAlerts.announce(this,language,words))
+            }
             "openUsageAccess" -> { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); result.success(true) }
             // The score for the home screen widget (driver_app/android_score_widget). No "json": signed out, the widget forgets it.
             "updateScoreWidget" -> { NuqatiScoreWidgetProvider.save(applicationContext, call.argument<String>("json")); result.success(true) }
