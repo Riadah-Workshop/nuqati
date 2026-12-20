@@ -4,12 +4,12 @@
 // them (backend/app/features/truck_bans.py); what is shown is decided in truckBansUi.ts.
 import { useEffect, useRef, useState } from 'react';
 import RowMenu from './RowMenu';
-import { bansShown, cityName, type Catalog } from './sitesUi';
+import { bansShown, cityName, type Catalog } from './placesUi';
 import { ROLES, bannedNow, dayName, emptyDraft, fromDraft, outline, roleText, ruleSummary, toDraft, type Draft, type Lang, type Rule } from './truckBansUi';
 
 type Truck = {vehicle_id:number;plate_number:string;vehicle_class:string;truck_role:string};
 type Entry = {id:number;entered_at:string;rule_name:string;plate_number:string|null;full_name:string|null;lat:number;lon:number};
-type Data = {rules:Rule[];trucks:Truck[];entries:Entry[];scores:boolean;points:number;can_edit:boolean;can_edit_national:boolean;site_cities?:string[];countries?:string[]};
+type Data = {rules:Rule[];trucks:Truck[];entries:Entry[];scores:boolean;points:number;can_edit:boolean;can_edit_national:boolean;driver_cities?:string[];countries?:string[]};
 type Editing = {id:number|null;national:boolean;country:string;cities:string[]};
 type Props = {lang:Lang;companyId:string;load:(path:string,options?:RequestInit)=>Promise<unknown>;
   // each truck class has its own list (20 December 2026): the rules, trucks and entries of this class only
@@ -24,7 +24,7 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [reload,setReload] = useState(0);
-  const [showAll,setShowAll] = useState(false);   // every city, not only those of the company's sites
+  const [showAll,setShowAll] = useState(false);   // every city, not only those of the company's drivers
   const [places,setPlaces] = useState<Catalog|null>(null);
   const query = companyId?`?company_id=${encodeURIComponent(companyId)}`:'';
   const company = companyId?{company_id:Number(companyId)}:{};
@@ -63,7 +63,7 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
   if(!data)return <div className="nq-iva"><p className="nq-er-help">{message||(en?'Loading truck ban times…':'جارٍ تحميل أوقات منع الشاحنات…')}</p></div>;
   const now=new Date();
   const name=(r:Rule)=>en?r.name_en:r.name_ar;
-  const siteCities=data.site_cities||[];
+  const siteCities=data.driver_cities||[];   // the cities of the company's drivers
   const mine=bansShown(data.rules.filter(r=>!r.vehicle_class||r.vehicle_class===vehicleClass),siteCities,showAll);
   const national=mine.filter(r=>r.national), own=mine.filter(r=>!r.national);
   const trucks=data.trucks.filter(t=>t.vehicle_class===vehicleClass);
@@ -97,7 +97,7 @@ export default function TruckBans({lang,companyId,load,vehicleClass}:Props){
 
     <label className="nq-tb-switch nq-tb-cities"><input type="checkbox" checked={showAll||siteCities.length===0} disabled={siteCities.length===0} onChange={e=>setShowAll(e.target.checked)}/>
       {siteCities.length?(en?`Show every city (now: ${siteCities.map(c=>places?cityName(places,c,lang):c).join(', ')})`:`عرض كل المدن (الآن: ${siteCities.map(c=>places?cityName(places,c,lang):c).join('، ')})`)
-        :(en?'Showing every city: give your sites a city in Sites & countries to see only theirs.':'تُعرض كل المدن: حدّد مدن مواقعك في «المواقع والدول» لترى مدنها فقط.')}</label>
+        :(en?'Showing every city: set your drivers\' city to see only theirs.':'تُعرض كل المدن: حدّد مدن سائقيك لترى مدنهم فقط.')}</label>
     <h5>{en?'National rules':'القواعد الوطنية'}{data.can_edit_national&&<button type="button" className="nq-tb-add" disabled={busy} onClick={()=>open(null,true)}>{en?'+ National rule':'+ قاعدة وطنية'}</button>}</h5>
     {table(national)}
     <h5>{en?'Our own rules':'قواعدنا الخاصة'}{data.can_edit&&<button type="button" className="nq-tb-add" disabled={busy} onClick={()=>open(null,false)}>{en?'+ Rule':'+ قاعدة'}</button>}</h5>

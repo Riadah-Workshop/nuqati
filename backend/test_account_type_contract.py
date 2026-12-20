@@ -87,7 +87,7 @@ def test_the_web_screens_use_the_helpers():
     assert "{needsSite&&<label>" in driver_page
     assert "site_name: needsSite ? form.site.trim() : ''" in (ROOT / "web" / "src" / "driverFormUi.ts").read_text(encoding="utf-8")
     assert "{!isIndividual(companies.find" in APP_TSX, "the history site filter is left out for a person"
-    assert "colSpan={7}" in APP_TSX and APP_TSX.count("<th>{lang==='en'?'Type':'النوع'}</th>") == 1, "header and rows have the same number of columns"
+    assert "colSpan={8}" in APP_TSX and APP_TSX.count("<th>{lang==='en'?'Type':'النوع'}</th>") == 1, "header and rows have the same number of columns"
     # the editor sends the type only when it changed, so an old value is never rewritten by an unrelated edit
     assert "if(type!==originalType)changes.account_type=type;" in EDITOR
     assert "changed=name.trim()!==company.name||logo!==initialLogo||type!==originalType" in EDITOR

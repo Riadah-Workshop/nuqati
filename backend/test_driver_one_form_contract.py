@@ -38,6 +38,7 @@ def test_adding_sends_exactly_the_fields_the_server_accepts_for_a_new_driver():
     assert _type_keys("DriverCreateBody") == server
     returned = FORM.split("export function createBody", 1)[1].split("\n}\n", 1)[0]
     sent = set(re.findall(r"^\s+(\w+):", returned.split("return {", 1)[1], re.M))
+    sent |= set(re.findall(r"\{ (\w+): form\.\w+ \}", returned))   # sent only when chosen (the city, 20 December 2026)
     assert sent == server, sent ^ server
 
 
