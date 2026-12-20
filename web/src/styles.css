@@ -646,3 +646,9 @@ input::placeholder,textarea::placeholder{color:#8fa8b6}
 .nq-geo-handle.is-edge{background:#b4e95b}
 .nq-geo-handle.is-add{background:#102437;color:#b4e95b;border:1px solid #b4e95b;font:700 13px/14px sans-serif;text-align:center;cursor:pointer;opacity:.85}
 .leaflet-dragging .nq-geo-handle{cursor:grabbing}
+/* Tables everywhere (20 December 2026, the owner: "the font is not clear at all"). The first style above drew tables for a white page
+   (light header, dark grey cells) and only tables inside .table-wrap were turned dark, so every other table (Configuration's
+   In-vehicle alerts, driving hours, truck bans…) showed dark grey text on a dark panel and a white header bar. Every table is now
+   light text on the dark page; a page's own table style still wins where it sets one. Day turns this over with the rest. */
+th{background:#1c2a35;color:#b7cad4;border-color:#30414d}
+td{color:#e3eef3;border-color:#30414d}
