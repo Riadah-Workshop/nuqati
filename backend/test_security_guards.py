@@ -304,6 +304,12 @@ AUDIT_HELPERS = {
     "_create": "service_record.create",  # features/service_records.py: the driver's and the manager's "add a record" routes
     "_attach": "service_record.attach",  # features/service_records.py: adding the invoice or warranty card later (driver and manager)
     "make_root": "user.root_assigned",  # app/make_root.py: the server command that sets the root account
+    "create_truck_ban": "truck_ban.create",  # features/truck_bans.py
+    "update_truck_ban": "truck_ban.update",  # features/truck_bans.py
+    "delete_truck_ban": "truck_ban.delete",  # features/truck_bans.py
+    "opt_out_truck_ban": "truck_ban.opt_out",  # features/truck_bans.py
+    "truck_ban_settings": "truck_ban.settings",  # features/truck_bans.py
+    "truck_ban_vehicle_role": "truck_ban.vehicle_role",  # features/truck_bans.py
     "_save": "in_vehicle_alerts.save",  # features/in_vehicle_alerts.py: the buzzer / voice list of a company, group or vehicle
     "_clear": "in_vehicle_alerts.clear",  # features/in_vehicle_alerts.py
     "_save_rule": "event_rules.rule_save",  # features/event_rules.py: the rule of a group and the exception of one vehicle

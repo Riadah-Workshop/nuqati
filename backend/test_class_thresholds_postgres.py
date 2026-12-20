@@ -306,6 +306,9 @@ def policy(client, headers):
 def test_the_phone_gets_the_values_of_the_class_of_the_vehicle_it_holds(world):
     with TestClient(app) as client:
         admin = staff(client, world['admin_a'])
+        with SessionLocal() as db:  # a truck also gets the truck ban times (20 December 2026); this test is about class values only
+            db.execute(text("UPDATE vehicles SET truck_role = 'exempt' WHERE company_id = :c"), {'c': world['company_a']})
+            db.commit()
         lv, hv, none = (driver_login(client, world, tag) for tag in ('lv', 'hv', 'none'))
         before = {tag: policy(client, h) for tag, h in (('lv', lv), ('hv', hv), ('none', none))}
         assert len({p['policy_version'] for p in before.values()}) == 1, 'no class values yet: every driver gets the same policy'

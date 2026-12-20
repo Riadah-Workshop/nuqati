@@ -232,6 +232,13 @@ def calculate_safety_score(events, distance_km, policy, speed_threshold_kmh, db=
         return {'score':None,'risk':'insufficient_data','distance_km':round(distance_km,2),'categories':counts,'deductions':{},'reason':'insufficient_distance'}
     deductions={k:round(policy['weights'][k]*min(1.0,(counts[k]*100/distance_km)/policy['events_per_100km_full_penalty']),2) for k in SCORE_CATEGORIES}
     deductions['phone_use']=float(PHONE_USE_POINTS*counts['phone_use'])
+    # entering a city or road during its truck ban (20 December 2026): only for companies that turned it on, and only when it happened
+    if db is not None and trips:
+        from .truck_bans import count_truck_bans, bans
+        entries=count_truck_bans(db,trips)
+        if entries:
+            counts['truck_ban']=entries
+            deductions['truck_ban']=float(bans.TRUCK_BAN_POINTS*entries)
     score=max(0,round(100-sum(deductions.values())))
     risk='low' if score>=90 else 'mild' if score>=75 else 'medium' if score>=60 else 'high'
     return {'score':score,'risk':risk,'distance_km':round(distance_km,2),'categories':counts,'deductions':deductions}
