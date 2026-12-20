@@ -314,11 +314,7 @@ AUDIT_HELPERS = {
     "_clear": "in_vehicle_alerts.clear",  # features/in_vehicle_alerts.py
     "_save_rule": "event_rules.rule_save",  # features/event_rules.py: the rule of a group and the exception of one vehicle
     "_clear_rule": "event_rules.rule_clear",
-    "put_company_country": "sites.country",  # features/sites.py (20 December 2026)
-    "create_site": "sites.create",
-    "update_site": "sites.update",
-    "delete_site": "sites.delete",
-    "set_site_vehicles": "sites.vehicles",
+    "put_driver_city": "driver.city",  # features/places.py (20 December 2026)
     "save_class_switches": "event_rules.class_switches_save",  # features/event_rules.py (20 December 2026)
     "clear_class_switches": "event_rules.class_switches_clear",
     "store_scan": "document.scan",  # features/fleet_documents.py: a scanned document is saved

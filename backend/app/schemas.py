@@ -17,6 +17,7 @@ class CompanyOut(BaseModel):
     id: int
     name: str
     account_type: AccountType
+    country: str = "SA"
     model_config = ConfigDict(from_attributes=True)
 
 class DriverCreate(BaseModel):
@@ -31,6 +32,7 @@ class DriverOut(BaseModel):
     phone: str
     status: str
     kind: str = 'driver'
+    city: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
 class VehicleCreate(BaseModel):

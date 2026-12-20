@@ -33,7 +33,7 @@ from ..models import User, Vehicle
 from ..rate_limits import limit
 from .event_rules import READERS, _company, _vehicle
 from .shared import own_driver
-from .sites import company_countries, site_cities
+from .places import company_country, driver_cities
 
 
 def _keeps_national(user: User) -> bool:
@@ -62,7 +62,7 @@ def phone_truck_bans(db: Session, cid: int, vehicle_id) -> dict:
     if row is None or not bans.is_truck(row[0]) or row[1] == 'exempt':
         return {}
     today = datetime.now(bans.RIYADH).date().isoformat()
-    countries = company_countries(db, cid)   # the phone picks the rules near the truck from those of the company's countries
+    countries = {company_country(db, cid)}   # the phone picks the rules near the truck from those of the company's country
     keep = ('id', 'name_en', 'name_ar', 'group', 'area', 'days', 'windows', 'valid_from', 'valid_to', 'seasonal')
     rules = [{k: r.get(k) for k in keep} for r in rules_for_company(db, cid)
              if r.get('enabled', True) and r.get('country', 'SA') in countries and bans.applies(r, row[1], row[0]) and (not r.get('valid_to') or r['valid_to'] >= today)]
@@ -129,7 +129,7 @@ def get_truck_bans(company_id: int | None = None, db: Session = Depends(get_db),
                                  FROM truck_ban_violations v LEFT JOIN vehicles ve ON ve.id = v.vehicle_id LEFT JOIN drivers d ON d.id = v.driver_id
                                  WHERE v.company_id = :c AND v.entered_at >= :s ORDER BY v.entered_at DESC LIMIT 200'''), {'c': cid, 's': since}).mappings().all()
     scores = db.execute(text('SELECT truck_ban_scores FROM companies WHERE id = :c'), {'c': cid}).scalar()
-    return {'company_id': cid, 'rules': rules, 'site_cities': site_cities(db, cid), 'countries': sorted(company_countries(db, cid)), 'can_edit': user.role in ('super_admin', 'company_admin'),
+    return {'company_id': cid, 'rules': rules, 'driver_cities': driver_cities(db, cid), 'countries': [company_country(db, cid)], 'can_edit': user.role in ('super_admin', 'company_admin'),
             'can_edit_national': _keeps_national(user), 'scores': bool(scores), 'points': bans.TRUCK_BAN_POINTS,
             'trucks': [dict(t) for t in trucks],
             'entries': [{**dict(e), 'entered_at': e['entered_at'].isoformat()} for e in entries]}

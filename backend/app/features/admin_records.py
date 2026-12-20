@@ -74,6 +74,8 @@ class CompanyEdit(BaseModel):
     logo_data: str | None = Field(default=None,max_length=300000)
     # Left out = unchanged. Only a super administrator edits a company at all.
     account_type: Literal['company','individual'] | None = None
+    # ISO country code (20 December 2026): only the Super Admin sets it (this whole route is his); left out = unchanged
+    country: str | None = Field(default=None,min_length=2,max_length=2)
 @app.patch('/api/v1/companies/{company_id}', response_model=CompanyOut)
 def edit_company(company_id:int,payload:CompanyEdit,db:Session=Depends(get_db),user:User=Depends(current_user)):
     allow(user,'super_admin')
@@ -90,7 +92,14 @@ def edit_company(company_id:int,payload:CompanyEdit,db:Session=Depends(get_db),u
     row.name=payload.name.strip()
     type_changed=payload.account_type is not None and payload.account_type!=row.account_type
     if type_changed: row.account_type=payload.account_type
-    audit(db,'company.update',actor=user,target_type='company',target_id=company_id,company_id=company_id,detail={'logo_updated':payload.logo_data is not None,**({'account_type':row.account_type} if type_changed else {})})
+    country_changed=payload.country is not None and payload.country.upper()!=row.country
+    if country_changed:
+        from .. import places_logic
+        if not places_logic.country_ok(payload.country.upper()):raise HTTPException(422,'Choose a country')
+        row.country=payload.country.upper()
+        # a driver's city must be in the company's country: cities of the old country are cleared
+        db.execute(text('UPDATE drivers SET city = NULL WHERE company_id = :c'),{'c':company_id})
+    audit(db,'company.update',actor=user,target_type='company',target_id=company_id,company_id=company_id,detail={'logo_updated':payload.logo_data is not None,**({'account_type':row.account_type} if type_changed else {}),**({'country':row.country} if country_changed else {})})
     db.commit();db.refresh(row);return row
 _delete_audit_metadata = MetaData()
 company_delete_audit = Table('company_delete_audit', _delete_audit_metadata,
@@ -271,6 +280,8 @@ class DriverEdit(BaseModel):
     company_id: int | None = None
     # 'driver' or 'passenger'. To passenger: the vehicle is unlinked in the same save. To driver: a vehicle can be linked again.
     kind: str | None = None
+    # a city of the company's country, or '' for none (20 December 2026)
+    city: str | None = Field(default=None,max_length=40)
 
 @app.get('/api/v1/drivers/details')
 def driver_details(db:Session=Depends(get_db),user:User=Depends(current_user)):
@@ -291,6 +302,9 @@ def edit_driver(driver_id:int,payload:DriverEdit,db:Session=Depends(get_db),user
     if not row:raise HTTPException(404,'Driver not found')
     changes=payload.model_dump(exclude_unset=True)
     if 'status' in changes and changes['status'] not in ('active','inactive','archived'):raise HTTPException(422,'Invalid status')
+    if 'city' in changes:
+        from .places import clean_city
+        row.city=clean_city(db,row.company_id,changes.pop('city'))
     new_company=changes.get('company_id',row.company_id)
     if new_company!=row.company_id:raise HTTPException(422,'Company transfer requires a separate audited workflow; edit within the same company')
     # Driver or passenger (app/rider_rules.py). A passenger never has a vehicle: turning a driver into a passenger unlinks his in this

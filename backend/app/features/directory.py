@@ -137,6 +137,8 @@ class DriverOnboarding(BaseModel):
     initial_password: str = Field(min_length=8,max_length=128)  # 8 or more with letters and numbers (app/driver_password.py)
     # 'driver' or 'passenger' (app/rider_rules.py). A passenger rides the buses: no vehicle is linked, ever.
     kind: str = 'driver'
+    # a city of the company's country, or none (20 December 2026)
+    city: str | None = Field(default=None,max_length=40)
 
 @app.post('/api/v1/drivers/onboard', status_code=201)
 def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=Depends(current_user)):
@@ -164,7 +166,8 @@ def onboard_driver(data:DriverOnboarding, db:Session=Depends(get_db), user:User=
         enforce_managed_link(db,vehicle_id=v.id)
     # Internal unique identifier: drivers are never required to provide an email.
     email=f'driver-{secrets.token_hex(16)}@login.nuqati.invalid'
-    d=Driver(company_id=data.company_id,full_name=data.full_name.strip(),phone=phone,status='active',kind=kind)
+    from .places import clean_city
+    d=Driver(company_id=data.company_id,full_name=data.full_name.strip(),phone=phone,status='active',kind=kind,city=clean_city(db,data.company_id,data.city))
     # the administrator chose the first password: the app asks the driver for their own at the first sign-in
     u=User(company_id=data.company_id,full_name=data.full_name.strip(),email=email,role='driver',password_hash=hash_password(data.initial_password),is_active=True,
            must_change_password=True)

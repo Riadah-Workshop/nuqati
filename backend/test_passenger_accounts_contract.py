@@ -40,7 +40,7 @@ def test_the_revision_adds_the_kind_the_code_and_the_two_tables():
 def test_a_passenger_never_gets_a_vehicle_by_any_route():
     # adding
     assert "if kind=='passenger' and data.vehicle_id is not None: raise HTTPException(422,'A passenger has no vehicle')" in DIRECTORY
-    assert "status='active',kind=kind)" in DIRECTORY
+    assert "status='active',kind=kind,city=clean_city(db,data.company_id,data.city))" in DIRECTORY
     # editing: to passenger unlinks in the same save, and not during a trip
     edit = handler("edit_driver", RECORDS)
     assert "if changes.get('vehicle_id') is not None:raise HTTPException(422,'A passenger has no vehicle')" in edit

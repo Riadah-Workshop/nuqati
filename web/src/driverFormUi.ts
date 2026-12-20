@@ -10,7 +10,7 @@ export type Lang = 'en' | 'ar';
 export type FormMode = 'create' | 'edit';
 
 /** What the editor knows about an existing driver (the list row). */
-export type DriverRecord = { full_name: string; phone: string; status: string };
+export type DriverRecord = { full_name: string; phone: string; status: string; city?: string | null };
 /** GET /api/v1/drivers/details for that driver. */
 export type DriverDetailsRecord = { id_number: string; site_name: string; vehicle_id: number | null; kind?: string };
 
@@ -30,6 +30,8 @@ export type DriverForm = {
   status: string;
   password: string;
   kind: string;
+  /** a city of the company's country (20 December 2026); '' = none */
+  city?: string;
 };
 
 /** PATCH /api/v1/drivers/{id}: only what changed. */
@@ -41,6 +43,7 @@ export type DriverUpdateBody = {
   site_name?: string;
   vehicle_id?: number | null;
   kind?: string;
+  city?: string;
 };
 
 /** POST /api/v1/drivers/onboard: the driver, the phone login and the vehicle link in one step. */
@@ -53,6 +56,7 @@ export type DriverCreateBody = {
   vehicle_id: number | null;
   initial_password: string;
   kind: string;
+  city?: string;
 };
 
 export const MIN_NAME = 2;
@@ -102,6 +106,7 @@ export function formFromDriver(driver: DriverRecord | null, details: DriverDetai
     status: driver.status,
     password: '',
     kind: kindOf(details),
+    city: driver.city || '',
   };
 }
 
@@ -114,11 +119,11 @@ export function parsedVehicle(form: DriverForm): number | null {
 export function formChanged(driver: DriverRecord | null, details: DriverDetailsRecord | null, form: DriverForm, needsSite: boolean): boolean {
   if (!driver || !details) {
     return form.name.trim() !== '' || form.phone.trim() !== '' || form.idNumber.trim() !== '' || (needsSite && form.site.trim() !== '') ||
-      form.vehicle !== '' || form.password !== '' || form.kind !== 'driver';
+      form.vehicle !== '' || form.password !== '' || form.kind !== 'driver' || (form.city || '') !== '';
   }
   return form.name.trim() !== driver.full_name || form.phone.trim() !== driver.phone || form.status !== driver.status ||
     form.idNumber.trim() !== details.id_number || (needsSite && form.site.trim() !== details.site_name) ||
-    parsedVehicle(form) !== details.vehicle_id || form.kind !== kindOf(details);
+    parsedVehicle(form) !== details.vehicle_id || form.kind !== kindOf(details) || (form.city || '') !== (driver.city || '');
 }
 
 /** '' when the form can be sent, otherwise what to tell the person (the first problem only). */
@@ -167,6 +172,7 @@ export function updateBody(driver: DriverRecord, details: DriverDetailsRecord, f
   const vehicle = parsedVehicle(form);
   if (vehicle !== details.vehicle_id) changes.vehicle_id = vehicle;
   if (form.kind !== kindOf(details)) changes.kind = form.kind;
+  if ((form.city || '') !== (driver.city || '')) changes.city = form.city || '';
   return changes;
 }
 
@@ -181,6 +187,7 @@ export function createBody(companyId: number, form: DriverForm, needsSite: boole
     vehicle_id: parsedVehicle(form),
     initial_password: form.password,
     kind: form.kind,
+    ...(form.city ? { city: form.city } : {}),
   };
 }
 

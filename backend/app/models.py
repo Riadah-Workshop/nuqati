@@ -15,6 +15,8 @@ class Company(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     account_type: Mapped[str] = mapped_column(String(12), nullable=False, default="company", server_default=sql_text("'company'"))
+    # ISO country code (20 December 2026), set by the Super Admin; its cities are the ones a driver can be in (app/places_logic.py)
+    country: Mapped[str] = mapped_column(String(2), nullable=False, default="SA", server_default=sql_text("'SA'"))
 
 class Driver(Base):
     __tablename__ = "drivers"
@@ -25,6 +27,8 @@ class Driver(Base):
     status: Mapped[str] = mapped_column(String(20), default="active")
     # 'driver', or 'passenger': signs in to the app, rides the buses, never drives and never has a vehicle (app/rider_rules.py)
     kind: Mapped[str] = mapped_column(String(16), default="driver", server_default=sql_text("'driver'"), nullable=False)
+    # a city of the company's country (20 December 2026, app/places_logic.py), not tied to a site: one city can hold several sites
+    city: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 class DriverMetadata(Base):
     __tablename__ = 'driver_metadata'

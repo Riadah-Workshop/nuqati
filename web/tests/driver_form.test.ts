@@ -18,8 +18,13 @@ const existing = (change: Partial<DriverForm> = {}): DriverForm => ({ ...formFro
 test('a new driver starts blank and active; an existing one starts as it is recorded', () => {
   assert.deepEqual(blank(), { name: '', phone: '', idNumber: '', site: '', vehicle: '', status: 'active', password: '', kind: 'driver' });
   assert.deepEqual(formFromDriver(driver, details), {
-    name: 'Ali Hassan', phone: '+966501234567', idNumber: '1234567890', site: 'Riyadh depot', vehicle: '7', status: 'active', password: '', kind: 'driver',
+    name: 'Ali Hassan', phone: '+966501234567', idNumber: '1234567890', site: 'Riyadh depot', vehicle: '7', status: 'active', password: '', kind: 'driver', city: '',
   });
+  // the city (20 December 2026): read from the driver, sent only when it changes, and on a new driver only when chosen
+  const withCity = { ...driver, city: 'riyadh' };
+  assert.equal(formFromDriver(withCity, details).city, 'riyadh');
+  assert.deepEqual(updateBody(withCity, details, { ...formFromDriver(withCity, details), city: 'jeddah' }, true), { city: 'jeddah' });
+  assert.equal('city' in createBody(1, blank(), true), false);
   assert.equal(formFromDriver(driver, { ...details, vehicle_id: null }).vehicle, '');
 });
 

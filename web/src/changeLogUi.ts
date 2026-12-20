@@ -30,7 +30,7 @@ export const TABLES: Record<string, [string, string]> = {
   recognition_challenges: ['Driver challenge', 'تحدي السائقين'], recognition_challenge_results: ['Challenge result', 'نتيجة تحدٍّ'],
   service_programs: ['Service program', 'برنامج صيانة'], service_program_items: ['Program service', 'خدمة في برنامج'],
   vehicle_groups: ['Vehicle group', 'مجموعة مركبات'], event_rule_overrides: ['Event rule', 'قاعدة أحداث'],
-  fleet_documents: ['Document', 'مستند'], document_admin_reminders: ['Document reminder e-mail', 'بريد تذكير المستندات'], in_vehicle_alerts: ['In-vehicle alerts', 'تنبيهات داخل المركبة'], truck_ban_rules: ['Truck ban time', 'وقت منع الشاحنات'], truck_ban_opt_outs: ['Truck ban turned off', 'إيقاف منع شاحنات'], truck_ban_violations: ['Truck ban entry', 'دخول وقت المنع'], company_class_switches: ['Class event switches', 'تفعيل أحداث الفئة'], company_sites: ['Site', 'موقع'], vehicle_cleaning: ['Vehicle cleaning', 'تنظيف المركبة'], vehicle_cleaning_photos: ['Cleaning photo', 'صورة تنظيف'],
+  fleet_documents: ['Document', 'مستند'], document_admin_reminders: ['Document reminder e-mail', 'بريد تذكير المستندات'], in_vehicle_alerts: ['In-vehicle alerts', 'تنبيهات داخل المركبة'], truck_ban_rules: ['Truck ban time', 'وقت منع الشاحنات'], truck_ban_opt_outs: ['Truck ban turned off', 'إيقاف منع شاحنات'], truck_ban_violations: ['Truck ban entry', 'دخول وقت المنع'], company_class_switches: ['Class event switches', 'تفعيل أحداث الفئة'], company_sites: ['Site (removed)', 'موقع (أُزيل)'], vehicle_cleaning: ['Vehicle cleaning', 'تنظيف المركبة'], vehicle_cleaning_photos: ['Cleaning photo', 'صورة تنظيف'],
   passenger_attendance: ['Passenger boarding', 'صعود راكب'], sos_alerts: ['SOS alert', 'نداء استغاثة'],
 };
 
