@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: reports show vehicles and drivers apart; RAG for the vehicle and for the driver (21 December 2026)
+
+- **Monthly report.** Each vehicle is reported from its own record (`app/vehicle_record.py`): its tracker's trips, else its
+  dashcam's, else the phone trips driven in it. The vehicles list gains **Source**, hours, a score and RAG, and a new export
+  **Monthly RAG score: vehicles** (`kind=vehicle_rag`) sits beside the drivers' one. Drivers are reported from their own phones,
+  as before, whatever their vehicle has. For a company with no tracker and no dashcam the vehicle figures are unchanged.
+- **Flexible RAG report.** "Report on": **Drivers (from their phones)** or **Vehicles (from their own record)**
+  (`GET /api/v1/fleet/flexible-rag/reports?subject=vehicle`), in the daily, summary and year-to-date views, with CSV.
+- **What a vehicle's score is.** The score of the phone trips driven in it. Kilometres a tracker or a dashcam recorded carry no
+  events yet, so they are listed as **not scored** and the vehicle shows no RAG for them, instead of a score that leaves them
+  out. Reading the devices' own events (speeding, harsh braking) is the next step.
+- Not changed: the four report-suite reports (movement, daily trips, utilization, daily RAG) still read the phone trips.
+- Tests: `backend/test_vehicle_reports_postgres.py`, `web/tests/vehicleReports.test.ts`.
+
 ### Added: dashcams linked to the vehicle, Video Gallery and Live Video (21 December 2026)
 
 The owner's decisions: all the common dashcam families are to be supported; the gallery holds event clips and any time a

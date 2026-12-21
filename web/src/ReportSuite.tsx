@@ -37,7 +37,7 @@ const reports:ReportDef[]=[
  {id:'utilization',name:{en:'Vehicle Utilization Calendar · Excel / PDF / CSV',ar:'تقويم استخدام المركبات · Excel / PDF / CSV'},description:{en:'Day-by-day distance matrix with weekdays, weekends and activity days.',ar:'جدول المسافة اليومية وأيام العمل والعطلة وأيام النشاط.'},categories:['movement','list','custom']},
  {id:'daily-rag',name:{en:'Daily Driver Safety & RAG · Excel / PDF / CSV',ar:'سلامة السائقين وتصنيف RAG اليومي · Excel / PDF / CSV'},description:{en:'Daily events per 100 km and official Nuqati policy scores.',ar:'الأحداث اليومية لكل 100 كم والدرجات الرسمية حسب سياسة نقاطي.'},categories:['rag','risk','scoring','events']},
  {id:'historical-tracking',name:{en:'Historical Trips & Movement',ar:'الرحلات والحركة التاريخية'},description:{en:'Open historical routes, date filters and trip details.',ar:'عرض المسارات التاريخية وفلاتر التاريخ وتفاصيل الرحلات.'},categories:['journey','movement','trip'],nav:true},
- {id:'rag',name:{en:'Flexible RAG Driver Report',ar:'تقرير تصنيف السائقين RAG المرن'},description:{en:'Review policy-based RAG scores and event breakdowns.',ar:'مراجعة نقاط RAG حسب السياسة وتفاصيل الأحداث.'},categories:['rag','risk','scoring']},
+ {id:'rag',name:{en:'Flexible RAG Report: drivers and vehicles',ar:'تقرير RAG المرن: السائقون والمركبات'},description:{en:'Policy-based RAG scores and event breakdowns, for the drivers or for the vehicles themselves.',ar:'نقاط RAG حسب السياسة وتفاصيل الأحداث، للسائقين أو للمركبات نفسها.'},categories:['rag','risk','scoring']},
 ];
 
 function readList(key:string):string[]{try{const data=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(data)?data.filter(x=>typeof x==='string'):[]}catch{return []}}
