@@ -1,10 +1,10 @@
 // Company features of the driver app: the list, the words and what is sent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SCORE_PERIODS, readScorePeriod, scorePeriodLabel, scorePeriodName, FEATURE_KEYS, allOn, featureHides, featureName, featuresBody, featuresHelp, featuresSummary, offKeys, readFeatures, sameFeatures, withFeature } from '../src/companyFeaturesUi.ts';
+import { SCORE_PERIODS, readScorePeriod, scorePeriodLabel, scorePeriodName, FEATURE_KEYS, allOn, featureHides, featureName, featuresBody, featuresHelp, featuresSummary, offKeys, oneFeatureBody, ownKeys, ownSwitchSaved, ownSwitchesHelp, ownSwitchesTitle, readFeatures, sameFeatures, withFeature } from '../src/companyFeaturesUi.ts';
 
-test('nine features, each named and explained in both languages', () => {
-  assert.deepEqual(FEATURE_KEYS, ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach']);
+test('ten features, each named and explained in both languages', () => {
+  assert.deepEqual(FEATURE_KEYS, ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach', 'emergency_numbers']);
   for (const key of FEATURE_KEYS) {
     assert.notEqual(featureName(key, 'ar'), featureName(key, 'en'));
     assert.notEqual(featureHides(key, 'ar'), featureHides(key, 'en'));
@@ -33,10 +33,10 @@ test('a switch changes one feature and nothing else', () => {
 });
 
 test('the summary says what is off', () => {
-  assert.equal(featuresSummary(allOn(), 'en'), 'All 9 features on');
+  assert.equal(featuresSummary(allOn(), 'en'), 'All 10 features on');
   const two = withFeature(withFeature(allOn(), 'messages', false), 'awards', false);
-  assert.equal(featuresSummary(two, 'en'), '7 of 9 on · off: Messages, My awards');
-  assert.match(featuresSummary(two, 'ar'), /7 من 9/);
+  assert.equal(featuresSummary(two, 'en'), '8 of 10 on · off: Messages, My awards');
+  assert.match(featuresSummary(two, 'ar'), /8 من 10/);
 });
 
 test('the score period: the last 7 days until monthly is chosen, and sent only when given', () => {
@@ -49,4 +49,15 @@ test('the score period: the last 7 days until monthly is chosen, and sent only w
   assert.notEqual(scorePeriodLabel('ar'), scorePeriodLabel('en'));
   assert.deepEqual(featuresBody(allOn(), 'monthly'), { features: allOn(), score_period: 'monthly' });
   assert.ok(!('score_period' in featuresBody(allOn())));
+});
+
+test('the company admin changes the emergency numbers himself: one switch is sent, the rest stay', () => {
+  assert.deepEqual(ownKeys(['emergency_numbers']), ['emergency_numbers']);
+  assert.deepEqual(ownKeys(['emergency_numbers', 'something_newer']), ['emergency_numbers'], 'a switch this page does not know is left out');
+  for (const nothing of [undefined, null, 'emergency_numbers', {}, []]) assert.deepEqual(ownKeys(nothing), [], 'an older server: no panel');
+  assert.deepEqual(oneFeatureBody('emergency_numbers', false), { features: { emergency_numbers: false } });
+  assert.deepEqual(Object.keys(oneFeatureBody('emergency_numbers', true)), ['features'], 'the score period is the Super Admin\'s and is never sent');
+  assert.equal(ownSwitchSaved('emergency_numbers', false, 'en'), 'Emergency numbers: off. Saved.');
+  assert.match(ownSwitchSaved('emergency_numbers', true, 'ar'), /أرقام الطوارئ: مفعّلة/);
+  for (const lang of ['en', 'ar'] as const) { assert.ok(ownSwitchesTitle(lang).length > 5); assert.ok(ownSwitchesHelp(lang).length > 20); }
 });

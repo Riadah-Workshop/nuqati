@@ -3413,6 +3413,131 @@ class NuqatiRoadLimits {
   }
 }
 
+// ---- Emergency numbers (21 December 2026) ----------------------------------------------------------------------------------
+// A red button in the title bar, on every page of a signed-in driver or passenger, opens a sheet with the country's emergency numbers
+// (the list is nuqatiEmergencyNumbers in nuqati_driver_help.dart; main.dart turns it into [NuqatiEmergencyLine]s). It takes no room
+// on the home screen. A press on a line gives the number to the phone's dialer; the driver presses call himself.
+
+/// One line of the sheet: who answers, when to call them, and the number.
+class NuqatiEmergencyLine {
+  const NuqatiEmergencyLine({required this.kind, required this.name, required this.number, this.note = ''});
+  final String kind, name, number, note;
+}
+
+IconData nuqatiEmergencyIcon(String kind) => switch (kind) {
+      'unified' => Icons.sos,
+      'police' => Icons.local_police_outlined,
+      'ambulance' => Icons.medical_services_outlined,
+      'civil_defence' => Icons.local_fire_department_outlined,
+      'traffic' => Icons.car_crash_outlined,
+      'road_security' => Icons.add_road,
+      'najm' => Icons.description_outlined,
+      'office' => Icons.support_agent,
+      _ => Icons.call,
+    };
+
+String nuqatiEmergencyTitle(String language) => _pick(language, 'Emergency numbers', 'أرقام الطوارئ', 'ایمرجنسی نمبر');
+
+/// The button in the title bar.
+class NuqatiEmergencyButton extends StatelessWidget {
+  const NuqatiEmergencyButton({super.key, required this.language, required this.onPressed});
+  final String language;
+  final VoidCallback onPressed;
+
+  static const Color red = Color(0xffef4444);
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: nuqatiEmergencyTitle(language),
+        onPressed: onPressed,
+        icon: Container(
+          width: 34,
+          height: 34,
+          decoration: const BoxDecoration(shape: BoxShape.circle, color: red),
+          child: const Icon(Icons.emergency, color: Colors.white, size: 20),
+        ),
+      );
+}
+
+/// The sheet's content. [onCall] gets the line that was pressed; the caller closes the sheet and opens the dialer.
+class NuqatiEmergencySheet extends StatelessWidget {
+  const NuqatiEmergencySheet({super.key, required this.language, required this.lines, required this.onCall});
+  final String language;
+  final List<NuqatiEmergencyLine> lines;
+  final ValueChanged<NuqatiEmergencyLine> onCall;
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = NuqatiScreen.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, screen.fit(14), 16, screen.fit(12)),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.emergency, color: NuqatiEmergencyButton.red, size: 22),
+            const SizedBox(width: 10),
+            Expanded(child: Text(nuqatiEmergencyTitle(language), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
+          ]),
+          const SizedBox(height: 4),
+          Text(_pick(language, 'Stop somewhere safe first. Press a number, then press call on your phone.', 'توقّف في مكان آمن أولاً. اضغط الرقم ثم اضغط اتصال في جوالك.', 'پہلے کسی محفوظ جگہ رکیں۔ نمبر دبائیں، پھر اپنے فون پر کال دبائیں۔'),
+              style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+          SizedBox(height: screen.fit(8)),
+          Flexible(
+            child: ListView.separated(
+              shrinkWrap: true,
+              itemCount: lines.length,
+              separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white12),
+              itemBuilder: (context, index) => _line(context, lines[index], screen),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _line(BuildContext context, NuqatiEmergencyLine line, NuqatiScreen screen) {
+    final office = line.kind == 'office';
+    final accent = office ? const Color(0xffa8d941) : NuqatiEmergencyButton.red;
+    final chip = screen.fit(40);
+    return Semantics(
+      button: true,
+      label: '${line.name} ${line.number}',
+      child: ExcludeSemantics(
+        child: InkWell(
+          key: Key('emergency-${line.kind}'),
+          onTap: () => onCall(line),
+          borderRadius: BorderRadius.circular(14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: screen.fit(58)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              // the number takes at most about a third of the row, so the name keeps its room on the narrowest phone
+              child: LayoutBuilder(builder: (context, row) => Row(children: [
+                Container(width: chip, height: chip, decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withOpacity(0.16)), child: Icon(nuqatiEmergencyIcon(line.kind), size: chip * 0.54, color: accent)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(line.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800)),
+                    if (line.note.isNotEmpty) Text(line.note, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                  ]),
+                ),
+                const SizedBox(width: 10),
+                // a phone number reads left to right in every language
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: math.min(132, row.maxWidth * 0.36)),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(line.number, textDirection: TextDirection.ltr, maxLines: 1, style: TextStyle(color: accent, fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: .5))),
+                ),
+                const SizedBox(width: 8),
+                Icon(Icons.call, color: accent, size: 20),
+              ])),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class NuqatiMarkPainter extends CustomPainter {
   const NuqatiMarkPainter(this.color);
 

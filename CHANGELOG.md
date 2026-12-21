@@ -5,6 +5,34 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: emergency numbers in the driver app, and a switch for the company (21 December 2026)
+
+The owner: "add the emergency numbers in Saudi Arabia to the driver app for quick access", and "optional in the app in case
+it is not wanted".
+
+- **A red button in the title bar** of the driver app, on every page of a signed-in driver and on the passenger's page, opens
+  a sheet with the country's numbers: 911 (unified emergency, in the regions it covers), 999 police, 997 ambulance, 998 Civil
+  Defence, 993 traffic, 996 Road Security and 920000560 Najm, each with one line saying when to call it. English, Arabic and Urdu.
+- **A press opens the phone's dialer** with the number filled in; the driver presses call himself. The app has no permission
+  to place calls.
+- **The numbers are inside the app**, so they are there with no internet. They follow the company's country, which
+  `GET /api/v1/mobile/me` now sends (`country`); only Saudi Arabia has a list, and a company of another country has no button
+  until that country's numbers are added.
+- **The office** is the first line when the app knows its number: the passenger's office, or for a driver the workshop manager's
+  contact while "Request workshop help" is on.
+- **Calling for help is not phone use:** for ten minutes after an emergency number was dialed from the app, no phone-use event is
+  counted or sounded. The office's number does not start this.
+- **A tenth company switch, "Emergency numbers"** (`emergency_numbers`), on until it is turned off. A phone follows within
+  about two minutes.
+- **The company's own admin controls it:** Configuration > In-vehicle alerts has a panel "Driver app: your choices" with this one
+  switch, saved at each press. The server lets a company admin change `emergency_numbers` of his own company and nothing else
+  (`COMPANY_ADMIN_KEYS`); the other nine switches and the score period stay with the Super Admin, who also has this one in the
+  company's "Driver app features". Each change is audited as `company.app_features_update` with who made it.
+- Needs a new app release (Android and TestFlight); the server and dashboard part works with the installed app, which ignores it.
+- Not tried on a phone. Tests: `backend/test_driver_emergency_numbers_contract.py`, `backend/test_company_features_postgres.py`
+  (live: the company admin's switch, what is refused, what the phone is told), `driver_app/test/driver_help_test.dart`
+  (the list, the country, the ten minutes, the sheet on four screens x four font sizes x three languages).
+
 ### Changed: reports show vehicles and drivers apart; RAG for the vehicle and for the driver (21 December 2026)
 
 - **Monthly report.** Each vehicle is reported from its own record (`app/vehicle_record.py`): its tracker's trips, else its

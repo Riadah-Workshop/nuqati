@@ -13,6 +13,7 @@ const WORDS = {
   messages: ['Messages', 'الرسائل', 'The Messages button. Announcements are kept for when it is turned on again.', 'زر الرسائل. تبقى الإعلانات محفوظة إلى أن يُفعّل من جديد.'],
   awards: ['My awards', 'جوائزي', 'Awards, challenges and the leaderboard.', 'الجوائز والتحديات ولوحة الصدارة.'],
   driving_coach: ['Driving coach', 'مدرب القيادة', 'The "Your driving coach" card on Home.', 'بطاقة «مدرب قيادتك» في الصفحة الرئيسية.'],
+  emergency_numbers: ['Emergency numbers', 'أرقام الطوارئ', 'The emergency numbers button at the top of the app (police, ambulance, civil defence, traffic, road security, Najm).', 'زر أرقام الطوارئ أعلى التطبيق (الشرطة، الإسعاف، الدفاع المدني، المرور، أمن الطرق، نجم).'],
 } as const;
 
 export type FeatureKey = keyof typeof WORDS;
@@ -36,7 +37,7 @@ export const withFeature = (features: Features, key: FeatureKey, on: boolean): F
 export const offKeys = (features: Features): FeatureKey[] => FEATURE_KEYS.filter(key => !features[key]);
 export const sameFeatures = (a: Features, b: Features): boolean => FEATURE_KEYS.every(key => a[key] === b[key]);
 
-/** "All 9 features on" / "7 of 9 on · off: Messages, My awards" */
+/** "All 10 features on" / "8 of 10 on · off: Messages, My awards" */
 export function featuresSummary(features: Features, lang: Lang): string {
   const off = offKeys(features), total = FEATURE_KEYS.length;
   if (!off.length) return lang === 'en' ? `All ${total} features on` : `كل الميزات (${total}) مفعّلة`;
@@ -55,6 +56,22 @@ export const scorePeriodLabel = (lang: Lang): string => (lang === 'en' ? 'Score 
 /** The body of PUT /api/v1/companies/{id}/app-features. The period is sent only when it is given. */
 export const featuresBody = (features: Features, scorePeriod?: ScorePeriod) =>
   (scorePeriod ? { features: { ...features }, score_period: scorePeriod } : { features: { ...features } });
+
+// The switches the company's own admin changes himself (the owner, 2026-12-21: the emergency numbers). The server names them in
+// `company_admin_keys` and refuses anything else from a company admin; a key this page does not know is left out.
+export const ownKeys = (value: unknown): FeatureKey[] =>
+  (Array.isArray(value) ? FEATURE_KEYS.filter(key => value.includes(key)) : []);
+
+/** The body that changes one switch and leaves every other as it is. */
+export const oneFeatureBody = (key: FeatureKey, on: boolean) => ({ features: { [key]: on } });
+
+export const ownSwitchesTitle = (lang: Lang): string => (lang === 'en' ? 'Driver app: your choices' : 'تطبيق السائق: اختياراتك');
+export const ownSwitchesHelp = (lang: Lang): string => (lang === 'en'
+  ? 'Turn off what your company does not want in the driver app. Drivers see the change within a few minutes, without a new app.'
+  : 'عطّل ما لا تريده شركتك في تطبيق السائق. يرى السائقون التغيير خلال دقائق دون تحديث التطبيق.');
+export const ownSwitchSaved = (key: FeatureKey, on: boolean, lang: Lang): string => (lang === 'en'
+  ? `${featureName(key, 'en')}: ${on ? 'on' : 'off'}. Saved.`
+  : `${featureName(key, 'ar')}: ${on ? 'مفعّلة' : 'معطّلة'}. تم الحفظ.`);
 
 export function featuresHelp(lang: Lang): string {
   return lang === 'en'

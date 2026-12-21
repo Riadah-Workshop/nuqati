@@ -503,7 +503,7 @@ String nuqatiLocationShareNotice(dynamic me, String language, {DateTime? now}) {
 // The Super Admin chooses on the dashboard which parts of the app a company's drivers have. The server sends the switches in
 // /mobile/me ('features'); the names are the server's (backend/app/company_features_logic.py). Everything is on until the server
 // says a real `false`, so a feature this app version does not know, or a server that sends nothing, hides nothing.
-const List<String> nuqatiFeatureKeys = ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach'];
+const List<String> nuqatiFeatureKeys = ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach', 'emergency_numbers'];
 
 Map<String, bool> nuqatiAppFeatures(dynamic value) => {for (final key in nuqatiFeatureKeys) key: !(value is Map && value[key] == false)};
 
@@ -512,6 +512,49 @@ bool nuqatiSameFeatures(Map<String, bool> a, Map<String, bool> b) => nuqatiFeatu
 List<String> nuqatiFeaturesOff(Map<String, bool> features) => [for (final key in nuqatiFeatureKeys) if (features[key] == false) key];
 
 bool nuqatiAnyFeatureOn(Map<String, bool> features, List<String> keys) => keys.any((key) => features[key] != false);
+
+// ---- Emergency numbers (21 December 2026) ----------------------------------------------------------------------------------
+// The owner: "add the emergency numbers in Saudi Arabia to the driver app for quick access", and a company that does not want them
+// turns them off (the 'emergency_numbers' switch above). The numbers are written here, in the app, so they are there with no
+// internet. They are the country's public numbers as published by the Communications, Space and Technology Commission's numbering
+// plan and stc's emergency numbers page (read on 21 December 2026); 911 does not answer in every region yet, so 999 stays beside it.
+// A press opens the phone's own dialer with the number filled in: the driver presses call himself, so a touch by mistake calls no one.
+class NuqatiEmergencyNumber {
+  const NuqatiEmergencyNumber(this.key, this.number, this.en, this.ar, this.ur, this.noteEn, this.noteAr, this.noteUr);
+  final String key, number, en, ar, ur, noteEn, noteAr, noteUr;
+  String name(String language) => language == 'ar' ? ar : (language == 'ur' ? ur : en);
+  String note(String language) => language == 'ar' ? noteAr : (language == 'ur' ? noteUr : noteEn);
+}
+
+/// By the company's country (ISO code, /mobile/me 'country'). A country that is not here has no list, and the button is not drawn:
+/// no number is better than a wrong one.
+const Map<String, List<NuqatiEmergencyNumber>> nuqatiEmergencyByCountry = {
+  'SA': [
+    NuqatiEmergencyNumber('unified', '911', 'Emergency', 'الطوارئ الموحد', 'ایمرجنسی', 'Police, ambulance and fire in the regions it covers', 'شرطة وإسعاف ودفاع مدني في المناطق التي يغطيها', 'جن علاقوں میں دستیاب ہے وہاں پولیس، ایمبولینس اور آگ'),
+    NuqatiEmergencyNumber('police', '999', 'Police', 'الشرطة', 'پولیس', 'Where 911 does not answer', 'حيث لا يعمل 911', 'جہاں 911 کام نہ کرے'),
+    NuqatiEmergencyNumber('ambulance', '997', 'Ambulance', 'الإسعاف', 'ایمبولینس', 'Red Crescent: anyone injured or ill', 'الهلال الأحمر: أي مصاب أو مريض', 'ہلالِ احمر: کوئی زخمی یا بیمار'),
+    NuqatiEmergencyNumber('civil_defence', '998', 'Civil Defence', 'الدفاع المدني', 'شہری دفاع', 'Fire, someone trapped, flooding', 'حريق، محتجز، سيول', 'آگ، کوئی پھنسا ہوا، سیلاب'),
+    NuqatiEmergencyNumber('traffic', '993', 'Traffic', 'المرور', 'ٹریفک', 'An accident inside a city', 'حادث داخل المدينة', 'شہر کے اندر حادثہ'),
+    NuqatiEmergencyNumber('road_security', '996', 'Road Security', 'أمن الطرق', 'روڈ سیکیورٹی', 'An accident or danger on a highway', 'حادث أو خطر على الطرق السريعة', 'ہائی وے پر حادثہ یا خطرہ'),
+    NuqatiEmergencyNumber('najm', '920000560', 'Najm', 'نجم', 'نجم', 'Insured vehicle accident, no injuries', 'حادث لمركبة مؤمّنة دون إصابات', 'بیمہ شدہ گاڑی کا حادثہ، کوئی زخمی نہیں'),
+  ],
+};
+
+/// The numbers of one country; a server that does not say the country yet means Saudi Arabia, as on the server (companies.country).
+List<NuqatiEmergencyNumber> nuqatiEmergencyNumbers(dynamic country) {
+  final code = country is String && country.trim().isNotEmpty ? country.trim().toUpperCase() : 'SA';
+  return nuqatiEmergencyByCountry[code] ?? const <NuqatiEmergencyNumber>[];
+}
+
+/// What is given to the dialer: digits only (and a leading +). '' when there is nothing to call.
+String nuqatiDialDigits(dynamic number) => '${number ?? ''}'.replaceAll(RegExp(r'[^0-9+]'), '');
+
+/// After the driver opens the dialer on an emergency number, phone use is not judged for this long: calling for help during a trip
+/// is not a violation. Only the numbers of the list start it, never the office's number.
+const Duration nuqatiEmergencyQuietFor = Duration(minutes: 10);
+
+bool nuqatiEmergencyQuiet(DateTime? dialedAt, DateTime now) =>
+    dialedAt != null && !now.isBefore(dialedAt) && now.difference(dialedAt) < nuqatiEmergencyQuietFor;
 
 // ---- Cleaning photos taken with no internet (December 2026) ----------------------------------------------------------------
 // The photos are saved on the phone and sent when the internet is back (main.dart: sendWaitingCleaningPhotos). The server keeps a

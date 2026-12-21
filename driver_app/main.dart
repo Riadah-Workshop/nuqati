@@ -795,7 +795,7 @@ Future<void> nuqatiForgetSignInAfterReinstall() async {
   final dbPath=path.join(await getDatabasesPath(),'nuqati_gps_queue_v1.db');
   if(await File(dbPath).exists())return;
   const keys=['nuqati_driver_access_token','nuqati_driver_refresh_token','nuqati_remember_me','nuqati_offline_profile',
-   'nuqati_driver_company_id','nuqati_driver_id','nuqati_driver_vehicle_id','nuqati_app_features','nuqati_driving_policy','nuqati_vehicle_care_cache',
+   'nuqati_driver_company_id','nuqati_driver_id','nuqati_driver_vehicle_id','nuqati_app_features','nuqati_company_country','nuqati_driving_policy','nuqati_vehicle_care_cache',
    'nuqati_pending_odometer_floor','nuqati_pending_odometer_floor_at','nuqati_privacy_disable_pending',nuqatiUploadPassesKey,'nuqati_last_iqama',
    NuqatiBiometric.enabledKey,NuqatiBiometric.askedKey,NuqatiBiometric.iqamaKey,NuqatiBiometric.passwordKey];
   var had=false;
@@ -2581,6 +2581,8 @@ Future<void> checkTrackingRequirements() async {
  Future<void> evaluatePhoneUse(double speed) async {
   if(privacyMode||tripId==null||speed<=cameraWarningSpeedKmh){phoneUseWatch.reset();inCab('phone_use',false,speed);return;}
   final now=DateTime.now();
+  // calling for help is not a violation: nothing is counted or sounded for ten minutes after an emergency number was dialed from the app
+  if(nuqatiEmergencyQuiet(emergencyDialAt,now)){phoneUseWatch.reset();inCab('phone_use',false,speed);return;}
   if(phoneUsePolling||(lastPhoneUsePoll!=null&&now.difference(lastPhoneUsePoll!).inMilliseconds<1500))return;
   phoneUsePolling=true;lastPhoneUsePoll=now;
   try{
@@ -3297,6 +3299,7 @@ Future<void> checkTrackingRequirements() async {
     final me=await call('/api/v1/mobile/me');
     if(mounted)setState(()=>vehicleNoticeSource=me);
     await applyAppFeatures(me['features']);
+    await applyCompanyCountry(me['country']);
     applyWalletCard(me);
     applyGoogleWalletCard(me);
     Map<String,dynamic> branding={};try{branding=await call('/api/v1/mobile/branding');}catch(_){}
@@ -4610,8 +4613,46 @@ Future<void> checkTrackingRequirements() async {
   await nuqatiLog('APP_FEATURES off=${nuqatiFeaturesOff(next).join(",")}');
   if(mounted){setState(()=>appFeatures=next);}else{appFeatures=next;}
  }
+ // Emergency numbers (the owner, 21 December 2026): a red button in the title bar opens the numbers of the company's country
+ // (nuqati_driver_help.dart: nuqatiEmergencyNumbers; the sheet is NuqatiEmergencySheet in nuqati_adaptive.dart). The company can turn
+ // it off ('emergency_numbers'). A press opens the phone's dialer with the number filled in; phone use is then not judged for ten minutes.
+ String companyCountry='SA';
+ DateTime? emergencyDialAt;
+ Future<void> applyCompanyCountry(dynamic value,{bool store=true}) async {
+  if(value is! String||value.trim().length!=2)return;   // a server not yet updated says nothing: Saudi Arabia, as the server assumes
+  final next=value.trim().toUpperCase();
+  if(store){try{await _secureStore.write(key:'nuqati_company_country',value:next);}catch(_){}}
+  if(next==companyCountry)return;
+  if(mounted){setState(()=>companyCountry=next);}else{companyCountry=next;}
+ }
+ bool get emergencyShown=>token.isNotEmpty&&featureOn('emergency_numbers')&&nuqatiEmergencyNumbers(companyCountry).isNotEmpty;
+ // The office first when the app knows its number: the passenger's transport office, or for a driver the workshop manager's contact
+ // (only while the company uses "Request workshop help", which is what shows the workshop's numbers).
+ List<NuqatiEmergencyLine> emergencyLines(){
+  final office=nuqatiDialDigits(isPassenger?riderHome.officePhone:(featureOn('workshop_help')?assistContacts['manager']:''));
+  return [
+   if(office.isNotEmpty)NuqatiEmergencyLine(kind:'office',name:say('Office','المكتب','دفتر'),number:office),
+   for(final n in nuqatiEmergencyNumbers(companyCountry))NuqatiEmergencyLine(kind:n.key,name:n.name(language),number:n.number,note:n.note(language)),
+  ];
+ }
+ Future<void> showEmergencyNumbers() async {
+  final picked=await showModalBottomSheet<NuqatiEmergencyLine>(context:context,backgroundColor:blue,isScrollControlled:true,
+   shape:const RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(24))),
+   builder:(ctx)=>Directionality(textDirection:language=='en'?TextDirection.ltr:TextDirection.rtl,child:NuqatiEmergencySheet(language:language,lines:emergencyLines(),onCall:(line)=>Navigator.pop(ctx,line))));
+  if(picked!=null)await dialEmergency(picked);
+ }
+ Future<void> dialEmergency(NuqatiEmergencyLine line) async {
+  final digits=nuqatiDialDigits(line.number);
+  if(digits.isEmpty)return;
+  if(line.kind!='office')emergencyDialAt=DateTime.now();
+  unawaited(nuqatiLog('EMERGENCY_DIAL ${line.kind}'));
+  var opened=false;
+  try{opened=await launchUrl(Uri(scheme:'tel',path:digits),mode:LaunchMode.externalApplication);}catch(_){}
+  if(!opened&&mounted){ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(say('Cannot open the dialer. Call $digits from your phone.','تعذّر فتح لوحة الاتصال. اتصل بالرقم $digits من جوالك.','ڈائلر نہیں کھل سکا۔ اپنے فون سے $digits پر کال کریں۔'))));}
+ }
  Future<void> loadAccountKind() async {
   try{final kept=await _secureStore.read(key:'nuqati_app_features');if(kept!=null)await applyAppFeatures(jsonDecode(kept),store:false);}catch(_){}
+  try{final kept=await _secureStore.read(key:'nuqati_company_country');if(kept!=null)await applyCompanyCountry(kept,store:false);}catch(_){}
   final stored=await _secureStore.read(key:'nuqati_account_kind');
   final next=stored=='passenger'?'passenger':'driver';
   if(mounted){setState(()=>accountKind=next);}else{accountKind=next;}
@@ -4642,6 +4683,7 @@ Future<void> checkTrackingRequirements() async {
   try{
    final me=await call('/api/v1/mobile/me');
    await applyAppFeatures(me['features']);   // the company's switches follow within two minutes, like the account type
+   await applyCompanyCountry(me['country']);
    applyWalletCard(me);
    applyGoogleWalletCard(me);
    final next=(me['kind']??'driver').toString()=='passenger'?'passenger':'driver';
@@ -5117,7 +5159,7 @@ Future<void> checkTrackingRequirements() async {
  // The log is still sent to the server for support (nuqatiUploadDiagnostics), and errors are reported with a reference.
  @override Widget build(BuildContext context)=>Scaffold(
  backgroundColor:navy,
- appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(token.isNotEmpty&&isPassenger?say('NUQATI · Passenger','نقاطي · الراكب','نقاطی · مسافر'):tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[if(token.isNotEmpty)IconButton(tooltip:tr('Log out','تسجيل الخروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
+ appBar:AppBar(backgroundColor:navy,foregroundColor:Colors.white,title:FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(token.isNotEmpty&&isPassenger?say('NUQATI · Passenger','نقاطي · الراكب','نقاطی · مسافر'):tr('NUQATI · Driver','نقاطي · السائق'))])),actions:[if(emergencyShown)NuqatiEmergencyButton(key:const Key('emergency-numbers'),language:language,onPressed:()=>unawaited(showEmergencyNumbers())),if(token.isNotEmpty)IconButton(tooltip:tr('Log out','تسجيل الخروج'),onPressed:logout,icon:const Icon(Icons.logout))]),
  bottomNavigationBar:token.isEmpty||isPassenger?null:SafeArea(child:Container(padding:const EdgeInsets.fromLTRB(12,8,12,8),decoration:const BoxDecoration(color:blue,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Row(children:[navItem(Icons.shield_outlined,tr('My points','نقاطي'),0),navItem(Icons.speed,tr('Driving','القيادة'),1),navItem(Icons.settings_outlined,tr('Settings','الإعدادات'),2)]))),
  body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[navy,blue,navy])),child:SafeArea(top:false,child:LayoutBuilder(builder:(context,box)=>NuqatiPullRevealHost(reveal:pullReveal,open:shortcutsOpen,enabled:token.isNotEmpty&&!isPassenger&&(tab==0||tab==2),onChanged:(v)=>setState(()=>shortcutsOpen=v),child:(token.isNotEmpty&&isPassenger)?passengerHome(box):(token.isNotEmpty&&tab==1)?drivingPage(box):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.fromLTRB(nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18),nuqatiPageSidePadding(box.maxWidth,minPadding:NuqatiScreen.of(context).tight?14:18),NuqatiScreen.of(context).fit(18)),children:[const SizedBox(height:10),if(!online)offlineBanner(),if(token.isNotEmpty&&powerSaveOn)powerSaveBanner(),if(token.isEmpty)brand(),if(token.isEmpty)const SizedBox(height:22),if(token.isEmpty)...[panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr('Select language','اختر اللغة'),style:const TextStyle(color:lime,fontWeight:FontWeight.bold)),const SizedBox(height:8),NuqatiSegmented(labels:const['English','العربية','اردو'],selected:language=='ar'?1:(language=='ur'?2:0),onSelected:(index)=>changeLanguage(const['en','ar','ur'][index]))])),const SizedBox(height:12),AutofillGroup(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[field(iqama,tr('Iqama / Saudi ID number','رقم الإقامة / الهوية'),numeric:true,hints:const[AutofillHints.username]),const SizedBox(height:10),TextField(controller:password,obscureText:!loginPasswordVisible,autofillHints:const[AutofillHints.password],style:const TextStyle(color:Colors.white),decoration:InputDecoration(labelText:tr('Password','كلمة المرور'),labelStyle:const TextStyle(color:Colors.white70),filled:true,fillColor:blue,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),suffixIcon:IconButton(tooltip:loginPasswordVisible?tr('Hide password','إخفاء كلمة المرور'):tr('Show password','إظهار كلمة المرور'),onPressed:()=>setState(()=>loginPasswordVisible=!loginPasswordVisible),icon:Icon(loginPasswordVisible?Icons.visibility_off:Icons.visibility,color:lime))))])),CheckboxListTile(value:rememberMe,onChanged:(v)=>setState(()=>rememberMe=v??false),title:Text(tr('Remember me / automatic sign in','تذكرني / تسجيل الدخول تلقائياً'),style:const TextStyle(color:Colors.white)),activeColor:lime,checkColor:navy,controlAffinity:ListTileControlAffinity.leading),const SizedBox(height:16),if(biometricSignInReady)...[OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:lime,side:const BorderSide(color:lime),padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:busy?null:()=>unawaited(signInWithBiometric()),icon:Icon(biometricName=='Face ID'?Icons.face_retouching_natural:Icons.fingerprint),label:Text(say('Sign in with $biometricName','تسجيل الدخول باستخدام $biometricName','$biometricName سے سائن ان کریں'))),const SizedBox(height:10)],action(busy?tr('Signing in...','جارٍ تسجيل الدخول...'):tr('Sign in','تسجيل الدخول'),busy?null:login),Align(alignment:AlignmentDirectional.centerEnd,child:TextButton(key:const Key('forgot-password'),onPressed:busy?null:()=>unawaited(forgotPassword()),child:Text(say('Forgot password?','نسيت كلمة المرور؟','پاس ورڈ بھول گئے؟'),style:const TextStyle(color:lime)))),const SizedBox(height:4),NuqatiPublicLinks(language:language,onOpen:(page)=>unawaited(openPublicPage(page)))]else ...[if(tab==0)homeTab(),if(tab==2)settingsTab()],const SizedBox(height:12),Text(status,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),if(token.isNotEmpty)Text(tr('GPS records during trips and uploads when online. Scores are pilot indicators, not certified ratings.','يُسجَّل الموقع أثناء الرحلة ويُرفع عند توفر الإنترنت. النقاط تجريبية وليست تقييماً معتمداً.'),style:const TextStyle(color:Colors.orangeAccent,fontSize:11))]))))));
 

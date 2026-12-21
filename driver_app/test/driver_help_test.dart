@@ -391,14 +391,14 @@ void main() {
     });
 
     test('company features: everything is on until the server says a real false', () {
-      expect(nuqatiFeatureKeys.length, 9);
+      expect(nuqatiFeatureKeys.length, 10);
       for (final nothing in [null, 'x', 5, <String, dynamic>{}, <dynamic>[]]) {
         expect(nuqatiFeaturesOff(nuqatiAppFeatures(nothing)), isEmpty, reason: '$nothing');
       }
       final some = nuqatiAppFeatures({'vehicle_cleaning': false, 'passenger_mode': false, 'messages': 0, 'awards': 'false', 'documents': null, 'a_new_feature': false});
       expect(nuqatiFeaturesOff(some), ['passenger_mode', 'vehicle_cleaning']);
       expect(some.containsKey('a_new_feature'), isFalse);
-      expect(some.length, 9);
+      expect(some.length, 10);
       // what is kept on the phone (JSON) reads back the same
       expect(nuqatiSameFeatures(nuqatiAppFeatures(Map<String, dynamic>.from(some)), some), isTrue);
       expect(nuqatiSameFeatures(some, nuqatiAppFeatures(null)), isFalse);
@@ -888,5 +888,94 @@ void main() {
       expect(later.text, 'الشاحنات مسموحة الآن · الرياض · المنع من 06:00');
       expect(nuqatiTruckBanStatus([rule()], 21.5, 39.2, riyadh('2026-12-20T10:00:00'), 'en').text, '', reason: 'nothing near');
     });
+  });
+
+  group('emergency numbers (21 December 2026)', () {
+    List<NuqatiEmergencyLine> lines(String language, {String office = ''}) => [
+          if (office.isNotEmpty) NuqatiEmergencyLine(kind: 'office', name: language == 'en' ? 'Office' : 'المكتب', number: office),
+          for (final n in nuqatiEmergencyNumbers('SA')) NuqatiEmergencyLine(kind: n.key, name: n.name(language), number: n.number, note: n.note(language)),
+        ];
+
+    test('Saudi Arabia: the seven numbers, in the order a driver needs them, named in three languages', () {
+      final sa = nuqatiEmergencyNumbers('SA');
+      expect({for (final n in sa) n.key: n.number}, {'unified': '911', 'police': '999', 'ambulance': '997', 'civil_defence': '998', 'traffic': '993', 'road_security': '996', 'najm': '920000560'});
+      expect(sa.first.number, '911');
+      for (final n in sa) {
+        for (final language in languages) {
+          expect(n.name(language).trim(), isNotEmpty, reason: '${n.key} $language');
+          expect(n.note(language).trim(), isNotEmpty, reason: '${n.key} $language');
+        }
+        expect(n.name('ar'), isNot(n.name('en')));
+        expect(nuqatiDialDigits(n.number), n.number, reason: 'digits only');
+      }
+    });
+
+    test('the country: Saudi Arabia until the server says another, and no list (no button) for a country with no numbers here', () {
+      for (final nothing in [null, '', '  ', 5]) {
+        expect(nuqatiEmergencyNumbers(nothing).length, 7, reason: '$nothing');
+      }
+      expect(nuqatiEmergencyNumbers('sa').length, 7);
+      expect(nuqatiEmergencyNumbers('AE'), isEmpty);
+      expect(nuqatiEmergencyNumbers('XX'), isEmpty);
+    });
+
+    test('what is given to the dialer', () {
+      expect(nuqatiDialDigits('+966 55 043 5413'), '+966550435413');
+      expect(nuqatiDialDigits('920-000-560'), '920000560');
+      expect(nuqatiDialDigits(null), '');
+      expect(nuqatiDialDigits('call me'), '');
+    });
+
+    test('phone use is not judged for ten minutes after an emergency number was dialed, and only then', () {
+      final dialed = DateTime.utc(2026, 12, 21, 12, 0);
+      expect(nuqatiEmergencyQuiet(null, dialed), isFalse, reason: 'never dialed');
+      expect(nuqatiEmergencyQuiet(dialed, dialed), isTrue);
+      expect(nuqatiEmergencyQuiet(dialed, dialed.add(const Duration(minutes: 9, seconds: 59))), isTrue);
+      expect(nuqatiEmergencyQuiet(dialed, dialed.add(const Duration(minutes: 10))), isFalse);
+      expect(nuqatiEmergencyQuiet(dialed, dialed.subtract(const Duration(minutes: 1))), isFalse, reason: 'the clock was moved back');
+    });
+
+    testWidgets('a press on a line gives that line; the office is first when the app knows its number', (tester) async {
+      NuqatiEmergencyLine? pressed;
+      await pumpPhone(tester, size: const Size(390, 844), fontScale: 1.0, language: 'en',
+          content: () => NuqatiEmergencySheet(language: 'en', lines: lines('en', office: '0550435413'), onCall: (line) => pressed = line));
+      expect(find.text('Emergency numbers'), findsOneWidget);
+      expect(find.text('911'), findsOneWidget);
+      expect(find.text('920000560'), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const Key('emergency-office'))).dy, lessThan(tester.getTopLeft(find.byKey(const Key('emergency-unified'))).dy));
+      await tester.tap(find.byKey(const Key('emergency-ambulance')));
+      expect(pressed?.number, '997');
+      await tester.tap(find.byKey(const Key('emergency-office')));
+      expect(pressed?.kind, 'office');
+      expectNoException(tester, 'emergency sheet');
+    });
+
+    testWidgets('the button in the title bar opens what it is given and is named for a screen reader', (tester) async {
+      var opened = 0;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(appBar: AppBar(actions: [NuqatiEmergencyButton(key: const Key('emergency-numbers'), language: 'ar', onPressed: () => opened++)]))));
+      expect(find.byTooltip('أرقام الطوارئ'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('emergency-numbers')));
+      expect(opened, 1);
+      final size = tester.getSize(find.byKey(const Key('emergency-numbers')));
+      expect(size.width, greaterThanOrEqualTo(48), reason: 'a touch target a thumb can hit');
+      expect(size.height, greaterThanOrEqualTo(48));
+    });
+
+    // Every line stays one row with its number whole, on the smallest phone with the largest font, right to left too.
+    for (final entry in {'small iPhone': const Size(320, 568), 'narrow Android': const Size(280, 600), 'iPhone 14': const Size(390, 844), 'sideways': const Size(844, 390)}.entries) {
+      for (final scale in fontScales) {
+        for (final language in languages) {
+          testWidgets('the sheet fits: ${entry.key}, font ${scale}x, $language', (tester) async {
+            await pumpPhone(tester, size: entry.value, fontScale: scale, language: language,
+                content: () => Directionality(
+                    textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl,
+                    child: NuqatiEmergencySheet(language: language, lines: lines(language, office: '+966550435413'), onCall: (_) {})));
+            expectNoException(tester, 'emergency sheet ${entry.key} $scale $language');
+            expect(find.text('911'), findsOneWidget);
+            expect(find.text(nuqatiEmergencyTitle(language)), findsOneWidget);
+          });
+        }
+      }
+    }
   });
 }

@@ -11,22 +11,23 @@ ME = (ROOT / "backend" / "app" / "features" / "driver_accounts.py").read_text(en
 WEB = (ROOT / "web" / "src" / "companyFeaturesUi.ts").read_text(encoding="utf-8")
 APP_TSX = (ROOT / "web" / "src" / "App.tsx").read_text(encoding="utf-8")
 
-NINE = ('passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach')
+TEN = ('passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach',
+       'emergency_numbers')
 
 
 def test_the_features_and_everything_is_on_until_turned_off():
-    assert r.FEATURE_KEYS == NINE
-    assert r.all_on() == {key: True for key in NINE}
+    assert r.FEATURE_KEYS == TEN
+    assert r.all_on() == {key: True for key in TEN}
     assert r.from_stored('') == r.all_on() and r.from_stored(None) == r.all_on(), "a company never set up"
     assert r.from_stored('not json') == r.all_on() and r.from_stored('[1, 2]') == r.all_on(), "a value that cannot be read hides nothing"
-    assert [item['key'] for item in r.catalogue()] == list(NINE)
+    assert [item['key'] for item in r.catalogue()] == list(TEN)
     assert all(item['name_en'] and item['name_ar'] and item['hides'] for item in r.catalogue())
 
 
 def test_only_a_real_false_turns_a_feature_off():
     got = r.normalize({'messages': False, 'awards': 0, 'documents': None, 'maintenance': 'false', 'something_else': False})
     assert [key for key, on in got.items() if not on] == ['messages']
-    assert set(got) == set(NINE), "unknown keys are dropped, missing ones are on"
+    assert set(got) == set(TEN), "unknown keys are dropped, missing ones are on"
     assert r.normalize(None) == r.all_on() and r.normalize([]) == r.all_on()
 
 
@@ -54,9 +55,21 @@ def test_the_audit_record_says_only_what_moved():
     assert r.changed(before, before) == {}
 
 
-def test_only_the_super_admin_changes_them_and_the_company_reads_its_own():
+def test_the_super_admin_changes_them_and_a_company_admin_only_the_emergency_numbers_of_his_own_company():
     put = ROUTES[ROUTES.index("def put_company_app_features("):]
-    assert put.index("allow(user, 'super_admin')") < put.index("db.add(AppSetting(") and "'company_admin'" not in put
+    assert put.index("allow(user, 'super_admin', 'company_admin')") < put.index("scope(user, company_id)") < put.index("db.add(AppSetting(")
+    # the owner, 2026-12-21: the company's admin controls the emergency numbers himself; everything else stays with the Super Admin
+    assert r.COMPANY_ADMIN_KEYS == ('emergency_numbers',)
+    gate = "if user.role == 'company_admin':"
+    assert put.index(gate) < put.index("raise HTTPException(403, refused)") < put.index("before = company_app_features(db, company_id)")
+    assert "refused = rules.company_admin_problem(payload.features, payload.score_period)" in put
+    assert r.company_admin_problem({'emergency_numbers': False}) == ''
+    assert r.company_admin_problem({'emergency_numbers': True}) == ''
+    for other in ({'messages': False}, {'emergency_numbers': False, 'awards': False}, dict.fromkeys(TEN, True)):
+        assert 'Emergency numbers' in r.company_admin_problem(other), other
+    assert r.company_admin_problem({}) != '' and r.company_admin_problem(None) != ''
+    assert 'Super Admin' in r.company_admin_problem({'emergency_numbers': False}, 'monthly'), "the score period is not his"
+    assert "'company_admin_keys': list(rules.COMPANY_ADMIN_KEYS)" in ROUTES, "the dashboard draws the switches the server names"
     assert "audit(db, 'company.app_features_update'" in put and "'changed': rules.changed(before, after)" in put
     assert "rules.normalize({**before, **payload.features})" in put, "a switch that is not sent keeps its value"
     get = ROUTES[ROUTES.index("def get_company_app_features("):ROUTES.index("@app.put(")]
@@ -69,12 +82,13 @@ def test_only_the_super_admin_changes_them_and_the_company_reads_its_own():
 def test_the_app_is_told_its_companys_switches_when_it_asks_who_it_is():
     me = ME[ME.index("@app.get('/api/v1/mobile/me')"):ME.index("# Company driver-app logos")]
     assert "'features':company_app_features(db,d.company_id)" in me
+    assert "'country':(getattr(db.get(Company,d.company_id),'country',None) or 'SA')" in me, "the app shows the company country's emergency numbers"
     assert "from .features import company_features" in (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
 
 
 def test_the_dashboard_has_the_same_features_in_the_same_order():
     keys = re.findall(r"^  (\w+): \['", WEB, re.M)
-    assert tuple(keys) == NINE
+    assert tuple(keys) == TEN
     for key, (english, arabic, _hides) in r.FEATURES.items():
         assert f"  {key}: ['{english}', '{arabic}'," in WEB, key
 
@@ -100,7 +114,7 @@ def test_the_score_period_is_weekly_until_the_super_admin_chooses_monthly():
     assert 'weekly' in r.score_period_problem('daily') and r.score_period_problem(None) != ''
     assert r.score_period_key(7) == 'company_score_period:7'
     put = ROUTES[ROUTES.index("def put_company_app_features("):]
-    assert put.index("allow(user, 'super_admin')") < put.index("rules.score_period_problem(payload.score_period)") < put.index("detail['score_period'] = payload.score_period")
+    assert put.index("allow(user, 'super_admin', 'company_admin')") < put.index("rules.score_period_problem(payload.score_period)") < put.index("detail['score_period'] = payload.score_period")
     assert "if payload.score_period is not None and payload.score_period != period:" in put, "not sent: it stays as it is"
     scoring = (ROOT / "backend" / "app" / "features" / "scoring.py").read_text(encoding="utf-8")
     assert "period=company_score_period(db,d.company_id)" in scoring

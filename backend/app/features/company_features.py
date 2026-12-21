@@ -1,8 +1,10 @@
 """Company features of the driver app: which parts of the app a company's drivers see.
 
 * `GET /api/v1/companies/{id}/app-features`   the switches and the list of features (the company's own staff, the Super Admin)
-* `PUT /api/v1/companies/{id}/app-features`   set them (the Super Admin only), audited `company.app_features_update`; also
-                                              `score_period` (weekly / monthly): the score on the widgets and the wallet card
+* `PUT /api/v1/companies/{id}/app-features`   set them (the Super Admin), audited `company.app_features_update`; also
+                                              `score_period` (weekly / monthly): the score on the widgets and the wallet card.
+                                              A company admin changes only `rules.COMPANY_ADMIN_KEYS` (the emergency numbers)
+                                              of his own company.
 * the app reads its company's switches in `GET /api/v1/mobile/me` (`features`), see driver_accounts.py
 
 Kept in `app_settings` under `company_app_features:<company id>`; a company with no row has everything on. Rules:
@@ -51,16 +53,22 @@ def get_company_app_features(company_id: int, db: Session = Depends(get_db), use
     scope(user, company_id)   # a company account reads its own company only
     _company(db, company_id)
     return {'company_id': company_id, 'features': company_app_features(db, company_id), 'catalogue': rules.catalogue(),
-            'score_period': company_score_period(db, company_id)}
+            'score_period': company_score_period(db, company_id), 'company_admin_keys': list(rules.COMPANY_ADMIN_KEYS)}
 
 
 @app.put('/api/v1/companies/{company_id}/app-features')
 def put_company_app_features(company_id: int, payload: AppFeaturesIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    allow(user, 'super_admin')
+    allow(user, 'super_admin', 'company_admin')
+    scope(user, company_id)   # a company admin: his own company only
     _company(db, company_id)
     why = rules.problem(payload.features)
     if why:
         raise HTTPException(422, why)
+    if user.role == 'company_admin':
+        # the emergency numbers switch and nothing else (the owner, 2026-12-21)
+        refused = rules.company_admin_problem(payload.features, payload.score_period)
+        if refused:
+            raise HTTPException(403, refused)
     if payload.score_period is not None and rules.score_period_problem(payload.score_period):
         raise HTTPException(422, rules.score_period_problem(payload.score_period))
     before = company_app_features(db, company_id)
@@ -84,4 +92,5 @@ def put_company_app_features(company_id: int, payload: AppFeaturesIn, db: Sessio
         period = payload.score_period
     audit(db, 'company.app_features_update', actor=user, target_type='company', target_id=company_id, company_id=company_id, detail=detail)
     db.commit()
-    return {'company_id': company_id, 'features': after, 'catalogue': rules.catalogue(), 'score_period': period}
+    return {'company_id': company_id, 'features': after, 'catalogue': rules.catalogue(), 'score_period': period,
+            'company_admin_keys': list(rules.COMPANY_ADMIN_KEYS)}

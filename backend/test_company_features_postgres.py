@@ -64,7 +64,35 @@ def test_everything_is_on_until_the_super_admin_turns_something_off_and_the_app_
     assert len(actions) == 2 and 'workshop_help' in str(actions[0]) and 'vehicle_cleaning' in str(actions[1])
 
 
-def test_only_the_super_admin_changes_them(world):
+def test_a_company_admin_turns_the_emergency_numbers_off_for_his_own_company_and_nothing_else(world):
+    """The owner, 2026-12-21: the company's admin controls the emergency numbers himself."""
+    with TestClient(app) as client:
+        admin = staff(client, world['admin_a'])
+        manager = staff(client, world['manager_a'])
+        lv = driver_login(client, world, 'lv')
+        assert client.get(path(world), headers=admin).json()['company_admin_keys'] == ['emergency_numbers']
+        off = client.put(path(world), json={'features': {'emergency_numbers': False}}, headers=admin)
+        assert off.status_code == 200, off.text
+        assert off.json()['features'] == {**rules.all_on(), 'emergency_numbers': False}
+        # the driver's phone is told, with the company's country
+        me = client.get('/api/v1/mobile/me', headers=lv).json()
+        assert me['features']['emergency_numbers'] is False and me['features']['messages'] is True
+        assert isinstance(me['country'], str) and len(me['country']) == 2
+        # nothing else is his: another switch, his switch together with another, the score period, another company
+        for body in ({'features': {'messages': False}}, {'features': {'emergency_numbers': True, 'messages': False}},
+                     {'features': {'emergency_numbers': True}, 'score_period': 'monthly'}, {'features': {}}):
+            assert client.put(path(world), json=body, headers=admin).status_code == 403, body
+        assert client.put(path(world, 'company_b'), json={'features': {'emergency_numbers': False}}, headers=admin).status_code == 403
+        assert client.put(path(world), json={'features': {'emergency_numbers': True}}, headers=manager).status_code == 403
+        assert client.get(path(world), headers=admin).json()['features'] == {**rules.all_on(), 'emergency_numbers': False}, "a refused change changes nothing"
+        assert client.put(path(world), json={'features': {'emergency_numbers': True}}, headers=admin).json()['features'] == rules.all_on()
+    with SessionLocal() as db:
+        last = db.execute(text("""SELECT detail FROM security_audit WHERE action = 'company.app_features_update' AND company_id = :c
+                                  ORDER BY id DESC LIMIT 2"""), {'c': world['company_a']}).scalars().all()
+    assert len(last) == 2 and all('emergency_numbers' in str(detail) for detail in last), "written down with who did it"
+
+
+def test_only_the_super_admin_changes_the_other_switches(world):
     with TestClient(app) as client:
         admin = staff(client, world['admin_a'])
         manager = staff(client, world['manager_a'])
