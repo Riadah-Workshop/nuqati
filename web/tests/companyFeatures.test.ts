@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SCORE_PERIODS, readScorePeriod, scorePeriodLabel, scorePeriodName, FEATURE_KEYS, allOn, featureHides, featureName, featuresBody, featuresHelp, featuresSummary, offKeys, readFeatures, sameFeatures, withFeature } from '../src/companyFeaturesUi.ts';
 
-test('nine features, each named and explained in both languages', () => {
-  assert.deepEqual(FEATURE_KEYS, ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach']);
+test('ten features, each named and explained in both languages', () => {
+  assert.deepEqual(FEATURE_KEYS, ['passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach', 'emergency_numbers']);
   for (const key of FEATURE_KEYS) {
     assert.notEqual(featureName(key, 'ar'), featureName(key, 'en'));
     assert.notEqual(featureHides(key, 'ar'), featureHides(key, 'en'));
@@ -33,10 +33,10 @@ test('a switch changes one feature and nothing else', () => {
 });
 
 test('the summary says what is off', () => {
-  assert.equal(featuresSummary(allOn(), 'en'), 'All 9 features on');
+  assert.equal(featuresSummary(allOn(), 'en'), 'All 10 features on');
   const two = withFeature(withFeature(allOn(), 'messages', false), 'awards', false);
-  assert.equal(featuresSummary(two, 'en'), '7 of 9 on · off: Messages, My awards');
-  assert.match(featuresSummary(two, 'ar'), /7 من 9/);
+  assert.equal(featuresSummary(two, 'en'), '8 of 10 on · off: Messages, My awards');
+  assert.match(featuresSummary(two, 'ar'), /8 من 10/);
 });
 
 test('the score period: the last 7 days until monthly is chosen, and sent only when given', () => {

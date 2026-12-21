@@ -13,6 +13,7 @@ const WORDS = {
   messages: ['Messages', 'الرسائل', 'The Messages button. Announcements are kept for when it is turned on again.', 'زر الرسائل. تبقى الإعلانات محفوظة إلى أن يُفعّل من جديد.'],
   awards: ['My awards', 'جوائزي', 'Awards, challenges and the leaderboard.', 'الجوائز والتحديات ولوحة الصدارة.'],
   driving_coach: ['Driving coach', 'مدرب القيادة', 'The "Your driving coach" card on Home.', 'بطاقة «مدرب قيادتك» في الصفحة الرئيسية.'],
+  emergency_numbers: ['Emergency numbers', 'أرقام الطوارئ', 'The emergency numbers button at the top of the app (police, ambulance, civil defence, traffic, road security, Najm).', 'زر أرقام الطوارئ أعلى التطبيق (الشرطة، الإسعاف، الدفاع المدني، المرور، أمن الطرق، نجم).'],
 } as const;
 
 export type FeatureKey = keyof typeof WORDS;
@@ -36,7 +37,7 @@ export const withFeature = (features: Features, key: FeatureKey, on: boolean): F
 export const offKeys = (features: Features): FeatureKey[] => FEATURE_KEYS.filter(key => !features[key]);
 export const sameFeatures = (a: Features, b: Features): boolean => FEATURE_KEYS.every(key => a[key] === b[key]);
 
-/** "All 9 features on" / "7 of 9 on · off: Messages, My awards" */
+/** "All 10 features on" / "8 of 10 on · off: Messages, My awards" */
 export function featuresSummary(features: Features, lang: Lang): string {
   const off = offKeys(features), total = FEATURE_KEYS.length;
   if (!off.length) return lang === 'en' ? `All ${total} features on` : `كل الميزات (${total}) مفعّلة`;

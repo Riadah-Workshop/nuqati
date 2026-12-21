@@ -11,22 +11,23 @@ ME = (ROOT / "backend" / "app" / "features" / "driver_accounts.py").read_text(en
 WEB = (ROOT / "web" / "src" / "companyFeaturesUi.ts").read_text(encoding="utf-8")
 APP_TSX = (ROOT / "web" / "src" / "App.tsx").read_text(encoding="utf-8")
 
-NINE = ('passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach')
+TEN = ('passenger_mode', 'workshop_help', 'vehicle_cleaning', 'vehicle_handover', 'maintenance', 'documents', 'messages', 'awards', 'driving_coach',
+       'emergency_numbers')
 
 
 def test_the_features_and_everything_is_on_until_turned_off():
-    assert r.FEATURE_KEYS == NINE
-    assert r.all_on() == {key: True for key in NINE}
+    assert r.FEATURE_KEYS == TEN
+    assert r.all_on() == {key: True for key in TEN}
     assert r.from_stored('') == r.all_on() and r.from_stored(None) == r.all_on(), "a company never set up"
     assert r.from_stored('not json') == r.all_on() and r.from_stored('[1, 2]') == r.all_on(), "a value that cannot be read hides nothing"
-    assert [item['key'] for item in r.catalogue()] == list(NINE)
+    assert [item['key'] for item in r.catalogue()] == list(TEN)
     assert all(item['name_en'] and item['name_ar'] and item['hides'] for item in r.catalogue())
 
 
 def test_only_a_real_false_turns_a_feature_off():
     got = r.normalize({'messages': False, 'awards': 0, 'documents': None, 'maintenance': 'false', 'something_else': False})
     assert [key for key, on in got.items() if not on] == ['messages']
-    assert set(got) == set(NINE), "unknown keys are dropped, missing ones are on"
+    assert set(got) == set(TEN), "unknown keys are dropped, missing ones are on"
     assert r.normalize(None) == r.all_on() and r.normalize([]) == r.all_on()
 
 
@@ -69,12 +70,13 @@ def test_only_the_super_admin_changes_them_and_the_company_reads_its_own():
 def test_the_app_is_told_its_companys_switches_when_it_asks_who_it_is():
     me = ME[ME.index("@app.get('/api/v1/mobile/me')"):ME.index("# Company driver-app logos")]
     assert "'features':company_app_features(db,d.company_id)" in me
+    assert "'country':(getattr(db.get(Company,d.company_id),'country',None) or 'SA')" in me, "the app shows the company country's emergency numbers"
     assert "from .features import company_features" in (ROOT / "backend" / "app" / "main.py").read_text(encoding="utf-8")
 
 
 def test_the_dashboard_has_the_same_features_in_the_same_order():
     keys = re.findall(r"^  (\w+): \['", WEB, re.M)
-    assert tuple(keys) == NINE
+    assert tuple(keys) == TEN
     for key, (english, arabic, _hides) in r.FEATURES.items():
         assert f"  {key}: ['{english}', '{arabic}'," in WEB, key
 

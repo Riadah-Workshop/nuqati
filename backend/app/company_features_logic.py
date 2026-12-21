@@ -7,7 +7,7 @@ Rules only: no database and no web framework, so they are tested directly (backe
   that cannot be read all mean "on". Nothing disappears from a driver's phone by accident.
 - The switches hide things in the driver app only. The dashboard's pages and the server's routes stay as they are, so what was
   recorded before a feature was turned off is still there, and turning it on again brings everything back.
-- Driving itself (trips, events, the score, speed warnings) is not a feature that can be turned off here.
+- Driving itself (trips, events, the score, speed warnings) is not a feature that can be turned off here; neither is the passenger's SOS.
 """
 import json
 
@@ -22,6 +22,8 @@ FEATURES = {
     'messages': ('Messages', 'الرسائل', 'the Messages button (announcements are still kept for when it is turned on again)'),
     'awards': ('My awards', 'جوائزي', 'awards, challenges and the leaderboard'),
     'driving_coach': ('Driving coach', 'مدرب القيادة', 'the "Your driving coach" card on Home'),
+    # the owner, 2026-12-21: the country's emergency numbers for quick access, "optional in the app in case it is not wanted"
+    'emergency_numbers': ('Emergency numbers', 'أرقام الطوارئ', 'the emergency numbers button at the top of the app'),
 }
 FEATURE_KEYS = tuple(FEATURES)
 

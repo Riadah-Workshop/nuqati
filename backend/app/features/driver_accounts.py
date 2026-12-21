@@ -114,6 +114,8 @@ def mobile_me(db:Session=Depends(get_db),user:User=Depends(current_user)):
     return {'location_shared_until':shared_until(db,v.id if v else None),'vehicle_notice':notice,'driver_id':d.id,'full_name':d.full_name,'kind':d.kind,'company_id':d.company_id,'company_name':db.get(Company,d.company_id).name if db.get(Company,d.company_id) else '', 'vehicle':{'id':v.id,'plate_number':v.plate_number,'make_model':v.make_model,'year':v.year,'door_number':v.door_number,'status':v.status or 'active'} if v else None,
             # which parts of the app this company uses (company_features.py); an app that does not know the list shows everything
             'features':company_app_features(db,d.company_id),
+            # the company's country (ISO code, set by the Super Admin): the app shows that country's emergency numbers (21 December 2026)
+            'country':(getattr(db.get(Company,d.company_id),'country',None) or 'SA'),
             # whether this server can make Apple Wallet cards (features/wallet_card.py); the app shows the button only then
             'wallet_card':_wallet_card_available(db),
             # the same for the Google Wallet card on Android (features/google_wallet.py)
