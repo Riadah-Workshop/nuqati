@@ -9,9 +9,12 @@ The rules, in the order they are applied to each point (points are always given 
 * ignition on, no trip open                -> a trip starts at that point
 * ignition off, trip open                  -> the trip ends at that point
 * nothing for NO_DATA_END_S, trip open     -> the trip ends at the last point received (the tracker lost power or coverage)
-* a tracker that does not report ignition (IO 239 not sent) falls back on movement: the trip starts at MOVING_KMH and ends
-  where the vehicle stopped once it has been still for STILL_END_S
-* a trip that ends shorter than MIN_TRIP_M and MIN_TRIP_S is not kept (the key turned and back, a door alarm, a jump start)
+* the ignition wire is not connected (the tracker reports ignition off, or nothing, while the vehicle moves): movement stands
+  in for the ignition (21 December 2026, the owner). The trip starts when the speed is above MOVING_KMH or the tracker's
+  accelerometer reports movement (IO 240), and ends where the vehicle stopped once it has been still for STILL_END_S. Such a
+  trip becomes an ignition trip the moment the tracker reports ignition on.
+* a trip that ends shorter than MIN_TRIP_M and MIN_TRIP_S is not kept (the key turned and back, a door alarm, a jump start);
+  a movement trip is kept only when the vehicle went somewhere (MIN_TRIP_M), so a parked vehicle that is shaken makes none
 
 Distance is the tracker's own odometer (IO 16, metres) when it sends one, because the tracker measures every second and sends
 only some of its points; otherwise it is measured between the points, from an anchor, as for the phone (app/trip_distance.py)
@@ -25,7 +28,7 @@ import math
 from dataclasses import dataclass, replace
 
 NO_DATA_END_S = 1800.0      # an open trip with nothing received for this long ends at its last point
-MOVING_KMH = 8.0            # no ignition signal: this speed starts a trip
+MOVING_KMH = 5.0            # no ignition signal: a speed above this starts a trip
 STILL_KMH = 3.0             # no ignition signal: below this the vehicle is standing
 STILL_END_S = 300.0         # no ignition signal: standing this long ends the trip, at the moment it stopped
 MIN_TRIP_M = 100.0          # a finished trip shorter than this ...
@@ -48,6 +51,7 @@ class Point:
     satellites: int
     ignition: bool | None       # None: the tracker did not send IO 239 in this record
     odometer_m: float | None = None   # IO 16 (total odometer, metres), when the tracker sends it
+    movement: bool | None = None      # IO 240 (the tracker's accelerometer says it is moving), when the tracker sends it
 
     @property
     def has_fix(self) -> bool:
@@ -88,6 +92,8 @@ class ClosedTrip:
 
     @property
     def kept(self) -> bool:
+        if self.by == 'movement':
+            return self.distance_m >= MIN_TRIP_M
         return self.distance_m >= MIN_TRIP_M or self.ended_s - self.started_s >= MIN_TRIP_S
 
 
@@ -174,14 +180,14 @@ def advance(trip: OpenTrip | None, points: list[Point]) -> tuple[list[ClosedTrip
             else:
                 # a movement trip continues as an ignition trip once the tracker reports ignition
                 trip = replace(_take(trip, p), by='ignition', still_since_s=None)
-        elif p.ignition is False:
-            if trip is not None:
-                trip = _take(trip, p)
-                closed.append(_close(trip, p.seconds, 'ignition_off'))
-                trip = None
-        else:   # the tracker did not say: movement decides, unless the trip was started by the ignition
-            moving = p.has_fix and p.speed_kmh >= MOVING_KMH
-            standing = not p.has_fix or p.speed_kmh < STILL_KMH
+        elif p.ignition is False and trip is not None and trip.by == 'ignition':
+            trip = _take(trip, p)
+            closed.append(_close(trip, p.seconds, 'ignition_off'))
+            trip = None
+        else:
+            # ignition off or not reported, and no trip the ignition started: the wire may not be connected, so movement decides
+            moving = (p.has_fix and p.speed_kmh > MOVING_KMH) or p.movement is True
+            standing = not moving and (not p.has_fix or p.speed_kmh < STILL_KMH)
             if trip is None:
                 if moving:
                     trip = _start(p, 'movement')

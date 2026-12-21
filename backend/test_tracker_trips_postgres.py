@@ -38,8 +38,10 @@ def link(world, vehicle_key='veh_lv', company_key='company_a'):
     return device_id, imei
 
 
-def record(when, north_m=0.0, *, speed=0.0, ignition=True, satellites=9, odometer=None):
+def record(when, north_m=0.0, *, speed=0.0, ignition=True, satellites=9, odometer=None, movement=None):
     io = {'239': int(ignition)} if ignition is not None else {}
+    if movement is not None:
+        io['240'] = int(movement)
     if odometer is not None:
         io['16'] = odometer
     fix = satellites >= 3
@@ -314,3 +316,30 @@ def test_a_manager_can_have_a_trackers_trips_made_again(world):
         assert client.post(url, headers=admin, params={'days': 400}).status_code == 422
         devices = {d['id']: d for d in client.get('/api/v1/hardware/devices', headers=manager).json()}
         assert devices[device_id]['trip_count'] == 1 and devices[device_id]['ignition_seen'] is True
+
+
+def test_a_tracker_without_the_ignition_wire_makes_its_trips_from_movement(world):
+    """The wire is not connected: the tracker reports ignition off for ever. Speed above 5 km/h, or its accelerometer, starts the
+    trip; five minutes standing ends it where the vehicle stopped."""
+    with TestClient(app) as client:
+        manager = staff(client, world['manager_a'])
+        device_id, imei = link(world)
+        set_odometer(world, 400.0)
+        start = datetime.now(timezone.utc) - timedelta(hours=1)
+        v = 50 / 3.6
+        parked = [record(start - timedelta(minutes=2), ignition=False), record(start - timedelta(minutes=1), ignition=False)]
+        leaving = [record(start, ignition=False, satellites=0, movement=True)]                       # under a roof: no fix yet
+        driving = [record(start + timedelta(seconds=30 + t), v * t, speed=50, ignition=False, movement=True) for t in range(0, 601, 30)]
+        stopped_at = start + timedelta(seconds=660)
+        standing = [record(stopped_at + timedelta(seconds=t), v * 600, ignition=False, movement=False) for t in range(0, 331, 30)]
+        assert teltonika_receiver.persist(imei, parked + leaving + driving[:10]) is True
+        running = trips_of(device_id)
+        assert len(running) == 1 and running[0]['status'] == 'active' and running[0]['start_reason'] == 'movement' and running[0]['started_at'] == start
+        position = {p['vehicle_id']: p for p in client.get('/api/v1/fleet/live-snapshot', headers=manager).json()['positions']}[world['veh_lv']]
+        assert position['source'] == 'tracker' and position['trip_active'] is True
+        assert teltonika_receiver.persist(imei, driving[10:] + standing) is True
+        trip = trips_of(device_id)[0]
+        assert trip['status'] == 'completed' and trip['end_reason'] == 'stopped' and trip['ended_at'] == stopped_at
+        assert abs(trip['distance_km'] - 50 / 6) < 0.1 and abs(odometer(world) - 400.0 - trip['distance_km']) < 1e-9
+        devices = {d['id']: d for d in client.get('/api/v1/hardware/devices', headers=manager).json()}
+        assert devices[device_id]['trip_count'] == 1 and devices[device_id]['ignition_seen'] is False, 'ignition on was never reported'
