@@ -56,6 +56,7 @@ RULES = (
     ('/api/v1/fleet/location-shares', ('live-tracking',), (), False),   # share a vehicle's live location (17 December 2026)
     ('/api/v1/fleet/live-active-events', ('live-tracking',), ('configuration',), False),
     ('/api/v1/fleet/trips', ('historical-tracking', 'passenger-trips'), ('live-tracking', 'reports'), False),
+    ('/api/v1/fleet/vehicle-trips', ('historical-tracking',), ('live-tracking', 'reports', 'vehicles'), False),   # the vehicle's own trips (21 December 2026)
     ('/api/v1/fleet/events-map', ('historical-tracking',), (), False),
     ('/api/v1/fleet/passed-through', ('historical-tracking',), (), False),
     ('/api/v1/fleet/speeding-sessions', ('historical-tracking',), ('reports', 'safety'), False),

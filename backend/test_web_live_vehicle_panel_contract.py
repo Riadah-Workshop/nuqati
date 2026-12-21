@@ -18,7 +18,11 @@ def test_the_panel_opens_for_the_selected_vehicle_and_only_then():
 
 
 def test_it_uses_the_two_endpoints_the_dashboard_already_had():
-    assert "`/api/v1/fleet/trips/search?${q}`" in PANEL and "`/api/v1/fleet/trips/${shownTripId}/route`" in PANEL
+    # since 21 December 2026 the panel reads the VEHICLE's own trips (its tracker's when it has one, its driver's phone trips when
+    # not: features/vehicle_trips.py), and each trip's route where the server says it is
+    assert "`/api/v1/fleet/vehicle-trips/search?${q}`" in PANEL and "`/api/v1/fleet/trips/search?${q}`" not in PANEL
+    assert "loader.current(shownTripPath)" in PANEL and "shownTripPath = shownTrip?tripRoutePath(shownTrip):''" in PANEL
+    assert "export function tripRoutePath(trip:{id:number;route_path?:string}):string{ return trip.route_path||`/api/v1/fleet/trips/${trip.id}/route`; }" in UI
     assert "if(companyId)q.set('company_id',companyId);" in PANEL
     # today's trips about once a minute; the route at every refresh only while the trip is running
     assert "if(Date.now()-tripsAt.current<55000)return;" in PANEL

@@ -5,6 +5,32 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the vehicle's own trips, live position and mileage from its tracker (21 December 2026)
+
+Vehicles and drivers are now two records. A vehicle with a tracker takes everything from the tracker; a vehicle without one
+takes it from its driver's phone, as before; the driver's record and scores stay with his app.
+
+- **Trips from the ignition wire.** A trip starts when the tracker reports ignition on and ends when it reports ignition off
+  (`app/tracker_trips_logic.py`). A tracker that goes quiet for 30 minutes has its trip ended at its last record. A key turned
+  and back (under 100 m and under 5 minutes) is not a trip. A tracker that does not report ignition (IO 239) has its trips
+  made from movement. Distance is the tracker's own odometer (IO 16) when it sends one, otherwise measured between the records.
+- **Records in any order.** Records that arrive late or newest first make the trips again from that point, so the trips and the
+  kilometres are the same in whatever order the tracker sends them (`app/tracker_trips.py`).
+- **Mileage.** Each tracker trip adds its kilometres to the vehicle once (odometer reading of source `GPS_TRACKER`). While the
+  tracker is the vehicle's source (it reported in the last 24 hours), the phone trips of that vehicle add nothing.
+- **Live Tracking** shows a vehicle with a tracker where its tracker is, under the same plate, with the ignition state. A parked
+  tracker that reports only now and then is shown as parked, not as stale. The driver's Privacy Mode still hides the position.
+- **Historical Tracking** has a **Vehicles** tab: the trips of the vehicles themselves, each with its source, and a button to open
+  the day on the map. The day view and the Live Tracking panel read the vehicle's own trips
+  (`GET /api/v1/fleet/vehicle-trips/search`, `GET /api/v1/fleet/vehicle-trips/{id}/route`). The **Trips** tab stays the drivers'.
+- **Vehicles > GPS hardware devices** shows how many trips each tracker made and whether it reports the ignition wire, and has
+  **Make trips again** (`POST /api/v1/hardware/devices/{id}/rebuild-trips`) for the stored records of the last 30 days.
+- Database: table `vehicle_trips`, column `telematics_devices.trip_cursor_at` (revision 0046). `vehicle_trips` is left out of the
+  change log, as `trips` is. The GPS clean-up also clears the start and end positions kept on old vehicle trips.
+- Not in this change: events and a score for the vehicle from the tracker, tracker positions in "Who was here" and the
+  violation map, geofence alerts from tracker positions.
+- Tests: `backend/test_tracker_trips_logic.py`, `backend/test_tracker_trips_postgres.py`, `web/tests/vehicleTrips.test.ts`.
+
 ### Added: store listing draft for the driver and manager apps (docs only)
 
 `docs/STORE-LISTING.md`: names, short and long descriptions in Arabic and English, App Store privacy label and Google Play Data

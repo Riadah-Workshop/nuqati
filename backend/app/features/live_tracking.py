@@ -23,6 +23,9 @@ from .geofence_zones import (
     phase4_zones,
 )
 from .shared import own_driver
+from .vehicle_trips import tracker_positions
+
+TRACKER_ACCURACY_M = 10.0     # a tracker reports no accuracy; a position with a fix is taken as this good for the zone edges
 
 # Fleet live telemetry: dedicated company-scoped snapshot, separate from the
 # period-based score reports. No location is invented when the GPS is stale.
@@ -35,6 +38,8 @@ def fleet_live_snapshot(company_id: int | None = None, minutes: int = 30,
     zones = phase4_zones(db, cid)
     vehicles = list(db.scalars(select(Vehicle).where(Vehicle.company_id == cid).order_by(Vehicle.plate_number)).all())
     drivers = {d.id: d for d in db.scalars(select(Driver).where(Driver.company_id == cid)).all()}
+    # A vehicle with a tracker is shown where its tracker is (21 December 2026): the vehicle's own record, under the same plate.
+    trackers = tracker_positions(db, cid, now)
     positions = []
     for vehicle in vehicles:
         loc = None
@@ -67,6 +72,12 @@ def fleet_live_snapshot(company_id: int | None = None, minutes: int = 30,
                                           recorded_at=requested_at)
                     trip = None
             except (KeyError,ValueError,TypeError): pass
+        tracked = trackers.get(vehicle.id)
+        if tracked:
+            from types import SimpleNamespace
+            loc = SimpleNamespace(latitude=tracked['latitude'], longitude=tracked['longitude'], speed_kmh=tracked['speed_kmh'],
+                                  accuracy_m=TRACKER_ACCURACY_M, recorded_at=tracked['recorded_at'])
+            trip = None
         driver = drivers.get(vehicle.assigned_driver_id)
         age = max(0, (now - (loc.recorded_at.replace(tzinfo=timezone.utc) if loc.recorded_at.tzinfo is None else loc.recorded_at)).total_seconds()) if loc else None
         privacy_on = False
@@ -80,6 +91,9 @@ def fleet_live_snapshot(company_id: int | None = None, minutes: int = 30,
         speed = float(loc.speed_kmh or 0) if loc else None
         state = ('moving' if speed is not None and speed >= 5 else
                  'stationary' if speed is not None and speed <= 2 else 'uncertain') if recent else 'stale'
+        if tracked:
+            # the tracker says whether the vehicle is running; a parked tracker reports only now and then and is not stale for it
+            state = tracked['state']
         if privacy_on: state = 'privacy'
         memberships = []
         if loc and accurate:
@@ -98,10 +112,12 @@ def fleet_live_snapshot(company_id: int | None = None, minutes: int = 30,
                           'driver_id':driver.id if driver else None,'driver_name':driver.full_name if driver else None,
                           'latitude':loc.latitude if loc and accurate else None,
                           'longitude':loc.longitude if loc and accurate else None,
-                          'speed_kmh':speed if accurate else None,'accuracy_m':loc.accuracy_m if accurate else None,
+                          'speed_kmh':speed if accurate else None,'accuracy_m':loc.accuracy_m if accurate and not tracked else None,
                           'recorded_at':loc.recorded_at.isoformat() if loc and not privacy_on else None,
                           'age_seconds':round(age) if age is not None and not privacy_on else None,
-                          'state':state,'trip_active':bool(trip and trip.status == 'active'),
+                          'state':state,'trip_active':bool(tracked['trip_active'] if tracked else trip and trip.status == 'active'),
+                          'source':'tracker' if tracked else 'phone','ignition':tracked['ignition'] if tracked and not privacy_on else None,
+                          'heading':tracked['heading'] if tracked and not privacy_on else None,
                           'geofences':memberships})
     since = now - timedelta(minutes=minutes)
     active_kinds = _setting_json(db, f'live_active_event_kinds:{cid}',

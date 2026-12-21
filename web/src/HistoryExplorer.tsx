@@ -10,19 +10,19 @@ import LiveFleetMap, { type LiveReplayPoint, type LiveStop, type LiveTrail } fro
 import EventMark from './EventMark';
 import { MARKS, MARK_GROUPS, countByGroup, isSessionEvent, markOf, speedingStretches, type MarkGroup } from './eventMarks';
 import { eventLabel, eventValueText } from './tripDialogUi';
-import { DAY_MS, dayPoints, daySegments, dayStops, durationText, hotspots, replayAt, riyadhDate, riyadhDateStart, speedSeries, type Route, type TripRow } from './liveTrackingUi';
+import { DAY_MS, dayPoints, daySegments, dayStops, durationText, hotspots, replayAt, riyadhDate, riyadhDateStart, speedSeries, tripRoutePath, type Route, type TripRow } from './liveTrackingUi';
 
 type Lang = 'en'|'ar';
 type VehicleOption = {id:number;plate_number:string;make_model?:string|null};
 type MapEvent = {id:number;driver_id:number;type:string;latitude:number;longitude:number;recorded_at:string;value:number;layer:'active'|'passive';label:string;detail:string;vehicle_id?:number|null};
 type Visit = {trip_id:number;vehicle_id:number;plate:string|null;driver_name:string|null;entered_at:string;left_at:string;points:number;max_speed_kmh:number|null;latitude:number;longitude:number};
 type Mode = 'day'|'hotspots'|'who';
-type Props = {lang:Lang;companyId:string;vehicles:VehicleOption[];load:(path:string)=>Promise<unknown>;initialVehicleId?:string;onOpenTrip?:(tripId:number)=>void};
+type Props = {lang:Lang;companyId:string;vehicles:VehicleOption[];load:(path:string)=>Promise<unknown>;initialVehicleId?:string;initialDate?:string;onOpenTrip?:(tripId:number)=>void};
 
 const SEGMENT_COLOUR = {driving:'#22a565',idle:'#f0a63a',parked:'#3b4b5a'} as const;
 const localInput = (ms:number)=>{const d=new Date(ms-new Date(ms).getTimezoneOffset()*60000);return d.toISOString().slice(0,16);};
 
-export default function HistoryExplorer({lang,companyId,vehicles,load,initialVehicleId='',onOpenTrip}:Props){
+export default function HistoryExplorer({lang,companyId,vehicles,load,initialVehicleId='',initialDate='',onOpenTrip}:Props){
   const en = lang==='en';
   const loader = useRef(load); loader.current = load;
   const [mode,setMode] = useState<Mode>('day');
@@ -36,7 +36,7 @@ export default function HistoryExplorer({lang,companyId,vehicles,load,initialVeh
 
   // ---------------- Day ----------------
   const [vehicleId,setVehicleId] = useState(initialVehicleId||(vehicles[0]?String(vehicles[0].id):''));
-  const [date,setDate] = useState(()=>riyadhDate(Date.now()));
+  const [date,setDate] = useState(()=>initialDate||riyadhDate(Date.now()));
   const [trips,setTrips] = useState<TripRow[]|null>(null);
   const [routes,setRoutes] = useState<Route[]>([]);
   const [dayLoading,setDayLoading] = useState(false);
@@ -51,12 +51,13 @@ export default function HistoryExplorer({lang,companyId,vehicles,load,initialVeh
     let alive=true;
     setDayLoading(true);setTrips(null);setRoutes([]);setCursor(null);setError('');
     const q=company(new URLSearchParams({start_at:new Date(from).toISOString(),end_at:new Date(from+DAY_MS-1000).toISOString(),vehicle_id:vehicleId,limit:'200'}));
-    loader.current(`/api/v1/fleet/trips/search?${q}`).then(async result=>{
+    // the vehicle's own trips: its tracker's when it has one, its driver's phone trips when it has none
+    loader.current(`/api/v1/fleet/vehicle-trips/search?${q}`).then(async result=>{
       const found=((result as {trips?:TripRow[]}).trips||[]).slice(0,40);
       // the day's routes, one after the other (a day has a handful of trips)
       const loaded:Route[]=[];
       for(const t of found){
-        try{loaded.push(await loader.current(`/api/v1/fleet/trips/${t.id}/route`) as Route);}catch{/* a trip without a readable route is left out of the map */}
+        try{loaded.push(await loader.current(tripRoutePath(t)) as Route);}catch{/* a trip without a readable route is left out of the map */}
         if(!alive)return;
       }
       if(alive){setTrips(found);setRoutes(loaded);}
@@ -193,8 +194,8 @@ export default function HistoryExplorer({lang,companyId,vehicles,load,initialVeh
                 <span className="nq-lt-row-line nq-lt-row-sub"><span>{clock(v.recorded_at,true)}</span></span></span></button>)}
               {day.violations.length===0&&<p className="nq-lt-panel-empty">{en?'No events.':'لا أحداث.'}</p>}
               <h4 className="nq-hx-head">{en?'Trips':'الرحلات'}</h4>
-              {trips.map(t=><button key={t.id} type="button" className="nq-lt-feed-row" onClick={()=>{setCursor(Date.parse(t.started_at));onOpenTrip?.(t.id);}}>
-                <span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong>{clock(t.started_at)} – {t.ended_at?clock(t.ended_at):(en?'now':'الآن')}</strong><span className="nq-lt-speed">{(t.distance_km||0).toFixed(1)} {en?'km':'كم'}{t.event_count>0?` · ${t.event_count}`:''}</span></span></span></button>)}
+              {trips.map(t=><button key={t.id} type="button" className="nq-lt-feed-row" onClick={()=>{setCursor(Date.parse(t.started_at));if(t.source!=='tracker')onOpenTrip?.(t.id);}}>
+                <span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong>{clock(t.started_at)} – {t.ended_at?clock(t.ended_at):(en?'now':'الآن')}{t.source==='tracker'?(en?' · tracker':' · جهاز التتبع'):''}</strong><span className="nq-lt-speed">{(t.distance_km||0).toFixed(1)} {en?'km':'كم'}{t.event_count>0?` · ${t.event_count}`:''}</span></span></span></button>)}
             </div>
           </>}
         </>}

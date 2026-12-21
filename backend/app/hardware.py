@@ -1,13 +1,15 @@
-"""Additive telematics linkage + isolated observations. Does not mutate Trips or odometers."""
-from datetime import datetime, timezone
-import re
+"""Tracker devices: linking one to a vehicle, its last position and history, and making its trips again.
+
+The vehicle's own trips come from its tracker (app/tracker_trips.py); the phone trips of drivers are not touched here."""
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from .db import get_db, engine
+from .db import get_db
 from .auth import current_user, scope, limited, tenant
 from .models import User, Vehicle
+from . import tracker_trips
 
 router = APIRouter(prefix='/api/v1/hardware', tags=['GPS Hardware'])
 
@@ -41,12 +43,30 @@ def link_device(data: DeviceLink, user:User=Depends(current_user), db:Session=De
 @router.get('/devices')
 def list_devices(vehicle_id:int|None=None,user:User=Depends(current_user),db:Session=Depends(get_db)):
     if user.role=='driver':raise HTTPException(403,'Dashboard account required')
-    q='SELECT id,company_id,vehicle_id,vendor,model,imei,enabled,last_seen_at FROM telematics_devices WHERE 1=1'
+    # trip_count: the vehicle's own trips made from this tracker; ignition_seen: whether the tracker has ever reported the ignition
+    # wire (without it trips start and end by movement)
+    q='''SELECT d.id,d.company_id,d.vehicle_id,d.vendor,d.model,d.imei,d.enabled,d.last_seen_at,
+        (SELECT count(*) FROM vehicle_trips t WHERE t.device_id=d.id) AS trip_count,
+        EXISTS(SELECT 1 FROM telematics_points p WHERE p.device_id=d.id AND p.ignition IS NOT NULL) AS ignition_seen
+        FROM telematics_devices d WHERE 1=1'''
     args={}
-    if limited(user):q+=' AND company_id=:c';args['c']=tenant(user)
-    if vehicle_id is not None:q+=' AND vehicle_id=:v';args['v']=vehicle_id
-    q+=' ORDER BY id DESC'
+    if limited(user):q+=' AND d.company_id=:c';args['c']=tenant(user)
+    if vehicle_id is not None:q+=' AND d.vehicle_id=:v';args['v']=vehicle_id
+    q+=' ORDER BY d.id DESC'
     return [dict(r) for r in db.execute(text(q),args).mappings()]
+
+@router.post('/devices/{device_id}/rebuild-trips')
+def rebuild_device_trips(device_id:int, days:int=7, user:User=Depends(current_user), db:Session=Depends(get_db)):
+    """Make the vehicle's trips again from the tracker's stored records of the last `days` days (after the ignition wire was
+    connected, or when records arrived that were not turned into trips). The kilometres already added for those trips are taken
+    back first, so nothing is counted twice."""
+    _can_manage(user)
+    if not 1<=days<=90:raise HTTPException(422,'days must be between 1 and 90')
+    r=db.execute(text('SELECT company_id FROM telematics_devices WHERE id=:id'),{'id':device_id}).first()
+    if not r:raise HTTPException(404,'Device not found')
+    scope(user,r[0])
+    result=tracker_trips.rebuild(db,device_id,datetime.now(timezone.utc)-timedelta(days=days))
+    return {'device_id':device_id,'days':days,'replaced':result['replaced'],'completed':result['completed'],'open':result['open']}
 
 @router.patch('/devices/{device_id}/enabled')
 def set_device_status(device_id:int, enabled:bool,user:User=Depends(current_user),db:Session=Depends(get_db)):

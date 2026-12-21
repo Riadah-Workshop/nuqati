@@ -42,6 +42,7 @@ app.include_router(hardware_router)
 # Scheduled, company-scoped email report subscriptions.
 from .report_subscriptions import install_report_subscriptions
 install_report_subscriptions(app)
+from .features import vehicle_trips  # noqa: F401  (the vehicle's own trips, from its tracker)
 from .features import live_tracking  # noqa: F401  (live snapshot, position requests)
 from .features import diagnostics  # noqa: F401  (driver-app diagnostics)
 

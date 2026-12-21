@@ -79,10 +79,10 @@ Details:
 
 ## 4. What is not recorded
 
-33 tables, in four groups:
+34 tables, in four groups:
 
 - **Machine data from phones and trackers.** Many rows a minute, written once and never edited by a person; logging them would double
-  the largest tables for no answer to "who changed it": `driver_locations`, `telematics_points`, `trips`, `driving_events`,
+  the largest tables for no answer to "who changed it": `driver_locations`, `telematics_points`, `trips`, `vehicle_trips`, `driving_events`,
   `geofence_visits`, `driver_connection_alerts`, `mobile_gps_sample_receipts`, `mobile_safety_event_receipts`,
   `mobile_safety_observation`, `mobile_tracking_heartbeat`, `mobile_trip_client_ids`, `mobile_trip_numbers`,
   `deleted_mobile_trip_clients`, `mobile_diagnostics`, `push_devices`, `announcement_recipients`.

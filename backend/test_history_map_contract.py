@@ -46,7 +46,9 @@ def test_the_trips_view_is_untouched_and_the_map_view_waits_for_a_company():
 
 def test_the_view_uses_the_live_map_frame_and_the_shared_marks():
     assert "<LiveFleetMap lang={lang} positions={[]}" in VIEW and "import EventMark from './EventMark';" in VIEW
-    for path in ("`/api/v1/fleet/trips/search?${q}`", "`/api/v1/fleet/events-map?${q}`", "`/api/v1/fleet/passed-through?${q}`"):
+    # the day is the VEHICLE's own trips since 21 December 2026 (its tracker's when it has one): features/vehicle_trips.py
+    assert "await loader.current(tripRoutePath(t)) as Route" in VIEW
+    for path in ("`/api/v1/fleet/vehicle-trips/search?${q}`", "`/api/v1/fleet/events-map?${q}`", "`/api/v1/fleet/passed-through?${q}`"):
         assert path in VIEW, path
     assert "if(companyId)q.set('company_id',companyId);" in VIEW
     assert "dangerouslySetInnerHTML" not in VIEW and "innerHTML" not in VIEW
