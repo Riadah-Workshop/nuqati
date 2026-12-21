@@ -1,11 +1,13 @@
 """The vehicle's own record of trips (21 December 2026, the owner): vehicles and drivers are kept apart.
 
 * A vehicle WITH a tracker: its trips are the tracker's (ignition on to ignition off, table vehicle_trips).
-* A vehicle WITHOUT a tracker, or while its tracker sent nothing: its trips are its driver's phone trips, as before.
+* A vehicle with a dashcam and no tracker: its trips are the dashcam's, made the same way (app/tracker_trips.py). A dashcam beside
+  a tracker gives video only.
+* A vehicle with neither, or while its device sent nothing: its trips are its driver's phone trips, as before.
 * The driver's record stays the phone trips (/api/v1/fleet/trips/search), whatever the vehicle has.
 
 The two routes answer in the shape of the phone-trip routes (/api/v1/fleet/trips/search and /{id}/route), so the pages that
-show one vehicle (Live Tracking's panel, Historical Tracking's day) draw either source. A tracker trip has a NEGATIVE id in
+show one vehicle (Live Tracking's panel, Historical Tracking's day) draw either source. A device trip (source 'tracker' or 'dashcam') has a NEGATIVE id in
 these answers, so it can never be taken for a phone trip with the same number, and each trip carries the path of its route.
 """
 from datetime import datetime, timedelta, timezone
@@ -55,11 +57,11 @@ def search_vehicle_trips(start_at: datetime, end_at: datetime, company_id: int |
     limit = max(1, min(limit, 2000))
     names = {d.id: d.full_name for d in db.scalars(select(Driver).where(Driver.company_id == cid)).all()}
 
-    tracker_rows = db.execute(text('''SELECT id, vehicle_id, driver_id, started_at, ended_at, status, distance_km, max_speed_kmh,
-            start_reason, end_reason FROM vehicle_trips
-            WHERE company_id = :c AND started_at >= :a AND started_at <= :b AND (CAST(:v AS integer) IS NULL OR vehicle_id = :v)
-            ORDER BY started_at, id LIMIT :n'''), {'c': cid, 'a': start_at, 'b': end_at, 'v': vehicle_id, 'n': limit + 1}).mappings().all()
-    trips = [{'id': -row['id'], 'source': 'tracker', 'route_path': f"/api/v1/fleet/vehicle-trips/{row['id']}/route",
+    tracker_rows = db.execute(text('''SELECT t.id, t.vehicle_id, t.driver_id, t.started_at, t.ended_at, t.status, t.distance_km, t.max_speed_kmh,
+            t.start_reason, t.end_reason, d.kind FROM vehicle_trips t JOIN telematics_devices d ON d.id = t.device_id
+            WHERE t.company_id = :c AND t.started_at >= :a AND t.started_at <= :b AND (CAST(:v AS integer) IS NULL OR t.vehicle_id = :v)
+            ORDER BY t.started_at, t.id LIMIT :n'''), {'c': cid, 'a': start_at, 'b': end_at, 'v': vehicle_id, 'n': limit + 1}).mappings().all()
+    trips = [{'id': -row['id'], 'source': row['kind'], 'route_path': f"/api/v1/fleet/vehicle-trips/{row['id']}/route",
               'driver_id': row['driver_id'], 'driver_name': names.get(row['driver_id']) if row['driver_id'] else None,
               'vehicle_id': row['vehicle_id'], 'started_at': _iso(row['started_at']), 'ended_at': _iso(row['ended_at']),
               'status': row['status'], 'distance_km': row['distance_km'], 'max_speed_kmh': row['max_speed_kmh'], 'event_count': 0,
@@ -91,7 +93,8 @@ def search_vehicle_trips(start_at: datetime, end_at: datetime, company_id: int |
 @app.get('/api/v1/fleet/vehicle-trips/{trip_id}/route')
 def vehicle_trip_route(trip_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     allow(user, *DASHBOARD_ROLES)
-    trip = db.execute(text('SELECT * FROM vehicle_trips WHERE id = :id'), {'id': abs(trip_id)}).mappings().first()
+    trip = db.execute(text('''SELECT t.*, d.kind FROM vehicle_trips t JOIN telematics_devices d ON d.id = t.device_id
+                              WHERE t.id = :id'''), {'id': abs(trip_id)}).mappings().first()
     if not trip:
         raise HTTPException(404, 'Trip not found')
     scope(user, trip['company_id'])
@@ -106,7 +109,7 @@ def vehicle_trip_route(trip_id: int, db: Session = Depends(get_db), user: User =
               for r in rows[:MAX_ROUTE_POINTS]
               # a record without a fix has no position (the tracker sends 0,0)
               if (r['satellites'] or 0) >= tl.MIN_SATELLITES and not (abs(r['latitude']) < 1e-6 and abs(r['longitude']) < 1e-6)]
-    return {'trip_id': -trip['id'], 'source': 'tracker', 'status': trip['status'], 'is_passenger': False, 'vehicle_id': trip['vehicle_id'],
+    return {'trip_id': -trip['id'], 'source': trip['kind'], 'status': trip['status'], 'is_passenger': False, 'vehicle_id': trip['vehicle_id'],
             'driver_id': trip['driver_id'], 'started_at': _iso(trip['started_at']), 'ended_at': _iso(trip['ended_at']),
             'distance_km': trip['distance_km'], 'max_speed_kmh': trip['max_speed_kmh'] or None,
             'start_reason': trip['start_reason'], 'end_reason': trip['end_reason'],
@@ -121,19 +124,20 @@ PARKED_FRESH_S = 7 * 3600                   # ignition off: the tracker sleeps a
 
 
 def tracker_positions(db: Session, company_id: int, now: datetime) -> dict:
-    """vehicle_id -> the tracker's newest position with a fix, for the company's vehicles whose tracker reported in the last day."""
+    """vehicle_id -> the newest position with a fix of the vehicle's device, for the company's vehicles whose device reported in
+    the last day. A vehicle with a tracker and a dashcam is shown where its tracker is (the tracker is its source)."""
     rows = db.execute(text('''SELECT DISTINCT ON (p.vehicle_id) p.vehicle_id, p.recorded_at, p.latitude, p.longitude, p.speed_kmh,
-                p.heading, p.ignition
+                p.heading, p.ignition, d.kind
             FROM telematics_points p JOIN telematics_devices d ON d.id = p.device_id
             WHERE p.company_id = :c AND d.enabled AND p.recorded_at >= :since AND p.recorded_at <= :soon
               AND p.satellites >= :sats AND NOT (abs(p.latitude) < 0.000001 AND abs(p.longitude) < 0.000001)
-            ORDER BY p.vehicle_id, p.recorded_at DESC, p.id DESC'''),
+            ORDER BY p.vehicle_id, (d.kind = 'tracker') DESC, p.recorded_at DESC, p.id DESC'''),
             {'c': company_id, 'since': now - TRACKER_USED_FOR, 'soon': now + timedelta(seconds=30), 'sats': tl.MIN_SATELLITES}).mappings().all()
     # the newest record of each, fix or not: the ignition state is as fresh as the last record, not as the last fix
     states = {r['vehicle_id']: r for r in db.execute(text('''SELECT DISTINCT ON (p.vehicle_id) p.vehicle_id, p.recorded_at, p.ignition
             FROM telematics_points p JOIN telematics_devices d ON d.id = p.device_id
             WHERE p.company_id = :c AND d.enabled AND p.recorded_at >= :since AND p.recorded_at <= :soon
-            ORDER BY p.vehicle_id, p.recorded_at DESC, p.id DESC'''),
+            ORDER BY p.vehicle_id, (d.kind = 'tracker') DESC, p.recorded_at DESC, p.id DESC'''),
             {'c': company_id, 'since': now - TRACKER_USED_FOR, 'soon': now + timedelta(seconds=30)}).mappings().all()}
     on_trip = set(db.execute(text("SELECT vehicle_id FROM vehicle_trips WHERE company_id = :c AND status = 'active'"), {'c': company_id}).scalars().all())
     found = {}
@@ -151,7 +155,7 @@ def tracker_positions(db: Session, company_id: int, now: datetime) -> dict:
         else:
             state = 'stale'
         found[r['vehicle_id']] = {'latitude': r['latitude'], 'longitude': r['longitude'], 'speed_kmh': speed, 'heading': r['heading'],
-                                  'recorded_at': r['recorded_at'], 'age_seconds': age, 'ignition': ignition, 'state': state,
+                                  'recorded_at': r['recorded_at'], 'age_seconds': age, 'ignition': ignition, 'state': state, 'source': r['kind'],
                                   'trip_active': r['vehicle_id'] in on_trip}
     return found
 

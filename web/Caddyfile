@@ -9,7 +9,7 @@
         Referrer-Policy "strict-origin-when-cross-origin"
         Permissions-Policy "camera=(), microphone=(), payment=()"
         Strict-Transport-Security "max-age=31536000"
-        Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self' https://www.openstreetmap.org"
+        Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' https://www.openstreetmap.org"
     }
 
     handle /api/* {
@@ -28,6 +28,15 @@
         }
         request_body @other {
             max_size 8MB
+        }
+        # Live video (backend/app/features/vehicle_videos.py, live_stream) is passed on as the camera sends it: nothing is held back
+        # here, so the picture is not seconds late and does not arrive in bursts.
+        @live path_regexp ^/api/v1/fleet/live-video/sessions/[0-9]+/stream$
+        reverse_proxy @live api:8000 {
+            flush_interval -1
+            transport http {
+                keepalive 30s
+            }
         }
         # Idle connections to the API are closed here after 30 s, before the API closes them itself (75 s, backend/Dockerfile).
         # The other way round, a request could be sent on a connection the API had just closed and fail.

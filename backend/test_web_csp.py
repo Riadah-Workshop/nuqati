@@ -32,6 +32,14 @@ def test_requests_from_the_page_may_only_go_to_its_own_origin():
     assert 'ENV VITE_API_BASE_URL=""' in (WEB / "Dockerfile").read_text(encoding="utf-8")
 
 
+def test_video_plays_only_from_this_origin_and_from_memory():
+    # the Video Gallery plays a file fetched with the person's token (a blob: address); Live Video feeds the browser's own player
+    # (its Media Source address is a blob: too). No video host is allowed.
+    assert policy()["media-src"] == ["'self'", "blob:"]
+    caddy = (WEB / "Caddyfile").read_text(encoding="utf-8")
+    assert "@live path_regexp ^/api/v1/fleet/live-video/sessions/[0-9]+/stream$" in caddy and "flush_interval -1" in caddy, "the live picture is not held back by the proxy"
+
+
 def test_nothing_in_the_web_app_loads_from_unpkg():
     for path in [WEB / "index.html", *(WEB / "src").rglob("*")]:
         if path.is_file() and path.suffix in {".ts", ".tsx", ".html", ".css"}:

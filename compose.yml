@@ -50,6 +50,8 @@ services:
       # GPS points older than this many days are deleted (backend/app/gps_retention.py; docs/compliance/RETENTION_SCHEDULE.md R1).
       # 0 or empty = keep everything (the default). At least 120; DRY_RUN=1 only counts what would go.
       NUQATI_GPS_RETENTION_DAYS: ${NUQATI_GPS_RETENTION_DAYS:-0}
+      # Dashcam videos (Video Gallery, Live Video): files on the nuqati_videos volume, deleted 15 days after they arrive.
+      NUQATI_VIDEO_DIR: /data/videos
       NUQATI_GPS_RETENTION_DRY_RUN: ${NUQATI_GPS_RETENTION_DRY_RUN:-}
       NUQATI_RUN_MIGRATIONS: ${NUQATI_RUN_MIGRATIONS:-1}
       NUQATI_RATE_LIMIT_INGEST: ${NUQATI_RATE_LIMIT_INGEST:-log}
@@ -85,6 +87,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 60s
+    volumes:
+      - nuqati_videos:/data/videos
     expose:
       - "8000"
   # Hardware GPS TCP receiver — separate from the HTTP API
@@ -197,6 +201,8 @@ services:
       retries: 1
       start_period: 15m
 volumes:
+  nuqati_videos:
+    # Dashcam clips and the live picture while it is watched (backend/app/dashcam_videos.py). Not in the database backups.
   nuqati_backups:
     # Daily dumps written by the db_backup service. Deleting this volume deletes the on-host backups.
   nuqati_staging_pgdata:

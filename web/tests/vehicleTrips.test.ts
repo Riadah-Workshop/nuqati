@@ -20,7 +20,7 @@ test('the source is named in both languages',()=>{
 
 test('only an unusual end is explained',()=>{
   assert.equal(endNote(trip({}),'en'),'');
-  assert.equal(endNote(trip({end_reason:'no_data'}),'en'),'Tracker went quiet');
+  assert.equal(endNote(trip({end_reason:'no_data'}),'en'),'The device went quiet');
   assert.equal(endNote(trip({end_reason:'stopped'}),'en'),'Ended when the vehicle stopped');
   assert.equal(endNote(trip({status:'active',end_reason:null,ended_at:null}),'en'),'');
 });
@@ -35,7 +35,7 @@ test('a running trip lasts until now',()=>{
 test('totals count each source and the running trips',()=>{
   const now=Date.parse('2026-12-21T08:00:00+00:00');
   const sum=totals([trip({}),trip({id:2,source:'phone',distance_km:7.5}),trip({id:3,ended_at:null,status:'active',distance_km:null})],now);
-  assert.deepEqual(sum,{trips:3,km:20,minutes:120,tracker:2,phone:1,active:1});
+  assert.deepEqual(sum,{trips:3,km:20,minutes:120,tracker:2,dashcam:0,phone:1,active:1});
 });
 
 test('the list is read newest first',()=>{

@@ -62,6 +62,17 @@ Key: **Ref** = the table names that hold the data (see [DATA_INVENTORY.md](DATA_
 - After large deletions, a manual `VACUUM` (or autovacuum catching up) is needed to return space; the runbook will say when.
 - Photos (R5) live in PostgreSQL, so deleting them is also what keeps backup size under control.
 
+## 3b. Dashcam video: 15 days, built and always on
+
+Decided by the owner on 21 December 2026. `backend/app/dashcam_videos.py` (`housekeeping`, about every hour from the API's monitor thread):
+
+- A stored video (`vehicle_videos`, and its file on the `nuqati_videos` volume) is deleted **15 days after it arrived**. The row and the file both go. Each run that deleted something writes one `security_audit` row (`retention.video_purge`: how many, never which vehicle).
+- A request no camera answered within a day is marked failed, and a failed request leaves the list 15 days after it was made.
+- The live picture is not kept at all: its file is deleted when the viewing ends. `live_video_sessions` (who watched which camera, when) stays as a viewing record and follows R6.
+- A manager can delete a video earlier from the Video Gallery (`video.delete` in the audit).
+- Not done yet: a legal hold. A video needed for a dispute or an insurance claim must be downloaded from the gallery before its 15 days are over.
+- Videos are files, so they are **not in the database backups** (BACKUP_RESTORE.md). Losing the volume loses at most the last 15 days of video.
+
 ## 3a. The GPS clean-up (R1), built and off by default
 
 `backend/app/gps_retention.py` (rules in `backend/app/gps_retention_logic.py`) does section 3 for R1:

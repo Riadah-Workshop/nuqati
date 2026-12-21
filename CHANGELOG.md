@@ -5,6 +5,41 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: dashcams linked to the vehicle, Video Gallery and Live Video (21 December 2026)
+
+The owner's decisions: all the common dashcam families are to be supported; the gallery holds event clips and any time a
+manager asks the camera for; road and cabin cameras are both shown; a video is kept 15 days.
+
+- **The source of a vehicle's record is now: its tracker, else its dashcam, else its driver's phone.** A dashcam with its own
+  SIM and GPS is linked to the vehicle like a tracker (`telematics_devices.kind = 'dashcam'`, with its cameras). Without a
+  tracker its positions make the vehicle's trips and kilometres by the same rules as a tracker's; beside a tracker it gives
+  video only (`app/tracker_trips.py`). The driver's record, trips and score stay with his app in every case.
+- **Vehicles > GPS hardware devices** links a dashcam: brand (Jimi, Howen, Streamax, or another JT/T 808 and 1078 camera), model,
+  device number and cameras (road, cabin). One dashcam per vehicle.
+- **Video Gallery** (Fleet menu): the videos of a vehicle. Event clips arrive from the camera by themselves; **Ask the camera for a
+  time** asks it for 10 to 180 seconds of any moment of the last 30 days, and the video appears when the camera has sent it (a
+  camera that is not connected is asked when it connects, for up to a day). Road and cabin of the same moment are one card.
+  Play, download, delete. A video is deleted 15 days after it arrived.
+- **Live Video** (Fleet menu): watch the road or the cabin camera now. A viewing ends by itself after 5 minutes, when the page
+  is closed, or on Stop; a camera that does not answer in a minute ends the request. Refused while the driver has Privacy Mode
+  on. Nothing is recorded from the page.
+- **Who and what is written down.** The two pages are for Super Admin, company admin and fleet manager only, and are two new
+  pages in custom roles. Every viewing, request, deletion and live session is in the security audit (`video.view`,
+  `video.request`, `video.delete`, `live_video.start`, `live_video.stop`, `retention.video_purge`).
+- **Files.** Videos are files on the new `nuqati_videos` volume (`NUQATI_VIDEO_DIR`, default `/data/videos`), never in the
+  database and never served by a public link: the page fetches a file with the person's token and plays it from memory. The
+  live picture is a fragmented MP4 the API passes on as it is written, played by the browser's own player. The dashboard's
+  Content-Security-Policy now allows media from memory (`media-src 'self' blob:`); without it the browser refuses to play.
+- Database: revision 0047 (`telematics_devices.kind`, `telematics_devices.cameras`, tables `vehicle_videos`,
+  `live_video_sessions`; both tables are left out of the change log).
+- **Not in this change: the camera services.** Each family of cameras speaks its own protocol (JT/T 808 and 1078 for Howen,
+  Streamax and most others; Jimi's own protocol; Teltonika DualCam through a Teltonika tracker). The program that speaks it
+  ("camera service") delivers positions, clips and the live picture through `app/dashcam_videos.py` ("For a camera service").
+  None is included yet, so until the first one is connected a request waits and live video ends unanswered. Also not in this
+  change: a vehicle score from the tracker or the dashcam, and the vehicle and driver RAG reports.
+- Tests: `backend/test_dashcam_videos_logic.py`, `backend/test_dashcam_videos_postgres.py`, `web/tests/video.test.ts`,
+  `backend/test_web_csp.py`.
+
 ### Added: the vehicle's own trips, live position and mileage from its tracker (21 December 2026)
 
 Vehicles and drivers are now two records. A vehicle with a tracker takes everything from the tracker; a vehicle without one

@@ -20,7 +20,7 @@ RANK = {'none': 0, 'view': 1, 'manage': 2}
 
 # The pages a role speaks about, by the dashboard's own page ids, in menu order.
 PAGES = ('overview', 'vehicles', 'drivers', 'passengers', 'handover', 'assignment-board', 'messages', 'recognition',
-         'live-tracking', 'historical-tracking', 'passenger-trips', 'attendance', 'sos-alerts', 'assistance', 'maintenance',
+         'live-tracking', 'live-video', 'video-gallery', 'historical-tracking', 'passenger-trips', 'attendance', 'sos-alerts', 'assistance', 'maintenance',
          'mobile-diagnostics', 'safety', 'driving-hours', 'road-speed', 'configuration', 'privacy-audit', 'reports', 'users', 'change-log')
 
 MAX_NAME = 60
@@ -56,6 +56,9 @@ RULES = (
     ('/api/v1/fleet/location-shares', ('live-tracking',), (), False),   # share a vehicle's live location (17 December 2026)
     ('/api/v1/fleet/live-active-events', ('live-tracking',), ('configuration',), False),
     ('/api/v1/fleet/trips', ('historical-tracking', 'passenger-trips'), ('live-tracking', 'reports'), False),
+    # the dashcam's video (21 December 2026): the list of vehicles with cameras is read by both pages
+    ('/api/v1/fleet/videos', ('video-gallery',), ('live-video',), False),
+    ('/api/v1/fleet/live-video', ('live-video',), (), False),
     ('/api/v1/fleet/vehicle-trips', ('historical-tracking',), ('live-tracking', 'reports', 'vehicles'), False),   # the vehicle's own trips (21 December 2026)
     ('/api/v1/fleet/events-map', ('historical-tracking',), (), False),
     ('/api/v1/fleet/passed-through', ('historical-tracking',), (), False),
