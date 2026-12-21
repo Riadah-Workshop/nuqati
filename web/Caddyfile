@@ -88,6 +88,21 @@
         file_server
     }
 
+    # Help and support (the App Store listing's support address), the same way; /support opens the English page.
+    @supportArabic path /support/ar /support/ar/
+    handle @supportArabic {
+        rewrite * /support/ar/index.html
+        root * /srv
+        file_server
+    }
+
+    @supportEnglish path /support /support/ /support/en /support/en/
+    handle @supportEnglish {
+        rewrite * /support/en/index.html
+        root * /srv
+        file_server
+    }
+
     handle {
         root * /srv
         try_files {path} /index.html

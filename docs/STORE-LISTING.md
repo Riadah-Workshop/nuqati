@@ -7,6 +7,11 @@ starts sending something new. Facts only the owner knows are **[TO FILL]**.
 Related: who the apps are for and the private distribution options are in `docs/OPERATIONS.md` section 20 and `docs/IOS.md` section 6
 (this file does not repeat them); TestFlight and Play uploads are in `docs/IOS.md` sections 1 to 4 and `docs/OPERATIONS.md` section 15.
 
+**Nuqati Driver on the App Store (22 December 2026).** The owner chose a **public listing** (not Unlisted, not a Custom App). The
+App Store texts that are sent to Apple are the files in `ops/ios/store_listing/driver/` (English and Arabic; they differ from
+section 2.1 in not naming Google Wallet or Android, which App Review refuses in App Store texts). The workflow **App Store listing
+(check, fill in)** sends them through the App Store Connect API; section 8 has the order of the steps.
+
 ## 1. The two apps
 
 | | Nuqati Driver | Nuqati Manager |
@@ -22,7 +27,7 @@ Related: who the apps are for and the private distribution options are in `docs/
 | Price | Free | Free |
 | Privacy policy URL | https://nuqati.al-riadah.sa/privacy-policy/ | same |
 | Terms of use URL (optional) | https://nuqati.al-riadah.sa/terms/ (once the draft terms are completed) | same |
-| Support URL (Apple requires one) | [TO FILL: support page or contact page URL] | same |
+| Support URL (Apple requires one) | https://nuqati.al-riadah.sa/support/ (English `/support/en/`, Arabic `/support/ar/`; the contact on it is the privacy address until a support address is given) | same |
 | Support e-mail and phone | [TO FILL] | same |
 | Copyright line | 2026 [TO FILL: company legal name] | same |
 
@@ -225,7 +230,12 @@ Play Console > the app > *App content* > *Data safety*. General answers for both
 
 ### 6.1 App Store
 
-- **Age rating:** answer *None* to every content question: 4+.
+- **Age rating:** answer *None* / *No* to every content question **except Shared Location: Yes** (Apple's descriptor since 16
+  November 2026, "sharing of real-world location with another person or group": the driver's position is shown to the company's
+  managers, and a manager can send a live-location link). Apple then sets the rating; it may be higher than 4+ in some countries.
+  "Messaging and chat" and "user-generated content": the app shows notices from the company to the driver and sends the driver's
+  photos and notes to the company; nothing is shown to other users or the public. Read the wording of each question on the page
+  before answering *No*. The workflow does not answer the age rating: it is done by hand.
 - **Encryption:** already answered in the build (`ITSAppUsesNonExemptEncryption = false`).
 - **Sign in with Apple:** not required (no third-party sign-in).
 - **Location "Always" reason:** the review note in section 3; the purpose strings are in the build (`ops/ios/prepare_ios_project.py`).
@@ -263,7 +273,29 @@ Use the demo company for screenshots, never real drivers' names, plates or place
 
 ## 8. What the owner does, in order
 
-**App Store Connect** (both apps; the manager app's record may not exist yet):
+**App Store Connect, Nuqati Driver, with the workflow** (decided 22 December 2026: public listing):
+
+1. Demo account: sign in once in the driver app as the demo driver and choose the final password (section 3, "Before submitting").
+2. GitHub > Settings > Secrets and variables > Actions > New repository secret, three secrets: `APP_REVIEW_CONTACT` (one line:
+   `First Last, +9665XXXXXXXX, name@example.com`), `APP_REVIEW_DEMO_USER` (the demo driver's Iqama / ID number),
+   `APP_REVIEW_DEMO_PASSWORD`. Optional variable `APP_STORE_COPYRIGHT` (`2026` and the company's legal name) when the line in
+   `ops/ios/store_listing/driver/listing.json` is not the legal name.
+3. Deploy the web container so https://nuqati.al-riadah.sa/support/ answers.
+4. Actions > **App Store listing (check, fill in)** > Run workflow with `check`: it prints what is on the listing and what would
+   change, and changes nothing. Then run it with `apply`. It fills in the category, subtitle, privacy and support addresses,
+   description, keywords, promotional text, copyright, the App Review contact, demo account and notes, sets "release by hand after
+   approval", and chooses the newest processed TestFlight build. Run it again whenever a text in the folder changes.
+5. By hand in App Store Connect (no API, or the owner's decision): *App Privacy* (section 4.1, then Publish), *Age rating*
+   (section 6.1), *Pricing and Availability* (Free; the countries), the screenshots (section 7).
+6. Press *Add for Review*, then *Submit to App Review*. After approval press *Release this version* (or change
+   `release_type` in `listing.json` to `AFTER_APPROVAL` before step 4 to have it released by itself).
+
+Not verified against Apple: the workflow's calls follow Apple's documentation and are tested against a stand-in
+(`backend/test_app_store_listing.py`); its first run is its first real test, which is why `check` comes first. App Review may
+answer a public listing of a staff-only app with guideline 3.2 (business apps for specific companies) and ask for Unlisted or
+Custom App distribution; the review notes say who the app is for, and Unlisted can still be requested afterwards.
+
+**App Store Connect by hand** (the manager app, or the driver app without the workflow; the manager app's record may not exist yet):
 
 1. Confirm the Apple Developer account is an *Organization* (`docs/IOS.md` section 1, step 1).
 2. Create the app record for Nuqati Manager if missing (`docs/IOS.md` section 1, step 2), then run *Release Nuqati iOS to TestFlight*

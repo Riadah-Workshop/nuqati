@@ -1,0 +1,18 @@
+{
+  "app": "driver",
+  "bundle_id": "sa.alriadah.nuqati.driver",
+  "primary_category": "BUSINESS",
+  "secondary_category": "NAVIGATION",
+  "privacy_policy_url": {
+    "en-US": "https://nuqati.al-riadah.sa/privacy-policy/en/",
+    "ar-SA": "https://nuqati.al-riadah.sa/privacy-policy/ar/"
+  },
+  "support_url": {
+    "en-US": "https://nuqati.al-riadah.sa/support/en/",
+    "ar-SA": "https://nuqati.al-riadah.sa/support/ar/"
+  },
+  "marketing_url": "",
+  "copyright": "2026 Solutions Workshop for Car Maintenance (Al-Riadah Workshop)",
+  "release_type": "MANUAL",
+  "locales": ["en-US", "ar-SA"]
+}

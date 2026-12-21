@@ -642,6 +642,8 @@ So the store listings should not be public either:
   and a demo driver login that stay valid (Iqama/ID and password), and a demo company admin e-mail and password for the manager app.
   Do not give that demo driver a temporary password: the app would ask the reviewer to choose a new one.
 - **Listing texts, privacy answers and the console steps** for both apps and both stores: `docs/STORE-LISTING.md`.
+- **Nuqati Driver on the App Store:** the owner chose a public listing on 22 December 2026 (the app still has no sign-up). The
+  listing is filled in by the workflow *App Store listing (check, fill in)*; `docs/STORE-LISTING.md` section 8.
 
 ## Road speed data (speeding by the road's own limit)
 
