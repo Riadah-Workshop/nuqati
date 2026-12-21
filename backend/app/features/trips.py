@@ -16,7 +16,7 @@ from ..auth import allow, current_user, scope, trip_upload_user, limited, tenant
 from ..db import engine, get_db
 from ..models import Driver, DriverLocation, DrivingEvent, OdometerReading, Trip, User, Vehicle
 from ..rate_limits import limit
-from .. import geofence_visits, harsh_events, passenger_trips, trip_distance
+from .. import geofence_visits, harsh_events, passenger_trips, tracker_trips, trip_distance
 from .driving_policy import event_condition_view, gps_compare
 from .fleet_settings import event_policy, event_policy_for_vehicle, event_values_for_vehicle, speed_limits_for_trips
 from .geofence_zones import _zone_contains as zone_contains, phase4_candidates, phase4_settings, phase4_zones
@@ -503,6 +503,8 @@ def force_end_fleet_trip(trip_id:int,payload:AdminTripEnd,db:Session=Depends(get
     trip.status='completed'
     added=max(0.0,trip.distance_km or 0.0)
     if vehicle.odometer_km is not None and added>0 and not trip.is_passenger:
+      # a vehicle whose tracker is its source takes its kilometres from the tracker's trips (app/tracker_trips.py)
+      if not tracker_trips.tracker_covers(db,vehicle.id,trip.started_at,trip.ended_at):
         vehicle.odometer_km+=added
         db.add(OdometerReading(company_id=vehicle.company_id,vehicle_id=vehicle.id,reading_km=vehicle.odometer_km,source='GPS_TRIP',note=f'Admin-ended trip #{trip.id}: +{added:.3f} km'))
     db.execute(text('INSERT INTO admin_trip_end_audit(trip_id,company_id,performed_by,reason) VALUES (:t,:c,:u,:r)'),
@@ -603,6 +605,8 @@ def finish_mobile_trip(trip_id:int,payload:OfflineTripFinish | None=None,db:Sess
     trip.status='completed'
     added=max(0.0,trip.distance_km or 0.0)
     if vehicle.odometer_km is not None and added>0 and not trip.is_passenger:
+      # a vehicle whose tracker is its source takes its kilometres from the tracker's trips (app/tracker_trips.py)
+      if not tracker_trips.tracker_covers(db,vehicle.id,trip.started_at,trip.ended_at):
         vehicle.odometer_km+=added
         db.add(OdometerReading(company_id=vehicle.company_id,vehicle_id=vehicle.id,reading_km=vehicle.odometer_km,source='GPS_TRIP',note=f'Completed trip #{trip.id}: +{added:.3f} km'))
     db.commit()

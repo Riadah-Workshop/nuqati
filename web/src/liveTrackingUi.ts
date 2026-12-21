@@ -4,8 +4,12 @@ import type { LiveTrail } from './LiveFleetMap';
 
 // How an event is worded for the reader (the panel passes tripDialogUi's eventLabel and eventValueText).
 export type EventWords = (type:string,value:number)=>{label:string;detail:string};
-export type TripRow = {id:number;started_at:string;ended_at:string|null;status:string;distance_km:number|null;event_count:number};
+// source and route_path come with the vehicle's own trips (/api/v1/fleet/vehicle-trips/search): a trip made by the vehicle's tracker
+// has a negative id there, so it is never taken for a phone trip with the same number.
+export type TripRow = {id:number;started_at:string;ended_at:string|null;status:string;distance_km:number|null;event_count:number;source?:'tracker'|'phone';route_path?:string;driver_name?:string|null;max_speed_kmh?:number|null;vehicle_id?:number|null;end_reason?:string|null};
 export type RoutePoint = {latitude:number;longitude:number;recorded_at:string;speed_kmh:number|null};
+// Where a trip's route is read: the path the server gave with the trip, otherwise the phone trip's.
+export function tripRoutePath(trip:{id:number;route_path?:string}):string{ return trip.route_path||`/api/v1/fleet/trips/${trip.id}/route`; }
 export type Route = {trip_id:number;status:string;points:RoutePoint[];violations:{id:number;type:string;value:number;latitude:number;longitude:number;recorded_at:string}[]};
 
 

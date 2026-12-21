@@ -92,6 +92,13 @@ def _delete(db, before, pause_seconds) -> dict:
             batches += 1
             if pause_seconds:
                 time.sleep(pause_seconds)
+    # The vehicle's own trips stay, as phone trips do, but the positions kept on them (where the trip started and ended) are precise
+    # locations and go with the points they came from.
+    db.execute(text('''UPDATE vehicle_trips SET start_latitude = NULL, start_longitude = NULL, end_latitude = NULL, end_longitude = NULL,
+            anchor_latitude = NULL, anchor_longitude = NULL, anchor_at = NULL
+        WHERE status <> 'active' AND COALESCE(ended_at, started_at) < :before
+          AND (start_latitude IS NOT NULL OR end_latitude IS NOT NULL OR anchor_latitude IS NOT NULL)'''), {'before': before})
+    db.commit()
     counts['finished'] = batches < rules.BATCHES_PER_RUN
     return counts
 

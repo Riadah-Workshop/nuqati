@@ -26,6 +26,7 @@
 .nq-trips-plate small{font-size:11px;color:#9ab6c1}
 .nq-trips-class{display:inline-block;margin-inline-start:6px;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:800;background:#254052;color:#cfe3ec;vertical-align:middle}
 .nq-trips-class.is-heavy{background:#5a3b12;color:#ffd699}
+.nq-trips-summary{margin:10px 2px 12px;color:#9ab6c1;font-size:13px}
 .nq-trips-empty{display:grid;justify-items:center;gap:8px;padding:34px 16px;color:#9ab6c1;text-align:center}
 .nq-trips-empty strong{color:#eaf4fa}
 .nq-trips-foot{padding:10px 16px;border-top:1px solid #243f50;font-size:11px;line-height:1.6;color:#9ab6c1}

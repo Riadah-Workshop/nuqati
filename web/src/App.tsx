@@ -33,6 +33,7 @@ import EventMark from './EventMark';
 import { eventLabel as liveEventLabel, eventValueText as liveEventValue } from './tripDialogUi';
 import LiveVehiclePanel from './LiveVehiclePanel';
 import HistoryExplorer from './HistoryExplorer';
+import VehicleTrips from './VehicleTrips';
 import PassengerTrips from './PassengerTrips';
 import AttendanceSheet from './AttendanceSheet';
 import RolesAccess from './RolesAccess';
@@ -107,7 +108,7 @@ function liveAgeText(seconds:number|null,lang:'en'|'ar'){
   if(seconds<86400)return `${Math.round(seconds/3600)} ${en?'h':'س'}`;
   return `${Math.round(seconds/86400)} ${en?'d':'ي'}`;
 }
-type LivePosition = {vehicle_id:number;plate:string;vehicle_class?:VehicleClass;driver_name:string|null;driver_id:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:{id:string;name:string;status:string;speed_limit_kmh?:number|null}[];latitude:number|null;longitude:number|null;accuracy_m:number|null};
+type LivePosition = {source?:'tracker'|'phone';ignition?:boolean|null;vehicle_id:number;plate:string;vehicle_class?:VehicleClass;driver_name:string|null;driver_id:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:{id:string;name:string;status:string;speed_limit_kmh?:number|null}[];latitude:number|null;longitude:number|null;accuracy_m:number|null};
 
 type OverviewSeries={key:string;label:string;color:string};
 function OverviewBars({title,rows,series}:{title:string;rows:any[];series:OverviewSeries[]}){
@@ -817,7 +818,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
   const [liveListView,setLiveListView]=useState<'vehicles'|'events'>('vehicles');
   const [liveWall,setLiveWall]=useState(false);
   // Historical Tracking has two views: the trips table, and the map (a vehicle's day, violation hotspots, who was here).
-  const [historyView,setHistoryView]=useState<'trips'|'map'>('trips');
+  const [historyView,setHistoryView]=useState<'trips'|'vehicles'|'map'>('trips');
+  const [historyDay,setHistoryDay]=useState('');   // the day the map opens on, when it is opened from a vehicle's trip
   // Kinds of violation switched off in the map's legend (the legend is also the filter).
   const [liveHiddenMarks,setLiveHiddenMarks]=useState<MarkGroup[]>([]);
   const liveSection=useRef<HTMLElement>(null);
@@ -1939,11 +1941,17 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
       {tab==='historical-tracking'&&<section className="panel nuqati-trips-page nuqati-history-page">
         <div className="nq-lt nq-hx-switch"><div className="nq-lt-views" role="tablist" aria-label={lang==='en'?'Historical Tracking views':'عروض التتبع التاريخي'}>
           <button type="button" role="tab" aria-selected={historyView==='trips'} className={historyView==='trips'?'is-active':''} onClick={()=>setHistoryView('trips')}>{lang==='en'?'Trips':'الرحلات'}</button>
+          <button type="button" role="tab" aria-selected={historyView==='vehicles'} className={historyView==='vehicles'?'is-active':''} onClick={()=>setHistoryView('vehicles')}>{lang==='en'?'Vehicles':'المركبات'}</button>
           <button type="button" role="tab" aria-selected={historyView==='map'} className={historyView==='map'?'is-active':''} onClick={()=>setHistoryView('map')}>{lang==='en'?'Map':'الخريطة'}</button>
         </div></div>
         {historyView==='map'&&((me.role!=='super_admin'||Boolean(reportCompany))
-          ?<HistoryExplorer key={reportCompany} lang={lang} companyId={me.role==='super_admin'?reportCompany:''} load={request} initialVehicleId={historyVehicleId}
+          ?<HistoryExplorer key={reportCompany} lang={lang} companyId={me.role==='super_admin'?reportCompany:''} load={request} initialVehicleId={historyVehicleId} initialDate={historyDay}
               vehicles={vehicles.filter(v=>me.role!=='super_admin'||String(v.company_id)===reportCompany).map(v=>({id:v.id,plate_number:v.plate_number,make_model:v.make_model}))}/>
+          :<div className="nuqati-history-no-company"><Route size={32}/><strong>{lang==='en'?'Select a company above':'اختر شركة من الأعلى'}</strong></div>)}
+        {historyView==='vehicles'&&((me.role!=='super_admin'||Boolean(reportCompany))
+          ?<VehicleTrips key={reportCompany} lang={lang} companyId={me.role==='super_admin'?reportCompany:''} load={request} initialVehicleId={historyVehicleId}
+              vehicles={vehicles.filter(v=>me.role!=='super_admin'||String(v.company_id)===reportCompany).map(v=>({id:v.id,plate_number:v.plate_number,make_model:v.make_model}))}
+              onShowDay={(vehicleId,date)=>{setHistoryVehicleId(String(vehicleId));setHistoryDay(date);setHistoryView('map');}}/>
           :<div className="nuqati-history-no-company"><Route size={32}/><strong>{lang==='en'?'Select a company above':'اختر شركة من الأعلى'}</strong></div>)}
         {historyView==='trips'&&<>
         <header className="nuqati-history-hero">

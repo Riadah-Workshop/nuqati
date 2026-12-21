@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
+from . import tracker_trips
 from .audit import audit
 from .models import DriverLocation, OdometerReading, Trip, Vehicle
 from .passenger_rules import DRIVER_WINDOW, QUIET_FOR, STALE_AFTER, _utc, driver_may_change, driver_may_set, is_stale, odometer_change, stale_end_time  # noqa: F401
@@ -32,7 +33,8 @@ def set_passenger(db, trip: Trip, passenger: bool, by: str, now=None) -> bool:
     trip.passenger_set_at = now
     if trip.status == 'completed':
         vehicle = db.scalar(select(Vehicle).where(Vehicle.id == trip.vehicle_id).with_for_update())
-        if vehicle is not None and vehicle.odometer_km is not None:
+        # a drive the vehicle's tracker recorded was never added from the phone: nothing to take back or put back
+        if vehicle is not None and vehicle.odometer_km is not None and not tracker_trips.tracker_covers(db, vehicle.id, trip.started_at, trip.ended_at):
             ended = _utc(trip.ended_at) or _utc(trip.started_at)
             later = db.scalar(select(func.count(OdometerReading.id)).where(
                 OdometerReading.vehicle_id == vehicle.id, OdometerReading.source != 'GPS_TRIP', OdometerReading.created_at > ended)) or 0
@@ -61,7 +63,7 @@ def close_stale_trips(db, now=None, limit: int = 200) -> list[int]:
         added = max(0.0, trip.distance_km or 0.0)
         if not trip.is_passenger and added > 0:
             vehicle = db.scalar(select(Vehicle).where(Vehicle.id == trip.vehicle_id).with_for_update())
-            if vehicle is not None and vehicle.odometer_km is not None:
+            if vehicle is not None and vehicle.odometer_km is not None and not tracker_trips.tracker_covers(db, vehicle.id, trip.started_at, trip.ended_at):
                 vehicle.odometer_km += added
                 db.add(OdometerReading(company_id=vehicle.company_id, vehicle_id=vehicle.id, reading_km=vehicle.odometer_km, source='GPS_TRIP',
                                        note=f'System-ended trip #{trip.id}: +{added:.3f} km'))

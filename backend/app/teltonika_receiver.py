@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from .db import SessionLocal
-from . import heartbeat
+from . import heartbeat, tracker_trips
 
 log=logging.getLogger('nuqati.teltonika')
 MAX_FRAME=128*1024
@@ -93,17 +93,29 @@ def persist(imei,points):
     with SessionLocal() as db:
         device=db.execute(text('SELECT id,company_id,vehicle_id FROM telematics_devices WHERE imei=:imei AND vendor=\'teltonika\' AND enabled=TRUE'),{'imei':imei}).mappings().first()
         if not device:return False
+        new_times=[]
         for point in points:
             # PostgreSQL idempotency: tracker retry must not duplicate data.
-            db.execute(text('''INSERT INTO telematics_points(device_id,company_id,vehicle_id,recorded_at,latitude,longitude,
+            saved=db.execute(text('''INSERT INTO telematics_points(device_id,company_id,vehicle_id,recorded_at,latitude,longitude,
               speed_kmh,heading,satellites,altitude_m,ignition,accuracy_source,raw_io)
               VALUES (:device_id,:company_id,:vehicle_id,:recorded_at,:latitude,:longitude,
               :speed_kmh,:heading,:satellites,:altitude_m,:ignition,'teltonika_avl',:raw_io)
-              ON CONFLICT (device_id,recorded_at,latitude,longitude) DO NOTHING'''),
-              {**point,'device_id':device['id'],'company_id':device['company_id'],'vehicle_id':device['vehicle_id']})
+              ON CONFLICT (device_id,recorded_at,latitude,longitude) DO NOTHING RETURNING recorded_at'''),
+              {**point,'device_id':device['id'],'company_id':device['company_id'],'vehicle_id':device['vehicle_id']}).first()
+            if saved:new_times.append(saved[0])
         db.execute(text('UPDATE telematics_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE id=:id'),{'id':device['id']})
         db.commit()
+        # The vehicle's own trips (ignition on to ignition off). The points are already saved: a failure here is logged and the
+        # tracker is still answered, and the next batch or "Make trips again" in the dashboard catches up.
+        if new_times:
+            try:tracker_trips.apply_new_points(db,device['id'],min(new_times))
+            except Exception:
+                db.rollback();log.exception('Tracker trips could not be updated IMEI suffix=%s',imei[-4:])
     return True
+
+def close_silent_trips():
+    with SessionLocal() as db:
+        return tracker_trips.close_silent_trips(db)
 
 async def receive(reader,writer):
     imei='unknown'
@@ -153,6 +165,19 @@ async def keep_heartbeat():
         heartbeat.beat('teltonika')
         await asyncio.sleep(HEARTBEAT_SECONDS)
 
+SILENT_TRIP_CHECK_SECONDS=120
+
+async def keep_trips_closed():
+    # A trip whose tracker went quiet (power cut, no coverage) is ended at its last point; nothing else would end it until the
+    # tracker's next record.
+    while True:
+        await asyncio.sleep(SILENT_TRIP_CHECK_SECONDS)
+        try:
+            ended=await db_work(close_silent_trips)
+            if ended:log.info('Ended %s trip(s) whose tracker went quiet',ended)
+        except Exception:
+            log.exception('Quiet trackers could not be checked')
+
 async def main():
     logging.basicConfig(level=os.getenv('LOG_LEVEL','INFO'))
     bind_host=os.environ.get('TELTONIKA_BIND_HOST','127.0.0.1')
@@ -165,6 +190,7 @@ async def main():
     log.info('Teltonika receiver listening on %s; allowed networks: %s',port,os.environ.get('TELTONIKA_ALLOWED_CIDRS','').strip() or 'any (loopback publishing only)')
     heartbeat.beat('teltonika')
     beat_task=asyncio.create_task(keep_heartbeat())
+    trips_task=asyncio.create_task(keep_trips_closed())
     heartbeat.start_watchdog('teltonika')
     async with server:await server.serve_forever()
 

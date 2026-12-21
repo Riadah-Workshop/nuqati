@@ -8,11 +8,11 @@ import { isSessionEvent, speedingStretches } from './eventMarks';
 import EventMark from './EventMark';
 import LocationShareDialog from './LocationShareDialog';
 import type { LiveReplayPoint, LiveTrail } from './LiveFleetMap';
-import { DAY_MS, dayBars, replayAt, riyadhDate, riyadhDateStart, riyadhDayStart, timedPoints, toLiveTrail, type Route, type TripRow } from './liveTrackingUi';
+import { DAY_MS, dayBars, replayAt, riyadhDate, riyadhDateStart, riyadhDayStart, timedPoints, toLiveTrail, tripRoutePath, type Route, type TripRow } from './liveTrackingUi';
 
 type Lang = 'en'|'ar';
 type Area = {id:string;name:string;status:string};
-export type PanelPosition = {vehicle_id:number;plate:string;vehicle_class?:string;make_model?:string|null;driver_name:string|null;driver_id:number|null;latitude:number|null;longitude:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:Area[]};
+export type PanelPosition = {vehicle_id:number;plate:string;vehicle_class?:string;make_model?:string|null;driver_name:string|null;driver_id:number|null;latitude:number|null;longitude:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:Area[];source?:'tracker'|'phone';ignition?:boolean|null};
 type Props = {lang:Lang;position:PanelPosition;companyId:string;refreshKey:number|null;canAsk:boolean;canMessage:boolean;
   canShare?:boolean;call?:(path:string,options?:RequestInit)=>Promise<any>;
   load:(path:string)=>Promise<unknown>;follow:boolean;trailOn:boolean;ageText:(seconds:number|null,lang:Lang)=>string;
@@ -48,7 +48,7 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
     const now=Date.now();
     const q=new URLSearchParams({start_at:new Date(riyadhDayStart(now)).toISOString(),end_at:new Date(now+60000).toISOString(),vehicle_id:String(p.vehicle_id),limit:'200'});
     if(companyId)q.set('company_id',companyId);
-    loader.current(`/api/v1/fleet/trips/search?${q}`).then(result=>{if(alive){setTrips(((result as {trips?:TripRow[]}).trips||[]));setFailed(false);}}).catch(()=>{if(alive){setFailed(true);tripsAt.current=0;}});
+    loader.current(`/api/v1/fleet/vehicle-trips/search?${q}`).then(result=>{if(alive){setTrips(((result as {trips?:TripRow[]}).trips||[]));setFailed(false);}}).catch(()=>{if(alive){setFailed(true);tripsAt.current=0;}});
     return ()=>{alive=false;};
   },[p.vehicle_id,companyId,refreshKey]);
 
@@ -57,12 +57,12 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
     if(!trips||!trips.length)return null;
     return trips.find(t=>t.status==='active')||trips[trips.length-1];
   },[trips]);
-  const shownTripId = shownTrip?.id??null, shownTripActive = shownTrip?.status==='active';
+  const shownTripId = shownTrip?.id??null, shownTripActive = shownTrip?.status==='active', shownTripPath = shownTrip?tripRoutePath(shownTrip):'';
   // Its route: once for a finished trip, at every refresh of the page for a running one.
   useEffect(()=>{
     if(shownTripId===null){setRoute(null);return;}
     let alive=true;
-    loader.current(`/api/v1/fleet/trips/${shownTripId}/route`).then(result=>{if(alive)setRoute(result as Route);}).catch(()=>{/* the last route stays */});
+    loader.current(shownTripPath).then(result=>{if(alive)setRoute(result as Route);}).catch(()=>{/* the last route stays */});
     return ()=>{alive=false;};
   },[shownTripId,shownTripActive?refreshKey:0]);
   // What the map draws behind the vehicle: in History the chosen trip, otherwise the running (or last) trip while Trail is on.
@@ -83,12 +83,12 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
     if(!Number.isFinite(from)){setHistTrips([]);return;}
     const q=new URLSearchParams({start_at:new Date(from).toISOString(),end_at:new Date(from+DAY_MS-1000).toISOString(),vehicle_id:String(p.vehicle_id),limit:'200'});
     if(companyId)q.set('company_id',companyId);
-    loader.current(`/api/v1/fleet/trips/search?${q}`).then(result=>{if(alive)setHistTrips((result as {trips?:TripRow[]}).trips||[]);}).catch(()=>{if(alive)setHistTrips([]);});
+    loader.current(`/api/v1/fleet/vehicle-trips/search?${q}`).then(result=>{if(alive)setHistTrips((result as {trips?:TripRow[]}).trips||[]);}).catch(()=>{if(alive)setHistTrips([]);});
     return ()=>{alive=false;};
   },[mode,histDate,p.vehicle_id,companyId]);
   const openTrip=(id:number)=>{
     setHistLoading(true);setPlaying(false);setElapsed(0);
-    loader.current(`/api/v1/fleet/trips/${id}/route`).then(result=>{setHistRoute(result as Route);}).catch(()=>{setHistRoute(null);}).finally(()=>setHistLoading(false));
+    loader.current(tripRoutePath((histTrips||[]).find(t=>t.id===id)||{id})).then(result=>{setHistRoute(result as Route);}).catch(()=>{setHistRoute(null);}).finally(()=>setHistLoading(false));
   };
   const histPoints = useMemo(()=>histRoute?timedPoints(histRoute):[],[histRoute]);
   const duration = histPoints.length>1?histPoints[histPoints.length-1].ms-histPoints[0].ms:0;
@@ -151,6 +151,7 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
     <div className="nq-lt-panel-facts">
       <div><Gauge size={14}/><span>{en?'Speed':'السرعة'}</span><b>{kind==='unknown'||p.speed_kmh==null?'—':`${Math.round(Number(p.speed_kmh))} ${en?'km/h':'كم/س'}`}</b></div>
       <div><Clock3 size={14}/><span>{en?'Position age':'عمر الموقع'}</span><b>{p.state==='privacy'?'—':ageText(p.age_seconds,lang)}</b></div>
+      {p.source==='tracker'&&<div className="is-wide"><Gauge size={14}/><span>{en?'Source':'المصدر'}</span><b>{en?'Vehicle tracker':'جهاز تتبع المركبة'}{p.ignition===true?(en?' · ignition on':' · المحرك يعمل'):p.ignition===false?(en?' · ignition off':' · المحرك مطفأ'):''}</b></div>}
       <div className="is-wide"><MapPin size={14}/><span>{en?'Place':'المكان'}</span><b dir="auto">{inside||(hasPlace?(en?'Outside geofences':'خارج المناطق'):'—')}</b>
         {hasPlace&&<a href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`} target="_blank" rel="noopener noreferrer">{en?'Open in Google Maps':'فتح في خرائط Google'}</a>}</div>
     </div>
