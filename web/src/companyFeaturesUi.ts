@@ -9,7 +9,7 @@ const WORDS = {
   vehicle_cleaning: ['Vehicle cleaning photos', 'صور تنظيف المركبة', 'The daily cleaning photos button.', 'زر صور التنظيف اليومية.'],
   vehicle_handover: ['Vehicle handover', 'استلام وتسليم المركبة', 'Receiving and returning a vehicle from the app. A manager links the vehicle to the driver instead.', 'استلام المركبة وتسليمها من التطبيق. يربط المدير المركبة بالسائق بدلاً من ذلك.'],
   maintenance: ['Periodic maintenance', 'الصيانة الدورية', 'Service reminders, the oil estimate and the odometer prompts.', 'تذكيرات الصيانة وتقدير الزيت وطلبات قراءة العداد.'],
-  documents: ['My documents', 'مستنداتي', "The driver's and the vehicle's documents and their reminders.", 'مستندات السائق والمركبة وتذكيراتها.'],
+  documents: ['My digital documents', 'وثائقي الرقمية', "The driver's and the vehicle's documents and their reminders.", 'مستندات السائق والمركبة وتذكيراتها.'],
   messages: ['Messages', 'الرسائل', 'The Messages button. Announcements are kept for when it is turned on again.', 'زر الرسائل. تبقى الإعلانات محفوظة إلى أن يُفعّل من جديد.'],
   awards: ['My awards', 'جوائزي', 'Awards, challenges and the leaderboard.', 'الجوائز والتحديات ولوحة الصدارة.'],
   driving_coach: ['Driving coach', 'مدرب القيادة', 'The "Your driving coach" card on Home.', 'بطاقة «مدرب قيادتك» في الصفحة الرئيسية.'],

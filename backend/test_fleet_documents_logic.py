@@ -121,7 +121,7 @@ def test_a_reminder_says_which_document_and_when_in_both_languages():
     assert r.reminder_line('mvpi', 1, day)[0] == 'Periodic inspection (MVPI): expires tomorrow (2026-12-14).'
     assert r.reminder_line('iqama', -7, day)[0] == 'Iqama / ID: expired on 2026-12-14.'
     body = r.reminder_body([r.reminder_line('licence', 7, day), r.reminder_line('insurance', 0, day, 'ABC 1200')])
-    assert body.index('Driving licence') < body.index('My documents') < body.index('رخصة القيادة') < body.index('مستنداتي')
+    assert body.index('Driving licence') < body.index('My digital documents') < body.index('رخصة القيادة') < body.index('وثائقي الرقمية')
     assert set(r.KIND_WORDS) == set(r.VEHICLE_KINDS) | set(r.DRIVER_KINDS)
 
 

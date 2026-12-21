@@ -4099,7 +4099,7 @@ Future<void> checkTrackingRequirements() async {
   // December 2026: "Your driving coach" comes first, above the three buttons (it was under them, at the very end of Home).
   SizedBox(height:NuqatiScreen.of(context).fit(14)),
   coachingCard(),
-  // A document expired or about to expire (his own, or his vehicle's): one line on Home that opens My documents.
+  // A document expired or about to expire (his own, or his vehicle's): one line on Home that opens My digital documents.
   if(featureOn('documents'))
   if(nuqatiDocsDue(docsOwn,docsVehicle).isNotEmpty)Padding(key:const Key('document-reminder'),padding:const EdgeInsets.only(bottom:10),child:NuqatiDocumentReminder(language:language,items:nuqatiDocsDue(docsOwn,docsVehicle),onTap:()=>unawaited(openDocuments()))),
   if(featureOn('passenger_mode'))Padding(key:const Key('passenger-plain'),padding:const EdgeInsets.only(bottom:10),child:passengerButton()),
@@ -5097,7 +5097,7 @@ Future<void> checkTrackingRequirements() async {
     hairline,
     if(walletCardAvailable&&!isPassenger)...[NuqatiActionTile(key:const Key('wallet-card'),icon:Icons.wallet_outlined,title:say('My card in Apple Wallet','بطاقتي في محفظة Apple','ایپل والیٹ میں میرا کارڈ'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(addWalletCard())),hairline],
     if(googleWalletAvailable&&!isPassenger)...[NuqatiActionTile(key:const Key('google-wallet-card'),icon:Icons.wallet_outlined,title:say('My card in Google Wallet','بطاقتي في محفظة Google','گوگل والیٹ میں میرا کارڈ'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(addGoogleWalletCard())),hairline],
-    if(featureOn('documents'))NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:say('My documents','مستنداتي','میری دستاویزات'),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
+    if(featureOn('documents'))NuqatiActionTile(key:const Key('my-documents'),icon:Icons.folder_shared_outlined,title:nuqatiDocsTitle(language),trailing:const Icon(Icons.chevron_right,color:Colors.white54),onTap:()=>unawaited(openDocuments())),
     hairline,
     // The three policies (nuqati_adaptive.dart, NuqatiPolicyPage): how points are counted, what data is kept, and the driver's choices.
     for(final kind in NuqatiPolicyKind.values)...[
