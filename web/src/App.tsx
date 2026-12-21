@@ -54,7 +54,7 @@ import { ZONE_KINDS, filterZones, kindColour, kindCounts, kindIcon, kindText, li
 import { cleanName, nameProblem, passwordProblem, problemText, serverText } from './accountUi';
 import { MyData } from './MyData';
 import { SENSITIVITIES, matchPreset, presetValues, sensitivityText, toKmhs, typeOfClass, typeText } from './eventRulesUi';
-import CompanyAppFeatures, { FeatureSwitches, ScorePeriodChoice } from './CompanyAppFeatures';
+import CompanyAppFeatures, { CompanyOwnSwitches, FeatureSwitches, ScorePeriodChoice } from './CompanyAppFeatures';
 import WalletCardDesk from './WalletCardDesk';
 import { conditionSummary, eventName } from './eventConditionsUi';
 import './event-switches.css';
@@ -1791,6 +1791,8 @@ function Dashboard({initialMe,onCompanyChanged}:{initialMe:Me|null;onCompanyChan
         {(ruleTab==='sensitivity'||ruleTab==='events')&&<EventRules key={configCid} lang={lang} companyId={me.role==='super_admin'?configCid:''} refreshKey={eventRulesRefresh} load={request} vehicleClass={thresholdScope==='all'?null:thresholdScope}/>}
         {ruleTab==='alerts'&&<InVehicleAlerts key={'iva'+configCid+thresholdScope} lang={lang} companyId={me.role==='super_admin'?configCid:''} canEdit={me.role==='super_admin'||me.role==='company_admin'} load={request}
           vehicleClass={thresholdScope==='all'?null:thresholdScope} className={thresholdScope==='all'?'':vehicleClassName(thresholdScope,lang)}/>}
+        {/* the company's own admin turns the emergency numbers of the driver app on or off here (the owner, 21 December 2026) */}
+        {ruleTab==='alerts'&&(me.role==='super_admin'||me.role==='company_admin')&&Number(configCid)>0&&<CompanyOwnSwitches key={'own'+configCid} companyId={Number(configCid)} lang={lang} request={request}/>}
         {ruleTab==='trucks'&&isTruck(thresholdScope)&&<TruckBans key={'tb'+configCid+thresholdScope} lang={lang} companyId={me.role==='super_admin'?configCid:''} load={request} vehicleClass={thresholdScope}/>}
         </section>}
         {cfgOpen==='cfg-scoring'&&<section id="cfg-scoring" className="nq-config-section"><header><div><h3>{lang==='en'?'Driver score & penalties':'تقييم السائق والخصومات'}</h3></div></header>

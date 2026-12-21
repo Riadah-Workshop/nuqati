@@ -22,10 +22,15 @@ it is not wanted".
   contact while "Request workshop help" is on.
 - **Calling for help is not phone use:** for ten minutes after an emergency number was dialed from the app, no phone-use event is
   counted or sounded. The office's number does not start this.
-- **A tenth company switch, "Emergency numbers"** (`emergency_numbers`), on until the Super Admin turns it off in the company's
-  "Driver app features". A phone follows within about two minutes.
+- **A tenth company switch, "Emergency numbers"** (`emergency_numbers`), on until it is turned off. A phone follows within
+  about two minutes.
+- **The company's own admin controls it:** Configuration > In-vehicle alerts has a panel "Driver app: your choices" with this one
+  switch, saved at each press. The server lets a company admin change `emergency_numbers` of his own company and nothing else
+  (`COMPANY_ADMIN_KEYS`); the other nine switches and the score period stay with the Super Admin, who also has this one in the
+  company's "Driver app features". Each change is audited as `company.app_features_update` with who made it.
 - Needs a new app release (Android and TestFlight); the server and dashboard part works with the installed app, which ignores it.
-- Not tried on a phone. Tests: `backend/test_driver_emergency_numbers_contract.py`, `driver_app/test/driver_help_test.dart`
+- Not tried on a phone. Tests: `backend/test_driver_emergency_numbers_contract.py`, `backend/test_company_features_postgres.py`
+  (live: the company admin's switch, what is refused, what the phone is told), `driver_app/test/driver_help_test.dart`
   (the list, the country, the ten minutes, the sheet on four screens x four font sizes x three languages).
 
 ### Changed: reports show vehicles and drivers apart; RAG for the vehicle and for the driver (21 December 2026)

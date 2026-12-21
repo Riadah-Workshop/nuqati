@@ -57,6 +57,22 @@ export const scorePeriodLabel = (lang: Lang): string => (lang === 'en' ? 'Score 
 export const featuresBody = (features: Features, scorePeriod?: ScorePeriod) =>
   (scorePeriod ? { features: { ...features }, score_period: scorePeriod } : { features: { ...features } });
 
+// The switches the company's own admin changes himself (the owner, 2026-12-21: the emergency numbers). The server names them in
+// `company_admin_keys` and refuses anything else from a company admin; a key this page does not know is left out.
+export const ownKeys = (value: unknown): FeatureKey[] =>
+  (Array.isArray(value) ? FEATURE_KEYS.filter(key => value.includes(key)) : []);
+
+/** The body that changes one switch and leaves every other as it is. */
+export const oneFeatureBody = (key: FeatureKey, on: boolean) => ({ features: { [key]: on } });
+
+export const ownSwitchesTitle = (lang: Lang): string => (lang === 'en' ? 'Driver app: your choices' : 'تطبيق السائق: اختياراتك');
+export const ownSwitchesHelp = (lang: Lang): string => (lang === 'en'
+  ? 'Turn off what your company does not want in the driver app. Drivers see the change within a few minutes, without a new app.'
+  : 'عطّل ما لا تريده شركتك في تطبيق السائق. يرى السائقون التغيير خلال دقائق دون تحديث التطبيق.');
+export const ownSwitchSaved = (key: FeatureKey, on: boolean, lang: Lang): string => (lang === 'en'
+  ? `${featureName(key, 'en')}: ${on ? 'on' : 'off'}. Saved.`
+  : `${featureName(key, 'ar')}: ${on ? 'مفعّلة' : 'معطّلة'}. تم الحفظ.`);
+
 export function featuresHelp(lang: Lang): string {
   return lang === 'en'
     ? 'Turn off what this company does not use. It disappears from the driver app only; the dashboard keeps its pages and everything recorded so far. Drivers see the change within a few minutes, without a new app.'

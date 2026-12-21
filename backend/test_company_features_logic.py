@@ -55,9 +55,21 @@ def test_the_audit_record_says_only_what_moved():
     assert r.changed(before, before) == {}
 
 
-def test_only_the_super_admin_changes_them_and_the_company_reads_its_own():
+def test_the_super_admin_changes_them_and_a_company_admin_only_the_emergency_numbers_of_his_own_company():
     put = ROUTES[ROUTES.index("def put_company_app_features("):]
-    assert put.index("allow(user, 'super_admin')") < put.index("db.add(AppSetting(") and "'company_admin'" not in put
+    assert put.index("allow(user, 'super_admin', 'company_admin')") < put.index("scope(user, company_id)") < put.index("db.add(AppSetting(")
+    # the owner, 2026-12-21: the company's admin controls the emergency numbers himself; everything else stays with the Super Admin
+    assert r.COMPANY_ADMIN_KEYS == ('emergency_numbers',)
+    gate = "if user.role == 'company_admin':"
+    assert put.index(gate) < put.index("raise HTTPException(403, refused)") < put.index("before = company_app_features(db, company_id)")
+    assert "refused = rules.company_admin_problem(payload.features, payload.score_period)" in put
+    assert r.company_admin_problem({'emergency_numbers': False}) == ''
+    assert r.company_admin_problem({'emergency_numbers': True}) == ''
+    for other in ({'messages': False}, {'emergency_numbers': False, 'awards': False}, dict.fromkeys(TEN, True)):
+        assert 'Emergency numbers' in r.company_admin_problem(other), other
+    assert r.company_admin_problem({}) != '' and r.company_admin_problem(None) != ''
+    assert 'Super Admin' in r.company_admin_problem({'emergency_numbers': False}, 'monthly'), "the score period is not his"
+    assert "'company_admin_keys': list(rules.COMPANY_ADMIN_KEYS)" in ROUTES, "the dashboard draws the switches the server names"
     assert "audit(db, 'company.app_features_update'" in put and "'changed': rules.changed(before, after)" in put
     assert "rules.normalize({**before, **payload.features})" in put, "a switch that is not sent keeps its value"
     get = ROUTES[ROUTES.index("def get_company_app_features("):ROUTES.index("@app.put(")]
@@ -102,7 +114,7 @@ def test_the_score_period_is_weekly_until_the_super_admin_chooses_monthly():
     assert 'weekly' in r.score_period_problem('daily') and r.score_period_problem(None) != ''
     assert r.score_period_key(7) == 'company_score_period:7'
     put = ROUTES[ROUTES.index("def put_company_app_features("):]
-    assert put.index("allow(user, 'super_admin')") < put.index("rules.score_period_problem(payload.score_period)") < put.index("detail['score_period'] = payload.score_period")
+    assert put.index("allow(user, 'super_admin', 'company_admin')") < put.index("rules.score_period_problem(payload.score_period)") < put.index("detail['score_period'] = payload.score_period")
     assert "if payload.score_period is not None and payload.score_period != period:" in put, "not sent: it stays as it is"
     scoring = (ROOT / "backend" / "app" / "features" / "scoring.py").read_text(encoding="utf-8")
     assert "period=company_score_period(db,d.company_id)" in scoring

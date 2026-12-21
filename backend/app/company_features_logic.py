@@ -90,6 +90,23 @@ def problem(value) -> str:
     return ''
 
 
+# The owner, 2026-12-21: the company's own admin turns the emergency numbers on or off himself. Every other switch stays with the
+# Super Admin, because those decide what the company has been set up with.
+COMPANY_ADMIN_KEYS = ('emergency_numbers',)
+
+
+def company_admin_problem(value, score_period=None) -> str:
+    """Why a company admin's change is refused; '' when it touches only what a company admin may change."""
+    if score_period is not None:
+        return 'Only the Super Admin changes the score period'
+    if not isinstance(value, dict) or not value:
+        return 'Send the switch to change'
+    other = sorted(str(key)[:40] for key in value if key not in COMPANY_ADMIN_KEYS)
+    if other:
+        return 'A company admin changes only: ' + ', '.join(FEATURES[key][0] for key in COMPANY_ADMIN_KEYS)
+    return ''
+
+
 def changed(before: dict, after: dict) -> dict:
     """For the audit record: which switches moved, and to what."""
     return {key: after[key] for key in FEATURE_KEYS if before.get(key, True) != after[key]}

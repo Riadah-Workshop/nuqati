@@ -1,7 +1,7 @@
 // Company features of the driver app: one switch per feature. Used twice: in the "Add company" form (the switches are sent right
 // after the company is made) and in the company's editor (its own Save button). Words and rules: companyFeaturesUi.ts.
 import { useEffect, useState } from 'react';
-import { FEATURE_KEYS, type Features, SCORE_PERIODS, type ScorePeriod, allOn, featureHides, featureName, featuresBody, featuresHelp, featuresSummary, readFeatures, readScorePeriod, sameFeatures, scorePeriodLabel, scorePeriodName, withFeature } from './companyFeaturesUi';
+import { FEATURE_KEYS, type FeatureKey, type Features, SCORE_PERIODS, type ScorePeriod, allOn, featureHides, featureName, featuresBody, featuresHelp, featuresSummary, oneFeatureBody, ownKeys, ownSwitchSaved, ownSwitchesHelp, ownSwitchesTitle, readFeatures, readScorePeriod, sameFeatures, scorePeriodLabel, scorePeriodName, withFeature } from './companyFeaturesUi';
 import './company-features.css';
 
 type Lang = 'en' | 'ar';
@@ -19,6 +19,41 @@ export function ScorePeriodChoice({ lang, value, onChange, disabled = false }: {
     <select value={value} disabled={disabled} onChange={e => onChange(readScorePeriod(e.target.value))}>
       {SCORE_PERIODS.map(period => <option key={period} value={period}>{scorePeriodName(period, lang)}</option>)}
     </select></label>;
+}
+
+// The switches a company's own admin changes himself (today: the emergency numbers), on the Configuration page beside the in-vehicle
+// alerts. Each press is saved at once and changes that switch only. Nothing is drawn when the server names no such switch.
+export function CompanyOwnSwitches({ companyId, lang, request }: { companyId: number; lang: Lang; request: Request }) {
+  const [features, setFeatures] = useState<Features | null>(null);
+  const [keys, setKeys] = useState<FeatureKey[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    setFeatures(null); setKeys([]); setNote(''); setError('');
+    request(`/api/v1/companies/${companyId}/app-features`)
+      .then(result => { if (alive) { setFeatures(readFeatures(result.features)); setKeys(ownKeys(result.company_admin_keys)); } })
+      .catch(() => { /* an older server, or no access: the panel is simply not drawn */ });
+    return () => { alive = false; };
+  }, [companyId]);
+  async function flip(key: FeatureKey, on: boolean) {
+    setBusy(true); setNote(''); setError('');
+    try {
+      const result = await request(`/api/v1/companies/${companyId}/app-features`, { method: 'PUT', body: JSON.stringify(oneFeatureBody(key, on)) });
+      const next = readFeatures(result.features); setFeatures(next); setNote(ownSwitchSaved(key, next[key], lang));
+    } catch (reason) { setError(String(reason)); } finally { setBusy(false); }
+  }
+  if (features === null || !keys.length) return null;
+  return <section className="panel nq-cf" aria-label={ownSwitchesTitle(lang)}>
+    <div className="panel-heading"><div><h3>{ownSwitchesTitle(lang)}</h3><p>{ownSwitchesHelp(lang)}</p></div></div>
+    <div className="nq-cf-list">{keys.map(key => <label key={key} className={'nq-cf-item' + (features[key] ? ' is-on' : '')}>
+      <input type="checkbox" checked={features[key]} disabled={busy} onChange={e => flip(key, e.target.checked)}/>
+      <span><strong>{featureName(key, lang)}</strong><small>{featureHides(key, lang)}</small></span>
+    </label>)}</div>
+    {note && <p role="status" className="nq-cf-note">{note}</p>}
+    {error && <p role="alert" className="nq-cf-error">{error}</p>}
+  </section>;
 }
 
 export default function CompanyAppFeatures({ companyId, lang, request }: { companyId: number; lang: Lang; request: Request }) {

@@ -73,3 +73,18 @@ def test_calling_for_help_during_a_trip_is_not_phone_use():
 def test_the_office_is_listed_only_when_the_app_may_show_its_number():
     lines = MAIN[MAIN.index(" List<NuqatiEmergencyLine> emergencyLines(){"):MAIN.index(" Future<void> showEmergencyNumbers() async {")]
     assert "isPassenger?riderHome.officePhone:(featureOn('workshop_help')?assistContacts['manager']:'')" in lines
+
+
+def test_the_company_admin_has_the_switch_on_the_configuration_page():
+    """The owner, 2026-12-21: "yes, I want him to control it"."""
+    assert rules.COMPANY_ADMIN_KEYS == ('emergency_numbers',)
+    web = ROOT / "web" / "src"
+    page = (web / "App.tsx").read_text(encoding="utf-8")
+    assert ("{ruleTab==='alerts'&&(me.role==='super_admin'||me.role==='company_admin')&&Number(configCid)>0&&<CompanyOwnSwitches key={'own'+configCid} "
+            "companyId={Number(configCid)} lang={lang} request={request}/>}") in page, "beside the in-vehicle alerts, for the company he is of"
+    panel = (web / "CompanyAppFeatures.tsx").read_text(encoding="utf-8")
+    own = panel[panel.index("export function CompanyOwnSwitches("):panel.index("export default function CompanyAppFeatures(")]
+    assert "setKeys(ownKeys(result.company_admin_keys))" in own, "the switches the server names, nothing else"
+    assert "body: JSON.stringify(oneFeatureBody(key, on))" in own, "one switch is sent; the others and the score period are not touched"
+    assert "if (features === null || !keys.length) return null;" in own
+
