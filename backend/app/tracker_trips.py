@@ -27,6 +27,7 @@ LAST_ID = 9223372036854775807
 # for longer is not, and the vehicle falls back on its driver's phone, as a vehicle without a tracker.
 TRACKER_IS_SOURCE_FOR = timedelta(hours=24)
 ODOMETER_IO = '16'              # Teltonika "Total Odometer", metres
+MOVEMENT_IO = '240'             # Teltonika "Movement": 1 while the accelerometer says the vehicle moves
 
 
 def _at(seconds: float) -> datetime:
@@ -52,8 +53,19 @@ def odometer_of(raw_io: str | None) -> float | None:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
 
 
+def movement_of(raw_io: str | None) -> bool | None:
+    """IO 240 from the stored record, when the tracker sends it."""
+    if not raw_io:
+        return None
+    try:
+        value = json.loads(raw_io).get('io', {}).get(MOVEMENT_IO)
+    except (ValueError, AttributeError):
+        return None
+    return bool(value) if isinstance(value, int) else None
+
+
 def _point(row) -> tl.Point:
-    return tl.Point(seconds=_seconds(row['recorded_at']), lat=row['latitude'], lon=row['longitude'],
+    return tl.Point(movement=movement_of(row['raw_io']), seconds=_seconds(row['recorded_at']), lat=row['latitude'], lon=row['longitude'],
                     speed_kmh=float(row['speed_kmh'] or 0), satellites=int(row['satellites'] or 0),
                     ignition=row['ignition'], odometer_m=odometer_of(row['raw_io']))
 

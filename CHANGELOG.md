@@ -12,8 +12,10 @@ takes it from its driver's phone, as before; the driver's record and scores stay
 
 - **Trips from the ignition wire.** A trip starts when the tracker reports ignition on and ends when it reports ignition off
   (`app/tracker_trips_logic.py`). A tracker that goes quiet for 30 minutes has its trip ended at its last record. A key turned
-  and back (under 100 m and under 5 minutes) is not a trip. A tracker that does not report ignition (IO 239) has its trips
-  made from movement. Distance is the tracker's own odometer (IO 16) when it sends one, otherwise measured between the records.
+  and back (under 100 m and under 5 minutes) is not a trip. If the ignition wire is not connected (the tracker
+  reports ignition off, or nothing, while the vehicle moves), movement stands in for it: the trip starts above 5 km/h or when
+  the tracker's accelerometer reports movement (IO 240) and ends after 5 minutes standing; such a trip is kept only when the
+  vehicle went 100 m or more. Distance is the tracker's own odometer (IO 16) when it sends one, otherwise measured between the records.
 - **Records in any order.** Records that arrive late or newest first make the trips again from that point, so the trips and the
   kilometres are the same in whatever order the tracker sends them (`app/tracker_trips.py`).
 - **Mileage.** Each tracker trip adds its kilometres to the vehicle once (odometer reading of source `GPS_TRACKER`). While the

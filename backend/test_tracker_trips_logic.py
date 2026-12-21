@@ -11,8 +11,8 @@ M_PER_DEG_LAT = 111320.0
 M_PER_DEG_LON = 111320.0 * math.cos(math.radians(LAT))
 
 
-def at(t, north_m=0.0, east_m=0.0, *, speed=0.0, ign=True, sats=9, odo=None):
-    return Point(float(t), LAT + north_m / M_PER_DEG_LAT, LON + east_m / M_PER_DEG_LON, speed, sats, ign, odo)
+def at(t, north_m=0.0, east_m=0.0, *, speed=0.0, ign=True, sats=9, odo=None, moving=None):
+    return Point(float(t), LAT + north_m / M_PER_DEG_LAT, LON + east_m / M_PER_DEG_LON, speed, sats, ign, odo, moving)
 
 
 def drive(start_t, seconds, kmh, every=30, *, from_m=0.0, ign=True, odo_from=None):
@@ -123,3 +123,46 @@ def test_old_points_are_ignored_by_an_open_trip():
     _, still_open = tl.advance(None, drive(0, 300, 60))
     closed, after = tl.advance(still_open, [at(100, 99999, speed=200), at(300, 5000, ign=False)])
     assert closed == [] and after == still_open
+
+
+# ---- the ignition wire is not connected: the tracker reports ignition off for ever (21 December 2026, the owner) ----------------
+def test_ignition_reported_off_while_the_vehicle_moves_is_a_trip_by_movement():
+    end_m = 60 / 3.6 * 600
+    parked_before = [at(t, ign=False) for t in range(0, 91, 30)]
+    driving = drive(100, 600, 60, ign=False)
+    red_light = [at(700 + t, end_m, speed=0, ign=False) for t in range(30, 121, 30)]            # two minutes: the trip goes on
+    onward = drive(850, 300, 60, from_m=end_m, ign=False)
+    parked_after = [at(1150 + t, end_m + 5000, speed=0, ign=False) for t in range(30, 421, 30)]
+    closed, still_open = tl.advance(None, parked_before + driving + red_light + onward + parked_after)
+    assert still_open is None and len(closed) == 1
+    trip = closed[0]
+    assert (trip.by, trip.end_reason, trip.started_s, trip.ended_s) == ('movement', 'stopped', 100.0, 1180.0)
+    assert 14700 <= trip.distance_m <= 15100 and trip.kept
+
+
+def test_five_kmh_is_not_enough_and_just_above_it_is():
+    assert tl.advance(None, [at(0, speed=5.0, ign=False), at(30, 40, speed=5.0, ign=False)]) == ([], None)
+    _, still_open = tl.advance(None, [at(0, speed=5.1, ign=False)])
+    assert still_open is not None and still_open.by == 'movement'
+
+
+def test_the_accelerometer_starts_and_holds_a_trip_without_any_speed():
+    # no fix under a roof, the accelerometer says moving; then out on the road; then still
+    points = [at(0, sats=0, ign=False, moving=True), at(30, sats=0, ign=False, moving=True)]
+    points += [at(60 + t, 10 * t, speed=36, ign=False, moving=True) for t in range(0, 301, 30)]
+    points += [at(360 + t, 3000, speed=0, ign=False, moving=False) for t in range(30, 361, 30)]
+    closed, still_open = tl.advance(None, points)
+    assert still_open is None and closed[0].started_s == 0 and closed[0].ended_s == 390 and closed[0].kept
+    # a parked vehicle that is shaken for ten minutes goes nowhere: no trip is kept
+    shaken = [at(t, ign=False, moving=True) for t in range(0, 601, 30)] + [at(600 + t, ign=False, moving=False) for t in range(30, 361, 30)]
+    closed, still_open = tl.advance(None, shaken)
+    assert still_open is None and len(closed) == 1 and not closed[0].kept
+
+
+def test_a_connected_wire_still_rules():
+    # ignition off ends the trip at once, also at speed: the tracker's next record may be an hour away
+    closed, still_open = tl.advance(None, drive(0, 300, 60) + [at(330, 5500, speed=20, ign=False)])
+    assert still_open is None and (closed[0].by, closed[0].end_reason, closed[0].ended_s) == ('ignition', 'ignition_off', 330.0)
+    # a movement trip becomes an ignition trip when the wire reports on, and then ends with the ignition
+    closed, still_open = tl.advance(None, drive(0, 120, 40, ign=False) + [at(150, 1700, speed=40, ign=True), at(180, 2000, speed=0, ign=False)])
+    assert still_open is None and (closed[0].by, closed[0].end_reason, closed[0].ended_s) == ('ignition', 'ignition_off', 180.0)

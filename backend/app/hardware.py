@@ -43,11 +43,11 @@ def link_device(data: DeviceLink, user:User=Depends(current_user), db:Session=De
 @router.get('/devices')
 def list_devices(vehicle_id:int|None=None,user:User=Depends(current_user),db:Session=Depends(get_db)):
     if user.role=='driver':raise HTTPException(403,'Dashboard account required')
-    # trip_count: the vehicle's own trips made from this tracker; ignition_seen: whether the tracker has ever reported the ignition
-    # wire (without it trips start and end by movement)
+    # trip_count: the vehicle's own trips made from this tracker; ignition_seen: whether the tracker has ever reported ignition ON
+    # (a wire that is not connected reports off for ever; trips then start and end by movement)
     q='''SELECT d.id,d.company_id,d.vehicle_id,d.vendor,d.model,d.imei,d.enabled,d.last_seen_at,
         (SELECT count(*) FROM vehicle_trips t WHERE t.device_id=d.id) AS trip_count,
-        EXISTS(SELECT 1 FROM telematics_points p WHERE p.device_id=d.id AND p.ignition IS NOT NULL) AS ignition_seen
+        EXISTS(SELECT 1 FROM telematics_points p WHERE p.device_id=d.id AND p.ignition IS TRUE) AS ignition_seen
         FROM telematics_devices d WHERE 1=1'''
     args={}
     if limited(user):q+=' AND d.company_id=:c';args['c']=tenant(user)
