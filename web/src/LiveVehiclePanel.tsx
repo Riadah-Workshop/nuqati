@@ -12,7 +12,7 @@ import { DAY_MS, dayBars, replayAt, riyadhDate, riyadhDateStart, riyadhDayStart,
 
 type Lang = 'en'|'ar';
 type Area = {id:string;name:string;status:string};
-export type PanelPosition = {vehicle_id:number;plate:string;vehicle_class?:string;make_model?:string|null;driver_name:string|null;driver_id:number|null;latitude:number|null;longitude:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:Area[];source?:'tracker'|'phone';ignition?:boolean|null};
+export type PanelPosition = {vehicle_id:number;plate:string;vehicle_class?:string;make_model?:string|null;driver_name:string|null;driver_id:number|null;latitude:number|null;longitude:number|null;recorded_at:string|null;speed_kmh:number|null;age_seconds:number|null;state:string;trip_active:boolean;geofences:Area[];source?:'tracker'|'dashcam'|'phone';ignition?:boolean|null};
 type Props = {lang:Lang;position:PanelPosition;companyId:string;refreshKey:number|null;canAsk:boolean;canMessage:boolean;
   canShare?:boolean;call?:(path:string,options?:RequestInit)=>Promise<any>;
   load:(path:string)=>Promise<unknown>;follow:boolean;trailOn:boolean;ageText:(seconds:number|null,lang:Lang)=>string;
@@ -151,7 +151,7 @@ export default function LiveVehiclePanel({lang,position:p,companyId,refreshKey,c
     <div className="nq-lt-panel-facts">
       <div><Gauge size={14}/><span>{en?'Speed':'السرعة'}</span><b>{kind==='unknown'||p.speed_kmh==null?'—':`${Math.round(Number(p.speed_kmh))} ${en?'km/h':'كم/س'}`}</b></div>
       <div><Clock3 size={14}/><span>{en?'Position age':'عمر الموقع'}</span><b>{p.state==='privacy'?'—':ageText(p.age_seconds,lang)}</b></div>
-      {p.source==='tracker'&&<div className="is-wide"><Gauge size={14}/><span>{en?'Source':'المصدر'}</span><b>{en?'Vehicle tracker':'جهاز تتبع المركبة'}{p.ignition===true?(en?' · ignition on':' · المحرك يعمل'):p.ignition===false?(en?' · ignition off':' · المحرك مطفأ'):''}</b></div>}
+      {(p.source==='tracker'||p.source==='dashcam')&&<div className="is-wide"><Gauge size={14}/><span>{en?'Source':'المصدر'}</span><b>{p.source==='dashcam'?(en?'Vehicle dashcam':'كاميرا المركبة'):(en?'Vehicle tracker':'جهاز تتبع المركبة')}{p.ignition===true?(en?' · ignition on':' · المحرك يعمل'):p.ignition===false?(en?' · ignition off':' · المحرك مطفأ'):''}</b></div>}
       <div className="is-wide"><MapPin size={14}/><span>{en?'Place':'المكان'}</span><b dir="auto">{inside||(hasPlace?(en?'Outside geofences':'خارج المناطق'):'—')}</b>
         {hasPlace&&<a href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`} target="_blank" rel="noopener noreferrer">{en?'Open in Google Maps':'فتح في خرائط Google'}</a>}</div>
     </div>

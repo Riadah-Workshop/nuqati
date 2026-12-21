@@ -194,8 +194,8 @@ export default function HistoryExplorer({lang,companyId,vehicles,load,initialVeh
                 <span className="nq-lt-row-line nq-lt-row-sub"><span>{clock(v.recorded_at,true)}</span></span></span></button>)}
               {day.violations.length===0&&<p className="nq-lt-panel-empty">{en?'No events.':'لا أحداث.'}</p>}
               <h4 className="nq-hx-head">{en?'Trips':'الرحلات'}</h4>
-              {trips.map(t=><button key={t.id} type="button" className="nq-lt-feed-row" onClick={()=>{setCursor(Date.parse(t.started_at));if(t.source!=='tracker')onOpenTrip?.(t.id);}}>
-                <span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong>{clock(t.started_at)} – {t.ended_at?clock(t.ended_at):(en?'now':'الآن')}{t.source==='tracker'?(en?' · tracker':' · جهاز التتبع'):''}</strong><span className="nq-lt-speed">{(t.distance_km||0).toFixed(1)} {en?'km':'كم'}{t.event_count>0?` · ${t.event_count}`:''}</span></span></span></button>)}
+              {trips.map(t=><button key={t.id} type="button" className="nq-lt-feed-row" onClick={()=>{setCursor(Date.parse(t.started_at));if(t.source!=='tracker'&&t.source!=='dashcam')onOpenTrip?.(t.id);}}>
+                <span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong>{clock(t.started_at)} – {t.ended_at?clock(t.ended_at):(en?'now':'الآن')}{t.source==='tracker'?(en?' · tracker':' · جهاز التتبع'):t.source==='dashcam'?(en?' · dashcam':' · الكاميرا'):''}</strong><span className="nq-lt-speed">{(t.distance_km||0).toFixed(1)} {en?'km':'كم'}{t.event_count>0?` · ${t.event_count}`:''}</span></span></span></button>)}
             </div>
           </>}
         </>}

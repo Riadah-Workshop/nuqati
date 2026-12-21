@@ -11,7 +11,7 @@ export const ROLE_PAGES: [string, string, string][] = [
   ['overview', 'Overview', 'نظرة عامة'], ['vehicles', 'Vehicles', 'المركبات'], ['drivers', 'Drivers', 'السائقون'],
   ['passengers', 'Passengers', 'الركاب'], ['handover', 'Vehicle Handover', 'استلام وتسليم المركبات'], ['assignment-board', 'Assignment Board', 'لوحة ربط السائقين'],
   ['messages', 'Messages', 'الرسائل'], ['recognition', 'Driver Recognition', 'تكريم السائقين'],
-  ['live-tracking', 'Live Tracking', 'التتبع المباشر'], ['historical-tracking', 'Historical Tracking', 'التتبع التاريخي'],
+  ['live-tracking', 'Live Tracking', 'التتبع المباشر'], ['live-video', 'Live Video', 'البث المباشر'], ['video-gallery', 'Video Gallery', 'معرض الفيديو'], ['historical-tracking', 'Historical Tracking', 'التتبع التاريخي'],
   ['passenger-trips', 'Passenger Trips', 'رحلات الراكب'], ['attendance', 'Attendance Sheet', 'كشف الحضور'], ['sos-alerts', 'SOS Alerts', 'نداءات الاستغاثة'],
   ['assistance', 'Workshop Requests', 'طلبات الورشة'], ['maintenance', 'Maintenance Alerts', 'تنبيهات الصيانة'], ['mobile-diagnostics', 'App Diagnostics', 'تشخيص التطبيق'],
   ['safety', 'Geofence Location', 'مواقع المناطق الجغرافية'], ['driving-hours', 'Driving Hours', 'ساعات القيادة'], ['road-speed', 'Road Speed', 'سرعة الطرق'], ['configuration', 'Configuration', 'الإعدادات'], ['privacy-audit', 'Privacy Audit', 'سجل وضع الخصوصية'],

@@ -116,7 +116,7 @@ def fleet_live_snapshot(company_id: int | None = None, minutes: int = 30,
                           'recorded_at':loc.recorded_at.isoformat() if loc and not privacy_on else None,
                           'age_seconds':round(age) if age is not None and not privacy_on else None,
                           'state':state,'trip_active':bool(tracked['trip_active'] if tracked else trip and trip.status == 'active'),
-                          'source':'tracker' if tracked else 'phone','ignition':tracked['ignition'] if tracked and not privacy_on else None,
+                          'source':tracked['source'] if tracked else 'phone','ignition':tracked['ignition'] if tracked and not privacy_on else None,
                           'heading':tracked['heading'] if tracked and not privacy_on else None,
                           'geofences':memberships})
     since = now - timedelta(minutes=minutes)

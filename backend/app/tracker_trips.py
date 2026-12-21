@@ -4,7 +4,11 @@ Called by the tracker receiver after it has saved a batch of points (`apply_new_
 tracker that went quiet (`close_silent_trips`), and by a manager who asks for a vehicle's trips to be made again
 (`rebuild`). All three hold the device row locked, so one tracker's trips are only ever worked on by one of them.
 
-Mileage: a vehicle with a tracker takes its kilometres from the tracker's trips. Each kept trip adds its distance to the
+Source of the vehicle's record (21 December 2026, the owner), in this order: its tracker; else its dashcam (a dashcam with its own SIM
+and GPS reports positions as a tracker does: telematics_devices.kind = 'dashcam'); else its driver's phone. So a dashcam's positions
+make trips only while the vehicle's tracker is not its source (`tracker_is_source`); beside a tracker the dashcam gives video only.
+
+Mileage: a vehicle with a tracker (or a dashcam as its source) takes its kilometres from that device's trips. Each kept trip adds its distance to the
 vehicle once, with an odometer reading of source GPS_TRACKER; making the trips again takes the old additions back first.
 `tracker_covers` tells the phone-trip code to leave the vehicle's mileage alone while the tracker is the vehicle's source.
 """
@@ -81,7 +85,7 @@ def _open_trip(row) -> tl.OpenTrip:
 
 
 def _lock_device(db, device_id: int):
-    return db.execute(text('''SELECT id, company_id, vehicle_id, trip_cursor_at FROM telematics_devices
+    return db.execute(text('''SELECT id, company_id, vehicle_id, kind, trip_cursor_at FROM telematics_devices
                               WHERE id = :id FOR UPDATE'''), {'id': device_id}).mappings().first()
 
 
@@ -230,6 +234,13 @@ def apply_new_points(db, device_id: int, oldest_new: datetime, now: datetime | N
     device = _lock_device(db, device_id)
     if not device:
         return {'completed': 0, 'open': False}
+    if _video_only(db, device, oldest_new, now):
+        # the vehicle's tracker is its source: these positions make no trips. The cursor moves on, so that the dashcam starts
+        # from its new positions, not from these, on the day the tracker is no longer the source.
+        db.execute(text('''UPDATE telematics_devices SET trip_cursor_at = (SELECT max(recorded_at) FROM telematics_points WHERE device_id = :d)
+                           WHERE id = :d'''), {'d': device_id})
+        db.commit()
+        return {'completed': 0, 'open': False}
     cursor = device['trip_cursor_at']
     if cursor is not None and oldest_new <= cursor:
         # points older than what was already used (the tracker sends its newest records first, or kept some back): make the
@@ -248,7 +259,8 @@ def rebuild(db, device_id: int, from_at: datetime, now: datetime | None = None) 
     """Make a device's trips again from `from_at` (a manager asked, or the rules changed). Commits."""
     now = now or datetime.now(timezone.utc)
     device = _lock_device(db, device_id)
-    if not device:
+    if not device or _video_only(db, device, from_at, now):
+        db.rollback()
         return {'completed': 0, 'open': False, 'replaced': 0}
     result = _rebuild_locked(db, device, from_at, now)
     db.commit()
@@ -271,9 +283,22 @@ def close_silent_trips(db, now: datetime | None = None) -> int:
     return ended
 
 
+def tracker_is_source(db, vehicle_id: int, started_at: datetime, ended_at: datetime | None) -> bool:
+    """Did a TRACKER of the vehicle report during this time or in the day before? Then the tracker is the vehicle's source and
+    a dashcam on the same vehicle gives video only."""
+    ended_at = ended_at or datetime.now(timezone.utc)
+    return bool(db.execute(text('''SELECT 1 FROM telematics_points p JOIN telematics_devices d ON d.id = p.device_id
+            WHERE p.vehicle_id = :v AND d.enabled AND d.kind = 'tracker' AND p.recorded_at BETWEEN :a AND :b LIMIT 1'''),
+            {'v': vehicle_id, 'a': started_at - TRACKER_IS_SOURCE_FOR, 'b': ended_at}).first())
+
+
+def _video_only(db, device, started_at: datetime, ended_at: datetime) -> bool:
+    return device['kind'] == 'dashcam' and tracker_is_source(db, device['vehicle_id'], started_at, ended_at)
+
+
 def tracker_covers(db, vehicle_id: int, started_at: datetime, ended_at: datetime | None) -> bool:
-    """Was the vehicle's tracker its source at this time: did it report during it or in the day before? Then the vehicle's
-    record (trips, mileage) for that time is the tracker's, and a phone trip is only the driver's."""
+    """Was a device of the vehicle (its tracker, or its dashcam) its source at this time: did one report during it or in the day
+    before? Then the vehicle's record (trips, mileage) for that time is the device's, and a phone trip is only the driver's."""
     ended_at = ended_at or datetime.now(timezone.utc)
     return bool(db.execute(text('''SELECT 1 FROM telematics_points p JOIN telematics_devices d ON d.id = p.device_id
             WHERE p.vehicle_id = :v AND d.enabled AND p.recorded_at BETWEEN :a AND :b LIMIT 1'''),

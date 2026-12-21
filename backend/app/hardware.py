@@ -1,6 +1,8 @@
-"""Tracker devices: linking one to a vehicle, its last position and history, and making its trips again.
+"""Vehicle devices: linking a tracker or a dashcam to a vehicle, its last position and history, and making its trips again.
 
-The vehicle's own trips come from its tracker (app/tracker_trips.py); the phone trips of drivers are not touched here."""
+The vehicle's own trips come from its tracker, else from its dashcam (app/tracker_trips.py); the phone trips of drivers are not
+touched here. A dashcam is linked with the cameras it has (road, cabin); its videos are on the Video Gallery and Live Video pages
+(app/features/vehicle_videos.py)."""
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -10,6 +12,7 @@ from .db import get_db
 from .auth import current_user, scope, limited, tenant
 from .models import User, Vehicle
 from . import tracker_trips
+from . import dashcam_videos_logic as video_rules
 
 router = APIRouter(prefix='/api/v1/hardware', tags=['GPS Hardware'])
 
@@ -19,11 +22,19 @@ def _can_manage(user):
     if user.role not in ('super_admin','company_admin','fleet_manager'):
         raise HTTPException(403,'Hardware management permission required')
 
+TRACKER_VENDORS = ('teltonika', 'ruptela')
+# The dashcam families with a SIM and GPS of their own. 'jt808' is any other camera or recorder that speaks the standard
+# JT/T 808 and JT/T 1078 protocols.
+DASHCAM_VENDORS = ('jimi', 'howen', 'streamax', 'jt808')
+
 class DeviceLink(BaseModel):
     vehicle_id: int
-    vendor: str = Field(pattern=r'^(teltonika|ruptela)$')
+    kind: str = Field(default='tracker', pattern=r'^(tracker|dashcam)$')
+    vendor: str = Field(pattern=r'^(teltonika|ruptela|jimi|howen|streamax|jt808)$')
     model: str = Field(min_length=2,max_length=80)
-    imei: str = Field(pattern=r'^\d{15}$')
+    # a tracker's IMEI (15 digits); a dashcam's device number as the camera sends it (its IMEI, or the terminal number set in it)
+    imei: str = Field(pattern=r'^[0-9A-Za-z]{6,20}$')
+    cameras: list[str] = Field(default_factory=list, max_length=2)
 
 @router.post('/devices')
 def link_device(data: DeviceLink, user:User=Depends(current_user), db:Session=Depends(get_db)):
@@ -31,13 +42,26 @@ def link_device(data: DeviceLink, user:User=Depends(current_user), db:Session=De
     vehicle=db.get(Vehicle,data.vehicle_id)
     if not vehicle:raise HTTPException(404,'Vehicle not found')
     scope(user,vehicle.company_id)
+    if data.kind=='tracker':
+        if data.vendor not in TRACKER_VENDORS:raise HTTPException(422,'Choose a tracker brand')
+        if not (data.imei.isdigit() and len(data.imei)==15):raise HTTPException(422,'A tracker IMEI has 15 digits')
+        if data.cameras:raise HTTPException(422,'Cameras are chosen for a dashcam')
+        cameras=''
+    else:
+        if data.vendor not in DASHCAM_VENDORS:raise HTTPException(422,'Choose a dashcam brand')
+        try:cameras=video_rules.cameras_text(data.cameras)
+        except video_rules.VideoError as problem:raise HTTPException(422,str(problem)) from None
+        if not cameras:raise HTTPException(422,'Choose the cameras the dashcam has: road, cabin or both')
+        if db.execute(text("SELECT 1 FROM telematics_devices WHERE vehicle_id=:v AND kind='dashcam' AND enabled"),{'v':vehicle.id}).first():
+            raise HTTPException(409,'This vehicle already has a dashcam; disable it first')
     if db.execute(text('SELECT 1 FROM telematics_devices WHERE imei=:imei'), {'imei':data.imei}).first():
         raise HTTPException(409,'IMEI already linked; contact administrator for reassignment')
-    result=db.execute(text('''INSERT INTO telematics_devices(company_id,vehicle_id,vendor,model,imei)
-        VALUES (:c,:v,:vendor,:model,:imei) RETURNING id'''),
-        {'c':vehicle.company_id,'v':vehicle.id,'vendor':data.vendor,'model':data.model,'imei':data.imei})
+    result=db.execute(text('''INSERT INTO telematics_devices(company_id,vehicle_id,vendor,model,imei,kind,cameras)
+        VALUES (:c,:v,:vendor,:model,:imei,:kind,:cameras) RETURNING id'''),
+        {'c':vehicle.company_id,'v':vehicle.id,'vendor':data.vendor,'model':data.model,'imei':data.imei,'kind':data.kind,'cameras':cameras})
     device_id=result.scalar_one();db.commit()
-    return {'id':device_id,'vehicle_id':vehicle.id,'vendor':data.vendor,'imei':data.imei,'enabled':True,
+    return {'id':device_id,'vehicle_id':vehicle.id,'kind':data.kind,'vendor':data.vendor,'imei':data.imei,'enabled':True,
+            'cameras':list(video_rules.cameras_of(cameras)),
             'receiver_status':'ready' if data.vendor=='teltonika' else 'pending_protocol_decoder'}
 
 @router.get('/devices')
@@ -45,7 +69,7 @@ def list_devices(vehicle_id:int|None=None,user:User=Depends(current_user),db:Ses
     if user.role=='driver':raise HTTPException(403,'Dashboard account required')
     # trip_count: the vehicle's own trips made from this tracker; ignition_seen: whether the tracker has ever reported ignition ON
     # (a wire that is not connected reports off for ever; trips then start and end by movement)
-    q='''SELECT d.id,d.company_id,d.vehicle_id,d.vendor,d.model,d.imei,d.enabled,d.last_seen_at,
+    q='''SELECT d.id,d.company_id,d.vehicle_id,d.kind,d.cameras,d.vendor,d.model,d.imei,d.enabled,d.last_seen_at,
         (SELECT count(*) FROM vehicle_trips t WHERE t.device_id=d.id) AS trip_count,
         EXISTS(SELECT 1 FROM telematics_points p WHERE p.device_id=d.id AND p.ignition IS TRUE) AS ignition_seen
         FROM telematics_devices d WHERE 1=1'''
@@ -53,7 +77,7 @@ def list_devices(vehicle_id:int|None=None,user:User=Depends(current_user),db:Ses
     if limited(user):q+=' AND d.company_id=:c';args['c']=tenant(user)
     if vehicle_id is not None:q+=' AND d.vehicle_id=:v';args['v']=vehicle_id
     q+=' ORDER BY d.id DESC'
-    return [dict(r) for r in db.execute(text(q),args).mappings()]
+    return [{**dict(r),'cameras':list(video_rules.cameras_of(r['cameras']))} for r in db.execute(text(q),args).mappings()]
 
 @router.post('/devices/{device_id}/rebuild-trips')
 def rebuild_device_trips(device_id:int, days:int=7, user:User=Depends(current_user), db:Session=Depends(get_db)):

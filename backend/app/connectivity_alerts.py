@@ -236,6 +236,20 @@ def install_connection_monitor(app) -> None:
                         log.info('NUQATI_TRUCK_BAN_REMINDERS filed=%s', filed)
                 except Exception:
                     log.exception('NUQATI_TRUCK_BAN_WATCH_FAILED')
+            # Dashcam video (app/dashcam_videos.py): every round, end the live sessions nobody watches or no camera answered; about
+            # every hour, delete the videos whose 15 days are over and fail the requests no camera answered in a day.
+            try:
+                from .db import SessionLocal
+                from . import dashcam_videos
+                with SessionLocal() as session:
+                    if rounds % 60 == 2:
+                        done = dashcam_videos.housekeeping(session)
+                        if any(done.values()):
+                            log.info('NUQATI_VIDEO_HOUSEKEEPING %s', done)
+                    else:
+                        dashcam_videos.end_stale_live(session)
+            except Exception:
+                log.exception('NUQATI_VIDEO_HOUSEKEEPING_FAILED')
             # About every six hours: delete GPS points older than NUQATI_GPS_RETENTION_DAYS (app/gps_retention.py). Off while unset.
             if rounds % 360 == 1:
                 try:

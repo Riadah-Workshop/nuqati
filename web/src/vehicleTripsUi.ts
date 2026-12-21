@@ -1,21 +1,22 @@
 // Vehicle trips (Historical Tracking): the plain arithmetic and wording of the list, kept apart from the screen so it is tested on
 // its own (web/tests/vehicleTrips.test.ts). No imports on purpose.
 //
-// A vehicle has its own record, separate from its driver's (21 December 2026): its tracker's trips when it has a tracker, its
-// driver's phone trips when it has none. A tracker trip starts when the ignition goes on and ends when it goes off.
-export type VehicleTrip = {id:number;source:'tracker'|'phone';vehicle_id:number;driver_name:string|null;started_at:string;ended_at:string|null;
+// A vehicle has its own record, separate from its driver's (21 December 2026): its tracker's trips when it has a tracker, else its
+// dashcam's, else its driver's phone trips. A tracker or dashcam trip starts when the ignition goes on and ends when it goes off.
+export type VehicleTrip = {id:number;source:'tracker'|'dashcam'|'phone';vehicle_id:number;driver_name:string|null;started_at:string;ended_at:string|null;
   status:string;distance_km:number|null;max_speed_kmh:number|null;event_count:number;end_reason:string|null;route_path:string};
 type Lang = 'en'|'ar';
 
 export function sourceLabel(source:string,lang:Lang):string{
   if(source==='tracker')return lang==='en'?'Tracker':'جهاز التتبع';
+  if(source==='dashcam')return lang==='en'?'Dashcam':'كاميرا المركبة';
   return lang==='en'?'Driver phone':'هاتف السائق';
 }
 
 /** Why a trip ended, when it is worth saying: the ordinary end (ignition off) says nothing. */
 export function endNote(trip:{status:string;end_reason:string|null},lang:Lang):string{
   if(trip.status==='active')return '';
-  if(trip.end_reason==='no_data')return lang==='en'?'Tracker went quiet':'انقطع جهاز التتبع';
+  if(trip.end_reason==='no_data')return lang==='en'?'The device went quiet':'انقطع الجهاز';
   if(trip.end_reason==='stopped')return lang==='en'?'Ended when the vehicle stopped':'انتهت عند توقف المركبة';
   return '';
 }
@@ -25,10 +26,11 @@ export function tripMinutes(trip:{started_at:string;ended_at:string|null},now:nu
   return Number.isFinite(from)&&Number.isFinite(to)?Math.max(0,Math.round((to-from)/60000)):0;
 }
 
-export function totals(trips:VehicleTrip[],now:number):{trips:number;km:number;minutes:number;tracker:number;phone:number;active:number}{
+export function totals(trips:VehicleTrip[],now:number):{trips:number;km:number;minutes:number;tracker:number;dashcam:number;phone:number;active:number}{
   return trips.reduce((sum,t)=>({trips:sum.trips+1,km:sum.km+Math.max(0,t.distance_km||0),minutes:sum.minutes+tripMinutes(t,now),
-    tracker:sum.tracker+(t.source==='tracker'?1:0),phone:sum.phone+(t.source==='tracker'?0:1),active:sum.active+(t.status==='active'?1:0)}),
-    {trips:0,km:0,minutes:0,tracker:0,phone:0,active:0});
+    tracker:sum.tracker+(t.source==='tracker'?1:0),dashcam:sum.dashcam+(t.source==='dashcam'?1:0),
+    phone:sum.phone+(t.source==='tracker'||t.source==='dashcam'?0:1),active:sum.active+(t.status==='active'?1:0)}),
+    {trips:0,km:0,minutes:0,tracker:0,dashcam:0,phone:0,active:0});
 }
 
 /** Newest first, as a list people read from the top. */

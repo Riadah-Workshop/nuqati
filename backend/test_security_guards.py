@@ -293,10 +293,17 @@ AUDITED_HANDLERS = {
     "delete_driver_photo": "driver.photo_remove",
     "put_vehicle_photo": "vehicle.photo_set",
     "delete_vehicle_photo": "vehicle.photo_remove",
+    # dashcam video (features/vehicle_videos.py): every viewing, request, deletion and live session
+    "video_file": "video.view",
+    "request_video": "video.request",
+    "delete_video": "video.delete",
+    "start_live": "live_video.start",
+    "stop_live": "live_video.stop",
 }
 
 # Functions that are not routes but write audit rows for the routes that call them (two-step sign-in, reviewed).
 AUDIT_HELPERS = {
+    "housekeeping": "retention.video_purge",  # app/dashcam_videos.py: the hourly deletion of videos older than 15 days
     "verify_second_factor": "auth.mfa",  # app/mfa_db.py: every check of a code: ok, failed, locked, error
     "_check_password": "auth.mfa_password",  # features/mfa_accounts.py: a wrong password on an account-security action
     "main": "auth.mfa_reset",  # app/mfa_tools.py: the server command

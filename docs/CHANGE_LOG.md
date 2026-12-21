@@ -79,13 +79,14 @@ Details:
 
 ## 4. What is not recorded
 
-34 tables, in four groups:
+36 tables, in four groups:
 
 - **Machine data from phones and trackers.** Many rows a minute, written once and never edited by a person; logging them would double
   the largest tables for no answer to "who changed it": `driver_locations`, `telematics_points`, `trips`, `vehicle_trips`, `driving_events`,
   `geofence_visits`, `driver_connection_alerts`, `mobile_gps_sample_receipts`, `mobile_safety_event_receipts`,
   `mobile_safety_observation`, `mobile_tracking_heartbeat`, `mobile_trip_client_ids`, `mobile_trip_numbers`,
-  `deleted_mobile_trip_clients`, `mobile_diagnostics`, `push_devices`, `announcement_recipients`.
+  `deleted_mobile_trip_clients`, `mobile_diagnostics`, `push_devices`, `announcement_recipients`, and the dashcam's
+  `vehicle_videos` and `live_video_sessions` (who asked for, watched or deleted a video is in `security_audit`).
   When an administrator ends or deletes a trip, that is recorded in `admin_trip_end_audit` and `admin_trip_deletion_audit`.
 - **The audit trails themselves:** `change_log`, `security_audit`, `admin_trip_deletion_audit`, `admin_trip_end_audit`,
   `company_delete_audit`, `handover_audit`, `mobile_lifecycle_audit`, `mobile_notification_audit`, `mobile_privacy_audit`.

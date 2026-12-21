@@ -45,8 +45,8 @@ export default function VehicleTrips({lang,companyId,vehicles,load,initialVehicl
     <div className="nq-trips-toolbar">
       <div className="nq-trips-heading">
         <h3>{t('Vehicle trips','رحلات المركبات')}</h3>
-        <small>{t('A vehicle with a tracker shows its tracker\u2019s trips, from ignition on to ignition off. A vehicle without one shows its driver\u2019s phone trips.',
-          'المركبة التي بها جهاز تتبع تعرض رحلات الجهاز، من تشغيل المحرك إلى إطفائه. والمركبة التي بلا جهاز تعرض رحلات هاتف سائقها.')}</small>
+        <small>{t('A vehicle with a tracker shows its tracker\u2019s trips, from ignition on to ignition off. With a dashcam and no tracker, the dashcam\u2019s. With neither, its driver\u2019s phone trips.',
+          'المركبة التي بها جهاز تتبع تعرض رحلات الجهاز، من تشغيل المحرك إلى إطفائه. وإن كان بها كاميرا بلا جهاز تتبع فرحلات الكاميرا. وإن لم يكن بها أيٌّ منهما فرحلات هاتف سائقها.')}</small>
       </div>
       <div className="nuqati-history-filter-grid">
         <label>{t('Vehicle','المركبة')}<select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">{t('All vehicles','جميع المركبات')}</option>
@@ -58,8 +58,8 @@ export default function VehicleTrips({lang,companyId,vehicles,load,initialVehicl
     </div>
     {error&&<p role="alert">{error}</p>}
     {trips&&trips.length>0&&<p className="nq-trips-summary">{t(
-      `${sum.trips} trips · ${sum.km.toFixed(1)} km · ${formatDuration(sum.minutes,lang)} · ${sum.tracker} from trackers, ${sum.phone} from phones${sum.active?` · ${sum.active} running now`:''}`,
-      `${sum.trips} رحلة · ${sum.km.toFixed(1)} كم · ${formatDuration(sum.minutes,lang)} · ${sum.tracker} من أجهزة التتبع، ${sum.phone} من الهواتف${sum.active?` · ${sum.active} جارية الآن`:''}`)}
+      `${sum.trips} trips · ${sum.km.toFixed(1)} km · ${formatDuration(sum.minutes,lang)} · ${sum.tracker} from trackers, ${sum.dashcam?`${sum.dashcam} from dashcams, `:''}${sum.phone} from phones${sum.active?` · ${sum.active} running now`:''}`,
+      `${sum.trips} رحلة · ${sum.km.toFixed(1)} كم · ${formatDuration(sum.minutes,lang)} · ${sum.tracker} من أجهزة التتبع، ${sum.dashcam?`${sum.dashcam} من الكاميرات، `:''}${sum.phone} من الهواتف${sum.active?` · ${sum.active} جارية الآن`:''}`)}
       {truncated&&<> · {t('Only the first 1,000 are shown: choose a shorter range.','تُعرض أول ١٠٠٠ فقط: اختر نطاقاً أقصر.')}</>}</p>}
     {trips&&trips.length===0&&!loading&&<div className="nq-trips-empty"><strong>{t('No vehicle trips in this range.','لا رحلات للمركبات في هذا النطاق.')}</strong></div>}
     {trips&&trips.length>0&&<div className="nq-trips-table-wrap"><table className="nq-trips-table">

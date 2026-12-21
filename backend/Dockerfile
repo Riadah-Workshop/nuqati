@@ -12,7 +12,9 @@ COPY backend/requirements.txt ./requirements.txt
 # requirements.txt is generated from requirements.in with exact versions and checksums; pip refuses anything else.
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 COPY backend/app ./app
-RUN useradd --create-home --uid 10001 nuqati
+# Dashcam videos are kept on a volume mounted here (compose.yml: nuqati_videos; app/dashcam_videos.py). The folder exists in the
+# image and belongs to the API's user, so a new volume starts writable for it.
+RUN useradd --create-home --uid 10001 nuqati && mkdir -p /data/videos && chown nuqati:nuqati /data/videos
 USER nuqati
 EXPOSE 8000
 # Pending database migrations (python -m app.migrate) are applied before the API starts; a failed migration stops the
