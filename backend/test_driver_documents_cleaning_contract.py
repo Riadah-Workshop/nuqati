@@ -47,7 +47,14 @@ def test_my_documents_is_in_settings_and_is_scan_only():
     assert "showDatePicker(" not in MAIN[MAIN.index(" // ---- My documents and vehicle cleaning"):MAIN.index(" Future<void> refreshCleaning()")]
     tile = ADAPTIVE[ADAPTIVE.index("class NuqatiDocumentTile"):ADAPTIVE.index("class NuqatiDocumentsPage")]
     assert "onPhoto" not in tile and "onDate" not in tile and "onView" not in tile
-    assert "if (item.canScan && onScan != null)" in tile and "Added by your manager." in tile
+    assert "final scan = item.canScan && onScan != null;" in tile and "From your manager" in tile
+    # the owner, 21 December 2026: shorter. The sentence that was on every card is a mark, and the rule is said once on the page.
+    assert "Scanned. You can scan it again" not in ADAPTIVE and "'Scanned'" in tile
+    page = ADAPTIVE[ADAPTIVE.index("class NuqatiDocumentsPage"):ADAPTIVE.index("class NuqatiCleaningButton")]
+    assert page.count("A scan opens again when a document is about to expire, or when your manager asks.") == 1
+    assert "NuqatiDocsSummary(items: all, language: language)" in page
+    assert "String nuqatiDocsTitle(String language) => _pick(language, 'My digital documents', 'وثائقي الرقمية', 'میری ڈیجیٹل دستاویزات');" in ADAPTIVE
+    assert "title:nuqatiDocsTitle(language)" in settings and "title: FittedBox(fit: BoxFit.scaleDown, child: Text(nuqatiDocsTitle(language)" in page
 
 
 def test_the_page_says_that_vehicle_documents_stay_with_the_vehicle():

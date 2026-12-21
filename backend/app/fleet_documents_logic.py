@@ -157,8 +157,8 @@ REMINDER_TITLE = 'Document reminder · تذكير بالمستندات'
 
 def reminder_body(lines) -> str:
     """The message a driver reads: the English lines, then the Arabic ones, then what to do."""
-    english = [en for en, _ in lines] + ['After renewing, open Settings > My documents and scan it.']
-    arabic = [ar for _, ar in lines] + ['بعد التجديد افتح الإعدادات > مستنداتي وامسحه.']
+    english = [en for en, _ in lines] + ['After renewing, open Settings > My digital documents and scan it.']
+    arabic = [ar for _, ar in lines] + ['بعد التجديد افتح الإعدادات > وثائقي الرقمية وامسحه.']
     return '\n'.join(english) + '\n\n' + '\n'.join(arabic)
 
 
@@ -169,8 +169,8 @@ def rescan_body(kind: str, plate: str = '') -> str:
     en, ar = KIND_WORDS[kind]
     if plate:
         en, ar = f'{en} of {plate}', f'{ar} ({plate})'
-    return (f'Your manager asks you to scan the {en} again: open Settings > My documents and press Scan.\n\n'
-            f'يطلب منك مديرك مسح {ar} مرة أخرى: افتح الإعدادات > مستنداتي واضغط مسح.')
+    return (f'Your manager asks you to scan the {en} again: open Settings > My digital documents and press Scan.\n\n'
+            f'يطلب منك مديرك مسح {ar} مرة أخرى: افتح الإعدادات > وثائقي الرقمية واضغط مسح.')
 
 
 def manager_reminder(company: str, lines) -> tuple:

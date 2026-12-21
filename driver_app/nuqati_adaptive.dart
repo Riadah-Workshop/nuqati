@@ -2809,7 +2809,7 @@ class NuqatiPublicLinks extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// My documents and Vehicle cleaning (December 2026). The driver adds his driving licence and Iqama, and the periodic inspection
+// My digital documents (named "My documents" until 21 December 2026) and Vehicle cleaning (December 2026). The driver adds his driving licence and Iqama, and the periodic inspection
 // (MVPI), insurance and registration of the vehicle he is linked to: a photo and the day it expires. A vehicle's documents stay
 // with the vehicle, so the next driver sees them. Once a day he photographs the cleaned vehicle with the camera, 1 to 4 photos.
 // The rules are the server's (backend/app/fleet_documents_logic.py).
@@ -2884,8 +2884,77 @@ Color nuqatiDocStatusColor(String status) => switch (status) {
       _ => Colors.white60,
     };
 
-/// One document: its name, its state, its number and expiry, and Scan while scanning is open (18 December 2026: scan only; no
-/// typed day and no photo). When it is closed the tile says why: scanned already, waiting for the manager, or the manager's own.
+// ---- "My digital documents" (the owner, 21 December 2026: "more beautiful, shorter and impressive", and this name) ----------------
+// The page opens with one summary (a ring and the counts), and each document is one short card: a picture of its kind, its name, a
+// state pill, then its number, its expiry day and the time left as small facts. What used to be a sentence on every card ("Scanned.
+// You can scan it again when ...") is a small "Scanned" mark, and the rule is said once at the foot of the page.
+
+String nuqatiDocsTitle(String language) => _pick(language, 'My digital documents', 'وثائقي الرقمية', 'میری ڈیجیٹل دستاویزات');
+
+IconData nuqatiDocKindIcon(String kind) => switch (kind) {
+      'licence' => Icons.badge_outlined,
+      'iqama' => Icons.fingerprint,
+      'mvpi' => Icons.fact_check_outlined,
+      'insurance' => Icons.shield_outlined,
+      'registration' => Icons.directions_car_outlined,
+      _ => Icons.description_outlined,
+    };
+
+/// The state in a word or two, for the pill of a card.
+String nuqatiDocPillText(NuqatiDocItem item, String language) => switch (item.status) {
+      'missing' => _pick(language, 'Not added', 'غير مضافة', 'شامل نہیں'),
+      'no_date' => _pick(language, 'No date yet', 'بانتظار التاريخ', 'تاریخ باقی'),
+      'expired' => _pick(language, 'Expired', 'منتهية', 'ختم'),
+      'expiring' => _pick(language, 'Expiring', 'تنتهي قريباً', 'ختم ہونے والا'),
+      _ => _pick(language, 'Valid', 'سارية', 'درست'),
+    };
+
+String _arabicCount(int n, String one, String two, String few, String many) =>
+    n == 1 ? one : (n == 2 ? two : (n % 100 >= 3 && n % 100 <= 10 ? '$n $few' : '$n $many'));
+
+/// How long until a document expires, or since it did, in the largest unit that says it: days under two months, months under two
+/// years, then whole years. '' when the server gave no day count.
+String nuqatiDocTimeLeft(int? daysLeft, String language) {
+  if (daysLeft == null) return '';
+  if (daysLeft == 0) return _pick(language, 'Today', 'اليوم', 'آج');
+  final past = daysLeft < 0;
+  final days = daysLeft.abs();
+  final unit = days < 60 ? 'day' : (days < 730 ? 'month' : 'year');
+  final n = unit == 'day' ? days : (unit == 'month' ? (days / 30.44).round() : days ~/ 365);
+  if (language == 'ar') {
+    final amount = switch (unit) {
+      'day' => _arabicCount(n, 'يوم واحد', past ? 'يومين' : 'يومان', 'أيام', 'يوماً'),
+      'month' => _arabicCount(n, 'شهر واحد', past ? 'شهرين' : 'شهران', 'أشهر', 'شهراً'),
+      _ => _arabicCount(n, 'سنة واحدة', past ? 'سنتين' : 'سنتان', 'سنوات', 'سنة'),
+    };
+    return past ? 'منذ $amount' : 'باقٍ $amount';
+  }
+  if (language == 'ur') {
+    final word = unit == 'day' ? 'دن' : (unit == 'month' ? 'ماہ' : 'سال');
+    return past ? '$n $word پہلے' : '$n $word باقی';
+  }
+  final word = '$unit${n == 1 ? '' : 's'}';
+  return past ? '$n $word ago' : '$n $word left';
+}
+
+/// A small fact of a card: an icon and a few characters.
+class _NuqatiDocFact extends StatelessWidget {
+  const _NuqatiDocFact({super.key, required this.icon, required this.text, this.color = Colors.white70, this.ltr = false});
+  final IconData icon;
+  final String text;
+  final Color color;
+  final bool ltr;
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 14, color: color.withOpacity(0.85)),
+        const SizedBox(width: 4),
+        Flexible(child: Text(text, textDirection: ltr ? TextDirection.ltr : null, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w700, letterSpacing: ltr ? 0.4 : 0))),
+      ]);
+}
+
+/// One document as a short card (18 December 2026: scan only; no typed day and no photo). Scan shows while scanning is open; when it
+/// is closed a small mark says why: scanned already, the manager sets the date, or the manager's own document.
 class NuqatiDocumentTile extends StatelessWidget {
   const NuqatiDocumentTile({super.key, required this.item, required this.language, this.busy = false, this.onScan});
   final NuqatiDocItem item;
@@ -2895,56 +2964,167 @@ class NuqatiDocumentTile extends StatelessWidget {
 
   String _t(String en, String ar, String ur) => _pick(language, en, ar, ur);
 
-  String get _closedNote {
-    if (!item.driverScans) return _t('Added by your manager.', 'يضيفه مديرك.', 'آپ کا مینیجر شامل کرتا ہے۔');
-    if (item.status == 'no_date') return _t('Scanned. Your manager sets the expiry date.', 'تم المسح. يحدد مديرك تاريخ الانتهاء.', 'اسکین ہو گیا۔ مینیجر میعاد کی تاریخ لکھے گا۔');
-    return _t('Scanned. You can scan it again when it is about to expire, or when your manager asks.', 'تم المسح. يمكنك مسحه مرة أخرى عند قرب انتهائه أو إذا طلب مديرك.',
-        'اسکین ہو گیا۔ ختم ہونے کے قریب یا مینیجر کے کہنے پر دوبارہ اسکین کر سکتے ہیں۔');
+  /// Why there is no Scan button, in two or three words.
+  (IconData, String) get _closedMark {
+    if (!item.driverScans) return (Icons.manage_accounts_outlined, _t('From your manager', 'من مديرك', 'مینیجر کی طرف سے'));
+    if (item.status == 'no_date') return (Icons.schedule, _t('Your manager sets the date', 'يحدد مديرك التاريخ', 'مینیجر تاریخ لکھے گا'));
+    return (Icons.verified_outlined, _t('Scanned', 'تم المسح', 'اسکین شدہ'));
   }
 
   @override
   Widget build(BuildContext context) {
+    final screen = NuqatiScreen.of(context);
     final color = nuqatiDocStatusColor(item.status);
-    return NuqatiCard(
-      accent: item.status == 'expired' || item.status == 'expiring' ? color : null,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(nuqatiDocKindName(item.kind, language), style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 4),
-        Text(nuqatiDocStatusText(item, language), key: Key('doc-status-${item.kind}'), style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700)),
-        if (item.number != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text('${_t('Number', 'الرقم', 'نمبر')}: ${item.number}', key: Key('doc-number-${item.kind}'), textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
-          ),
-        if (item.expiresOn != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text('${_t('Expiry', 'الانتهاء', 'میعاد')}: ${item.expiresOn}', textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
-          ),
-        const SizedBox(height: 10),
-        if (item.canScan && onScan != null) ...[
-          if (item.rescanRequested)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(_t('Your manager asks you to scan it again.', 'يطلب منك مديرك مسحه مرة أخرى.', 'مینیجر دوبارہ اسکین کرنے کو کہتا ہے۔'),
-                  key: Key('doc-rescan-${item.kind}'), style: const TextStyle(color: Color(0xfff6ad55), fontSize: 12.5, fontWeight: FontWeight.w700)),
-            ),
-          FilledButton.icon(
-            key: Key('doc-scan-${item.kind}'),
-            onPressed: busy ? null : onScan,
-            icon: Icon(item.kind == 'mvpi' ? Icons.qr_code_scanner : Icons.document_scanner_outlined, size: 18),
-            label: Text(item.kind == 'mvpi' ? _t('Scan the sticker', 'امسح الملصق', 'اسٹیکر اسکین کریں') : _t('Scan', 'مسح', 'اسکین')),
-            style: FilledButton.styleFrom(backgroundColor: nuqatiLime, foregroundColor: nuqatiInk, minimumSize: const Size(0, 42),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
-          ),
-        ] else
-          Text(_closedNote, key: Key('doc-closed-${item.kind}'), style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
+    final lively = item.status == 'valid' || item.status == 'expiring' || item.status == 'expired';
+    final timeLeft = lively ? nuqatiDocTimeLeft(item.daysLeft, language) : '';
+    final scan = item.canScan && onScan != null;
+    final closed = _closedMark;
+    final badge = screen.fit(40);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [nuqatiCardTop, nuqatiCardBottom]),
+        border: Border.all(color: (lively ? color : Colors.white).withOpacity(lively ? 0.28 : 0.10)),
+      ),
+      child: Stack(children: [
+        // the kind's picture, large and faint, behind the facts
+        PositionedDirectional(end: -14, bottom: -18, child: ExcludeSemantics(child: Icon(nuqatiDocKindIcon(item.kind), size: 96, color: Colors.white.withOpacity(0.045)))),
+        // the state's colour down the leading edge
+        PositionedDirectional(start: 0, top: 0, bottom: 0, child: Container(width: 4, color: color.withOpacity(lively ? 1 : 0.35))),
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(screen.fit(14) + 2, screen.fit(12), screen.fit(12), screen.fit(12)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            // the pill takes at most two fifths of the row, so the name keeps its room on a narrow phone with a large font
+            LayoutBuilder(builder: (context, row) => Row(children: [
+              Container(width: badge, height: badge, decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), color: color.withOpacity(0.14)), child: Icon(nuqatiDocKindIcon(item.kind), size: badge * 0.55, color: color)),
+              const SizedBox(width: 10),
+              Expanded(child: Text(nuqatiDocKindName(item.kind, language), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800, height: 1.15))),
+              const SizedBox(width: 8),
+              Container(
+                constraints: BoxConstraints(maxWidth: row.maxWidth * 0.4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: color.withOpacity(0.16), border: Border.all(color: color.withOpacity(0.45))),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (item.status == 'valid') ...[Icon(Icons.check_circle, size: 13, color: color), const SizedBox(width: 4)],
+                  Flexible(child: Text(nuqatiDocPillText(item, language), key: Key('doc-status-${item.kind}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w800))),
+                ]),
+              ),
+            ])),
+            if (item.number != null || item.expiresOn != null || timeLeft.isNotEmpty || !scan) ...[
+              SizedBox(height: screen.fit(10)),
+              Wrap(spacing: 14, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                if (item.number != null) _NuqatiDocFact(key: Key('doc-number-${item.kind}'), icon: Icons.tag, text: item.number!, ltr: true),
+                if (item.expiresOn != null) _NuqatiDocFact(icon: Icons.event_outlined, text: item.expiresOn!, ltr: true),
+                if (timeLeft.isNotEmpty) _NuqatiDocFact(key: Key('doc-left-${item.kind}'), icon: Icons.hourglass_bottom, text: timeLeft, color: color),
+                if (!scan) _NuqatiDocFact(key: Key('doc-closed-${item.kind}'), icon: closed.$1, text: closed.$2, color: Colors.white54),
+              ]),
+            ],
+            if (scan) ...[
+              SizedBox(height: screen.fit(10)),
+              if (item.rescanRequested)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(_t('Your manager asks for a new scan.', 'يطلب مديرك مسحاً جديداً.', 'مینیجر نیا اسکین چاہتا ہے۔'),
+                      key: Key('doc-rescan-${item.kind}'), style: const TextStyle(color: Color(0xfff6ad55), fontSize: 12.5, fontWeight: FontWeight.w700)),
+                ),
+              FilledButton.icon(
+                key: Key('doc-scan-${item.kind}'),
+                onPressed: busy ? null : onScan,
+                icon: Icon(item.kind == 'mvpi' ? Icons.qr_code_scanner : Icons.document_scanner_outlined, size: 18),
+                label: Text(item.kind == 'mvpi' ? _t('Scan the sticker', 'امسح الملصق', 'اسٹیکر اسکین کریں') : _t('Scan', 'مسح', 'اسکین')),
+                style: FilledButton.styleFrom(backgroundColor: nuqatiLime, foregroundColor: nuqatiInk, minimumSize: const Size(0, 40),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ]),
+        ),
       ]),
     );
   }
 }
 
-/// The page: "My documents" (licence, Iqama) and, with a vehicle linked, "Vehicle documents" (inspection, insurance, registration).
+/// The summary at the top of the page: a ring of how many documents are valid, one sentence, and the counts that are not zero.
+class NuqatiDocsSummary extends StatelessWidget {
+  const NuqatiDocsSummary({super.key, required this.items, required this.language});
+  final List<NuqatiDocItem> items;
+  final String language;
+
+  String _t(String en, String ar, String ur) => _pick(language, en, ar, ur);
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = NuqatiScreen.of(context);
+    int count(bool Function(NuqatiDocItem) test) => items.where(test).length;
+    final total = items.length;
+    final valid = count((i) => i.status == 'valid');
+    final expiring = count((i) => i.status == 'expiring');
+    final expired = count((i) => i.status == 'expired');
+    final missing = total - valid - expiring - expired;
+    final allValid = total > 0 && valid == total;
+    final tone = expired > 0 ? nuqatiDocStatusColor('expired') : (expiring > 0 ? nuqatiDocStatusColor('expiring') : nuqatiLime);
+    final headline = allValid
+        ? _t('All valid', 'كل وثائقك سارية', 'سب درست ہیں')
+        : (expired + expiring > 0
+            ? _t('${expired + expiring} need renewing', '${expired + expiring} تحتاج تجديداً', '${expired + expiring} کی تجدید درکار')
+            : _t('$missing to add', '$missing بانتظار الإضافة', '$missing شامل کرنا باقی'));
+    final ring = screen.fit(60);
+    Widget dot(Color color, int n, String word) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
+          const SizedBox(width: 5),
+          Flexible(child: Text('$n $word', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700))),
+        ]);
+    return Container(
+      key: const Key('docs-summary'),
+      margin: const EdgeInsets.only(bottom: 14),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.alphaBlend(tone.withOpacity(0.22), nuqatiCardTop), nuqatiCardBottom]),
+        border: Border.all(color: tone.withOpacity(0.35)),
+        boxShadow: [BoxShadow(color: tone.withOpacity(0.12), blurRadius: 22, offset: const Offset(0, 8))],
+      ),
+      child: Stack(children: [
+        PositionedDirectional(end: -18, top: -22, child: ExcludeSemantics(child: Icon(allValid ? Icons.verified_user : Icons.shield_outlined, size: 128, color: tone.withOpacity(0.08)))),
+        Padding(
+          padding: EdgeInsets.all(screen.fit(16)),
+          child: Row(children: [
+            SizedBox(
+              width: ring,
+              height: ring,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: total == 0 ? 0 : valid / total),
+                duration: const Duration(milliseconds: 700),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, _) => Stack(fit: StackFit.expand, alignment: Alignment.center, children: [
+                  CircularProgressIndicator(value: value, strokeWidth: 6, strokeCap: StrokeCap.round, color: tone, backgroundColor: Colors.white12),
+                  Center(child: FittedBox(fit: BoxFit.scaleDown, child: Padding(padding: const EdgeInsets.all(12), child: Text('$valid/$total', textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900))))),
+                ]),
+              ),
+            ),
+            SizedBox(width: screen.fit(14)),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(headline, key: const Key('docs-headline'), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, height: 1.15)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 12, runSpacing: 4, children: [
+                  if (valid > 0) dot(nuqatiLime, valid, _t('valid', 'سارية', 'درست')),
+                  if (expiring > 0) dot(nuqatiDocStatusColor('expiring'), expiring, _t('expiring', 'تنتهي قريباً', 'ختم ہونے والے')),
+                  if (expired > 0) dot(nuqatiDocStatusColor('expired'), expired, _t('expired', 'منتهية', 'ختم')),
+                  if (missing > 0) dot(Colors.white38, missing, _t('to add', 'غير مضافة', 'باقی')),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The page "My digital documents": the summary, the driver's own (licence, Iqama) and, with a vehicle linked, the vehicle's
+/// (inspection, insurance, registration).
 class NuqatiDocumentsPage extends StatelessWidget {
   const NuqatiDocumentsPage({
     super.key,
@@ -2981,11 +3161,12 @@ class NuqatiDocumentsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final all = [...own, ...?vehicle];
     return Directionality(
       textDirection: language == 'en' ? TextDirection.ltr : TextDirection.rtl,
       child: Scaffold(
         backgroundColor: nuqatiInk,
-        appBar: AppBar(backgroundColor: nuqatiInk, foregroundColor: Colors.white, elevation: 0, title: Text(_t('My documents', 'مستنداتي', 'میری دستاویزات'), style: const TextStyle(fontWeight: FontWeight.w800))),
+        appBar: AppBar(backgroundColor: nuqatiInk, foregroundColor: Colors.white, elevation: 0, title: FittedBox(fit: BoxFit.scaleDown, child: Text(nuqatiDocsTitle(language), style: const TextStyle(fontWeight: FontWeight.w800)))),
         body: SafeArea(
           child: RefreshIndicator(
             color: nuqatiInk,
@@ -2998,21 +3179,26 @@ class NuqatiDocumentsPage extends StatelessWidget {
                   child: Text(message, key: const Key('docs-message'), textAlign: TextAlign.center, style: TextStyle(color: messageIsProblem ? const Color(0xffffb4ab) : nuqatiLime, fontSize: 13.5, fontWeight: FontWeight.w700)),
                 ),
               if (loading && own.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: nuqatiLime))),
-              if (own.isNotEmpty) NuqatiSectionTitle(text: _t('Mine', 'مستنداتي الشخصية', 'میری دستاویزات'), icon: Icons.badge_outlined),
-              const SizedBox(height: 6),
+              if (all.isNotEmpty) NuqatiDocsSummary(items: all, language: language),
+              if (own.isNotEmpty) NuqatiSectionTitle(text: _t('Personal', 'الشخصية', 'ذاتی'), icon: Icons.person_outline),
               for (final item in own) _tile(item),
               if (!loading || own.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 NuqatiSectionTitle(text: _t('Vehicle', 'المركبة', 'گاڑی'), icon: Icons.directions_car_outlined, trailing: plate),
-                const SizedBox(height: 6),
                 if (vehicle == null)
-                  Text(_t('No vehicle is linked to you. Its documents appear here when one is.', 'لا توجد مركبة مرتبطة بك. تظهر مستنداتها هنا عند الربط.', 'آپ سے کوئی گاڑی منسلک نہیں۔ منسلک ہونے پر اس کی دستاویزات یہاں نظر آئیں گی۔'),
+                  Text(_t('No vehicle is linked to you. Its documents appear here when one is.', 'لا توجد مركبة مرتبطة بك. تظهر وثائقها هنا عند الربط.', 'آپ سے کوئی گاڑی منسلک نہیں۔ منسلک ہونے پر اس کی دستاویزات یہاں نظر آئیں گی۔'),
                       key: const Key('docs-no-vehicle'), style: const TextStyle(color: Colors.white70, fontSize: 13))
-                else ...[
+                else
                   for (final item in vehicle!) _tile(item),
-                  Text(_t('These stay with the vehicle: the next driver sees them too.', 'تبقى هذه مع المركبة: يراها السائق التالي أيضاً.', 'یہ گاڑی کے ساتھ رہتی ہیں: اگلا ڈرائیور بھی انہیں دیکھے گا۔'),
-                      style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                ],
+                const SizedBox(height: 6),
+                // said once here, not on every card
+                Text(
+                    [
+                      if (vehicle != null) _t('These stay with the vehicle: the next driver sees them too.', 'تبقى وثائق المركبة معها: يراها السائق التالي أيضاً.', 'یہ گاڑی کے ساتھ رہتی ہیں: اگلا ڈرائیور بھی انہیں دیکھے گا۔'),
+                      _t('A scan opens again when a document is about to expire, or when your manager asks.', 'يُفتح المسح من جديد عند قرب انتهاء الوثيقة أو إذا طلب مديرك.', 'دستاویز ختم ہونے کے قریب یا مینیجر کے کہنے پر اسکین دوبارہ کھلتا ہے۔'),
+                    ].join(' '),
+                    key: const Key('docs-foot'),
+                    style: const TextStyle(color: Colors.white38, fontSize: 11.5, height: 1.4)),
               ],
             ]),
           ),
@@ -3086,7 +3272,7 @@ List<NuqatiDocItem> nuqatiDocsDue(List<NuqatiDocItem> own, List<NuqatiDocItem>? 
   return due;
 }
 
-/// The reminder on Home while a document is expired or about to expire (the company's reminder days). A tap opens "My documents".
+/// The reminder on Home while a document is expired or about to expire (the company's reminder days). A tap opens "My digital documents".
 class NuqatiDocumentReminder extends StatelessWidget {
   const NuqatiDocumentReminder({super.key, required this.language, required this.items, required this.onTap});
   final String language;
@@ -3117,8 +3303,8 @@ class NuqatiDocumentReminder extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                     more > 0
-                        ? _pick(language, 'and $more more. Tap to open My documents.', 'و$more غيره. اضغط لفتح مستنداتي.', 'اور $more مزید۔ میری دستاویزات کھولنے کے لیے دبائیں۔')
-                        : _pick(language, 'Tap to open My documents.', 'اضغط لفتح مستنداتي.', 'میری دستاویزات کھولنے کے لیے دبائیں۔'),
+                        ? _pick(language, 'and $more more. Tap to open My digital documents.', 'و$more غيرها. اضغط لفتح وثائقي الرقمية.', 'اور $more مزید۔ میری ڈیجیٹل دستاویزات کھولنے کے لیے دبائیں۔')
+                        : _pick(language, 'Tap to open My digital documents.', 'اضغط لفتح وثائقي الرقمية.', 'میری ڈیجیٹل دستاویزات کھولنے کے لیے دبائیں۔'),
                     style: const TextStyle(color: Colors.white70, fontSize: 12)),
               ]),
             ),

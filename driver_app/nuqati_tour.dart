@@ -64,7 +64,7 @@ const List<NuqatiTourStep> nuqatiTourSteps = [
        'اللغة والإشعارات ووضع الخصوصية وبصمة الوجه / الإصبع وكلمة المرور (8 أحرف أو أكثر، حروف وأرقام).',
        'زبان، اطلاعات، پرائیویسی موڈ، فیس آئی ڈی / فنگر پرنٹ اور پاس ورڈ (8 یا زیادہ، حروف اور اعداد)۔']),
   NuqatiTourStep(Icons.badge_outlined, NuqatiTourPage.settings,
-      ['My documents', 'مستنداتي', 'میری دستاویزات'],
+      ['My digital documents', 'وثائقي الرقمية', 'میری ڈیجیٹل دستاویزات'],
       ['Also in Settings: scan your licence, your Iqama and your vehicle\'s papers to record their expiry dates. The app reminds you before one expires.',
        'في الإعدادات أيضاً: امسح رخصتك وإقامتك وأوراق مركبتك لتسجيل تواريخ انتهائها. يذكّرك التطبيق قبل انتهاء أي منها.',
        'سیٹنگز میں یہ بھی: اپنا لائسنس، اقامہ اور گاڑی کے کاغذات اسکین کریں تاکہ ان کی میعاد درج ہو۔ ختم ہونے سے پہلے ایپ یاد دلاتی ہے۔']),

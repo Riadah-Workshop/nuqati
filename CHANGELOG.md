@@ -5,6 +5,25 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: "My documents" is now "My digital documents", shorter and better looking (21 December 2026)
+
+The owner: "make My documents more beautiful, shorter and impressive", and "name it وثائقي الرقمية".
+
+- **The name** is "My digital documents" / «وثائقي الرقمية» / «میری ڈیجیٹل دستاویزات»: the page, the tile in Settings, the tour
+  step, the reminder on Home, the reminder and "scan again" messages the server sends, and the company switch on the dashboard.
+- **A summary opens the page:** a ring of how many documents are valid ("5/5"), one line ("All valid", "2 need renewing",
+  "3 to add") and the counts that are not zero.
+- **Each document is one short card:** a picture of its kind, its name, a coloured state pill (Valid, Expiring, Expired, Not
+  added, No date yet), then its number, its expiry day and the time left ("5 years left", "13 days left", "7 days ago") as
+  small facts. The state's colour runs down the card's edge.
+- **Less text.** The sentence that was on every card ("Scanned. You can scan it again when it is about to expire, or when your
+  manager asks.") is a small "Scanned" mark, and the rule is said once at the foot of the page. "Number:" and "Expiry:" are
+  icons. On an iPhone 14 the page showed two and a half documents; it now shows the five almost whole.
+- Nothing else changed: the same documents, the same scan rules, the same server answers. App side only, apart from the name in
+  the server's messages and on the dashboard. Needs a new app release.
+- Not tried on a phone. Tests: `driver_app/test/driving_board_test.dart` (the summary, the cards, the time left in three
+  languages, a narrow screen with a large font), `backend/test_driver_documents_cleaning_contract.py`.
+
 ### Added: emergency numbers in the driver app, and a switch for the company (21 December 2026)
 
 The owner: "add the emergency numbers in Saudi Arabia to the driver app for quick access", and "optional in the app in case

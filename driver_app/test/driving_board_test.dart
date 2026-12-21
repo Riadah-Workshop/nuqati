@@ -456,11 +456,20 @@ void main() {
       vehicle: const [NuqatiDocItem(kind: 'mvpi', status: 'expired', expiresOn: '2026-11-30', daysLeft: -7), NuqatiDocItem(kind: 'insurance', scanOpen: false), NuqatiDocItem(kind: 'registration', status: 'no_date', scanOpen: false)],
       onScan: (item) => pressed.add('scan:${item.kind}'),
     )));
-    expect(find.text('My documents'), findsOneWidget);
+    expect(find.text('My digital documents'), findsOneWidget, reason: 'the owner\'s name for the page, 21 December 2026');
+    // the summary: 1 of 5 valid, and what is wrong is counted
+    expect(find.text('1/5'), findsOneWidget);
+    expect(find.text('1 need renewing'), findsOneWidget);
+    expect(find.text('1 valid'), findsOneWidget);
+    expect(find.text('1 expired'), findsOneWidget);
+    expect(find.text('3 to add'), findsOneWidget);
     expect(find.text('Driving licence'), findsOneWidget);
     expect(find.text('Iqama / ID'), findsOneWidget);
     expect(find.byKey(const Key('doc-scan-licence')), findsNothing, reason: 'scanned once: closed until it is about to expire');
     expect(find.byKey(const Key('doc-closed-licence')), findsOneWidget);
+    expect(find.text('Scanned'), findsOneWidget, reason: 'a mark, not a sentence on every card');
+    expect(find.text('2028-01-01'), findsOneWidget);
+    expect(find.text('13 months left'), findsOneWidget);
     expect(find.textContaining('Expiry date'), findsNothing, reason: 'no typed date');
     expect(find.textContaining('photo'), findsNothing, reason: 'no photo button');
     await tester.tap(find.byKey(const Key('doc-scan-iqama')));
@@ -468,12 +477,15 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pump();
     expect(find.text('Periodic inspection (MVPI)'), findsOneWidget);
-    expect(find.text('Expired 7 days ago'), findsOneWidget);
+    expect(find.text('Expired'), findsOneWidget);
+    expect(find.text('7 days ago'), findsOneWidget);
     expect(find.byKey(const Key('doc-scan-mvpi')), findsOneWidget, reason: 'expired: the sticker can be scanned');
     expect(find.byKey(const Key('doc-scan-insurance')), findsNothing);
-    expect(find.text('Added by your manager.'), findsOneWidget);
-    expect(find.text('Waiting for your manager to set the expiry date'), findsOneWidget);
+    expect(find.text('From your manager'), findsOneWidget);
+    expect(find.text('No date yet'), findsOneWidget);
+    expect(find.text('Your manager sets the date'), findsOneWidget);
     expect(find.textContaining('These stay with the vehicle'), findsOneWidget);
+    expect(find.textContaining('A scan opens again when a document is about to expire'), findsOneWidget, reason: 'said once, at the foot');
   });
 
   testWidgets('documents page: Scan where the server opens it, the manager\'s request shown, and the number (18 December 2026)', (tester) async {
@@ -491,7 +503,8 @@ void main() {
       vehicle: const [NuqatiDocItem(kind: 'mvpi'), NuqatiDocItem(kind: 'insurance'), NuqatiDocItem(kind: 'registration')],
       onScan: (item) => pressed.add('scan:${item.kind}'),
     )));
-    expect(find.text('Number: 1023456789'), findsOneWidget);
+    expect(find.text('1023456789'), findsOneWidget);
+    expect(find.byKey(const Key('doc-number-licence')), findsOneWidget);
     expect(find.byKey(const Key('doc-rescan-iqama')), findsOneWidget);
     await tester.tap(find.byKey(const Key('doc-scan-licence')));
     await tester.tap(find.byKey(const Key('doc-scan-iqama')));
@@ -501,6 +514,53 @@ void main() {
     expect(find.byKey(const Key('doc-scan-mvpi')), findsOneWidget, reason: 'the sticker\'s QR code');
     expect(find.byKey(const Key('doc-scan-insurance')), findsNothing);
     expect(find.byKey(const Key('doc-scan-registration')), findsOneWidget);
+  });
+
+  test('documents: the time left in the largest unit that says it, in three languages', () {
+    expect(nuqatiDocTimeLeft(null, 'en'), '');
+    expect(nuqatiDocTimeLeft(0, 'en'), 'Today');
+    expect(nuqatiDocTimeLeft(1, 'en'), '1 day left');
+    expect(nuqatiDocTimeLeft(33, 'en'), '33 days left');
+    expect(nuqatiDocTimeLeft(150, 'en'), '5 months left');
+    expect(nuqatiDocTimeLeft(2146, 'en'), '5 years left');
+    expect(nuqatiDocTimeLeft(-4, 'en'), '4 days ago');
+    expect(nuqatiDocTimeLeft(-800, 'en'), '2 years ago');
+    expect(nuqatiDocTimeLeft(0, 'ar'), 'اليوم');
+    expect(nuqatiDocTimeLeft(1, 'ar'), 'باقٍ يوم واحد');
+    expect(nuqatiDocTimeLeft(2, 'ar'), 'باقٍ يومان');
+    expect(nuqatiDocTimeLeft(-2, 'ar'), 'منذ يومين');
+    expect(nuqatiDocTimeLeft(7, 'ar'), 'باقٍ 7 أيام');
+    expect(nuqatiDocTimeLeft(33, 'ar'), 'باقٍ 33 يوماً');
+    expect(nuqatiDocTimeLeft(150, 'ar'), 'باقٍ 5 أشهر');
+    expect(nuqatiDocTimeLeft(2146, 'ar'), 'باقٍ 5 سنوات');
+    expect(nuqatiDocTimeLeft(4400, 'ar'), 'باقٍ 12 سنة');
+    expect(nuqatiDocTimeLeft(150, 'ur'), '5 ماہ باقی');
+    expect(nuqatiDocTimeLeft(-4, 'ur'), '4 دن پہلے');
+    for (final language in ['en', 'ar', 'ur']) {
+      expect(nuqatiDocsTitle(language).trim(), isNotEmpty);
+      for (final status in ['missing', 'no_date', 'expired', 'expiring', 'valid']) {
+        expect(nuqatiDocPillText(NuqatiDocItem(kind: 'licence', status: status), language).trim(), isNotEmpty);
+      }
+    }
+    expect(nuqatiDocsTitle('ar'), 'وثائقي الرقمية');
+  });
+
+  testWidgets('documents page: everything valid says so in one line, and five cards fit one phone screen', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    NuqatiDocItem ok(String kind) => NuqatiDocItem(kind: kind, status: 'valid', number: '2073415800', expiresOn: '2032-11-05', daysLeft: 2146, scanOpen: false);
+    await tester.pumpWidget(MaterialApp(
+        home: NuqatiDocumentsPage(language: 'en', plate: '6200AXR', own: [ok('licence'), ok('iqama')], vehicle: [ok('mvpi'), ok('insurance'), ok('registration')], onScan: (_) {})));
+    await tester.pumpAndSettle();
+    expect(find.text('All valid'), findsOneWidget);
+    expect(find.text('5/5'), findsOneWidget);
+    expect(find.text('5 valid'), findsOneWidget);
+    expect(find.textContaining('to add'), findsNothing);
+    expect(find.text('Scanned'), findsNWidgets(4), reason: 'the insurance is the manager\'s');
+    // the old page showed two and a half cards on this screen; the last card now ends above the bottom edge
+    expect(tester.getBottomLeft(find.text('Vehicle registration')).dy, lessThan(844));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('documents page: without a vehicle it says so, and a busy page takes no press', (tester) async {
@@ -804,12 +864,12 @@ void main() {
     const items = [NuqatiDocItem(kind: 'mvpi', status: 'expired', daysLeft: -4), NuqatiDocItem(kind: 'licence', status: 'expiring', daysLeft: 12)];
     await show(items);
     expect(find.text('Periodic inspection (MVPI): Expired 4 days ago'), findsOneWidget);
-    expect(find.text('and 1 more. Tap to open My documents.'), findsOneWidget);
+    expect(find.text('and 1 more. Tap to open My digital documents.'), findsOneWidget);
     await tester.tap(find.byType(NuqatiDocumentReminder));
     expect(opened, 1);
     await show(const [NuqatiDocItem(kind: 'licence', status: 'expiring', daysLeft: 0)]);
     expect(find.text('Driving licence: Expires today'), findsOneWidget);
-    expect(find.text('Tap to open My documents.'), findsOneWidget);
+    expect(find.text('Tap to open My digital documents.'), findsOneWidget);
     await show(const <NuqatiDocItem>[]);
     expect(find.byIcon(Icons.assignment_late_outlined), findsNothing);
     for (final language in ['en', 'ar', 'ur']) {

@@ -18,7 +18,7 @@ FEATURES = {
     'vehicle_cleaning': ('Vehicle cleaning photos', 'صور تنظيف المركبة', 'the daily cleaning photos button'),
     'vehicle_handover': ('Vehicle handover', 'استلام وتسليم المركبة', 'receiving and returning a vehicle from the app (a manager links the vehicle instead)'),
     'maintenance': ('Periodic maintenance', 'الصيانة الدورية', 'service reminders, the oil estimate and the odometer prompts'),
-    'documents': ('My documents', 'مستنداتي', 'the driver\'s and vehicle\'s documents and their reminders'),
+    'documents': ('My digital documents', 'وثائقي الرقمية', 'the driver\'s and vehicle\'s documents and their reminders'),
     'messages': ('Messages', 'الرسائل', 'the Messages button (announcements are still kept for when it is turned on again)'),
     'awards': ('My awards', 'جوائزي', 'awards, challenges and the leaderboard'),
     'driving_coach': ('Driving coach', 'مدرب القيادة', 'the "Your driving coach" card on Home'),
