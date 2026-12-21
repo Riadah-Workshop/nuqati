@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..api_app import app
 from ..auth import allow, current_user, widget_user
 from ..db import get_db
-from ..models import AppSetting, Driver, DriverLocation, DrivingEvent, Trip, User
+from ..models import AppSetting, Driver, DriverLocation, DrivingEvent, Trip, User, Vehicle
 from ..passenger_trips import REAL_TRIP
 from ..speed_limits import speed_limit_of
 from .company_features import company_score_period
@@ -365,11 +365,38 @@ def save_score_policy(data:ScorePolicyIn,company_id:int|None=None,db:Session=Dep
     row.value=json.dumps(data.model_dump());db.commit()
     return {'company_id':cid,**data.model_dump()}
 
+def _vehicle_rag_rows(db,cid,view,start,finish,from_dt,to_dt,policy):
+    """The RAG report by vehicle: each vehicle's own record, scored on its phone trips; kilometres from its tracker or dashcam are
+    listed as not scored (no events are read from the devices yet)."""
+    from .. import vehicle_record
+    own=vehicle_record.own_trips(db,cid,from_dt,to_dt)
+    period=lambda when:when.date().isoformat() if view=='daily' else when.strftime('%Y-%m') if view=='ytd' else 'summary'  # noqa: E731
+    phone=[t for part in own.values() for t in part['phone']]
+    ids=[t.id for t in phone]
+    events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.trip_id.in_(ids))).all()) if ids else []
+    speed_limit=speed_limits_for_trips(db,cid,phone);output=[]
+    for vehicle in db.scalars(select(Vehicle).where(Vehicle.company_id==cid).order_by(Vehicle.plate_number)).all():
+        part=own.get(vehicle.id,{'device':[],'phone':[]})
+        keys=sorted({period(t.started_at) for t in part['phone']}|{period(r['started_at']) for r in part['device']}) or (['summary'] if view=='summary' else [])
+        for key in keys:
+            piece={'phone':[t for t in part['phone'] if period(t.started_at)==key],'device':[r for r in part['device'] if period(r['started_at'])==key]}
+            fig=vehicle_record.figures(piece);tids={t.id for t in piece['phone']}
+            result=flexible_rag_score([e for e in events if e.trip_id in tids],fig['scored_km'],policy,speed_limit,db=db,trips=piece['phone'])
+            reason=result.get('reason')
+            if fig['unscored_km']>0 and not piece['phone']:result={**result,'score':None,'rag':None,'event_breakdown':[]};reason='device_events_not_read_yet'
+            output.append({'vehicle_id':vehicle.id,'plate_number':vehicle.plate_number,'model':vehicle.make_model,'period':key,'source':vehicle_record.source_of(piece),
+                           'trips':fig['trips'],'distance_km':fig['distance_km'],'scored_km':round(fig['scored_km'],2),'unscored_km':fig['unscored_km'],
+                           'score':result['score'],'rag':result['rag'],'event_breakdown':result['event_breakdown'],'reason':reason})
+    return {'company_id':cid,'view':view,'subject':'vehicle','start':start.isoformat(),'end':finish.isoformat(),
+            'lower_is_better':True,'score_model':'flexible_rag','policy':policy,'rows':output}
+
 @app.get('/api/v1/fleet/flexible-rag/reports')
 def flexible_rag_reports(view:Literal['daily','summary','ytd']='summary',
                          start_date:date|None=None,end_date:date|None=None,
                          year:int|None=None,driver_id:int|None=None,company_id:int|None=None,
+                         subject:Literal['driver','vehicle']='driver',
                          db:Session=Depends(get_db),user:User=Depends(current_user)):
+    """RAG for the drivers (from their phones), or with subject=vehicle for the vehicles themselves (app/vehicle_record.py)."""
     cid=_company_for_policy(db,user,company_id)
     policy=flexible_rag_policy(db,cid)
     if not policy['enabled']:
@@ -385,6 +412,7 @@ def flexible_rag_reports(view:Literal['daily','summary','ytd']='summary',
     if driver_id is not None and not drivers:raise HTTPException(404,'Driver not found in company')
     from_dt=datetime.combine(start,datetime.min.time(),tzinfo=timezone.utc)
     to_dt=datetime.combine(finish+timedelta(days=1),datetime.min.time(),tzinfo=timezone.utc)
+    if subject=='vehicle':return _vehicle_rag_rows(db,cid,view,start,finish,from_dt,to_dt,policy)
     trips=list(db.scalars(select(Trip).where(Trip.company_id==cid,Trip.status=='completed',REAL_TRIP,Trip.started_at>=from_dt,Trip.started_at<to_dt,*([Trip.driver_id==driver_id] if driver_id is not None else []))).all())
     trip_ids=[t.id for t in trips]
     events=list(db.scalars(select(DrivingEvent).where(DrivingEvent.company_id==cid,DrivingEvent.trip_id.in_(trip_ids))).all()) if trip_ids else []
@@ -408,7 +436,7 @@ def flexible_rag_reports(view:Literal['daily','summary','ytd']='summary',
                            'trips':len(ts),'distance_km':round(km,2),'score':result['score'],
                            'rag':result['rag'],'event_breakdown':result['event_breakdown'],
                            'reason':result.get('reason')})
-    return {'company_id':cid,'view':view,'start':start.isoformat(),'end':finish.isoformat(),
+    return {'company_id':cid,'view':view,'subject':'driver','start':start.isoformat(),'end':finish.isoformat(),
             'lower_is_better':True,'score_model':'flexible_rag','policy':policy,'rows':output}
 
 @app.get('/api/v1/fleet/phase4/risk')
