@@ -5,6 +5,34 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: a tracker's whole record, its inputs, and the panic button (22 December 2026)
+
+- **Everything the tracker sends is shown.** Vehicles > GPS hardware devices > a tracker > **Parameters and inputs**: a table cut
+  into groups (position, power and battery, inputs and outputs, status, network, counters, driving and alarms, other), each
+  parameter with its value and when it was last sent. Teltonika's parameters are named (`app/tracker_params.py`); one that is
+  not known is shown by its number. `GET /api/v1/hardware/devices/{id}/parameters`.
+- **Which input is the ignition, which is the panic button**, per device (`PUT /api/v1/hardware/devices/{id}/inputs`). Ignition:
+  automatic, the tracker's own ignition signal, an input, the vehicle's voltage, or movement. Panic button: automatic, none, or
+  an input. The owner's default: the first input is the ignition and the next one is the panic button (inputs 0 and 1 on a
+  tracker that counts from 0, inputs 1 and 2 on one that counts from 1); a make with an ignition signal of its own (Teltonika)
+  uses that signal while the setting is automatic. Changing the ignition reads the stored records of the last 30 days again and
+  makes the vehicle's trips again.
+- **Check the ignition from the data** (`POST /api/v1/hardware/devices/{id}/detect-ignition`): looks at the stored records of
+  the last 14 days and says which signal follows the driving (on in at least 95 % of the records taken above 5 km/h, and also
+  seen off), with the figures for each candidate, and can fix it as the device's ignition. With fewer than 20 records of
+  driving it says so and chooses nothing.
+- **Panic button.** The input going from off to on raises one SOS alert for the vehicle (SOS alerts page, e-mail to the
+  company's managers), with the driver linked to the vehicle, or none. Held, or pressed again within 10 minutes while the alert
+  is open: no second alert. A press found in records more than 30 minutes old raises nothing.
+- **Historical Tracking** lists the tracker's inputs and outputs that changed during a vehicle's trip, with the time; choosing
+  one moves the map to it.
+- Database (revision 0048): `telematics_devices.ignition_source`, `panic_input`, `panic_on`; `sos_alerts.source`, and
+  `sos_alerts.driver_id` may be empty. The change log no longer records an update that only moved a device's bookkeeping
+  (`last_seen_at`, `trip_cursor_at`, `panic_on`): the receiver wrote two rows to the log with every batch of records.
+- Not in this change: other makes of tracker (Ruptela, Meitrack and others), marks for input changes on the map, driving
+  events and a score for the vehicle from the tracker.
+- Tests: `backend/test_tracker_params.py`, `backend/test_tracker_inputs_postgres.py`, `web/tests/trackerParams.test.ts`.
+
 ### Changed: the terms of use are completed, no longer a draft (22 December 2026)
 
 The owner asked to fill what was missing on `/terms/ar/` and sent the commercial registration certificate.

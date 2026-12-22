@@ -10,7 +10,9 @@ export type TripRow = {id:number;started_at:string;ended_at:string|null;status:s
 export type RoutePoint = {latitude:number;longitude:number;recorded_at:string;speed_kmh:number|null};
 // Where a trip's route is read: the path the server gave with the trip, otherwise the phone trip's.
 export function tripRoutePath(trip:{id:number;route_path?:string}):string{ return trip.route_path||`/api/v1/fleet/trips/${trip.id}/route`; }
-export type Route = {trip_id:number;status:string;points:RoutePoint[];violations:{id:number;type:string;value:number;latitude:number;longitude:number;recorded_at:string}[]};
+// input_events: the tracker's inputs and outputs that changed during a vehicle's own trip (a door, the panic button, a relay)
+export type InputEvent = {recorded_at:string;kind:string;number:number;on:boolean;role:string;latitude:number|null;longitude:number|null};
+export type Route = {input_events?:InputEvent[];trip_id:number;status:string;points:RoutePoint[];violations:{id:number;type:string;value:number;latitude:number;longitude:number;recorded_at:string}[]};
 
 
 const RIYADH_OFFSET_MS = 3*3600*1000;

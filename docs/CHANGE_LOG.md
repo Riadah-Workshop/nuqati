@@ -71,7 +71,8 @@ record, and what was it before".
 Details:
 
 - A change lists **only the columns that changed**. Saving a form without changing anything records nothing.
-- A change that only moves a row's own bookkeeping (`updated_at`, or the sign-out counter `auth_version` of an account) records
+- A change that only moves a row's own bookkeeping (`updated_at`, the sign-out counter `auth_version` of an account, or what the
+  tracker receiver moves on a device with every batch of records: `last_seen_at`, `trip_cursor_at`, `panic_on`) records
   nothing; signing out is in the security audit.
 - In `app_settings`, machine counters are skipped: keys starting with `live_request:`, `last_live_fix:`, `gps_event_ops:`,
   `driver_login_ack:`, `driving_policy_ack:`, `live_share:` and `live_active_event_kinds:`. A company's own settings (for example

@@ -12,7 +12,7 @@ export type AttendanceLine = {
 };
 
 /** One SOS, as GET /api/v1/fleet/sos-alerts returns it. */
-export type SosAlert = {
+export type SosAlert = {source?:'app'|'tracker';
   id: number; driver_id: number; name: string; phone: string; kind: string; vehicle_id: number | null; plate_number: string;
   raised_at: string; latitude: number | null; longitude: number | null; accuracy_m: number | null;
   acknowledged_at: string | null; acknowledged_by: string; note: string;

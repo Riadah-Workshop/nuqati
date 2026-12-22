@@ -16,7 +16,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from .. import tracker_trips
+from .. import tracker_inputs, tracker_trips
 from .. import tracker_trips_logic as tl
 from ..api_app import app
 from ..auth import allow, chosen_company, current_user, scope
@@ -99,10 +99,11 @@ def vehicle_trip_route(trip_id: int, db: Session = Depends(get_db), user: User =
         raise HTTPException(404, 'Trip not found')
     scope(user, trip['company_id'])
     until = trip['ended_at'] or trip['last_point_at']
-    rows = db.execute(text('''SELECT recorded_at, latitude, longitude, speed_kmh, heading, satellites, ignition FROM telematics_points
+    rows = db.execute(text('''SELECT recorded_at, latitude, longitude, speed_kmh, heading, satellites, ignition, raw_io FROM telematics_points
             WHERE device_id = :d AND recorded_at >= :a AND recorded_at <= :b ORDER BY recorded_at, id LIMIT :n'''),
             {'d': trip['device_id'], 'a': trip['started_at'], 'b': until, 'n': MAX_ROUTE_POINTS + 1}).mappings().all()
     truncated = len(rows) > MAX_ROUTE_POINTS
+    device = db.execute(text('SELECT vendor, ignition_source, panic_input FROM telematics_devices WHERE id = :d'), {'d': trip['device_id']}).mappings().first()
     points = [{'latitude': r['latitude'], 'longitude': r['longitude'], 'recorded_at': _iso(r['recorded_at']),
                'speed_kmh': r['speed_kmh'] if r['speed_kmh'] is not None and 0 <= r['speed_kmh'] <= tl.MAX_SPEED_KMH else None,
                'accuracy_m': None, 'heading': r['heading'], 'ignition': r['ignition']}
@@ -114,7 +115,9 @@ def vehicle_trip_route(trip_id: int, db: Session = Depends(get_db), user: User =
             'distance_km': trip['distance_km'], 'max_speed_kmh': trip['max_speed_kmh'] or None,
             'start_reason': trip['start_reason'], 'end_reason': trip['end_reason'],
             'points': points, 'start': points[0] if points else None, 'end': points[-1] if points else None,
-            'truncated': truncated, 'violations': []}
+            'truncated': truncated, 'violations': [],
+            # the inputs and outputs of the tracker that changed during the trip (a door, the panic button, a relay)
+            'input_events': tracker_inputs.trip_events(device, rows[:MAX_ROUTE_POINTS]) if device else []}
 
 
 # ---- the tracker's last position, for Live Tracking (features/live_tracking.py) --------------------------------------------------

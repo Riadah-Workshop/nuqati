@@ -4,6 +4,7 @@
 //   Hotspots   where do violations gather in a period? Every event as the mark of its kind, and the places with the most.
 //   Who was here   which vehicles were near a place in a time range? Click the map, choose a distance and a range.
 // The map is the Live Tracking frame (LiveFleetMap), told what to draw.
+import { inputEventLabel } from './trackerParamsUi';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { MapPin, Search } from 'lucide-react';
 import LiveFleetMap, { type LiveReplayPoint, type LiveStop, type LiveTrail } from './LiveFleetMap';
@@ -196,6 +197,12 @@ export default function HistoryExplorer({lang,companyId,vehicles,load,initialVeh
               <h4 className="nq-hx-head">{en?'Trips':'الرحلات'}</h4>
               {trips.map(t=><button key={t.id} type="button" className="nq-lt-feed-row" onClick={()=>{setCursor(Date.parse(t.started_at));if(t.source!=='tracker'&&t.source!=='dashcam')onOpenTrip?.(t.id);}}>
                 <span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong>{clock(t.started_at)} – {t.ended_at?clock(t.ended_at):(en?'now':'الآن')}{t.source==='tracker'?(en?' · tracker':' · جهاز التتبع'):t.source==='dashcam'?(en?' · dashcam':' · الكاميرا'):''}</strong><span className="nq-lt-speed">{(t.distance_km||0).toFixed(1)} {en?'km':'كم'}{t.event_count>0?` · ${t.event_count}`:''}</span></span></span></button>)}
+              {routes.some(r=>(r.input_events||[]).length>0)&&<>
+                <h4 className="nq-hx-head">{en?'Tracker inputs':'مداخل جهاز التتبع'}</h4>
+                {routes.flatMap(r=>r.input_events||[]).sort((a,b)=>Date.parse(a.recorded_at)-Date.parse(b.recorded_at)).map((e,n)=>
+                  <button key={`${e.recorded_at}|${e.kind}|${e.number}|${n}`} type="button" className="nq-lt-feed-row" onClick={()=>setCursor(Date.parse(e.recorded_at))}>
+                    <span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong>{clock(e.recorded_at)}</strong><span className="nq-lt-speed">{inputEventLabel(e,lang)}</span></span></span></button>)}
+              </>}
             </div>
           </>}
         </>}

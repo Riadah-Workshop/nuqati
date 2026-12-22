@@ -72,7 +72,7 @@ export default function SosAlerts({lang,companyId,canAcknowledge,load,onChanged}
         <div className="nq-lt-rows">
           {(alerts||[]).map(a=><button key={a.id} type="button" className={'nq-lt-feed-row '+(selected===a.id?'is-chosen':'')} aria-pressed={selected===a.id} onClick={()=>{setSelected(a.id);setNote('');}}>
             <span className={a.acknowledged_at?'nq-pt-badge nq-sos-badge is-done':'nq-pt-badge nq-sos-badge'} aria-hidden="true">!</span>
-            <span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong dir="auto">{a.name}</strong><span className="nq-lt-age">{agoText(a.raised_at,now,lang)}</span></span>
+            <span className="nq-lt-row-text"><span className="nq-lt-row-line"><strong dir="auto">{a.name||(en?`Vehicle ${a.plate_number}`:`المركبة ${a.plate_number}`)}</strong><span className="nq-lt-age">{agoText(a.raised_at,now,lang)}</span></span>
               <span className="nq-lt-row-line nq-lt-row-sub"><span dir="auto">{crashText(a,lang)||a.plate_number||(en?'Not on a bus':'ليس في حافلة')}</span><span className="nq-lt-age">{a.acknowledged_at?(en?'Acknowledged':'تم الاطلاع'):(en?'OPEN':'مفتوح')}</span></span></span>
           </button>)}
           {alerts&&alerts.length===0&&<div className="nq-lt-none"><strong>{en?'No SOS alerts':'لا نداءات استغاثة'}</strong><span>{en?'An alert appears here when someone holds the SOS circle in the app for three seconds.':'يظهر النداء هنا عندما يضغط شخص دائرة الاستغاثة في التطبيق ثلاث ثوانٍ.'}</span></div>}
@@ -84,11 +84,12 @@ export default function SosAlerts({lang,companyId,canAcknowledge,load,onChanged}
       {open&&<aside className="nq-lt-panel" aria-label={en?`SOS alert ${open.id}`:`نداء استغاثة ${open.id}`}>
         <header className="nq-lt-panel-head"><div><strong>{open.crash?(en?'Possible crash':'احتمال حادث'):'SOS'} #{open.id}</strong>{open.acknowledged_at?<span className="nq-lt-pill">{en?'Acknowledged':'تم الاطلاع'}</span>:<span className="nq-lt-pill nq-sos-pill">{en?'Open':'مفتوح'}</span>}</div>
           <button type="button" className="nq-lt-panel-close" aria-label={en?'Close':'إغلاق'} onClick={()=>setSelected(null)}>×</button></header>
-        <p className="nq-lt-panel-driver" dir="auto">{open.name}</p>
+        <p className="nq-lt-panel-driver" dir="auto">{open.name||(en?'No driver is linked to the vehicle':'لا يوجد سائق مرتبط بالمركبة')}</p>
+        {open.source==='tracker'&&<p><small>{en?'Panic button on the vehicle\u2019s tracker':'زر الطوارئ الموصول بجهاز تتبع المركبة'}</small></p>}
         {open.crash&&<p className="nq-sos-crash" data-crash>{crashText(open,lang)}. {en?'The phone felt a hard impact and the vehicle stopped. Call the driver first.':'رصد الهاتف صدمة قوية وتوقفت المركبة. اتصل بالسائق أولاً.'}</p>}
         <div className="nq-lt-panel-facts">
           <div><span>{en?'Raised':'وقت النداء'}</span><b>{when(open.raised_at)}</b></div>
-          <div><span>{en?'Account':'الحساب'}</span><b>{open.kind==='passenger'?(en?'Passenger':'راكب'):(en?'Driver':'سائق')}</b></div>
+          <div><span>{en?'Account':'الحساب'}</span><b>{open.source==='tracker'?(en?'Vehicle tracker':'جهاز تتبع المركبة'):open.kind==='passenger'?(en?'Passenger':'راكب'):(en?'Driver':'سائق')}</b></div>
           <div className="is-wide"><span>{en?'Phone':'الجوال'}</span><b dir="ltr">{open.phone?<a href={`tel:${open.phone}`}>{open.phone}</a>:'—'}</b></div>
           <div className="is-wide"><span>{en?'Bus':'الحافلة'}</span><b dir="auto">{open.plate_number||(en?'Not checked in to a bus':'غير مسجل في حافلة')}</b></div>
           <div className="is-wide"><span>{en?'Place':'المكان'}</span><b>{hasPlace(open)
