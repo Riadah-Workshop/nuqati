@@ -11,7 +11,7 @@ A new company has, light vehicles and motorcycles / heavy vehicles (and medium t
 * main, yellow (primary, secondary and their ramps): 60;
 * divided street, white with arrows and another one going the other way beside it (two carriageways): 60;
 * one-way street, white with arrows alone (tertiary, unclassified, residential, living and service roads marked one way): 40;
-* street, white without arrows (the same roads in both directions, and any road not in the map data): 30;
+* street, white without arrows (the same roads in both directions): 30;
 * between cities (17 December 2026): a highway, expressway or main road outside every city and town (category 7 in the road data,
   ops/roads/road_data_logic.py mark_intercity): 120 / 80 / 100 (motorcycles 120);
 * turns (17 December 2026): a ramp from one road to another, a half turn (category 8): 60; a ramp that turns right round, down from a
@@ -21,16 +21,16 @@ A new company has, light vehicles and motorcycles / heavy vehicles (and medium t
 
 Finding the road of a GPS point: only points with accuracy of 25 m or better; the roads within 30 m whose direction agrees with the
 direction of travel; where several match (a highway and its ramp, two streets at a corner), the highest limit is taken, so the doubt
-favours the driver. A point with no road within 30 m and no main road or highway within 100 m is on "other streets". A point with a
-main road or highway within 100 m but no road that matches is "unknown" and never judged: a poor fix next to a highway must not become
-a street-speed violation.
+favours the driver. A point with no road that matches within 30 m is "unknown" and never judged by a road's limit: the road is not
+on the map, or the fix is poor. Until 23 December 2026 such a point far from every main road counted as a 30 street; the owner
+then chose the company's general speed for roads that are not on the map, so the general rule judges every unknown point.
 """
 import math
 from datetime import timezone
 
 CELL = 0.01                         # degrees; about 1.1 km. A road piece is at most 800 m long, so the 3 x 3 cells round a point hold it
 RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED, INTERCITY, RAMP, LOOP = 1, 2, 3, 4, 5, 6, 7, 8, 9   # a piece's category (ops/roads/road_data_logic.py)
-STREET = LOCAL                      # "other streets": also any road that is not in the map data
+STREET = LOCAL                      # "other streets" (a road that is not in the map data has no limit: road_of)
 CATEGORIES = (RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED, INTERCITY, RAMP, LOOP)
 YELLOW = (HIGHWAY, TRUNK, MAIN, INTERCITY, RAMP, LOOP)     # the yellow roads: a poor fix must not be judged as a street next to one
 # The road classes, as the map colours them, each with the company's number and name
@@ -262,11 +262,9 @@ def road_of(lat: float, lon: float, heading, pieces: list, vehicle_class: str | 
     """(limit, source, road class) of the road under a point, or None when it cannot be told (see the module's text)."""
     # 16 December 2026 (the owner: a service road beside the highway was given the highway's 110): the nearest road wins, not the
     # highest; only roads within TIE_M of the nearest, which the GPS cannot tell apart, go to the higher limit.
-    near_main, found = False, []
+    found = []
     for piece in pieces:
         far = distance_to_piece(lat, lon, piece)
-        if far <= NEAR_MAIN_M and piece[0] in YELLOW:
-            near_main = True
         if far <= MATCH_M and direction_agrees(heading, piece):
             limit, source = limit_for(piece[0], piece[1], piece[2], vehicle_class, rules)
             found.append((far, limit, source, class_of(piece[0], piece[2])))
@@ -274,10 +272,7 @@ def road_of(lat: float, lon: float, heading, pieces: list, vehicle_class: str | 
         nearest = min(f[0] for f in found)
         best = max((f for f in found if f[0] <= nearest + TIE_M), key=lambda f: f[1])
         return best[1], best[2], best[3]
-    if near_main:
-        return None
-    limit, source = limit_for(LOCAL, None, 0, vehicle_class, rules)
-    return limit, source, 'street'
+    return None   # no road here on the map (23 December 2026: no longer a 30 street): the company's general speed applies
 
 
 def judge(points: list, pieces_near, vehicle_class: str | None, rules: dict | None = None) -> list:

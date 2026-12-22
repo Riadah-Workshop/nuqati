@@ -19,8 +19,10 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 - **Server:** a general-rule speeding event sent by a phone (an older app too) is acknowledged and not recorded where the road's
   limit is known at that point (`ROAD_LIMIT_APPLIES`); the road's rule judges that stretch when the trip is checked. Where the
   road cannot be told, the event is recorded as before.
-- A road that is not on the map still counts as a street (30 unless the company changed it), as set on 15 December: its limit
-  is known, so the general speed does not apply there either.
+- **Roads that are not on the map** (the owner, 23 December 2026): no longer a 30 street. A point with no matching road within
+  30 m has no road limit, on the server and on the phone, so the company's general speed applies there, in Trial and On alike.
+  On the Road Speed page those kilometres now count as "unknown" instead of "street". Phones with the older app keep warning at
+  30 there until they update; the server no longer counts it.
 - The phone part needs a new app release and was not tried on a real phone; the server part works with the apps in use now.
 
 ### Added: a spoken reminder on entering a slower road or a turn (23 December 2026)

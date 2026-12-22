@@ -66,7 +66,7 @@ def test_white_streets_follow_the_arrows_and_a_poor_match_near_a_highway_stays_u
     assert s.road_of(24.2502, 45.504, 90.0, [one_way], 'LV') == (40, 'street', 'oneway')
     assert s.road_of(24.2502, 45.504, 90.0, [(6, None, 1, 24.25, 45.50, 24.25, 45.508)], 'LV') == (60, 'street', 'divided')
     assert s.road_of(24.2502, 45.504, 90.0, [street], 'LV') == (30, 'street', 'street')
-    assert s.road_of(24.2507, 45.504, 90.0, [street], 'LV') == (30, 'street', 'street')     # 78 m off a street, no yellow road near
+    assert s.road_of(24.2507, 45.504, 90.0, [street], 'LV') is None     # 78 m off a street: not on the map (23 Dec 2026: the general speed, not 30)
     trunk = (5, None, 0, 24.25, 45.50, 24.25, 45.508)
     assert s.road_of(24.2502, 45.504, 270.0, [trunk], 'LV') == (80, 'road', 'trunk')
     assert s.road_of(24.2506, 45.504, 90.0, [trunk], 'LV') is None                          # 66 m off a trunk road: unknown
@@ -77,7 +77,7 @@ def test_a_point_is_put_on_the_right_road():
     assert s.road_of(24.2001, 45.504, 270.0, near(0, 0), 'LV') is None                         # wrong way on a one-way road: not matched, near a main road
     assert s.road_of(24.2101, 45.504, 270.0, near(0, 0), 'LV') == (60, 'road', 'main')          # two-way road: either direction; its sign is not used
     assert s.road_of(24.2005, 45.504, 90.0, near(0, 0), 'LV') is None                          # 55 m off: too far to match, too near to be a street
-    assert s.road_of(24.23, 45.504, 90.0, near(0, 0), 'LV') == (30, 'street', 'street')         # far from both: a street
+    assert s.road_of(24.23, 45.504, 90.0, near(0, 0), 'LV') is None                            # far from both: not on the map, the general speed applies
     # side by side and as near as each other (the GPS cannot tell them apart): the higher limit wins
     close_main = (2, 90, 0, 24.2002, 45.50, 24.2002, 45.508)
     assert s.road_of(24.2001, 45.504, 90.0, [HIGHWAY, close_main], 'LV') == (110, 'road', 'highway')
@@ -115,7 +115,7 @@ def test_kilometres_by_where_the_limit_came_from_and_the_phones_own_events():
     later = [(t + timedelta(seconds=11), lat, lon, acc, v) for t, lat, lon, acc, v in drive(24.23, [60] * 11, start_lon=45.6)]
     judged = s.judge(drive(24.2, [100] * 11) + later, near, 'LV')
     km = s.coverage(judged)
-    assert 0.35 < km['road'] < 0.45 and 0.35 < km['street'] < 0.45 and km['sign'] == 0 and km['residential'] == 0
+    assert 0.35 < km['road'] < 0.45 and km['street'] == 0 and 0.35 < km['unknown'] < 0.45 and km['sign'] == 0 and km['residential'] == 0   # off the map: unknown
     stretch = {'started_at': T0, 'ended_at': T0 + timedelta(seconds=12)}
     assert s.already_flagged(stretch, [T0 + timedelta(seconds=14)]) and not s.already_flagged(stretch, [T0 + timedelta(seconds=30)])
     assert s.cell_of(24.2, 45.5) == (2420, 4550) and len(s.cells_around(24.2, 45.5)) == 9

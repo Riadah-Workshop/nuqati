@@ -3474,8 +3474,8 @@ class _NuqatiAreYouOkState extends State<NuqatiAreYouOk> {
 /// The road's own speed limit on the phone (December 2026), the same rule as the server (backend/app/road_speed_logic.py):
 /// road pieces of the grid cells round the driver come from /api/v1/mobile/road-speed/cells with the company's numbers; a point is
 /// matched to the roads within 30 m whose direction agrees with the travel direction, the nearest wins (one no more than 8 m further is
-/// a tie the GPS cannot settle: the higher limit; a service road beside a highway, 16 December 2026); no road near and no
-/// main road or highway within 100 m means "other streets"; near a main road or highway but not matched means unknown (no limit shown).
+/// a tie the GPS cannot settle: the higher limit; a service road beside a highway, 16 December 2026); no road matched means
+/// unknown: no limit shown, and the company's general speed applies (23 December 2026, the owner; before, a 30 street).
 /// Since 15 December 2026 the roads follow the map's colours: highway (dark yellow) 110, trunk (less dark) 80, main (yellow) 60,
 /// white streets 60 when divided (one way, with one going the other way beside it), 40 one way alone, 30 both ways (the company's numbers).
 /// Category 6 marks a divided street in the road data.
@@ -3585,13 +3585,11 @@ class NuqatiRoadLimits {
     if (accuracyM <= 0 || accuracyM > maxAccuracyM) return null;
     final keys = around(lat, lon);
     if (keys.any((k) => !_cells.containsKey(k))) return null;
-    var nearMain = false;
     final found = <List<double>>[];   // [metres, limit, 1 for a turn]
     for (final k in keys) {
       for (final p in _cells[k]!) {
         final far = distanceTo(lat, lon, p);
         final cat = p[0].toInt();
-        if (far <= nearMainM && yellow(cat)) nearMain = true;
         if (far <= matchM && agrees(heading, p)) found.add([far, limitFor(cat, p[1].toInt(), p[2] == 1).toDouble(), cat == ramp || cat == loop ? 1 : 0]);
       }
     }
@@ -3601,7 +3599,7 @@ class NuqatiRoadLimits {
       lastWasTurn = best[2] == 1;
       return best[1].toInt();
     }
-    return nearMain ? null : limitFor(street, 0);
+    return null;   // no road here on the map (23 December 2026: no longer a 30 street): the company's general speed applies
   }
 }
 

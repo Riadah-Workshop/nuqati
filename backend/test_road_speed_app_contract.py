@@ -25,7 +25,7 @@ def test_the_phone_uses_the_same_numbers_and_defaults_as_the_server():
     assert "_n('${group}_margin_kmh', 10)" in phone and "_n('${group}_hold_seconds', 10)" in phone
     assert 'sign_min_kmh' not in phone and 'ceiling_' not in phone and 'use_signs' not in phone
     assert "return p[2] == 1 ? d <= 45 : (d <= 45 || d >= 135);" in phone
-    assert "return nearMain ? null : limitFor(street, 0);" in phone
+    assert "return null;   // no road here on the map" in phone and "limitFor(street, 0)" not in phone   # 23 Dec 2026: the general speed there
     assert "static bool yellow(int category) => category == main || category == highway || category == trunk || category == intercity || category == ramp || category == loop;" in phone and rules.YELLOW == (3, 5, 2, 7, 8, 9)
     assert "category == main ? 'main' : category == divided ? 'divided' : oneWay ? 'oneway' : 'street';" in phone and "found.add([far, limitFor(cat, p[1].toInt(), p[2] == 1).toDouble(), cat == ramp || cat == loop ? 1 : 0]);" in phone   # 23 Dec 2026: and whether it is a turn
     assert "found.where((f) => f[0] <= nearest + tieM)" in phone and "tieM = (answer['tie_m'] as num?)?.toDouble() ?? 8;" in phone and rules.TIE_M == 8   # the nearer road
