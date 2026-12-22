@@ -4,7 +4,7 @@
 // shown is decided in inVehicleAlertsUi.ts.
 import { useEffect, useRef, useState } from 'react';
 import RowMenu from './RowMenu';
-import { KINDS, LASTING, MODES, SPEED_KINDS, fullList, kindText, listProblem, modeText, sourceText, summary, toSave,
+import { KINDS, LASTING, MODES, SPEED_KINDS, fullList, kindText, listProblem, modeText, sourceText, spoken, summary, toSave,
   type AlertList, type AlertOne, type Lang, type Mode } from './inVehicleAlertsUi';
 
 type Level = {kind:'company'|'class'|'group'|'vehicle';id:number|string|null;label:string};
@@ -53,7 +53,7 @@ export default function InVehicleAlerts({lang,companyId,canEdit,load,vehicleClas
   const hear = (kind:string)=>{
     const words=data?.words?.[kind];
     if(!words||typeof window==='undefined'||!('speechSynthesis' in window))return;
-    const u=new SpeechSynthesisUtterance(en?words.en:words.ar);u.lang=en?'en-US':'ar-SA';
+    const u=new SpeechSynthesisUtterance(spoken(en?words.en:words.ar));u.lang=en?'en-US':'ar-SA';
     window.speechSynthesis.cancel();window.speechSynthesis.speak(u);
   };
 
@@ -103,8 +103,8 @@ export default function InVehicleAlerts({lang,companyId,canEdit,load,vehicleClas
             onChange={e=>change(kind,{min_speed_kmh:e.target.value===''?null:Number(e.target.value)})}/>:null}</td>
           <td>{one.mode!=='off'&&one.mode!=='buzzer'&&<button type="button" className="nq-iva-hear" onClick={()=>hear(kind)}>{en?'Hear':'استمع'}</button>}</td></tr>;})}
       </tbody></table>
-      <p className="nq-er-help">{en?'Delay: how long the event must last before it sounds (a moment\'s event: seconds after it). It stops as soon as the event is over. iPhone and Android, screen locked, ringer on silent.'
-        :'التأخير: كم ثانية يستمر الحدث قبل أن يصدر الصوت (الحدث اللحظي: بعده بهذه الثواني). يتوقف فور انتهاء الحدث. آيفون وأندرويد، والشاشة مقفلة، وعلى الوضع الصامت.'}</p>
+      <p className="nq-er-help">{en?'Delay: how long the event must last before it sounds (a moment\'s event: seconds after it). It stops as soon as the event is over. iPhone and Android, screen locked, ringer on silent. Entering a slower road or a turn: a reminder, not a violation. A driver who enters a road with a lower limit (110 to 80) or a turn, still faster than the new limit, hears "Please slow down. The speed limit on this road is 80." It needs "Speeding by road limit" on Trial or On.'
+        :'التأخير: كم ثانية يستمر الحدث قبل أن يصدر الصوت (الحدث اللحظي: بعده بهذه الثواني). يتوقف فور انتهاء الحدث. آيفون وأندرويد، والشاشة مقفلة، وعلى الوضع الصامت. دخول شارع أقل سرعة أو منعطف: تذكير وليس مخالفة. السائق الذي يدخل شارعاً حدّه أقل (من 110 إلى 80) أو منعطفاً وهو ما زال أسرع من الحد الجديد يسمع «يرجى تخفيض السرعة. السرعة في هذا الشارع 80». يحتاج إلى «السرعة حسب حد الطريق» على تجربة أو مفعّل.'}</p>
       <div className="nq-iva-actions"><button type="button" className="primary" disabled={busy} onClick={save}>{en?'Save':'حفظ'}</button>
         <button type="button" disabled={busy} onClick={()=>{setLevel(null);setDraft(null);}}>{en?'Cancel':'إلغاء'}</button></div>
     </div>}

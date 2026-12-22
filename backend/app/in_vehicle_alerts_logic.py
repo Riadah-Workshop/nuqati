@@ -16,14 +16,21 @@ Optional, chosen on the dashboard for each event, beside it:
 Like the event rules, the settings follow the vehicle at three levels: the vehicle's own, else its group's, else the company's.
 A level gives the whole list; an event it leaves out is off. The phone receives the list of the vehicle it holds with its driving
 policy (features/driving_policy.py, key `in_cab_alerts`) and sounds the alert itself, also with the screen locked and on silent
-(Android: the alarm sound; iPhone: the playback sound, which the silent switch does not mute)."""
+(Android: the alarm sound; iPhone: the playback sound, which the silent switch does not mute).
 
-KINDS = ('speeding', 'excessive_speeding', 'road_speeding', 'phone_use', 'harsh_braking', 'harsh_acceleration', 'harsh_cornering')
+'road_limit_change' (the owner, 23 December 2026) is not a violation but a reminder: the driver enters a road with a lower limit
+than the one he was on (110 to 80), or a turn (60, 40), still faster than the new limit, and hears "Please slow down. The speed
+limit on this road is 80." or "Turn. Please slow down to 60." The phone puts the number in place of {limit}. It sounds at once
+(delay 0 unless changed), once per road entered, and needs the company's "Speeding by road limit" on Trial or On, which is what
+puts the roads' limits on the phone."""
+
+KINDS = ('speeding', 'excessive_speeding', 'road_speeding', 'road_limit_change', 'phone_use', 'harsh_braking', 'harsh_acceleration', 'harsh_cornering')
 LASTING = ('speeding', 'excessive_speeding', 'road_speeding', 'phone_use')   # these last; the others are a moment
 SPEED_KINDS = ('speeding', 'excessive_speeding', 'road_speeding')
 MODES = ('off', 'buzzer', 'voice', 'both')
 LIMITS = {'delay_s': (0, 120), 'duration_s': (1, 30), 'repeat_every_s': (5, 300), 'min_speed_kmh': (20, 250)}
 DEFAULT = {'mode': 'off', 'delay_s': 10, 'duration_s': 5, 'repeat': True, 'repeat_every_s': 10, 'min_speed_kmh': None}
+KIND_DEFAULT = {'road_limit_change': {'delay_s': 0}}   # a reminder on entering the road: at once, not 10 s later
 SCOPES = ('company', 'group', 'vehicle')
 
 # What the voice says (the owner's words, 19 December 2026), in the app's three languages.
@@ -32,12 +39,21 @@ WORDS = {
     'excessive_speeding': ('Do not speed. Slow down now.', 'لا تسرع. خفّف السرعة الآن.', 'تیز رفتاری نہ کریں۔ ابھی رفتار کم کریں۔'),
     'road_speeding': ('You have exceeded the speed limit of this road.', 'لقد تجاوزت السرعة المحددة لهذا الطريق.',
                       'آپ نے اس سڑک کی رفتار کی حد سے تجاوز کیا ہے۔'),
+    'road_limit_change': ('Please slow down. The speed limit on this road is {limit}.', 'يرجى تخفيض السرعة. السرعة في هذا الشارع {limit}.',
+                          'براہ کرم رفتار کم کریں۔ اس سڑک پر رفتار کی حد {limit} ہے۔'),
     'phone_use': ('Do not use the phone while driving.', 'لا تستخدم الجوال أثناء القيادة.', 'گاڑی چلاتے ہوئے فون استعمال نہ کریں۔'),
     'harsh_braking': ('Avoid sudden braking. Keep a safe distance.', 'تجنّب الفرملة المفاجئة وحافظ على مسافة آمنة.',
                       'اچانک بریک سے بچیں اور محفوظ فاصلہ رکھیں۔'),
     'harsh_acceleration': ('Accelerate gently.', 'زِد السرعة بهدوء.', 'رفتار آہستہ بڑھائیں۔'),
     'harsh_cornering': ('Slow down at turns.', 'خفّف السرعة عند المنعطفات.', 'موڑ پر رفتار کم کریں۔'),
 }
+# Entering a turn (a ramp or a loop of a yellow road), instead of the road's sentence; the same keys as the phone's words.
+TURN_WORDS = {'en': 'Turn. Please slow down to {limit}.', 'ar': 'منعطف. يرجى تخفيض السرعة إلى {limit}.',
+              'ur': 'موڑ ہے۔ براہ کرم رفتار {limit} تک کم کریں۔', 'ur_spoken': 'मोड़ है। बराहे करम रफ़्तार {limit} तक कम करें।'}
+
+
+def default_for(kind: str) -> dict:
+    return {**DEFAULT, **KIND_DEFAULT.get(kind, {}), 'repeat': kind in LASTING}
 
 
 class AlertError(ValueError):
@@ -57,7 +73,7 @@ def clean_one(kind: str, raw) -> dict:
     """One event's settings, checked; what is not given takes the default."""
     if not isinstance(raw, dict):
         raise AlertError(f'{kind}: settings are required')
-    out = dict(DEFAULT)
+    out = {**DEFAULT, **KIND_DEFAULT.get(kind, {})}
     mode = raw.get('mode', 'off')
     if mode not in MODES:
         raise AlertError(f'{kind}: mode must be one of {", ".join(MODES)}')
@@ -91,7 +107,7 @@ def clean(raw) -> dict:
 
 
 def all_off() -> dict:
-    return {kind: dict(DEFAULT, repeat=kind in LASTING) for kind in KINDS}
+    return {kind: default_for(kind) for kind in KINDS}
 
 
 def pick(vehicle, group, company, vehicle_class=None):
@@ -110,6 +126,7 @@ URDU_SPOKEN = {
     'speeding': 'आप ने रफ़्तार की हद से तजावुज़ किया है।',
     'excessive_speeding': 'तेज़ रफ़्तारी न करें। अभी रफ़्तार कम करें।',
     'road_speeding': 'आप ने इस सड़क की रफ़्तार की हद से तजावुज़ किया है।',
+    'road_limit_change': 'बराहे करम रफ़्तार कम करें। इस सड़क पर रफ़्तार की हद {limit} है।',
     'phone_use': 'गाड़ी चलाते हुए फ़ोन इस्तेमाल न करें।',
     'harsh_braking': 'अचानक ब्रेक से बचें और महफ़ूज़ फ़ासला रखें।',
     'harsh_acceleration': 'रफ़्तार आहिस्ता बढ़ाएँ।',
@@ -125,4 +142,6 @@ def for_phone(found: dict) -> dict:
         if one.get('mode', 'off') == 'off':
             continue
         out[kind] = {**one, 'lasting': kind in LASTING, 'words': {**dict(zip(('en', 'ar', 'ur'), WORDS[kind])), 'ur_spoken': URDU_SPOKEN[kind]}}
+        if kind == 'road_limit_change':
+            out[kind]['turn_words'] = dict(TURN_WORDS)
     return out

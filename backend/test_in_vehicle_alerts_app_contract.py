@@ -42,3 +42,15 @@ def test_the_app_tells_the_recorder_about_the_roads_limit_and_phone_use():
 def test_urdu_falls_back_to_the_hindi_voice_not_to_english():
     assert 'language == "ur" && usable(engine.setLanguage(Locale("hi", "IN"))) -> "ur_spoken"' in KOTLIN
     assert 'language == "ur" && voice == nil, let hindi = AVSpeechSynthesisVoice(language: "hi-IN"), let spoken = words["ur_spoken"]' in SWIFT
+
+
+def test_entering_a_slower_road_or_a_turn_is_said_with_the_roads_limit():
+    """23 December 2026: the app tells the recorder the new road's limit; the recorder puts it in the company's sentence."""
+    adaptive = (APP / 'nuqati_adaptive.dart').read_text(encoding='utf-8')
+    assert 'class NuqatiRoadEntryWatch' in adaptive
+    assert 'if (before == null || limitKmh >= before || speedKmh <= limitKmh) return null;' in adaptive, 'only a lower limit, only while faster than it'
+    assert "final entered=roadEntryWatch.check(limit,roadLimits.lastWasTurn,speedKmh,now);" in MAIN
+    assert "{'kind':'road_limit_change','moment':true,'limit_kmh':entered.limitKmh,'turn':entered.turn}" in MAIN
+    assert 'call.argument<Int>("limit_kmh"),call.argument<Boolean>("turn") == true)' in ACTIVITY
+    assert 'replace("{limit}", limitKmh.toString())' in KOTLIN and 'chosen.optJSONObject("turn_words")' in KOTLIN
+    assert 'replacingOccurrences(of: "{limit}", with: String(limit))' in SWIFT and 'one["turn_words"] as? [String: Any]' in SWIFT

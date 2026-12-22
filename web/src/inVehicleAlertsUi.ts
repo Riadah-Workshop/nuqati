@@ -6,16 +6,21 @@ export type Mode = 'off' | 'buzzer' | 'voice' | 'both';
 export type AlertOne = { mode: Mode; delay_s: number; duration_s: number; repeat: boolean; repeat_every_s: number; min_speed_kmh: number | null };
 export type AlertList = Record<string, AlertOne>;
 
-export const KINDS = ['speeding', 'excessive_speeding', 'road_speeding', 'phone_use', 'harsh_braking', 'harsh_acceleration', 'harsh_cornering'] as const;
+export const KINDS = ['speeding', 'excessive_speeding', 'road_speeding', 'road_limit_change', 'phone_use', 'harsh_braking', 'harsh_acceleration', 'harsh_cornering'] as const;
 export const LASTING = ['speeding', 'excessive_speeding', 'road_speeding', 'phone_use'];
 export const SPEED_KINDS = ['speeding', 'excessive_speeding', 'road_speeding'];
 export const MODES: Mode[] = ['off', 'buzzer', 'voice', 'both'];
 export const DEFAULT: AlertOne = { mode: 'off', delay_s: 10, duration_s: 5, repeat: true, repeat_every_s: 10, min_speed_kmh: null };
+// Entering a slower road or a turn (the owner, 23 December 2026): a reminder, so it sounds at once unless changed.
+export const KIND_DEFAULT: Record<string, Partial<AlertOne>> = { road_limit_change: { delay_s: 0 } };
+/** The sentence as the driver hears it, with an example number where the phone puts the road's limit. */
+export const spoken = (words: string, exampleKmh = 80) => words.replace('{limit}', String(exampleKmh));
 
 const KIND_WORDS: Record<string, [string, string]> = {
   speeding: ['Speeding', 'تجاوز السرعة'],
   excessive_speeding: ['Excessive speeding', 'تجاوز السرعة الشديد'],
   road_speeding: ["Over the road's limit", 'تجاوز حد سرعة الطريق'],
+  road_limit_change: ['Entering a slower road or a turn', 'دخول شارع أقل سرعة أو منعطف'],
   phone_use: ['Phone use while driving', 'استخدام الجوال أثناء القيادة'],
   harsh_braking: ['Harsh braking', 'فرملة حادة'],
   harsh_acceleration: ['Harsh acceleration', 'تسارع حاد'],
@@ -31,7 +36,7 @@ export const modeText = (mode: Mode, lang: Lang) => MODE_WORDS[mode][lang === 'a
 /** The whole list for the editor: what is saved, every other event off with the owner's defaults. */
 export function fullList(saved: Partial<AlertList> | null | undefined): AlertList {
   const out: AlertList = {};
-  for (const kind of KINDS) out[kind] = { ...DEFAULT, repeat: LASTING.includes(kind), ...(saved?.[kind] || {}) };
+  for (const kind of KINDS) out[kind] = { ...DEFAULT, ...(KIND_DEFAULT[kind] || {}), repeat: LASTING.includes(kind), ...(saved?.[kind] || {}) };
   return out;
 }
 

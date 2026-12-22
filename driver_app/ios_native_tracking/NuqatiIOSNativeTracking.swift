@@ -561,7 +561,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         case "inCabAlert":   // buzzer / voice for what the app judges itself: the road's limit, phone use (19 December 2026)
             let p = policy(), kind = args["kind"] as? String ?? "", language = prefs.string(forKey: "nuqati_language") ?? "en"
             if prefs.object(forKey: "nuqati_alerts") as? Bool != false {
-                if args["moment"] as? Bool == true { NuqatiInCabAlerts.shared.moment(policy: p, language: language, kind: kind) }
+                if args["moment"] as? Bool == true { NuqatiInCabAlerts.shared.moment(policy: p, language: language, kind: kind, limitKmh: (args["limit_kmh"] as? NSNumber)?.intValue, turn: args["turn"] as? Bool == true) }
                 else { NuqatiInCabAlerts.shared.update(policy: p, language: language, kind: kind, active: args["active"] as? Bool == true,
                                                         speedKmh: (args["speed_kmh"] as? NSNumber)?.doubleValue ?? 0) }
             }
@@ -1583,9 +1583,15 @@ final class NuqatiInCabAlerts: NSObject {
         if play(kind, one, language) { lastPlayed[kind] = now }
     }
 
-    func moment(policy: [String: Any], language: String, kind: String) {
+    /// Entering a slower road or a turn (road_limit_change, 23 December 2026) comes with the road's limit, which takes the place
+    /// of {limit} in the words; a turn has its own words (turn_words).
+    func moment(policy: [String: Any], language: String, kind: String, limitKmh: Int? = nil, turn: Bool = false) {
         let base = kind.replacingOccurrences(of: "excessive_", with: "")
-        guard let one = NuqatiInCabAlerts.settings(policy, base) else { return }
+        guard var one = NuqatiInCabAlerts.settings(policy, base) else { return }
+        if let limit = limitKmh {
+            let from = (turn ? one["turn_words"] as? [String: Any] : nil) ?? one["words"] as? [String: Any] ?? [:]
+            one["words"] = from.mapValues { ($0 as? String ?? "").replacingOccurrences(of: "{limit}", with: String(limit)) }
+        }
         pending[kind]?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.pending[kind] = nil; _ = self?.play(base, one, language) }
         pending[kind] = work

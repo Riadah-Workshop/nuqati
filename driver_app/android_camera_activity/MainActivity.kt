@@ -180,7 +180,7 @@ class MainActivity: FlutterFragmentActivity() {
               val policy=runCatching { JSONObject(prefs.getString("policy","{}") ?: "{}") }.getOrDefault(JSONObject())
               val kind=call.argument<String>("kind") ?: ""
               val language=prefs.getString("language","en") ?: "en"
-              if (call.argument<Boolean>("moment") == true) NuqatiInCabAlerts.moment(this,policy,language,kind)
+              if (call.argument<Boolean>("moment") == true) NuqatiInCabAlerts.moment(this,policy,language,kind,call.argument<Int>("limit_kmh"),call.argument<Boolean>("turn") == true)
               else NuqatiInCabAlerts.update(this,policy,language,kind,call.argument<Boolean>("active") == true,call.argument<Double>("speed_kmh") ?: 0.0)
               result.success(NuqatiInCabAlerts.sounds(policy,kind))
             }
