@@ -100,6 +100,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:?Set DB user}:${POSTGRES_PASSWORD:?Set DB password}@db:5432/${POSTGRES_DB:?Set DB name}
       TELTONIKA_PORT: "5027"
+      # the other makes of tracker, each on its own port
+      RUPTELA_PORT: "5028"
+      MEITRACK_PORT: "5029"
       TELTONIKA_BIND_HOST: ${TELTONIKA_BIND_HOST:-127.0.0.1}
       TELTONIKA_ALLOWED_CIDRS: ${TELTONIKA_ALLOWED_CIDRS:-}
       TELTONIKA_MAX_DB_CONCURRENCY: ${TELTONIKA_MAX_DB_CONCURRENCY:-16}
@@ -118,6 +121,8 @@ services:
       start_period: 60s
     ports:
       - "${TELTONIKA_BIND_HOST:-127.0.0.1}:5027:5027/tcp"
+      - "${TELTONIKA_BIND_HOST:-127.0.0.1}:5028:5028/tcp"   # Ruptela
+      - "${TELTONIKA_BIND_HOST:-127.0.0.1}:5029:5029/tcp"   # Meitrack
   # Scheduled email reports: private worker, no publicly exposed ports.
   report_scheduler:
     build:

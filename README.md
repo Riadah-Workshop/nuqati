@@ -33,7 +33,7 @@ flowchart LR
   subgraph Stack["Docker Compose stack on Coolify"]
     C["web - Caddy<br/>serves the SPA and proxies /api"]
     A["api - FastAPI"]
-    R["teltonika - TCP receiver 5027"]
+    R["teltonika - TCP receiver 5027 to 5029"]
     S["report_scheduler<br/>scheduled email reports"]
     P[("PostgreSQL 16")]
   end

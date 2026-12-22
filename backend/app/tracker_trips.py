@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 
+from . import tracker_params as tp
 from . import tracker_trips_logic as tl
 
 log = logging.getLogger('nuqati.tracker_trips')
@@ -30,8 +31,6 @@ LAST_ID = 9223372036854775807
 # A tracker that reported in the last day is the vehicle's source (it sleeps and wakes every few hours when parked); one silent
 # for longer is not, and the vehicle falls back on its driver's phone, as a vehicle without a tracker.
 TRACKER_IS_SOURCE_FOR = timedelta(hours=24)
-ODOMETER_IO = '16'              # Teltonika "Total Odometer", metres
-MOVEMENT_IO = '240'             # Teltonika "Movement": 1 while the accelerometer says the vehicle moves
 
 
 def _at(seconds: float) -> datetime:
@@ -46,32 +45,31 @@ def _seconds(when: datetime | None) -> float | None:
     return when.timestamp()
 
 
-def odometer_of(raw_io: str | None) -> float | None:
-    """IO 16 from the stored record, when the tracker sends it."""
-    if not raw_io:
+def _value(raw_io: str | None, key: int | None):
+    if not raw_io or key is None:
         return None
     try:
-        value = json.loads(raw_io).get('io', {}).get(ODOMETER_IO)
+        return json.loads(raw_io).get('io', {}).get(str(key))
     except (ValueError, AttributeError):
         return None
+
+
+def odometer_of(raw_io: str | None, vendor: str = 'teltonika') -> float | None:
+    """The tracker's own odometer in metres from the stored record, when the make has one and sent it."""
+    value = _value(raw_io, tp.odometer_key(vendor))
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
 
 
-def movement_of(raw_io: str | None) -> bool | None:
-    """IO 240 from the stored record, when the tracker sends it."""
-    if not raw_io:
-        return None
-    try:
-        value = json.loads(raw_io).get('io', {}).get(MOVEMENT_IO)
-    except (ValueError, AttributeError):
-        return None
+def movement_of(raw_io: str | None, vendor: str = 'teltonika') -> bool | None:
+    """Whether the tracker's accelerometer says the vehicle moves, when the make has that signal and sent it."""
+    value = _value(raw_io, tp.movement_key(vendor))
     return bool(value) if isinstance(value, int) else None
 
 
-def _point(row) -> tl.Point:
-    return tl.Point(movement=movement_of(row['raw_io']), seconds=_seconds(row['recorded_at']), lat=row['latitude'], lon=row['longitude'],
+def _point(row, vendor: str) -> tl.Point:
+    return tl.Point(movement=movement_of(row['raw_io'], vendor), seconds=_seconds(row['recorded_at']), lat=row['latitude'], lon=row['longitude'],
                     speed_kmh=float(row['speed_kmh'] or 0), satellites=int(row['satellites'] or 0),
-                    ignition=row['ignition'], odometer_m=odometer_of(row['raw_io']))
+                    ignition=row['ignition'], odometer_m=odometer_of(row['raw_io'], vendor))
 
 
 def _open_trip(row) -> tl.OpenTrip:
@@ -85,7 +83,7 @@ def _open_trip(row) -> tl.OpenTrip:
 
 
 def _lock_device(db, device_id: int):
-    return db.execute(text('''SELECT id, company_id, vehicle_id, kind, trip_cursor_at FROM telematics_devices
+    return db.execute(text('''SELECT id, company_id, vehicle_id, kind, vendor, trip_cursor_at FROM telematics_devices
                               WHERE id = :id FOR UPDATE'''), {'id': device_id}).mappings().first()
 
 
@@ -199,7 +197,7 @@ def _run(db, device, after: datetime | None, from_at: datetime | None, now: date
         newest = rows[-1]['recorded_at']
         # one point at a time, so that each trip that ends is written before the next one starts
         for row in rows:
-            closed, still_open = tl.advance(trip, [_point(row)])
+            closed, still_open = tl.advance(trip, [_point(row, device['vendor'])])
             for done in closed:
                 made += 1 if _save_closed(db, device, row_id, done, now) else 0
                 row_id = None

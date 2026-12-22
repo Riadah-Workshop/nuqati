@@ -6,6 +6,9 @@ type Vehicle={id:number;company_id:number;plate_number:string};
 type Device={id:number;vehicle_id:number;kind?:'tracker'|'dashcam';cameras?:string[];vendor:string;model:string;imei:string;enabled:boolean;last_seen_at:string|null;trip_count?:number;ignition_seen?:boolean};
 const API=import.meta.env.VITE_API_BASE_URL ?? '';
 // The dashcam families with their own SIM and GPS (backend/app/hardware.py DASHCAM_VENDORS); 'jt808' is any other camera that speaks JT/T 808 and 1078.
+// The makes of tracker the server reads, the model offered first for each, and the port the tracker must be pointed at
+// (backend/app/hardware.py TRACKER_VENDORS and TRACKER_PORTS).
+const TRACKER_BRANDS:[string,string,string,number][]=[['teltonika','Teltonika','FMC920',5027],['ruptela','Ruptela','Eco5',5028],['meitrack','Meitrack','T711L',5029]];
 const DASHCAM_BRANDS:[string,string][]=[['jimi','Jimi IoT'],['howen','Howen'],['streamax','Streamax'],['jt808','Other (JT/T 808 and 1078)']];
 const DASHCAM_MODELS:Record<string,string>={jimi:'JC400P',howen:'Hero-ME40',streamax:'AD Plus 2.0',jt808:''};
 export default function HardwareDevices({vehicles,token,lang,canManage=true}:{vehicles:Vehicle[];token:string;lang:'en'|'ar';canManage?:boolean}){
@@ -37,7 +40,7 @@ export default function HardwareDevices({vehicles,token,lang,canManage=true}:{ve
  <label>{ar?'المركبة':'Vehicle'}<select required value={vehicle} onChange={e=>setVehicle(e.target.value)}><option value="">{ar?'اختر مركبة':'Select vehicle'}</option>{vehicles.map(v=><option value={v.id} key={v.id}>{v.plate_number} · #{v.id}</option>)}</select></label>
  <label>{ar?'نوع الجهاز':'Device type'}<select data-device-kind value={kind} onChange={e=>{const k=e.target.value as 'tracker'|'dashcam';setKind(k);setVendor(k==='tracker'?'teltonika':'jimi');setModel(k==='tracker'?'FMC920':'JC400P');setImei('');}}><option value="tracker">{ar?'جهاز تتبع':'Tracker'}</option><option value="dashcam">{ar?'كاميرا مركبة (داش كام)':'Dashcam'}</option></select></label>
  {kind==='tracker'
-  ?<label>{ar?'الشركة المصنعة':'Manufacturer'}<select value={vendor} onChange={e=>{setVendor(e.target.value);setModel(e.target.value==='teltonika'?'FMC920':'Ruptela');}}><option value="teltonika">Teltonika</option><option value="ruptela">Ruptela (registration only)</option></select></label>
+  ?<label>{ar?'الشركة المصنعة':'Manufacturer'}<select data-tracker-make value={vendor} onChange={e=>{setVendor(e.target.value);setModel(TRACKER_BRANDS.find(b=>b[0]===e.target.value)?.[2]||'');}}>{TRACKER_BRANDS.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
   :<label>{ar?'الشركة المصنعة':'Manufacturer'}<select value={vendor} onChange={e=>{setVendor(e.target.value);setModel(DASHCAM_MODELS[e.target.value]||'');}}>{DASHCAM_BRANDS.map(([id,name])=><option key={id} value={id}>{id==='jt808'?(ar?'أخرى (JT/T 808 و1078)':name):name}</option>)}</select></label>}
  <label>{ar?'الموديل':'Model'}<input required value={model} onChange={e=>setModel(e.target.value)}/></label>
  {kind==='tracker'
@@ -62,6 +65,6 @@ export default function HardwareDevices({vehicles,token,lang,canManage=true}:{ve
  {latest&&<p>{ar?'آخر بيانات الجهاز':'Latest device telemetry'}: {latest.latest?`${latest.latest.latitude.toFixed(6)}, ${latest.latest.longitude.toFixed(6)} · ${latest.latest.speed_kmh} km/h · ${new Date(latest.latest.recorded_at).toLocaleString()}`:(ar?'لا توجد بيانات بعد':'No points received yet')}</p>}
  <small>{ar?'تبدأ الرحلة عند تشغيل المحرك (سلك التشغيل DIN1 أو جهد البطارية) وتنتهي عند إطفائه. إن لم يكن سلك التشغيل موصولاً فالحركة تقوم مقامه: تبدأ الرحلة فوق ٥ كم/س أو عند استشعار الجهاز للحركة، وتنتهي بعد ٥ دقائق من الوقوف. ':'A trip starts when the ignition goes on (the DIN1 wire, or power voltage) and ends when it goes off. If the ignition wire is not connected, movement stands in for it: the trip starts above 5 km/h or when the tracker\u2019s accelerometer reports movement, and ends after 5 minutes standing. '}</small>
  <small>{ar?'الكاميرات: الربط متاح الآن؛ استقبال بيانات كل علامة (Jimi، Howen، Streamax، JT/T 808) يُفعَّل عند توصيل خدمة الكاميرات. ':'Dashcams: linking is available now; receiving from each brand (Jimi, Howen, Streamax, JT/T 808) starts when the camera service for it is connected. '}</small>
- <small>{ar?'استقبال Ruptela يحتاج بروتوكول الشركة الرسمي؛ الربط متاح لكن الاستقبال غير مفعل.':'Ruptela ingestion requires official protocol documentation; linking is available but ingestion is not enabled.'}</small>
+ <small>{ar?'لإضافة جهاز تتبع: اختر الشركة المصنعة وأدخل رقم IMEI فقط. ثم وجّه الجهاز إلى عنوان الخادم على منفذ شركته: ':'To add a tracker: choose its make and enter its IMEI, nothing else. Then point the tracker at the server on its make\u2019s port: '}{TRACKER_BRANDS.map(([,name,,port])=>`${name} ${port}`).join(' · ')}{ar?' (TCP). أجهزة Meitrack يجب أن ترسل تقارير AAA النصية.':' (TCP). A Meitrack tracker must send its text reports (AAA).'}</small>
  </section>;
 }

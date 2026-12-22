@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from .db import SessionLocal
-from . import heartbeat, tracker_inputs, tracker_trips
+from . import heartbeat, tracker_inputs, tracker_protocols, tracker_trips
 
 log=logging.getLogger('nuqati.teltonika')
 MAX_FRAME=128*1024
@@ -30,9 +30,9 @@ def remote_is_allowed(peer) -> bool:
         return False
 
 
-def known_device(imei:str) -> bool:
+def known_device(imei:str,vendor:str='teltonika') -> bool:
     with SessionLocal() as db:
-        return bool(db.execute(text("SELECT 1 FROM telematics_devices WHERE imei=:i AND vendor='teltonika' AND enabled=TRUE"),{'i':imei}).first())
+        return bool(db.execute(text("SELECT 1 FROM telematics_devices WHERE imei=:i AND vendor=:v AND enabled=TRUE"),{'i':imei,'v':vendor}).first())
 
 
 async def db_work(func,*args):
@@ -89,9 +89,9 @@ def parse_avl(payload:bytes):
     if r.num(1)!=count or r.p!=len(payload):raise ValueError('AVL record count/length mismatch')
     return out
 
-def persist(imei,points):
+def persist(imei,points,vendor='teltonika'):
     with SessionLocal() as db:
-        device=db.execute(text('SELECT id,company_id,vehicle_id,vendor,ignition_source,panic_input,panic_on FROM telematics_devices WHERE imei=:imei AND vendor=\'teltonika\' AND enabled=TRUE'),{'imei':imei}).mappings().first()
+        device=db.execute(text('SELECT id,company_id,vehicle_id,vendor,ignition_source,panic_input,panic_on FROM telematics_devices WHERE imei=:imei AND vendor=:vendor AND enabled=TRUE'),{'imei':imei,'vendor':vendor}).mappings().first()
         if not device:return False
         # Whether the engine is on in each record, by the device's setting (the tracker's own signal, a chosen input, the voltage).
         tracker_inputs.ignition_for_points(device,points)
@@ -101,9 +101,9 @@ def persist(imei,points):
             saved=db.execute(text('''INSERT INTO telematics_points(device_id,company_id,vehicle_id,recorded_at,latitude,longitude,
               speed_kmh,heading,satellites,altitude_m,ignition,accuracy_source,raw_io)
               VALUES (:device_id,:company_id,:vehicle_id,:recorded_at,:latitude,:longitude,
-              :speed_kmh,:heading,:satellites,:altitude_m,:ignition,'teltonika_avl',:raw_io)
+              :speed_kmh,:heading,:satellites,:altitude_m,:ignition,:source,:raw_io)
               ON CONFLICT (device_id,recorded_at,latitude,longitude) DO NOTHING RETURNING recorded_at'''),
-              {**point,'device_id':device['id'],'company_id':device['company_id'],'vehicle_id':device['vehicle_id']}).first()
+              {**point,'device_id':device['id'],'company_id':device['company_id'],'vehicle_id':device['vehicle_id'],'source':f'{vendor}_avl'}).first()
             if saved:new_times.append(saved[0]);new_points.append(point)
         db.execute(text('UPDATE telematics_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE id=:id'),{'id':device['id']})
         db.commit()
@@ -165,6 +165,61 @@ async def receive(reader,writer):
         try:await writer.wait_closed()
         except Exception:pass
 
+def _address(writer):
+    peer=writer.get_extra_info('peername')
+    return peer,(str(peer[0]) if isinstance(peer,(tuple,list)) and peer else 'unknown')
+
+async def _close(writer):
+    writer.close()
+    try:await writer.wait_closed()
+    except Exception:pass
+
+async def receive_ruptela(reader,writer):
+    """Ruptela (Eco5, Plug5, Pro5 ...): every packet carries the IMEI; records are answered so the tracker deletes them."""
+    imei='unknown';peer,address=_address(writer);announced=False
+    try:
+        if not remote_is_allowed(peer):
+            log.warning('Rejected tracker connection from non-allowlisted network address=%s',address);return
+        while True:
+            length=struct.unpack('>H',await asyncio.wait_for(reader.readexactly(2),180))[0]
+            if length<9 or length>tracker_protocols.RUPTELA_MAX_LENGTH:raise ValueError('Invalid packet length')
+            body=await asyncio.wait_for(reader.readexactly(length),60)
+            crc=struct.unpack('>H',await asyncio.wait_for(reader.readexactly(2),30))[0]
+            packet=tracker_protocols.ruptela_packet(body,crc);imei=packet['imei']
+            if not announced:
+                if not await db_work(known_device,imei,'ruptela'):
+                    log.warning('Refused tracker with an IMEI that is not registered IMEI suffix=%s address=%s make=ruptela',imei[-4:],address);return
+                log.info('Tracker connected IMEI suffix=%s address=%s make=ruptela',imei[-4:],address);announced=True
+            if packet['points'] and not await db_work(persist,imei,packet['points'],'ruptela'):break
+            answer=tracker_protocols.ruptela_answer(packet['command'])
+            if answer:writer.write(answer);await writer.drain()
+    except (asyncio.IncompleteReadError,asyncio.TimeoutError,ConnectionResetError,BrokenPipeError):pass
+    except Exception:
+        log.exception('Tracker packet rejected IMEI suffix=%s make=ruptela',imei[-4:])
+    finally:await _close(writer)
+
+async def receive_meitrack(reader,writer):
+    """Meitrack (T711L): one text line per report, the IMEI in every line; the tracker expects no answer to a report."""
+    imei='unknown';peer,address=_address(writer);announced=False;warned=False
+    try:
+        if not remote_is_allowed(peer):
+            log.warning('Rejected tracker connection from non-allowlisted network address=%s',address);return
+        while True:
+            line=await asyncio.wait_for(reader.readuntil(b'\n'),300)
+            if not line.strip():continue
+            report=tracker_protocols.meitrack_line(line);imei=report['imei']
+            if not announced:
+                if not await db_work(known_device,imei,'meitrack'):
+                    log.warning('Refused tracker with an IMEI that is not registered IMEI suffix=%s address=%s make=meitrack',imei[-4:],address);return
+                log.info('Tracker connected IMEI suffix=%s address=%s make=meitrack',imei[-4:],address);announced=True
+            if not report['checksum_ok'] and not warned:
+                log.warning('Meitrack line with a checksum that does not match was read anyway IMEI suffix=%s',imei[-4:]);warned=True
+            if report['points'] and not await db_work(persist,imei,report['points'],'meitrack'):break
+    except (asyncio.IncompleteReadError,asyncio.LimitOverrunError,asyncio.TimeoutError,ConnectionResetError,BrokenPipeError):pass
+    except Exception:
+        log.exception('Tracker packet rejected IMEI suffix=%s make=meitrack',imei[-4:])
+    finally:await _close(writer)
+
 HEARTBEAT_SECONDS=15
 
 async def keep_heartbeat():
@@ -197,6 +252,13 @@ async def main():
     if not os.environ.get('TELTONIKA_ALLOWED_CIDRS'):
         log.warning('TELTONIKA_ALLOWED_CIDRS is unset: restrict host publishing to loopback/VPN only')
     log.info('Teltonika receiver listening on %s; allowed networks: %s',port,os.environ.get('TELTONIKA_ALLOWED_CIDRS','').strip() or 'any (loopback publishing only)')
+    # The other makes, each on its own port (0 switches one off). The same allow-list and the same IMEI registration apply.
+    others=[]
+    for make,handler,variable,default in (('Ruptela',receive_ruptela,'RUPTELA_PORT','5028'),('Meitrack',receive_meitrack,'MEITRACK_PORT','5029')):
+        other_port=int(os.getenv(variable,default) or 0)
+        if other_port:
+            others.append(await asyncio.start_server(handler,'0.0.0.0',other_port,limit=4096))
+            log.info('%s receiver listening on %s',make,other_port)
     heartbeat.beat('teltonika')
     beat_task=asyncio.create_task(keep_heartbeat())
     trips_task=asyncio.create_task(keep_trips_closed())

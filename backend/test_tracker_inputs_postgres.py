@@ -21,6 +21,8 @@ from sqlalchemy import text  # noqa: E402
 from test_class_thresholds_postgres import SessionLocal, app, fresh_throttle, staff, world  # noqa: E402,F401
 from test_tracker_trips_postgres import LAT, LON, link, trips_of  # noqa: E402
 from app import teltonika_receiver  # noqa: E402
+from app import tracker_protocols as px  # noqa: E402
+from test_tracker_protocols import meitrack, ruptela_packet, ruptela_record  # noqa: E402
 
 
 def rec(when, north_m=0.0, *, speed=0.0, sats=9, **io):
@@ -222,4 +224,69 @@ def test_the_change_log_is_quiet_about_the_receivers_bookkeeping_and_records_a_s
         assert logged() == before + 1
         with SessionLocal() as db:      # the presses above raised an alert; the world's vehicles are deleted after the test
             db.execute(text('DELETE FROM sos_alerts WHERE vehicle_id = :v'), {'v': world['veh_lv']})
+            db.commit()
+
+
+# ---- the other makes: the same path from the wire to the vehicle's record --------------------------------------------------
+def test_a_ruptela_tracker_makes_the_vehicles_trip_from_its_first_input_and_its_own_odometer(world):
+    with TestClient(app) as client:
+        manager = staff(client, world['manager_a'])
+        device_id, imei = link(world, vendor='ruptela', model='Eco5')
+        start = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=2)
+        t0 = int(start.timestamp())
+        v = 60 / 3.6
+        records = [ruptela_record(t0 - 60, extended=True, lat=LAT, lon=LON, speed=0, io1={2: 0}, io2={29: 12400}, io4={65: 9_000_000})]
+        records += [ruptela_record(t0 + t, extended=True, lat=LAT + v * t / 111320.0, lon=LON, speed=60, io1={2: 1, 173: 1}, io2={29: 14100, 30: 4050},
+                                   io4={65: 9_000_000 + round(v * t * 1.07)}) for t in range(0, 601, 30)]
+        records.append(ruptela_record(t0 + 630, extended=True, lat=LAT + v * 600 / 111320.0, lon=LON, speed=0, io1={2: 0}, io2={29: 12500},
+                                      io4={65: 9_000_000 + round(v * 600 * 1.07)}))
+        for n in range(0, len(records), 10):
+            body, crc = ruptela_packet(68, records[n:n + 10], imei=imei)
+            assert teltonika_receiver.persist(imei, px.ruptela_packet(body, crc)['points'], 'ruptela') is True
+        trip = trips_of(device_id)[0]
+        assert trip['status'] == 'completed' and trip['start_reason'] == 'ignition' and trip['end_reason'] == 'ignition_off'
+        assert trip['started_at'] == start and trip['ended_at'] == start + timedelta(seconds=630)
+        assert abs(trip['distance_km'] - 10.7) < 0.01, 'the tracker\'s own odometer (IO 65), not the straight line between the records'
+        shown = client.get(f'/api/v1/hardware/devices/{device_id}/parameters', headers=manager).json()
+        by_key = {p['key']: p for p in shown['parameters']}
+        assert by_key['29']['text'] == '12.5 V' and by_key['29']['name_en'] == 'External voltage (vehicle)' and by_key['2']['text'] == 'off'
+        assert [i['number'] for i in shown['inputs']] == [1] and shown['settings']['panic_resolved'] == 2
+        # a tracker registered as one make is not accepted on another make's port
+        assert teltonika_receiver.persist(imei, [], 'teltonika') is False and teltonika_receiver.known_device(imei, 'meitrack') is False
+        assert teltonika_receiver.known_device(imei, 'ruptela') is True
+
+
+def test_a_meitrack_t711l_makes_the_vehicles_trip_from_its_acc_wire(world):
+    with TestClient(app) as client:
+        manager = staff(client, world['manager_a'])
+        device_id, imei = link(world, vendor='meitrack', model='T711L')
+        start = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=3)
+        v = 50 / 3.6
+
+        def line(seconds, north_m, speed, status, power):
+            when = start + timedelta(seconds=seconds)
+            return meitrack([imei, 'AAA', '35', f'{LAT + north_m / 111320.0:.6f}', f'{LON:.6f}', when.strftime('%y%m%d%H%M%S'), 'A', '9', '20', str(speed), '0',
+                             '1.0', '12', str(4_000_000 + round(north_m)), '100', '420|1|F6E0|3933', status, f'0000|0000||019D|{power:04X}', ''])
+
+        lines = [line(-180, 0, 0, '0000', 1238), line(-60, 0, 0, '0000', 1240)] + [line(t, v * t, 50, '0100', 1390) for t in range(0, 601, 30)] + [line(630, v * 600, 0, '0000', 1245)]
+        for text_line in lines:
+            assert teltonika_receiver.persist(imei, px.meitrack_line(text_line)['points'], 'meitrack') is True
+        trip = trips_of(device_id)[0]
+        assert trip['status'] == 'completed' and trip['start_reason'] == 'ignition' and trip['started_at'] == start
+        assert trip['ended_at'] == start + timedelta(seconds=630) and abs(trip['distance_km'] - 50 / 6) < 0.05
+        shown = client.get(f'/api/v1/hardware/devices/{device_id}/parameters', headers=manager).json()
+        by_key = {p['key']: p for p in shown['parameters']}
+        assert by_key['25']['text'] == '12.45 V' and by_key['24']['text'] == '4.13 V' and by_key['34']['text'] == 'Time interval'
+        assert shown['settings']['ignition_resolved'] == 'input:1' and shown['settings']['panic_resolved'] == 2
+        assert shown['inputs'][0] == {'number': 1, 'on': False, 'recorded_at': by_key['1']['recorded_at'], 'role': 'ignition'}
+        # the check finds the ACC input and the voltage as following the driving
+        found = client.post(f'/api/v1/hardware/devices/{device_id}/detect-ignition', headers=manager).json()
+        assert found['choice'] == 'input:1' and {c['source'] for c in found['candidates'] if c['qualifies']} == {'input:1', 'power'}
+        # linking by make and IMEI alone
+        made = client.post('/api/v1/hardware/devices', headers=manager, json={'vehicle_id': world['veh_spare'], 'vendor': 'meitrack', 'model': 'T711L',
+                                                                              'imei': '861234567890123'})
+        assert made.status_code == 200, made.text
+        assert made.json()['receiver_status'] == 'ready' and made.json()['server_port'] == 5029
+        with SessionLocal() as db:
+            db.execute(text("DELETE FROM telematics_devices WHERE imei = '861234567890123'"))
             db.commit()

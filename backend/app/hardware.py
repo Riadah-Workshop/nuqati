@@ -24,7 +24,10 @@ def _can_manage(user):
     if user.role not in ('super_admin','company_admin','fleet_manager'):
         raise HTTPException(403,'Hardware management permission required')
 
-TRACKER_VENDORS = ('teltonika', 'ruptela')
+# The makes of tracker whose records the receiver reads (app/teltonika_receiver.py: Teltonika on port 5027, Ruptela on 5028,
+# Meitrack on 5029). Linking one needs only its make and IMEI.
+TRACKER_VENDORS = ('teltonika', 'ruptela', 'meitrack')
+TRACKER_PORTS = {'teltonika': 5027, 'ruptela': 5028, 'meitrack': 5029}
 # The dashcam families with a SIM and GPS of their own. 'jt808' is any other camera or recorder that speaks the standard
 # JT/T 808 and JT/T 1078 protocols.
 DASHCAM_VENDORS = ('jimi', 'howen', 'streamax', 'jt808')
@@ -32,7 +35,7 @@ DASHCAM_VENDORS = ('jimi', 'howen', 'streamax', 'jt808')
 class DeviceLink(BaseModel):
     vehicle_id: int
     kind: str = Field(default='tracker', pattern=r'^(tracker|dashcam)$')
-    vendor: str = Field(pattern=r'^(teltonika|ruptela|jimi|howen|streamax|jt808)$')
+    vendor: str = Field(pattern=r'^(teltonika|ruptela|meitrack|jimi|howen|streamax|jt808)$')
     model: str = Field(min_length=2,max_length=80)
     # a tracker's IMEI (15 digits); a dashcam's device number as the camera sends it (its IMEI, or the terminal number set in it)
     imei: str = Field(pattern=r'^[0-9A-Za-z]{6,20}$')
@@ -64,7 +67,8 @@ def link_device(data: DeviceLink, user:User=Depends(current_user), db:Session=De
     device_id=result.scalar_one();db.commit()
     return {'id':device_id,'vehicle_id':vehicle.id,'kind':data.kind,'vendor':data.vendor,'imei':data.imei,'enabled':True,
             'cameras':list(video_rules.cameras_of(cameras)),
-            'receiver_status':'ready' if data.vendor=='teltonika' else 'pending_protocol_decoder'}
+            'receiver_status':'ready' if data.vendor in TRACKER_VENDORS else 'pending_protocol_decoder',
+            'server_port':TRACKER_PORTS.get(data.vendor)}
 
 @router.get('/devices')
 def list_devices(vehicle_id:int|None=None,user:User=Depends(current_user),db:Session=Depends(get_db)):

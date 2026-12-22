@@ -27,13 +27,13 @@ from app import tracker_trips_logic as tl  # noqa: E402
 LAT, LON = 26.2172, 50.1971
 
 
-def link(world, vehicle_key='veh_lv', company_key='company_a'):
+def link(world, vehicle_key='veh_lv', company_key='company_a', vendor='teltonika', model='FMC920'):
     """A tracker on the vehicle. Returns (device id, imei)."""
     imei = '86' + ''.join(str(secrets.randbelow(10)) for _ in range(13))
     with SessionLocal() as db:
         device_id = db.execute(text('''INSERT INTO telematics_devices (company_id, vehicle_id, vendor, model, imei)
-                                       VALUES (:c, :v, 'teltonika', 'FMC920', :i) RETURNING id'''),
-                               {'c': world[company_key], 'v': world[vehicle_key], 'i': imei}).scalar_one()
+                                       VALUES (:c, :v, :vendor, :model, :i) RETURNING id'''),
+                               {'c': world[company_key], 'v': world[vehicle_key], 'i': imei, 'vendor': vendor, 'model': model}).scalar_one()
         db.commit()
     return device_id, imei
 

@@ -81,9 +81,60 @@ _T = {
     19: ('other', 'Axis Z', 'المحور Z', 'num', 1, 'mG', None),
 }
 
+# Ruptela (Eco5, Eco5 Lite, Plug5, Pro5 ...): the IO ids of its records (commands 1 and 68).
+_R = {
+    409: ('status', 'Ignition (tracker)', 'التشغيل (من الجهاز)', 'bool', 1, '', None),
+    173: ('status', 'Movement (accelerometer)', 'الحركة (حساس الحركة)', 'bool', 1, '', None),
+    29: ('power', 'External voltage (vehicle)', 'جهد المركبة الخارجي', 'num', 0.001, 'V', None),
+    30: ('power', 'Battery voltage (tracker)', 'جهد بطارية الجهاز', 'num', 0.001, 'V', None),
+    2: ('io', 'Digital input 1', 'المدخل الرقمي 1', 'bool', 1, '', None),
+    3: ('io', 'Digital input 2', 'المدخل الرقمي 2', 'bool', 1, '', None),
+    4: ('io', 'Digital input 3', 'المدخل الرقمي 3', 'bool', 1, '', None),
+    5: ('io', 'Digital input 4', 'المدخل الرقمي 4', 'bool', 1, '', None),
+    22: ('io', 'Analog input 1', 'المدخل التماثلي 1', 'num', 0.001, 'V', None),
+    23: ('io', 'Analog input 2', 'المدخل التماثلي 2', 'num', 0.001, 'V', None),
+    111: ('io', 'Digital output 1', 'المخرج الرقمي 1', 'bool', 1, '', None),
+    112: ('io', 'Digital output 2', 'المخرج الرقمي 2', 'bool', 1, '', None),
+    27: ('network', 'GSM signal', 'إشارة الشبكة', 'num', 1, '', None),
+    150: ('network', 'GSM operator', 'مشغل الشبكة', 'num', 1, '', None),
+    65: ('counters', 'Virtual odometer', 'عداد المسافة', 'num', 0.001, 'km', None),
+    558: ('driving', 'Panic button', 'زر الطوارئ', 'bool', 1, '', None),
+    410: ('driving', 'Towing', 'سحب المركبة', 'bool', 1, '', None),
+    88: ('driving', 'Jamming', 'تشويش على الإشارة', 'bool', 1, '', None),
+    758: ('driving', 'Tamper', 'العبث بالجهاز', 'bool', 1, '', None),
+    34: ('other', 'iButton', 'مفتاح التعريف iButton', 'num', 1, '', None),
+}
+
+# Meitrack (T711L): its report has named fields; app/tracker_protocols.py stores them under these numbers.
+_M = {
+    25: ('power', 'External voltage (vehicle)', 'جهد المركبة الخارجي', 'num', 0.01, 'V', None),
+    24: ('power', 'Battery voltage (tracker)', 'جهد بطارية الجهاز', 'num', 0.01, 'V', None),
+    **{n: ('io', f'Digital input {n}', f'المدخل الرقمي {n}', 'bool', 1, '', None) for n in range(1, 9)},
+    **{10 + n: ('io', f'Digital output {n}', f'المخرج الرقمي {n}', 'bool', 1, '', None) for n in range(1, 9)},
+    21: ('io', 'Analog input 1', 'المدخل التماثلي 1', 'num', 0.01, 'V', None),
+    22: ('io', 'Analog input 2', 'المدخل التماثلي 2', 'num', 0.01, 'V', None),
+    23: ('io', 'Analog input 3', 'المدخل التماثلي 3', 'num', 0.01, 'V', None),
+    31: ('status', 'GNSS HDOP', 'دقة الموقع HDOP', 'num', 0.1, '', None),
+    30: ('network', 'GSM signal', 'إشارة الشبكة', 'num', 1, '/ 31', None),
+    32: ('counters', 'Total odometer', 'عداد المسافة الكلي', 'num', 0.001, 'km', None),
+    33: ('counters', 'Run time', 'مدة التشغيل', 'num', 1, 's', None),
+    34: ('driving', 'Event', 'الحدث', 'enum', 1, '', {
+        1: 'Input 1 active (SOS)', 2: 'Input 2 active', 3: 'Input 3 active', 4: 'Input 4 active', 5: 'Input 5 active',
+        9: 'Input 1 inactive', 10: 'Input 2 inactive', 11: 'Input 3 inactive', 12: 'Input 4 inactive', 13: 'Input 5 inactive',
+        17: 'Low battery', 18: 'Low external power', 19: 'Speeding', 20: 'Entered geo-fence', 21: 'Left geo-fence',
+        22: 'External power on', 23: 'External power off', 24: 'GPS signal lost', 25: 'GPS signal back', 26: 'Sleep', 27: 'Wake up',
+        28: 'GPS antenna cut', 29: 'Reboot', 31: 'Heartbeat', 32: 'Heading change', 33: 'Distance interval', 34: 'Position reply',
+        35: 'Time interval', 36: 'Tow', 40: 'Power off', 41: 'Stopped moving', 42: 'Started moving', 44: 'GSM jamming', 63: 'GSM jamming ended'}),
+}
+
+# power_scale and battery_scale: what turns the stored value into millivolts
 CATALOGUES = {
     'teltonika': {'params': _T, 'inputs': {1: 1, 2: 2, 3: 3}, 'outputs': {179: 1, 180: 2, 380: 3}, 'ignition': 239, 'power_mv': 66,
-                  'battery_mv': 67, 'first_input': 1},
+                  'power_scale': 1, 'battery_mv': 67, 'first_input': 1, 'movement': 240, 'odometer_m': 16},
+    'ruptela': {'params': _R, 'inputs': {2: 1, 3: 2, 4: 3, 5: 4}, 'outputs': {111: 1, 112: 2}, 'ignition': 409, 'power_mv': 29,
+                'power_scale': 1, 'battery_mv': 30, 'first_input': 1, 'movement': 173, 'odometer_m': 65},
+    'meitrack': {'params': _M, 'inputs': {n: n for n in range(1, 9)}, 'outputs': {10 + n: n for n in range(1, 9)}, 'ignition': None,
+                 'power_mv': 25, 'power_scale': 10, 'battery_mv': 24, 'first_input': 1, 'movement': None, 'odometer_m': 32},
 }
 GROUPS = ('position', 'power', 'io', 'status', 'network', 'counters', 'driving', 'other')
 
@@ -100,7 +151,18 @@ def io_of(raw_io: str | dict | None) -> dict[int, int]:
 
 def _catalogue(vendor: str) -> dict:
     return CATALOGUES.get((vendor or '').lower(), {'params': {}, 'inputs': {}, 'outputs': {}, 'ignition': None, 'power_mv': None,
-                                                   'battery_mv': None, 'first_input': 1})
+                                                   'power_scale': 1, 'battery_mv': None, 'first_input': 1, 'movement': None,
+                                                   'odometer_m': None})
+
+
+def movement_key(vendor: str) -> int | None:
+    """The number under which the make's accelerometer says "moving", if it has one."""
+    return _catalogue(vendor)['movement']
+
+
+def odometer_key(vendor: str) -> int | None:
+    """The number under which the make sends its own odometer in metres, if it has one."""
+    return _catalogue(vendor)['odometer_m']
 
 
 def first_input(vendor: str) -> int:
@@ -123,7 +185,7 @@ def tracker_ignition(vendor: str, io: dict[int, int]) -> bool | None:
 
 def power_mv(vendor: str, io: dict[int, int]) -> float | None:
     key = _catalogue(vendor)['power_mv']
-    return float(io[key]) if key is not None and key in io else None
+    return float(io[key]) * _catalogue(vendor)['power_scale'] if key is not None and key in io else None
 
 
 def power_says_on(millivolts: float | None) -> bool | None:
@@ -148,7 +210,11 @@ def resolved_source(vendor: str, source: str) -> str:
 
 def ignition_of(vendor: str, io: dict[int, int], source: str) -> bool | None:
     """Is the engine on, by the device's setting? None: this record does not say (movement then decides the trips)."""
-    source = resolved_source(vendor, source)
+    if source == 'auto':
+        # the tracker's own signal when this record carries it (a Ruptela sends it only when engine detection is configured),
+        # otherwise the first input
+        own = tracker_ignition(vendor, io)
+        return own if own is not None else inputs_of(vendor, io).get(first_input(vendor))
     if source == 'tracker':
         return tracker_ignition(vendor, io)
     if source == 'power':
