@@ -5,6 +5,23 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the Al-Riadah Solutions emblem is drawn into the driver app (23 December 2026)
+
+The owner asked for the Solutions logo to be part of the app's graphics with no edges around it, drawn and not a picture, and
+behind the pages the way al-riadah.sa shows it.
+
+- **Drawn by code, not a picture.** `NuqatiSolutionsEmblem` (`driver_app/nuqati_adaptive.dart`) draws the winged piston from
+  paths, as `NuqatiMark` draws the Nuqati mark: no box, no edge, sharp at any size. One wing was traced from the emblem on the
+  website (`assets/img/logo-emblem.png`, 300 x 115) and is mirrored for the other; the piston is drawn from plain shapes. The
+  same paths are kept as `ops/brand/solutions-emblem.svg`.
+- **Behind every page.** `NuqatiSolutionsBackdrop` puts the emblem in one colour (the app's lime at 8 %) behind the sign-in
+  page and the signed-in pages, wider than the screen so the wing tips run off both sides. It takes no touches and is not
+  read out by the screen reader.
+- **On the sign-in page** the emblem in its own colours stands above "By Al-Riadah Workshop".
+- A company's own logo, when it has one, is unchanged. The manager app and the dashboard are unchanged.
+- Tests: `driver_app/test/nuqati_mark_test.dart` (+3: nothing is drawn around the emblem, the one-colour form has no outline,
+  the background takes no touches and fits five screen sizes). Not yet seen on a real phone.
+
 ### Added: a tracker's whole record, its inputs, and the panic button (22 December 2026)
 
 - **Everything the tracker sends is shown.** Vehicles > GPS hardware devices > a tracker > **Parameters and inputs**: a table cut

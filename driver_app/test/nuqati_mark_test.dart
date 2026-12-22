@@ -70,4 +70,62 @@ void main() {
     }
     expect(find.bySemanticsLabel('Nuqati'), findsOneWidget);
   });
+
+  // The Al-Riadah Solutions emblem (the winged piston) is drawn by code too, on its own colours beside the name and in one faint
+  // colour as the page background. It is 600 x 230; the points below are on that canvas.
+  testWidgets('the Solutions emblem has no box: only the wings and the piston are drawn', (tester) async {
+    final painted = await paint(tester, const NuqatiSolutionsEmblem(width: 600));
+    int at(int x, int y, int channel) => painted.getUint8((y * 600 + x) * 4 + channel);
+    for (final corner in const [(2, 2), (597, 2), (2, 227), (597, 227), (300, 10), (180, 20), (420, 20)]) {
+      expect(at(corner.$1, corner.$2, 3), 0, reason: '$corner must stay transparent: nothing is drawn around the emblem');
+    }
+    for (final feather in const [(8, 30), (591, 30)]) {
+      expect(at(feather.$1, feather.$2, 3), 255, reason: 'the tip of each wing is solid');
+      expect(at(feather.$1, feather.$2, 1), greaterThan(200), reason: 'and lime; the right wing is the left one mirrored');
+      expect(at(feather.$1, feather.$2, 2), lessThan(120));
+    }
+    expect(at(100, 60, 3), 255, reason: 'the dark outline runs between the feathers');
+    expect(at(300, 171, 3), 255, reason: 'the middle of the pin is the dark outline colour');
+    expect(at(300, 171, 1), lessThan(80));
+    expect(at(300, 74, 0), inInclusiveRange(80, 120), reason: 'the piston crown is grey');
+    expect(tester.getSize(find.byType(NuqatiSolutionsEmblem)), const Size(600, 230));
+    expect(find.bySemanticsLabel('Al-Riadah Solutions'), findsOneWidget);
+  });
+
+  testWidgets('in one colour the emblem leaves the outline out, so the page shows through', (tester) async {
+    const tone = Color(0xffa8d941);
+    final painted = await paint(tester, const NuqatiSolutionsEmblem(width: 600, tone: tone));
+    int at(int x, int y, int channel) => painted.getUint8((y * 600 + x) * 4 + channel);
+    expect(at(300, 171, 3), 0, reason: 'the pin is open: no dark shape behind it');
+    expect(at(100, 60, 3), 0, reason: 'no outline between the feathers');
+    var solid = 0;
+    for (var y = 0; y < 230; y++) {
+      for (var x = 0; x < 600; x++) {
+        if (at(x, y, 3) != 255) continue;
+        solid++;
+        expect((at(x, y, 0), at(x, y, 1), at(x, y, 2)), (0xa8, 0xd9, 0x41), reason: 'one colour only, at ($x, $y)');
+      }
+    }
+    expect(solid, greaterThan(20000), reason: 'the feathers and the piston parts are there');
+  });
+
+  testWidgets('the emblem behind a page takes no touches and fits every screen', (tester) async {
+    var taps = 0;
+    for (final screen in const [Size(280, 480), Size(320, 568), Size(390, 844), Size(800, 1280), Size(844, 390)]) {
+      tester.view.physicalSize = screen;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.rtl,
+        child: Stack(fit: StackFit.expand, children: [
+          GestureDetector(key: const Key('under'), behavior: HitTestBehavior.opaque, onTap: () => taps++),
+          const NuqatiSolutionsBackdrop(),
+        ]),
+      ));
+      expect(tester.takeException(), isNull, reason: 'no overflow on $screen');
+      await tester.tapAt(Offset(screen.width / 2, screen.height * 0.6));
+    }
+    addTearDown(tester.view.reset);
+    expect(taps, 5, reason: 'a touch on the emblem reaches the page under it');
+    expect(find.bySemanticsLabel('Al-Riadah Solutions'), findsNothing, reason: 'a background picture is not read out');
+  });
 }
