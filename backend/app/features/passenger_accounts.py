@@ -283,17 +283,18 @@ def fleet_attendance(start_at: datetime, end_at: datetime, company_id: int | Non
 def fleet_sos_alerts(company_id: int | None = None, open_only: bool = False, db: Session = Depends(get_db), user: User = Depends(current_user)):
     """The SOS alerts of the company: the ones nobody has acknowledged first, then the newest; at most 200."""
     cid = _company(user, company_id)
-    rows = db.execute(text('''SELECT s.id, s.driver_id, d.full_name AS name, d.phone, d.kind, s.vehicle_id, v.plate_number, s.raised_at,
+    rows = db.execute(text('''SELECT s.id, s.driver_id, d.full_name AS name, d.phone, d.kind, s.vehicle_id, v.plate_number, s.raised_at, s.source,
                                      s.latitude, s.longitude, s.accuracy_m, s.acknowledged_at, u.full_name AS acknowledged_by, s.note
                               FROM sos_alerts s
-                              JOIN drivers d ON d.id = s.driver_id AND d.company_id = s.company_id
+                              LEFT JOIN drivers d ON d.id = s.driver_id AND d.company_id = s.company_id
                               LEFT JOIN vehicles v ON v.id = s.vehicle_id AND v.company_id = s.company_id
                               LEFT JOIN users u ON u.id = s.acknowledged_by
                               WHERE s.company_id = :c AND (NOT :o OR s.acknowledged_at IS NULL)
                               ORDER BY (s.acknowledged_at IS NULL) DESC, s.raised_at DESC LIMIT 200'''), {'c': cid, 'o': bool(open_only)}).mappings().all()
     crashes = crash_alert_ids(db, cid)
     return {'company_id': cid, 'open': sum(1 for row in rows if row['acknowledged_at'] is None),
-            'alerts': [{'id': row['id'], 'driver_id': row['driver_id'], 'name': row['name'], 'phone': row['phone'] or '', 'kind': row['kind'],
+            'alerts': [{'id': row['id'], 'driver_id': row['driver_id'], 'name': row['name'] or '', 'phone': row['phone'] or '', 'kind': row['kind'] or '',
+                        'source': row['source'],  # 'tracker': the panic button wired to the vehicle's tracker; the driver is whoever is linked, or nobody
                         'vehicle_id': row['vehicle_id'], 'plate_number': row['plate_number'] or '', 'raised_at': _iso(row['raised_at']),
                         'latitude': row['latitude'], 'longitude': row['longitude'], 'accuracy_m': row['accuracy_m'],
                         'acknowledged_at': _iso(row['acknowledged_at']), 'acknowledged_by': row['acknowledged_by'] or '', 'note': row['note'] or '',

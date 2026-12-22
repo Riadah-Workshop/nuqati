@@ -12,6 +12,8 @@ from .db import get_db
 from .auth import current_user, scope, limited, tenant
 from .models import User, Vehicle
 from . import tracker_trips
+from . import tracker_inputs
+from . import tracker_params
 from . import dashcam_videos_logic as video_rules
 
 router = APIRouter(prefix='/api/v1/hardware', tags=['GPS Hardware'])
@@ -69,7 +71,7 @@ def list_devices(vehicle_id:int|None=None,user:User=Depends(current_user),db:Ses
     if user.role=='driver':raise HTTPException(403,'Dashboard account required')
     # trip_count: the vehicle's own trips made from this tracker; ignition_seen: whether the tracker has ever reported ignition ON
     # (a wire that is not connected reports off for ever; trips then start and end by movement)
-    q='''SELECT d.id,d.company_id,d.vehicle_id,d.kind,d.cameras,d.vendor,d.model,d.imei,d.enabled,d.last_seen_at,
+    q='''SELECT d.id,d.company_id,d.vehicle_id,d.kind,d.cameras,d.vendor,d.model,d.imei,d.enabled,d.last_seen_at,d.ignition_source,d.panic_input,
         (SELECT count(*) FROM vehicle_trips t WHERE t.device_id=d.id) AS trip_count,
         EXISTS(SELECT 1 FROM telematics_points p WHERE p.device_id=d.id AND p.ignition IS TRUE) AS ignition_seen
         FROM telematics_devices d WHERE 1=1'''
@@ -91,6 +93,57 @@ def rebuild_device_trips(device_id:int, days:int=7, user:User=Depends(current_us
     scope(user,r[0])
     result=tracker_trips.rebuild(db,device_id,datetime.now(timezone.utc)-timedelta(days=days))
     return {'device_id':device_id,'days':days,'replaced':result['replaced'],'completed':result['completed'],'open':result['open']}
+
+def _tracker(db, user, device_id:int, manage:bool):
+    """The device row, for someone of its company (and, to change it, with the right to manage hardware)."""
+    if manage:_can_manage(user)
+    elif user.role=='driver':raise HTTPException(403,'Dashboard account required')
+    device=db.execute(text('''SELECT id,company_id,vehicle_id,kind,vendor,model,imei,enabled,ignition_source,panic_input,panic_on
+        FROM telematics_devices WHERE id=:id'''),{'id':device_id}).mappings().first()
+    if not device:raise HTTPException(404,'Device not found')
+    scope(user,device['company_id'])
+    return device
+
+@router.get('/devices/{device_id}/parameters')
+def device_parameters(device_id:int, user:User=Depends(current_user), db:Session=Depends(get_db)):
+    """Everything the tracker sent in its last records, named and grouped (position, power, inputs and outputs, status, network,
+    counters, driving, other), each with when it was last sent, and how the inputs are read (ignition, panic button)."""
+    return tracker_inputs.parameters(db,_tracker(db,user,device_id,False))
+
+class InputSettings(BaseModel):
+    ignition_source: str = Field(max_length=20)
+    panic_input: str = Field(max_length=10)
+
+@router.put('/devices/{device_id}/inputs')
+def set_device_inputs(device_id:int, data:InputSettings, user:User=Depends(current_user), db:Session=Depends(get_db)):
+    """Which signal is the ignition and which input is the panic button. The stored records of the last 30 days are read again
+    with the new setting and the vehicle's trips are made again from them."""
+    device=_tracker(db,user,device_id,True)
+    if not tracker_params.valid_source(data.ignition_source):raise HTTPException(422,'Choose automatic, the tracker signal, an input, the vehicle voltage, or movement')
+    if not tracker_params.valid_panic(data.panic_input):raise HTTPException(422,'Choose automatic, none, or an input for the panic button')
+    resolved=tracker_params.resolved_source(device['vendor'],data.ignition_source)
+    if data.panic_input.isdigit() and resolved==f'input:{data.panic_input}':raise HTTPException(422,'The ignition and the panic button cannot be the same input')
+    changed=data.ignition_source!=device['ignition_source']
+    db.execute(text('UPDATE telematics_devices SET ignition_source=:s, panic_input=:p, panic_on=FALSE WHERE id=:id'),
+               {'s':data.ignition_source,'p':data.panic_input,'id':device_id});db.commit()
+    device={**device,'ignition_source':data.ignition_source,'panic_input':data.panic_input}
+    redone=tracker_inputs.reapply(db,device,30) if changed else None
+    return {'id':device_id,'ignition_source':data.ignition_source,'ignition_resolved':resolved,'panic_input':data.panic_input,
+            'panic_resolved':tracker_params.panic_number(device['vendor'],data.panic_input,data.ignition_source),'redone':redone}
+
+@router.post('/devices/{device_id}/detect-ignition')
+def detect_device_ignition(device_id:int, days:int=14, apply:bool=False, user:User=Depends(current_user), db:Session=Depends(get_db)):
+    """Look at the tracker's stored records and say which signal follows the driving: the tracker's own ignition signal, one of
+    its inputs, or the vehicle's voltage. With apply=true the choice is fixed as the device's ignition (and the trips of the last
+    30 days are made again)."""
+    device=_tracker(db,user,device_id,apply)
+    if not 1<=days<=90:raise HTTPException(422,'days must be between 1 and 90')
+    found=tracker_inputs.detect(db,device,days)
+    applied=False;redone=None
+    if apply and found['choice'] and found['choice']!=device['ignition_source']:
+        db.execute(text('UPDATE telematics_devices SET ignition_source=:s, panic_on=FALSE WHERE id=:id'),{'s':found['choice'],'id':device_id});db.commit()
+        redone=tracker_inputs.reapply(db,{**device,'ignition_source':found['choice']},30);applied=True
+    return {'device_id':device_id,'days':days,'current':device['ignition_source'],**found,'applied':applied,'redone':redone}
 
 @router.patch('/devices/{device_id}/enabled')
 def set_device_status(device_id:int, enabled:bool,user:User=Depends(current_user),db:Session=Depends(get_db)):

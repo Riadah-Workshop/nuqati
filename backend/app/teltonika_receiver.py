@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from .db import SessionLocal
-from . import heartbeat, tracker_trips
+from . import heartbeat, tracker_inputs, tracker_trips
 
 log=logging.getLogger('nuqati.teltonika')
 MAX_FRAME=128*1024
@@ -91,9 +91,11 @@ def parse_avl(payload:bytes):
 
 def persist(imei,points):
     with SessionLocal() as db:
-        device=db.execute(text('SELECT id,company_id,vehicle_id FROM telematics_devices WHERE imei=:imei AND vendor=\'teltonika\' AND enabled=TRUE'),{'imei':imei}).mappings().first()
+        device=db.execute(text('SELECT id,company_id,vehicle_id,vendor,ignition_source,panic_input,panic_on FROM telematics_devices WHERE imei=:imei AND vendor=\'teltonika\' AND enabled=TRUE'),{'imei':imei}).mappings().first()
         if not device:return False
-        new_times=[]
+        # Whether the engine is on in each record, by the device's setting (the tracker's own signal, a chosen input, the voltage).
+        tracker_inputs.ignition_for_points(device,points)
+        new_times=[];new_points=[]
         for point in points:
             # PostgreSQL idempotency: tracker retry must not duplicate data.
             saved=db.execute(text('''INSERT INTO telematics_points(device_id,company_id,vehicle_id,recorded_at,latitude,longitude,
@@ -102,11 +104,18 @@ def persist(imei,points):
               :speed_kmh,:heading,:satellites,:altitude_m,:ignition,'teltonika_avl',:raw_io)
               ON CONFLICT (device_id,recorded_at,latitude,longitude) DO NOTHING RETURNING recorded_at'''),
               {**point,'device_id':device['id'],'company_id':device['company_id'],'vehicle_id':device['vehicle_id']}).first()
-            if saved:new_times.append(saved[0])
+            if saved:new_times.append(saved[0]);new_points.append(point)
         db.execute(text('UPDATE telematics_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE id=:id'),{'id':device['id']})
         db.commit()
         # The vehicle's own trips (ignition on to ignition off). The points are already saved: a failure here is logged and the
         # tracker is still answered, and the next batch or "Make trips again" in the dashboard catches up.
+        if new_points:
+            # the panic button wired to the tracker: one press, one SOS alert
+            try:
+                raised=tracker_inputs.panic_alerts(db,device,new_points)
+                if raised:log.warning('Panic button pressed IMEI suffix=%s alerts=%s',imei[-4:],raised)
+            except Exception:
+                db.rollback();log.exception('Panic button could not be checked IMEI suffix=%s',imei[-4:])
         if new_times:
             try:tracker_trips.apply_new_points(db,device['id'],min(new_times))
             except Exception:

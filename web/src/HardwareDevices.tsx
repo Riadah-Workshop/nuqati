@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 
 import RowMenu from './RowMenu';
+import TrackerParameters from './TrackerParameters';
 type Vehicle={id:number;company_id:number;plate_number:string};
 type Device={id:number;vehicle_id:number;kind?:'tracker'|'dashcam';cameras?:string[];vendor:string;model:string;imei:string;enabled:boolean;last_seen_at:string|null;trip_count?:number;ignition_seen?:boolean};
 const API=import.meta.env.VITE_API_BASE_URL ?? '';
 // The dashcam families with their own SIM and GPS (backend/app/hardware.py DASHCAM_VENDORS); 'jt808' is any other camera that speaks JT/T 808 and 1078.
 const DASHCAM_BRANDS:[string,string][]=[['jimi','Jimi IoT'],['howen','Howen'],['streamax','Streamax'],['jt808','Other (JT/T 808 and 1078)']];
 const DASHCAM_MODELS:Record<string,string>={jimi:'JC400P',howen:'Hero-ME40',streamax:'AD Plus 2.0',jt808:''};
-export default function HardwareDevices({vehicles,token,lang}:{vehicles:Vehicle[];token:string;lang:'en'|'ar'}){
+export default function HardwareDevices({vehicles,token,lang,canManage=true}:{vehicles:Vehicle[];token:string;lang:'en'|'ar';canManage?:boolean}){
+ const [openDevice,setOpenDevice]=useState<Device|null>(null);   // the tracker whose parameters and inputs are shown
  const [vehicle,setVehicle]=useState('');
  const [kind,setKind]=useState<'tracker'|'dashcam'>('tracker');
  const [cameras,setCameras]=useState<string[]>(['road','cabin']);
@@ -49,11 +51,14 @@ export default function HardwareDevices({vehicles,token,lang}:{vehicles:Vehicle[
  <button type="button" className="refresh" onClick={refresh}>{ar?'تحديث':'Refresh devices'}</button>
  <div className="table-wrap"><table><thead><tr><th>{ar?'المركبة':'Vehicle'}</th><th>{ar?'الموديل':'Device'}</th><th>IMEI</th><th>{ar?'آخر اتصال':'Last seen'}</th><th>{ar?'الرحلات':'Trips'}</th><th>{ar?'سلك التشغيل':'Ignition wire'}</th><th>{ar?'الحالة':'Status'}</th><th>{ar?'الإجراء':'Action'}</th></tr></thead><tbody>
  {devices.map(d=><tr key={d.id}><td>{vehicles.find(v=>v.id===d.vehicle_id)?.plate_number||`#${d.vehicle_id}`}</td><td>{d.vendor} {d.model}{d.kind==='dashcam'?<small> · {ar?'كاميرا':'dashcam'}{d.cameras?.length?` (${d.cameras.map(c=>c==='road'?(ar?'الطريق':'road'):(ar?'المقصورة':'cabin')).join(' + ')})`:''}</small>:null}</td><td>{d.imei}</td><td>{d.last_seen_at?new Date(d.last_seen_at).toLocaleString():'—'}</td><td>{d.trip_count??'—'}</td><td>{d.last_seen_at?(d.ignition_seen?(ar?'يعمل':'Working'):(ar?'لم يظهر بعد · الرحلات بالحركة':'Not seen yet · trips by movement')):'—'}</td><td>{d.enabled?'Enabled':'Disabled'}</td><td><RowMenu lang={ar?'ar':'en'} label={ar?`إجراءات ${d.imei}`:`Actions for ${d.imei}`} items={[
+  ...(d.kind!=='dashcam'?[{id:'parameters',label:ar?'المعاملات والمداخل':'Parameters and inputs',onSelect:()=>setOpenDevice(d)}]:[]),
   {id:'latest',label:ar?'آخر موقع':'Latest position',onSelect:()=>void showLatest(d)},
   {id:'rebuild',label:ar?'إعادة إنشاء الرحلات':'Make trips again',onSelect:()=>void rebuild(d)},
   {id:'toggle',label:d.enabled?(ar?'تعطيل':'Disable'):(ar?'تفعيل':'Enable'),danger:d.enabled,onSelect:()=>void toggle(d)}]}/></td></tr>)}
  </tbody></table></div>
  {notice&&<p role="status">{notice}</p>}
+ {openDevice&&<TrackerParameters lang={lang} deviceId={openDevice.id} canManage={canManage} api={api} onClose={()=>setOpenDevice(null)} onChanged={()=>void refresh()}
+   title={`${vehicles.find(v=>v.id===openDevice.vehicle_id)?.plate_number||`#${openDevice.vehicle_id}`} · ${openDevice.vendor} ${openDevice.model} · ${openDevice.imei}`}/>}
  {latest&&<p>{ar?'آخر بيانات الجهاز':'Latest device telemetry'}: {latest.latest?`${latest.latest.latitude.toFixed(6)}, ${latest.latest.longitude.toFixed(6)} · ${latest.latest.speed_kmh} km/h · ${new Date(latest.latest.recorded_at).toLocaleString()}`:(ar?'لا توجد بيانات بعد':'No points received yet')}</p>}
  <small>{ar?'تبدأ الرحلة عند تشغيل المحرك (سلك التشغيل DIN1 أو جهد البطارية) وتنتهي عند إطفائه. إن لم يكن سلك التشغيل موصولاً فالحركة تقوم مقامه: تبدأ الرحلة فوق ٥ كم/س أو عند استشعار الجهاز للحركة، وتنتهي بعد ٥ دقائق من الوقوف. ':'A trip starts when the ignition goes on (the DIN1 wire, or power voltage) and ends when it goes off. If the ignition wire is not connected, movement stands in for it: the trip starts above 5 km/h or when the tracker\u2019s accelerometer reports movement, and ends after 5 minutes standing. '}</small>
  <small>{ar?'الكاميرات: الربط متاح الآن؛ استقبال بيانات كل علامة (Jimi، Howen، Streamax، JT/T 808) يُفعَّل عند توصيل خدمة الكاميرات. ':'Dashcams: linking is available now; receiving from each brand (Jimi, Howen, Streamax, JT/T 808) starts when the camera service for it is connected. '}</small>
