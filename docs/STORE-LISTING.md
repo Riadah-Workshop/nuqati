@@ -26,7 +26,7 @@ section 2.1 in not naming Google Wallet or Android, which App Review refuses in 
 | Category | Business (secondary: Navigation, or Play: Auto & Vehicles) | Business |
 | Price | Free | Free |
 | Privacy policy URL | https://nuqati.al-riadah.sa/privacy-policy/ | same |
-| Terms of use URL (optional) | https://nuqati.al-riadah.sa/terms/ (once the draft terms are completed) | same |
+| Terms of use URL (optional) | https://nuqati.al-riadah.sa/terms/ (completed 22 December 2026; not yet set in `listing.json`) | same |
 | Support URL (Apple requires one) | https://nuqati.al-riadah.sa/support/ (English `/support/en/`, Arabic `/support/ar/`; the contact on it is the privacy address until a support address is given) | same |
 | Support e-mail and phone | [TO FILL] | same |
 | Copyright line | 2026 [TO FILL: company legal name] | same |

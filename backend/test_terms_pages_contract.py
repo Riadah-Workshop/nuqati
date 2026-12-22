@@ -29,6 +29,16 @@ def test_every_placeholder_is_highlighted_and_the_draft_is_not_indexed():
             assert 'class="draft"' in page
 
 
+def test_the_terms_are_complete_and_name_the_registered_operator():
+    # Filled on 22 December 2026 from the commercial registration certificate the owner sent.
+    for page in (EN, AR):
+        assert "[TO FILL" not in page and 'class="draft"' not in page
+        assert '<meta name="robots" content="index,follow">' in page
+        assert "7041250908" in page and "privacy@al-riadah.sa" in page
+    assert "ورشة حلول الريادة لصيانة السيارات" in AR and "ورشة حلول الريادة لصيانة السيارات" in EN
+    assert "أنظمة المملكة العربية السعودية" in AR and "laws of the Kingdom of Saudi Arabia" in EN
+
+
 def test_the_same_facts_are_open_in_both_languages():
     assert EN.count('<mark class="fill">') == AR.count('<mark class="fill">')
 
