@@ -5,6 +5,20 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: a spoken reminder on entering a slower road or a turn (23 December 2026)
+
+- **The owner's request:** "I was on a 110 road and entered an 80 road: please slow down, the speed on this road is 80. A turn:
+  please slow down to 60." Optional, chosen on the dashboard.
+- **Dashboard:** Configuration > Event rules > In-vehicle alerts has a new line, **Entering a slower road or a turn**, with the
+  same choices as the others (Off, Buzzer, Voice, Buzzer + voice) at the company, a class, a group or one vehicle. Off unless
+  chosen. It sounds at once (delay 0 unless changed) and once.
+- **Phone:** the driver is on a new road once its limit has been read for 3 seconds in a row (a GPS jump to the road beside him
+  says nothing). He hears the reminder when the new limit is lower than the road he was on and he is still faster than it; one
+  who has already slowed down, or who enters a faster road, hears nothing. At most one reminder in 15 seconds. A turn (a ramp or
+  a loop of a yellow road) has its own sentence. English, Arabic and Urdu, with the road's number spoken.
+- It is a reminder, not a violation: no event, no score. It needs "Speeding by road limit" on Trial or On, which is what puts
+  the roads' limits on the phone, and a new app release. Not yet tried on a real phone.
+
 ### Added: a tracker's whole record, its inputs, and the panic button (22 December 2026)
 
 - **Everything the tracker sends is shown.** Vehicles > GPS hardware devices > a tracker > **Parameters and inputs**: a table cut

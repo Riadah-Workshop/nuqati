@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT, KINDS, fullList, listProblem, summary, toSave } from '../src/inVehicleAlertsUi.ts';
+import { DEFAULT, KINDS, fullList, kindText, listProblem, spoken, summary, toSave } from '../src/inVehicleAlertsUi.ts';
 
 test('off unless chosen, with the owner\'s defaults: 10 s delay, 5 s buzzer, repeated', () => {
   const list = fullList(null);
@@ -26,4 +26,16 @@ test('the same limits as the server', () => {
   const saved = toSave(fullList({ harsh_cornering: { ...DEFAULT, mode: 'voice', repeat: true, min_speed_kmh: 90 } }));
   assert.equal(saved.harsh_cornering.repeat, false);
   assert.equal(saved.harsh_cornering.min_speed_kmh, null, 'a speed is for speeding only');
+});
+
+test('entering a slower road or a turn: a reminder that sounds at once, heard with a number', () => {
+  const list = fullList(null);
+  assert.ok((KINDS as readonly string[]).includes('road_limit_change'));
+  assert.equal(list.road_limit_change.delay_s, 0);
+  assert.equal(list.road_limit_change.repeat, false);
+  assert.equal(list.speeding.delay_s, 10);
+  assert.equal(fullList({ road_limit_change: { ...DEFAULT, mode: 'voice', delay_s: 2 } }).road_limit_change.delay_s, 2);
+  assert.equal(kindText('road_limit_change', 'ar'), 'دخول شارع أقل سرعة أو منعطف');
+  assert.equal(spoken('يرجى تخفيض السرعة. السرعة في هذا الشارع {limit}.'), 'يرجى تخفيض السرعة. السرعة في هذا الشارع 80.');
+  assert.equal(toSave(list).road_limit_change.min_speed_kmh, null);
 });

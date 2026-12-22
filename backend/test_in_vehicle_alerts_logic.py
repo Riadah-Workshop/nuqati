@@ -58,3 +58,21 @@ def test_a_class_list_sits_between_the_group_and_the_company():
     assert a.pick(None, None, company, by_class)[1] == 'class'
     assert a.pick(None, group, company, by_class)[1] == 'group'
     assert a.pick(None, None, company, None)[1] == 'company'
+
+
+def test_entering_a_slower_road_or_a_turn_is_a_reminder_with_the_roads_number():
+    """The owner, 23 December 2026: "I was on a 110 road and entered an 80 road: please slow down, the speed on this road is 80.
+    A turn: please slow down to 60." Optional like the rest; it sounds at once and once."""
+    assert 'road_limit_change' in a.KINDS and 'road_limit_change' not in a.LASTING
+    one = a.clean_one('road_limit_change', {'mode': 'voice', 'repeat': True})
+    assert one['delay_s'] == 0 and one['repeat'] is False, 'at once, not 10 s after the road began; once'
+    assert a.clean_one('road_limit_change', {'mode': 'voice', 'delay_s': 2})['delay_s'] == 2
+    assert a.all_off()['road_limit_change']['delay_s'] == 0 and a.all_off()['speeding']['delay_s'] == 10
+    assert a.for_phone(a.pick(None, None, {'speeding': {'mode': 'buzzer'}})[0]).keys() == {'speeding'}, 'a list saved before it existed: off'
+    told = a.for_phone(a.clean({'road_limit_change': {'mode': 'both'}}))['road_limit_change']
+    assert told['lasting'] is False
+    assert told['words']['ar'] == 'يرجى تخفيض السرعة. السرعة في هذا الشارع {limit}.'
+    assert told['turn_words']['ar'] == 'منعطف. يرجى تخفيض السرعة إلى {limit}.'
+    for words in (told['words'], told['turn_words']):
+        assert set(words) == {'en', 'ar', 'ur', 'ur_spoken'} and all('{limit}' in text for text in words.values())
+    assert 'turn_words' not in a.for_phone(a.clean({'speeding': {'mode': 'voice'}}))['speeding']

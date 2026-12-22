@@ -2792,7 +2792,7 @@ Future<void> checkTrackingRequirements() async {
  // own rule already counted that moment). The road pieces round him come from the server cell by cell (NuqatiRoadLimits).
  final NuqatiRoadLimits roadLimits=NuqatiRoadLimits(); final NuqatiRoadStore roadStore=NuqatiRoadStore(); bool roadSyncing=false; bool roadSpeedOn=false, roadFetching=false, roadOverWarned=false;
  int? roadLimitKmh; int roadSpeedingCount=0, roadCountAtOver=0; int? roadTrip; DateTime roadNextAsk=DateTime.fromMillisecondsSinceEpoch(0);
- DateTime? roadOverSince, roadUnderSince; List<double>? roadLastPoint; double? roadHeading;
+ DateTime? roadOverSince, roadUnderSince; List<double>? roadLastPoint; double? roadHeading; final NuqatiRoadEntryWatch roadEntryWatch=NuqatiRoadEntryWatch();
  // Truck ban times (20 December 2026, the owner): for a truck (HV/MT) that is not exempt, the policy carries the cities' and roads'
  // ban hours (backend/app/features/truck_bans.py). A line on the Driving page says whether trucks may enter the nearest one now and
  // until when; during a trip the driver hears a buzzer and a voice when approaching a city under ban, a banned road ahead, a ban
@@ -2838,7 +2838,7 @@ Future<void> checkTrackingRequirements() async {
    if(roadLimitKmh!=null&&mounted)setState(()=>roadLimitKmh=null);
    roadOverSince=null;roadOverWarned=false;return;
   }
-  if(roadTrip!=tripId){roadTrip=tripId;roadSpeedingCount=0;roadOverSince=null;roadOverWarned=false;roadLastPoint=null;roadHeading=null;}
+  if(roadTrip!=tripId){roadTrip=tripId;roadSpeedingCount=0;roadOverSince=null;roadOverWarned=false;roadLastPoint=null;roadHeading=null;roadEntryWatch.reset();}
   // "latitude,longitude,accuracy" from the recorder (the iPhone's status has no separate accuracy; an older recorder sends no accuracy:
   // the fix was already accepted by the recorder's own filter, so it counts as good)
   final parts=(state['last_position']??'').toString().split(',');
@@ -2877,6 +2877,9 @@ Future<void> checkTrackingRequirements() async {
   final limit=roadLimits.limitAt(lat,lon,roadHeading,accuracy);
   if(limit!=roadLimitKmh)setState(()=>roadLimitKmh=limit);
   inCab('road_speeding',limit!=null&&speedKmh>limit+roadLimits.marginKmh,speedKmh);
+  // entering a slower road or a turn (23 December 2026): the recorder says the reminder when the company chose it
+  final entered=roadEntryWatch.check(limit,roadLimits.lastWasTurn,speedKmh,now);
+  if(entered!=null)unawaited(nuqatiNative.invokeMethod('inCabAlert',{'kind':'road_limit_change','moment':true,'limit_kmh':entered.limitKmh,'turn':entered.turn}).catchError((Object e)=>nuqatiLog('ROAD_ENTRY_ALERT_FAILED',e)));
   if(limit!=null&&speedKmh>limit+roadLimits.marginKmh){
    roadUnderSince=null;
    if(roadOverSince==null){roadOverSince=now;roadCountAtOver=speedingCount;}

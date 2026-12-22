@@ -67,15 +67,24 @@ object NuqatiInCabAlerts {
         if (play(context, kind, s, language)) lastPlayed[kind] = now
     }
 
-    /** A moment's event: it sounds delay_s later (once). */
+    /** A moment's event: it sounds delay_s later (once). Entering a slower road or a turn (road_limit_change, 23 December 2026)
+     *  comes with the road's limit, which takes the place of {limit} in the words; a turn has its own words (turn_words). */
     @Synchronized
-    fun moment(context: Context, policy: JSONObject, language: String, kind: String) {
-        val s = settings(policy, kind.removePrefix("excessive_")) ?: return
+    fun moment(context: Context, policy: JSONObject, language: String, kind: String, limitKmh: Int? = null, turn: Boolean = false) {
+        val chosen = settings(policy, kind.removePrefix("excessive_")) ?: return
+        val s = if (limitKmh == null) chosen else withLimit(chosen, limitKmh, turn)
         val app = context.applicationContext
         pending.remove(kind)?.let { handler.removeCallbacks(it) }
         val run = Runnable { synchronized(this) { pending.remove(kind); play(app, kind.removePrefix("excessive_"), s, language) } }
         pending[kind] = run
         handler.postDelayed(run, s.optInt("delay_s", 0) * 1000L)
+    }
+
+    private fun withLimit(chosen: JSONObject, limitKmh: Int, turn: Boolean): JSONObject {
+        val from = (if (turn) chosen.optJSONObject("turn_words") else null) ?: chosen.optJSONObject("words") ?: JSONObject()
+        val words = JSONObject()
+        from.keys().forEach { key -> words.put(key, from.optString(key).replace("{limit}", limitKmh.toString())) }
+        return JSONObject(chosen.toString()).put("words", words)
     }
 
     /** Words the app chose itself (truck ban times, 20 December 2026): a short buzzer, then the words spoken. Not the company's
