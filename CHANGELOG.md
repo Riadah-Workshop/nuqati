@@ -5,6 +5,29 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: the App Store listing of Nuqati Driver, filled in by a workflow (22 December 2026)
+
+The owner: "arrange to publish the iOS app, filling all details"; he chose a public App Store listing and the automatic way.
+
+- **The listing is a folder:** `ops/ios/store_listing/driver/`: name, subtitle, keywords, promotional text and description in
+  English and Arabic, the category (Business, then Navigation), the privacy and support addresses, the copyright line and the
+  notes for App Review. The texts do not name Android or Google Wallet (App Review refuses that in App Store texts).
+- **Workflow "App Store listing (check, fill in)"** (`ops/ios/app_store_listing.py`, the Apple API key the TestFlight release
+  already uses): `check` prints what is on the listing and what would change; `apply` sends it, sets "release by hand after
+  approval" and chooses the newest processed TestFlight build. It never submits for review.
+- **The reviewer's contact and the demo account are GitHub secrets** (`APP_REVIEW_CONTACT`, `APP_REVIEW_DEMO_USER`,
+  `APP_REVIEW_DEMO_PASSWORD`), never files: the repository is public. They are never printed. Without them everything else is
+  sent and the run names what is missing.
+- **Help and support pages** at `/support/` (English and Arabic), because Apple requires a support address: signing in, trips not
+  recorded, alerts, whom to contact. The contact on them is the privacy address until a support address is given.
+- **Age rating:** "Shared Location: Yes" (Apple's descriptor since 16 November 2026); `docs/STORE-LISTING.md` section 6.1 no longer
+  says "None to everything".
+- **Still by hand** (no API, or the owner's decision): App Privacy, age rating, price and countries, screenshots, submitting.
+  The order of the steps: `docs/STORE-LISTING.md` section 8.
+- Not verified against Apple: the calls follow Apple's documentation and are tested against a stand-in; the first run is the
+  first real test. Caddy was not run here (CI parses the file). Tests: `backend/test_app_store_listing.py`,
+  `backend/test_support_pages_contract.py`.
+
 ### Changed: "My documents" is now "My digital documents", shorter and better looking (21 December 2026)
 
 The owner: "make My documents more beautiful, shorter and impressive", and "name it وثائقي الرقمية".

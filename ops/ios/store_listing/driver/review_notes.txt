@@ -1,0 +1,19 @@
+Nuqati Driver is used by employees of our client companies: fleet drivers, and passengers on company buses. There is no sign-up in the app. Each company's administrator creates the accounts on our web dashboard, so the app opens on a sign-in screen. Please sign in with the demo account given above; it belongs to a demo company with sample vehicles and trips.
+
+Account deletion: accounts are not created in the app, so the app has no account deletion. A company administrator deactivates an account on the dashboard, and a person can ask for erasure through the contact in the privacy policy.
+
+Why "Always" location: the app records each driving trip automatically, including with the screen locked, to calculate driving-safety points and to show the driver's fleet manager the trip route. Location is used only while the driver is signed in, and only for the company the driver works for. The driver can ask for Privacy Mode, which pauses tracking when the company approves it. To see a trip recorded, drive or ride at 20 km/h or more for a few minutes; the demo account also has earlier trips.
+
+Background audio: spoken driving-safety prompts and a warning tone during a trip (for example when the driver passes the road's speed limit), which must be heard with the screen locked, as in navigation apps. Nothing else is played.
+
+Motion sensors: used during a trip to confirm harsh braking, acceleration and cornering, and to notice a possible crash.
+
+Time Sensitive notifications: driving-safety alerts that the company switches on.
+
+Camera and photos: vehicle handover photos, cleaning photos, photos of the driver's documents, and scanning the boarding code of a company bus.
+
+Face ID: an optional app lock and quick sign-in. Nothing leaves the phone.
+
+Apple Wallet: the driver can add a driver card (score, vehicle, next service) where the company offers it.
+
+The app has no purchases, no advertising and no third-party sign-in.

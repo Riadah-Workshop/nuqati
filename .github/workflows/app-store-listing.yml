@@ -1,0 +1,78 @@
+name: App Store listing (check, fill in)
+
+# Fills in the App Store Connect pages of Nuqati Driver from the files in ops/ios/store_listing/driver/ (texts in English and Arabic,
+# category, privacy and support addresses, copyright, the notes for App Review), and chooses the newest processed TestFlight build.
+#   check  reads only: prints what is on the listing now and what "apply" would change. Run this first.
+#   apply  sends the changes to Apple. Nothing is submitted for review: you press "Add for Review" yourself.
+# Uses the same Apple API key as the TestFlight release (docs/IOS.md section 2). Also needed, as repository SECRETS (the repository is
+# public, so the reviewer's contact and the demo account never go into a file):
+#   APP_REVIEW_CONTACT        one line: First Last, +9665XXXXXXXX, name@example.com
+#   APP_REVIEW_DEMO_USER      the demo driver's Iqama / ID number
+#   APP_REVIEW_DEMO_PASSWORD  the demo driver's final password (not a temporary one: the app would ask the reviewer for a new one)
+# Optional repository VARIABLES: APP_STORE_COPYRIGHT (for example "2026 Company legal name"), APP_STORE_SUPPORT_URL.
+# Without the three secrets "apply" still sends everything else and says what is missing.
+# What stays by hand (no API, or your decision): App Privacy, age rating, price and countries, screenshots, submitting.
+# Steps: docs/STORE-LISTING.md section 8. NOT VERIFIED AGAINST APPLE YET: the first run is the first test; "check" changes nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'check = show what would change (changes nothing). apply = send the listing to App Store Connect.'
+        required: true
+        default: check
+        type: choice
+        options:
+          - check
+          - apply
+      version:
+        description: 'App Store version. auto = the version of the newest processed TestFlight build.'
+        required: false
+        default: auto
+        type: string
+
+permissions:
+  contents: read
+
+# Two runs at once would only overwrite each other.
+concurrency:
+  group: app-store-listing
+  cancel-in-progress: false
+
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check or fill in the App Store listing
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          APP_REVIEW_CONTACT: ${{ secrets.APP_REVIEW_CONTACT }}
+          APP_REVIEW_DEMO_USER: ${{ secrets.APP_REVIEW_DEMO_USER }}
+          APP_REVIEW_DEMO_PASSWORD: ${{ secrets.APP_REVIEW_DEMO_PASSWORD }}
+          APP_STORE_COPYRIGHT: ${{ vars.APP_STORE_COPYRIGHT }}
+          APP_STORE_SUPPORT_URL: ${{ vars.APP_STORE_SUPPORT_URL }}
+          DRIVER_BUNDLE_ID: ${{ vars.IOS_DRIVER_BUNDLE_ID }}
+          ACTION: ${{ inputs.action }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -n "$KEY_ID" ]     || missing="$missing APPSTORE_KEY_ID"
+          [ -n "$ISSUER_ID" ]  || missing="$missing APPSTORE_ISSUER_ID"
+          [ -n "$API_KEY_P8" ] || missing="$missing APPSTORE_API_KEY_P8"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub secrets:$missing. They are the ones the TestFlight release uses (docs/IOS.md section 2)."
+            exit 1
+          fi
+          KEY_ID="${KEY_ID//[[:space:]]/}"; ISSUER_ID="${ISSUER_ID//[[:space:]]/}"
+          key="$RUNNER_TEMP/AuthKey.p8"
+          # Repairs a key that arrived changed and checks it; never prints it (the same step as in the TestFlight release).
+          trap 'rm -f "$key"' EXIT
+          python3 ops/ios/store_api_key.py "$key"
+          python3 ops/ios/app_store_listing.py "$key" "$KEY_ID" "$ISSUER_ID" \
+            --app driver --action "$ACTION" --version "$VERSION" --bundle-id "$DRIVER_BUNDLE_ID" | tee -a "$GITHUB_STEP_SUMMARY"

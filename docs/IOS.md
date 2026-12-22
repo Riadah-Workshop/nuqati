@@ -13,7 +13,7 @@ can prove, and exactly what you have to do on the Apple side. Last updated with 
 | Driver: tracking itself (GPS in the background, screen locked) | **Written, never run on an iPhone.** A simulator cannot test it. See section 5. |
 | Signed build to TestFlight | Works: `release-ios.yml` has built and uploaded a driver build (the first run stopped at signing because the key secret had lost its line breaks; `ops/ios/store_api_key.py` now repairs that). Needs your Apple account (section 2). |
 | App icon | A 1024 x 1024 opaque icon redrawn from the existing mark (`assets/nuqati_icon_ios.png`). Replace it with a designer's artwork when you have one. |
-| App Store listing | Not started (section 6). |
+| App Store listing | Driver: texts in `ops/ios/store_listing/driver/`, sent by the workflow *App Store listing (check, fill in)*; public listing chosen on 22 December 2026 (section 6, `docs/STORE-LISTING.md` section 8). Not submitted yet. Manager: not started. |
 
 Bundle identifiers: `sa.alriadah.nuqati.driver` and `sa.alriadah.nuqati.manager`. Names shown on the phone: *Nuqati Driver*, *Nuqati Manager*.
 Override with the GitHub variables `IOS_DRIVER_BUNDLE_ID` / `IOS_MANAGER_BUNDLE_ID` **before the first upload** (a bundle id cannot change afterwards).
@@ -138,6 +138,9 @@ Send me the diagnostics and screenshots of anything odd. iOS background behaviou
 ## 6. App Store review and distribution (when you go beyond TestFlight)
 
 * **The listing texts, privacy label answers, review notes and the steps in App Store Connect** are drafted in `docs/STORE-LISTING.md`.
+* **Decided for Nuqati Driver (22 December 2026): a public App Store listing.** Anyone can find and install it; only people with an
+  account from their company can sign in. If App Review asks for private distribution instead (guideline 3.2), request Unlisted
+  App Distribution for the app. The steps are in `docs/STORE-LISTING.md` section 8.
 * **Distribution choices**: a normal public App Store listing; *Unlisted App Distribution* (only people with the link); *Custom Apps* through
   Apple Business Manager (private to named organizations); or TestFlight only. A fleet app for your own customers' drivers usually fits
   *unlisted* or *custom*; decide before filling the listing.
@@ -196,7 +199,7 @@ Send me the diagnostics and screenshots of anything odd. iOS background behaviou
 * **Low Power Mode cannot be switched off by the app.** iOS has no call for it, and Apple does not allow opening the Battery page of Settings, so the app detects it, shows a banner and a prompt that explain how to turn it off, opens the Nuqati page of Settings, and the recorder posts a notice if it is turned on while the app is closed. iPhone turns it on again by itself at 20% battery. What does work for drivers: in the **Shortcuts** app, *Automation > App > Nuqati > Is Opened* with the action *Set Low Power Mode: Off* (choose *Run Immediately*); we have not tried this on a device. Location updates keep running in Low Power Mode, but iOS slows down background network and refresh work, which is why the app asks.
 * **The driver app is iPhone only** (`TARGETED_DEVICE_FAMILY = 1`): it still installs on an iPad, in a phone-sized window. The manager app keeps the iPhone and iPad template.
 * **Google Play in-app updates are Android only**; iOS updates come through TestFlight / the App Store.
-* The icon is a redraw of the existing mark; the screenshots, description, keywords and age rating for a store listing do not exist yet.
+* The icon is a redraw of the existing mark. The description and keywords exist (`ops/ios/store_listing/driver/`); the screenshots do not, and the age rating and App Privacy answers are given by hand (`docs/STORE-LISTING.md`).
 
 ## 8. How the pieces fit
 

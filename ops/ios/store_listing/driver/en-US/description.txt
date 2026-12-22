@@ -1,0 +1,14 @@
+Nuqati Driver is for drivers of companies that use Nuqati to look after their fleet. Your company creates your account; sign in with your ID number and the password it gives you.
+
+• Trips record themselves: start driving and Nuqati records the trip, also with the screen locked, and ends it when you park.
+• Your safety score: every trip starts at 100 and loses points for speeding, harsh braking, harsh acceleration, sharp turns and phone use while driving. See your day, your week and how to improve.
+• Road speed alerts: a sound and a notice when you go over the road's limit or your company's limit. The roads of your area are kept on the phone, so alerts work without internet.
+• Vehicle handover: receive and return a vehicle with photos and a checklist, so its condition is on record.
+• Your vehicle: odometer, service and maintenance reminders, documents with expiry reminders, cleaning photos.
+• Messages, awards and challenges from your company.
+• Help when you need it: request workshop assistance, send an SOS to your managers, or call the emergency numbers.
+• Privacy Mode: ask your company to pause tracking outside working time.
+• Your score on the Home Screen and the Lock Screen, and a driver card in Apple Wallet where your company offers it.
+• Arabic, English and Urdu.
+
+Nuqati is for the staff of companies that use it: you need an account from your company, and there is no sign-up in the app. Location is used to record trips, including in the background; your company's managers see your trips, scores and driving events. Do not handle the phone while driving.
