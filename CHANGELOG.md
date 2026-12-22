@@ -5,6 +5,21 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the terms of use are completed, no longer a draft (22 December 2026)
+
+The owner asked to fill what was missing on `/terms/ar/` and sent the commercial registration certificate.
+
+- **Operator:** ورشة حلول الريادة لصيانة السيارات, an establishment (مؤسسة), commercial registration / unified national number
+  7041250908 (from the certificate, issued 6 August 2024). The English name is a translation; the certificate is Arabic only.
+- **Effective date:** 22 December 2026. **Contact:** Al Khobar and `privacy@al-riadah.sa` (the only published address; no street
+  address or phone was given).
+- **Chosen by Claude because the owner left the question unanswered, to confirm with counsel:** fees "as set in the company's
+  agreement or on the Subscription page" with VAT on top and the pause the billing engine really applies; liability cap = fees
+  paid in the 12 months before the claim; Saudi law; the competent courts in Al Khobar after 30 days of amicable settlement.
+- The draft banner and the highlights are gone and the pages are `index,follow`. English and Arabic say the same.
+- Not done: the App Store listing still has no terms address; no lawyer has read the text.
+- Test: `backend/test_terms_pages_contract.py`.
+
 ### Added: the App Store listing of Nuqati Driver, filled in by a workflow (22 December 2026)
 
 The owner: "arrange to publish the iOS app, filling all details"; he chose a public App Store listing and the automatic way.
