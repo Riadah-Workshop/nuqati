@@ -13,7 +13,7 @@ reviewer can check them.
 | Reverse proxy | Caddy 2 | `web/Caddyfile` | Serves the SPA, proxies `/api/*` to `api:8000`, sets security headers |
 | Driver app | Flutter, Kotlin (Android) and Swift (iOS) tracking | `driver_app/` | Built by GitHub Actions; local SQLite queue; talks to the API over HTTPS |
 | Manager app | Flutter, `flutter_map` | `manager_app/` | Built by GitHub Actions; same login as the dashboard |
-| Tracker receiver | asyncio TCP server, Teltonika Codec 8 / 8E | `backend/app/teltonika_receiver.py`, `hardware.py` | `teltonika` service, port 5027, bound to `127.0.0.1` unless configured |
+| Tracker receiver | asyncio TCP servers: Teltonika Codec 8 / 8E (5027), Ruptela records (5028), Meitrack AAA reports (5029) | `backend/app/teltonika_receiver.py`, `tracker_protocols.py`, `tracker_params.py`, `hardware.py` | `teltonika` service, ports 5027 to 5029, bound to `127.0.0.1` unless configured |
 | Report scheduler | Python loop | `backend/app/report_subscriptions.py` | `report_scheduler` service; checks for due email reports every 30 seconds |
 | Database | PostgreSQL 16 | models in `backend/app/models.py`; schema changes are Alembic revisions in `backend/app/migrations/` (older tables are still created by SQL executed at import time) | `db` service with a named volume |
 | Database backup | POSIX shell on `postgres:16-alpine` | `ops/backup/` (`backup.sh`, `offsite.sh`, `restore_drill.sh`) | `db_backup` service: daily dump into the `nuqati_backups` volume, health goes red when the last good dump is older than 26 hours (see [docs/OPERATIONS.md](OPERATIONS.md)) |

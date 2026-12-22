@@ -5,6 +5,29 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: Ruptela and Meitrack trackers (22 December 2026)
+
+- **Choose the make, add the IMEI.** Vehicles > GPS hardware devices now links Teltonika, Ruptela and Meitrack trackers the same
+  way. Everything built for the vehicle's own record works for all three: live position, trips from the ignition, mileage,
+  the parameters table, the inputs (ignition, panic button), the ignition check.
+- **Ruptela** (Eco5, Eco5 Lite, Plug5, Pro5 and the others that speak the Ruptela protocol), TCP port **5028**: records
+  (command 1) and extended records (command 68), a long record sent in several pieces, the answer the tracker waits for before
+  it deletes its records, and the answer to its identification packet. The checksum is checked against the packets printed in
+  Ruptela's protocol document. Named parameters: inputs 1 to 4, outputs, vehicle and battery voltage, ignition (when the
+  tracker's engine detection sends it), movement, signal, odometer, panic, towing, jamming, tamper.
+- **Meitrack T711L**, TCP port **5029**: the text report (AAA) of the MEITRACK GPRS protocol: position, speed, the 8 inputs and
+  8 outputs, the analog inputs, battery and vehicle voltage, signal, odometer, run time, and the event. The T711L's ACC wire is
+  input 1, which is the ignition by default. The compressed binary report (CCE) is not read: the tracker must send AAA.
+- Each make has its own port because the three wire formats cannot be told apart safely on one. The same
+  `TELTONIKA_BIND_HOST` and `TELTONIKA_ALLOWED_CIDRS` cover all three; a tracker is accepted only on its own make's port and
+  only with a registered IMEI.
+- The vehicle's trips now read each make's own odometer and movement signal (before, Teltonika's numbers were read for any make).
+- Not verified with real Ruptela or Meitrack hardware: built from the manufacturers' protocol documents and tested with packets
+  made to those documents. Battery and vehicle voltage of the T711L are read as hundredths of a volt, as documented for
+  Meitrack's T3xx trackers; the T711L's own figure was not found.
+- Tests: `backend/test_tracker_protocols.py` (decoders, and both listeners over a real socket),
+  `backend/test_tracker_inputs_postgres.py`.
+
 ### Added: a tracker's whole record, its inputs, and the panic button (22 December 2026)
 
 - **Everything the tracker sends is shown.** Vehicles > GPS hardware devices > a tracker > **Parameters and inputs**: a table cut
