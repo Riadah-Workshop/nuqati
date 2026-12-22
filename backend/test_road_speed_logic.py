@@ -152,3 +152,13 @@ def test_turns_have_their_own_numbers_half_60_full_40():
     # on the loop, a few metres from it, the loop's 40 wins over the highway 25 m away (the nearest road)
     loop = (9, 0, 1, 24.20022, 45.50, 24.20022, 45.508)
     assert s.road_of(24.20022, 45.504, 90.0, [HIGHWAY, loop], 'LV') == (40, 'road', 'loop')
+
+
+def test_the_limit_at_a_moment_is_that_of_the_nearest_judged_point():
+    """23 December 2026: where the road's limit is known the general speed does not apply; where it is not, it does."""
+    t0 = datetime(2026, 12, 23, 9, tzinfo=timezone.utc)
+    judged = [{'t': t0, 'limit': 110}, {'t': t0 + timedelta(seconds=10), 'limit': None}, {'t': (t0 + timedelta(seconds=20)).replace(tzinfo=None), 'limit': 60}]
+    assert s.limit_at(judged, t0 + timedelta(seconds=2)) == 110
+    assert s.limit_at(judged, t0 + timedelta(seconds=9)) is None, 'the road could not be told there'
+    assert s.limit_at(judged, t0 + timedelta(seconds=21)) == 60, 'a time without a zone is UTC'
+    assert s.limit_at(judged, t0 + timedelta(seconds=40)) is None and s.limit_at([], t0) is None, 'no point near that moment'

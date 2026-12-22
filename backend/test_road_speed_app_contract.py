@@ -75,3 +75,24 @@ def test_the_new_app_asks_for_the_new_categories_and_old_phones_get_the_old_ones
     assert "call('/api/v1/mobile/road-speed/cells?categories=2&cells=" in (root / 'main.dart').read_text(encoding='utf-8')
     assert [rules.for_app(c, 1) for c in range(1, 10)] == [1, 2, 3, 4, 5, 6, 3, 2, 2]
     assert [rules.for_app(c, 2) for c in range(1, 10)] == list(range(1, 10))
+
+
+def test_where_the_roads_limit_is_known_the_recorders_general_speed_rule_is_silent():
+    """The owner, 23 December 2026: "if the road is 110 and the limit I set is 100, ignore mine; if the road's speed is not clear,
+    the general speed applies." The app tells the recorder; the server refuses the general event there too (features/trips.py)."""
+    app = ROOT / 'driver_app'
+    main = (app / 'main.dart').read_text(encoding='utf-8')
+    service = (app / 'android_native_tracking' / 'NuqatiNativeTrackingService.kt').read_text(encoding='utf-8')
+    activity = (app / 'android_camera_activity' / 'MainActivity.kt').read_text(encoding='utf-8')
+    swift = (app / 'ios_native_tracking' / 'NuqatiIOSNativeTracking.swift').read_text(encoding='utf-8')
+    assert "tellRoadJudges(limit!=null&&roadLimits.mode=='on');" in main, 'only when the company judges by it: on Trial the general rule stays'
+    assert main.count('tellRoadJudges(false)') == 3, 'no trip, no fresh fix, road speed off'
+    assert "invokeMethod('roadRule',{'judges':judges})" in main
+    assert '"roadRule" -> { NuqatiNativeTrackingService.roadRule(' in activity
+    assert 'if (enabled("speeding") && speed > speedLimit && !roadJudges) {' in service
+    assert 'else if (speedingStartedMs != null && (roadJudges || speed < speedLimit - 3.0))' in service
+    assert 'elapsedRealtime() + 15000L else 0L' in service, 'not told for 15 s: the general rule again'
+    assert 'case "roadRule":' in swift and 'if speed > limit && enabled("speeding",from:p) && !roadJudges {' in swift
+    assert 'Date().addingTimeInterval(15) : .distantPast' in swift
+    trips = (ROOT / 'backend' / 'app' / 'features' / 'trips.py').read_text(encoding='utf-8')
+    assert "return {'accepted':True,'recorded':False,'reason':'ROAD_LIMIT_APPLIES'}" in trips

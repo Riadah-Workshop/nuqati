@@ -2833,10 +2833,20 @@ Future<void> checkTrackingRequirements() async {
   try{await call('/api/v1/mobile/truck-bans/entered',method:'POST',body:{'rule_id':rule['id'],'at':at.toUtc().toIso8601String(),'lat':lat,'lon':lon});}
   catch(e){await nuqatiLog('TRUCK_BAN_ENTRY_NOT_SENT',e);}
  }
+ // The owner, 23 December 2026: "if the road is 110 and the limit I set is 100, ignore mine; if the road's speed is not clear, the
+ // general speed applies." While the road's limit is known and the company judges by it (On, not Trial), the recorder is told every
+ // few seconds, and its general speed rule stays silent; it applies again 15 s after the last telling, or at once when told "no".
+ bool roadJudges=false; DateTime roadJudgesToldAt=DateTime.fromMillisecondsSinceEpoch(0);
+ void tellRoadJudges(bool judges){
+  final now=DateTime.now();
+  if(judges==roadJudges&&(!judges||now.difference(roadJudgesToldAt).inSeconds<5))return;
+  roadJudges=judges;roadJudgesToldAt=now;
+  unawaited(nuqatiNative.invokeMethod('roadRule',{'judges':judges}).catchError((Object e)=>nuqatiLog('ROAD_RULE_NOT_TOLD',e)));
+ }
  void tickRoadSpeed(Map<String,dynamic> state){
   if(!mounted||token.isEmpty||privacyMode||isPassenger||tripId==null){
    if(roadLimitKmh!=null&&mounted)setState(()=>roadLimitKmh=null);
-   roadOverSince=null;roadOverWarned=false;return;
+   roadOverSince=null;roadOverWarned=false;tellRoadJudges(false);return;
   }
   if(roadTrip!=tripId){roadTrip=tripId;roadSpeedingCount=0;roadOverSince=null;roadOverWarned=false;roadLastPoint=null;roadHeading=null;roadEntryWatch.reset();}
   // "latitude,longitude,accuracy" from the recorder (the iPhone's status has no separate accuracy; an older recorder sends no accuracy:
@@ -2847,7 +2857,7 @@ Future<void> checkTrackingRequirements() async {
   final accuracy=(parts.length>=3?double.tryParse(parts[2]):null)??(state['last_accuracy_m'] as num?)?.toDouble()??20.0;
   final now=DateTime.now();
   if(lat==null||lon==null||now.millisecondsSinceEpoch-fixMs>10000){
-   inCab('road_speeding',false,0);
+   inCab('road_speeding',false,0);tellRoadJudges(false);
    if(roadLimitKmh!=null)setState(()=>roadLimitKmh=null);
    return;
   }
@@ -2873,8 +2883,9 @@ Future<void> checkTrackingRequirements() async {
     finally{roadFetching=false;}
    }());
   }
-  if(!roadSpeedOn){inCab('road_speeding',false,0);return;}
+  if(!roadSpeedOn){inCab('road_speeding',false,0);tellRoadJudges(false);return;}
   final limit=roadLimits.limitAt(lat,lon,roadHeading,accuracy);
+  tellRoadJudges(limit!=null&&roadLimits.mode=='on');
   if(limit!=roadLimitKmh)setState(()=>roadLimitKmh=limit);
   inCab('road_speeding',limit!=null&&speedKmh>limit+roadLimits.marginKmh,speedKmh);
   // entering a slower road or a turn (23 December 2026): the recorder says the reminder when the company chose it

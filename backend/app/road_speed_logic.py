@@ -26,6 +26,7 @@ main road or highway within 100 m but no road that matches is "unknown" and neve
 a street-speed violation.
 """
 import math
+from datetime import timezone
 
 CELL = 0.01                         # degrees; about 1.1 km. A road piece is at most 800 m long, so the 3 x 3 cells round a point hold it
 RESIDENTIAL, MAIN, HIGHWAY, LOCAL, TRUNK, DIVIDED, INTERCITY, RAMP, LOOP = 1, 2, 3, 4, 5, 6, 7, 8, 9   # a piece's category (ops/roads/road_data_logic.py)
@@ -340,6 +341,17 @@ def coverage(judged: list) -> dict:
             continue          # faster than 250 km/h: a jump of the GPS, not driving
         km[a['source']] = km.get(a['source'], 0.0) + metres / 1000
     return {k: round(v, 3) for k, v in km.items()}
+
+
+def limit_at(judged: list, at, slack_seconds: int = 5):
+    """The road's limit at a moment of the trip: that of the judged point nearest in time, at most `slack_seconds` away. None when
+    there is no such point or the road could not be told there (the company's general speed rule applies then)."""
+    def seconds(t):
+        return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
+    best = min(judged, key=lambda p: abs(seconds(p['t']) - seconds(at)), default=None)
+    if best is None or abs(seconds(best['t']) - seconds(at)) > slack_seconds:
+        return None
+    return best['limit']
 
 
 def already_flagged(stretch: dict, phone_times: list, slack_seconds: int = 5) -> bool:
