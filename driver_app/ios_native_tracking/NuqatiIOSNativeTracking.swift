@@ -251,6 +251,9 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         return (change: total, seconds: seconds)
     }
     private var speedingStarted = false
+    // The owner, 23 December 2026: where the road's own limit is known and the company judges by it, the general speed rule is
+    // silent. The app says so every few seconds ("roadRule"); not told for 15 s, the general rule applies again.
+    private var roadJudgesUntil = Date.distantPast
     private var aggressiveStarted = false
     private var lastGpsState = "waiting"
     private var distance = 0.0
@@ -566,6 +569,9 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                                                         speedKmh: (args["speed_kmh"] as? NSNumber)?.doubleValue ?? 0) }
             }
             reply(NuqatiInCabAlerts.settings(p, kind) != nil)
+        case "roadRule":   // where the road's own limit is known, the general speed rule is silent (23 December 2026)
+            roadJudgesUntil = args["judges"] as? Bool == true ? Date().addingTimeInterval(15) : .distantPast
+            reply(true)
         case "inCabSay":   // truck ban times (20 December 2026): buzzer and the app's own words
             let language = prefs.string(forKey: "nuqati_language") ?? "en"
             var said = false
@@ -1017,7 +1023,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         let p = policy(), speed = fix.speed * 3.6
         let limit = threshold("speeding_kmh",100,from:p)
         let margin = threshold("excessive_speed_margin_kmh",20,from:p)
-        if speed > limit && enabled("speeding",from:p) {
+        let roadJudges = Date() < roadJudgesUntil   // the road's own limit is known here: its rule judges, not the general speed
+        if speed > limit && enabled("speeding",from:p) && !roadJudges {
             if !speedingStarted {
                 speedingStarted = true
                 emit("speeding", value:speed,trip:trip,at:fix.timestamp)
@@ -1026,7 +1033,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 aggressiveStarted = true
                 emit("excessive_speeding",value:speed,trip:trip,at:fix.timestamp)
             }
-        } else if speed < limit - 3 { speedingStarted = false; aggressiveStarted = false }
+        } else if roadJudges || speed < limit - 3 { speedingStarted = false; aggressiveStarted = false }
         // In-vehicle buzzer / voice (19 December 2026): while the speeding lasts; the severe one alone while it lasts and sounds.
         let alerts = NuqatiInCabAlerts.shared, language = prefs.string(forKey: "nuqati_language") ?? "en"
         let severeSounds = aggressiveStarted && NuqatiInCabAlerts.settings(p, "excessive_speeding") != nil

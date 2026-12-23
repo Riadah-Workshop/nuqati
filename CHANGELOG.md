@@ -5,6 +5,26 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: where the road's limit is known, the general speed does not apply (23 December 2026)
+
+- **The owner's request:** "If the road is 110 and the limit I set is 100, ignore mine. If the road's speed is there, the driver
+  is judged by the road's speed; if it is not clear or cannot be found, the general speed applies." Before, a driver at 105 on a
+  110 road was warned and counted by the general 100.
+- **When:** only for a company with "Speeding by road limit" **On**. On Trial the road's rule counts nothing, so the general
+  speed still applies everywhere; Off is unchanged.
+- **Phone:** while the app knows the road's limit, the recorder's general speed rule is silent: no event, no notification, no
+  buzzer or voice. The road's rule (its limit plus the company's margin, for its hold time) warns and counts instead. When the
+  road cannot be told (a poor fix, beside a main road without a match, the roads not on the phone yet), the general speed applies
+  again, at most 15 seconds later.
+- **Server:** a general-rule speeding event sent by a phone (an older app too) is acknowledged and not recorded where the road's
+  limit is known at that point (`ROAD_LIMIT_APPLIES`); the road's rule judges that stretch when the trip is checked. Where the
+  road cannot be told, the event is recorded as before.
+- **Roads that are not on the map** (the owner, 23 December 2026): no longer a 30 street. A point with no matching road within
+  30 m has no road limit, on the server and on the phone, so the company's general speed applies there, in Trial and On alike.
+  On the Road Speed page those kilometres now count as "unknown" instead of "street". Phones with the older app keep warning at
+  30 there until they update; the server no longer counts it.
+- The phone part needs a new app release and was not tried on a real phone; the server part works with the apps in use now.
+
 ### Added: a spoken reminder on entering a slower road or a turn (23 December 2026)
 
 - **The owner's request:** "I was on a 110 road and entered an 80 road: please slow down, the speed on this road is 80. A turn:

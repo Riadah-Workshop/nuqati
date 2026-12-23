@@ -223,3 +223,35 @@ def test_the_phone_downloads_the_drivers_region_for_offline_maps(world):
         assert body['enabled'] is True and len(body['cells']) >= 99 and body['cells']['2421:4550'] == [[2, 90, 0, 24.21, 45.5, 24.21, 45.508]]
         assert client.post('/api/v1/mobile/road-speed/cells', headers=lv, json={'cells': ['1:1'] * 101}).status_code == 422
         assert client.get('/api/v1/mobile/road-speed/region', headers=staff(client, world['manager_a'])).status_code == 403
+
+
+def test_where_the_roads_limit_is_known_the_general_speed_does_not_apply(world):
+    """The owner, 23 December 2026: "if the road is 110 and the limit I set is 100, ignore mine; if the road's speed is not clear,
+    the general speed applies." The company's general rule is 100; the phone sends its event at 105."""
+    def send(client, headers, trip_id, second, kind='speeding', value=105.0):
+        with SessionLocal() as db:
+            at = db.get(Trip, trip_id).started_at + timedelta(seconds=second)
+        reply = client.post(f'/api/v1/mobile/trips/{trip_id}/safety-event', headers=headers,
+                            json={'event_id': f'road-{trip_id}-{kind}-{second}', 'event_type': kind, 'recorded_at': at.isoformat(), 'value': value})
+        assert reply.status_code == 200, reply.text
+        return reply.json()
+
+    with TestClient(app) as client:
+        load_roads(client)
+        driver = driver_login(client, world, 'lv')
+        set_mode(world, 'on')
+        on_highway = drive(world, 24.20, [105] * 20)                    # 105 on the 110 highway
+        assert send(client, driver, on_highway, 10) == {'accepted': True, 'recorded': False, 'reason': 'ROAD_LIMIT_APPLIES'}
+        assert send(client, driver, on_highway, 18, 'speeding_session', 8.0)['reason'] == 'ROAD_LIMIT_APPLIES'   # it began at second 10
+        beside = drive(world, 24.2006, [105] * 20)                      # 66 m beside the highway: the road cannot be told
+        assert send(client, driver, beside, 10) == {'accepted': True, 'matched_existing': False}
+        fast = drive(world, 24.20, [125] * 20)                          # 125 on the 110 highway: the road's rule finds it itself
+        assert send(client, driver, fast, 10, value=125.0)['reason'] == 'ROAD_LIMIT_APPLIES'
+        with SessionLocal() as db:
+            assert check_trips(db) == 3
+            events = db.execute(text("SELECT trip_id, event_type FROM driving_events WHERE company_id = :c ORDER BY id"), {'c': world['company_a']}).all()
+        assert sorted(tuple(e) for e in events) == sorted([(beside, 'speeding'), (fast, 'speeding')]), 'none at 105 on the 110 highway'
+
+        set_mode(world, 'trial')                                        # on trial the road's rule counts nothing, so the general one stays
+        trial = drive(world, 24.20, [105] * 20)
+        assert send(client, driver, trial, 10) == {'accepted': True, 'matched_existing': False}

@@ -195,7 +195,7 @@ void main() {
     expect(beside.limitAt(24.20022, 45.504, 90, 8), 60);                           // 3 m off the service road
     expect(beside.limitAt(24.20003, 45.504, 90, 8), 110);                          // 3 m off the highway
     expect(beside.limitAt(24.200125, 45.504, 90, 8), 110);                         // half way: a tie, the higher
-    expect(roads.limitAt(24.2075, 45.504, 90, 8), 30);                             // no road near, no yellow road within 100 m
+    expect(roads.limitAt(24.2075, 45.504, 90, 8), isNull);                         // no road near: not on the map, the general speed applies
     expect(roads.marginKmh, 10);
     expect(roads.holdSeconds, 10);
     roads.vehicleClass = 'MT';
