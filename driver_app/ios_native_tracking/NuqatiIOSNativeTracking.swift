@@ -251,6 +251,9 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         return (change: total, seconds: seconds)
     }
     private var speedingStarted = false
+    // The owner, 23 December 2026: where the road's own limit is known and the company judges by it, the general speed rule is
+    // silent. The app says so every few seconds ("roadRule"); not told for 15 s, the general rule applies again.
+    private var roadJudgesUntil = Date.distantPast
     private var aggressiveStarted = false
     private var lastGpsState = "waiting"
     private var distance = 0.0
@@ -561,11 +564,14 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         case "inCabAlert":   // buzzer / voice for what the app judges itself: the road's limit, phone use (19 December 2026)
             let p = policy(), kind = args["kind"] as? String ?? "", language = prefs.string(forKey: "nuqati_language") ?? "en"
             if prefs.object(forKey: "nuqati_alerts") as? Bool != false {
-                if args["moment"] as? Bool == true { NuqatiInCabAlerts.shared.moment(policy: p, language: language, kind: kind) }
+                if args["moment"] as? Bool == true { NuqatiInCabAlerts.shared.moment(policy: p, language: language, kind: kind, limitKmh: (args["limit_kmh"] as? NSNumber)?.intValue, turn: args["turn"] as? Bool == true) }
                 else { NuqatiInCabAlerts.shared.update(policy: p, language: language, kind: kind, active: args["active"] as? Bool == true,
                                                         speedKmh: (args["speed_kmh"] as? NSNumber)?.doubleValue ?? 0) }
             }
             reply(NuqatiInCabAlerts.settings(p, kind) != nil)
+        case "roadRule":   // where the road's own limit is known, the general speed rule is silent (23 December 2026)
+            roadJudgesUntil = args["judges"] as? Bool == true ? Date().addingTimeInterval(15) : .distantPast
+            reply(true)
         case "inCabSay":   // truck ban times (20 December 2026): buzzer and the app's own words
             let language = prefs.string(forKey: "nuqati_language") ?? "en"
             var said = false
@@ -1017,7 +1023,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         let p = policy(), speed = fix.speed * 3.6
         let limit = threshold("speeding_kmh",100,from:p)
         let margin = threshold("excessive_speed_margin_kmh",20,from:p)
-        if speed > limit && enabled("speeding",from:p) {
+        let roadJudges = Date() < roadJudgesUntil   // the road's own limit is known here: its rule judges, not the general speed
+        if speed > limit && enabled("speeding",from:p) && !roadJudges {
             if !speedingStarted {
                 speedingStarted = true
                 emit("speeding", value:speed,trip:trip,at:fix.timestamp)
@@ -1026,7 +1033,7 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
                 aggressiveStarted = true
                 emit("excessive_speeding",value:speed,trip:trip,at:fix.timestamp)
             }
-        } else if speed < limit - 3 { speedingStarted = false; aggressiveStarted = false }
+        } else if roadJudges || speed < limit - 3 { speedingStarted = false; aggressiveStarted = false }
         // In-vehicle buzzer / voice (19 December 2026): while the speeding lasts; the severe one alone while it lasts and sounds.
         let alerts = NuqatiInCabAlerts.shared, language = prefs.string(forKey: "nuqati_language") ?? "en"
         let severeSounds = aggressiveStarted && NuqatiInCabAlerts.settings(p, "excessive_speeding") != nil
@@ -1583,9 +1590,15 @@ final class NuqatiInCabAlerts: NSObject {
         if play(kind, one, language) { lastPlayed[kind] = now }
     }
 
-    func moment(policy: [String: Any], language: String, kind: String) {
+    /// Entering a slower road or a turn (road_limit_change, 23 December 2026) comes with the road's limit, which takes the place
+    /// of {limit} in the words; a turn has its own words (turn_words).
+    func moment(policy: [String: Any], language: String, kind: String, limitKmh: Int? = nil, turn: Bool = false) {
         let base = kind.replacingOccurrences(of: "excessive_", with: "")
-        guard let one = NuqatiInCabAlerts.settings(policy, base) else { return }
+        guard var one = NuqatiInCabAlerts.settings(policy, base) else { return }
+        if let limit = limitKmh {
+            let from = (turn ? one["turn_words"] as? [String: Any] : nil) ?? one["words"] as? [String: Any] ?? [:]
+            one["words"] = from.mapValues { ($0 as? String ?? "").replacingOccurrences(of: "{limit}", with: String(limit)) }
+        }
         pending[kind]?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.pending[kind] = nil; _ = self?.play(base, one, language) }
         pending[kind] = work

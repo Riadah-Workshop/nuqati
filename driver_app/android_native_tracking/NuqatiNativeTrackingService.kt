@@ -36,6 +36,15 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         const val PREFS = "nuqati_native_policy"
         const val GPS_SAMPLE_INTERVAL_MS = 2000L
         const val TRIP_END_DELAY_MS = 240000L
+
+        // The owner, 23 December 2026: "if the road is 110 and the limit I set is 100, ignore mine; if the road's speed is not
+        // clear, the general speed applies." The app knows the road's limit (main.dart tickRoadSpeed) and tells the recorder every
+        // few seconds while it is known and the company judges by it ("Speeding by road limit" On). While that holds, the general
+        // speed rule below is silent: no event, no notification, no buzzer. Not told for 15 s (the app asleep, the road unknown):
+        // the general rule applies again.
+        @Volatile private var roadJudgesUntilMs = 0L
+        fun roadRule(judges: Boolean) { roadJudgesUntilMs = if (judges) android.os.SystemClock.elapsedRealtime() + 15000L else 0L }
+        fun roadJudges(): Boolean = android.os.SystemClock.elapsedRealtime() < roadJudgesUntilMs
     }
     private lateinit var manager: LocationManager
     private lateinit var db: NativeStore
@@ -972,7 +981,8 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
         // Speeding is a continuous session, not an alert every GPS fix. Do not
         // create both normal and excessive penalties on the very first fix.
         if (speedingTripId != null && speedingTripId != id) closeSpeedingSessions(now, prev.time)
-        if (enabled("speeding") && speed > speedLimit) {
+        val roadJudges = roadJudges()   // the road's own limit is known here: its rule judges, not the general speed
+        if (enabled("speeding") && speed > speedLimit && !roadJudges) {
             val isNewEpisode = speedingStartedMs == null
             val severeNow = enabled("excessive_speeding") && speed > speedLimit + speedMargin
             if (isNewEpisode) {
@@ -999,7 +1009,7 @@ class NuqatiNativeTrackingService : Service(), LocationListener {
                 aggressiveStartedMs = null
                 aggressivePeakKmh = 0.0
             }
-        } else if (speedingStartedMs != null && speed < speedLimit - 3.0) {
+        } else if (speedingStartedMs != null && (roadJudges || speed < speedLimit - 3.0)) {
             closeSpeedingSessions(now, fix.time)
         }
         // In-vehicle buzzer / voice (19 December 2026): while the speeding lasts; the severe one alone while it lasts and sounds.

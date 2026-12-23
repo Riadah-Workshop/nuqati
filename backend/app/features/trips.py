@@ -422,6 +422,19 @@ def sync_mobile_safety_event(trip_id:int,data:LocalSafetyEvent,db:Session=Depend
                    {'d':d.id,'e':data.event_id,'t':trip.id})
         db.commit()
         return {'accepted':True,'recorded':False,'reason':'SPEED_BELOW_SERVER_THRESHOLD'}
+    if base in ('speeding','speeding_session'):
+        # The owner, 23 December 2026: where the road's own limit is known and the company judges by it ("Speeding by road limit" On),
+        # the general speed does not apply: over 100 on a 110 road is no violation. The event is acknowledged and not recorded; the
+        # road's rule judges that stretch when the trip is checked (road_speed_check.py). A session is judged where it began.
+        from ..road_speed_check import road_limit_at
+        began=captured
+        if data.event_type.endswith('_session') and data.value is not None and math.isfinite(data.value) and 0<=data.value<=86400:
+            began=captured-timedelta(seconds=data.value)
+        if road_limit_at(db,trip,began) is not None:
+            db.execute(text('INSERT INTO mobile_safety_event_receipts(driver_id,event_id,trip_id) VALUES (:d,:e,:t)'),
+                       {'d':d.id,'e':data.event_id,'t':trip.id})
+            db.commit()
+            return {'accepted':True,'recorded':False,'reason':'ROAD_LIMIT_APPLIES'}
     if data.event_type in ('speeding_session','excessive_speeding_session'):
         # A completed native session reports elapsed seconds at its end timestamp.
         # Store it as a distinct event, preserving existing score categories and schemas.

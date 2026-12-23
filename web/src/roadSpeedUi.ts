@@ -29,7 +29,7 @@ export const CLASS_LOOK: Record<RoadClass, { colour: string; arrows: boolean; ma
   main: { colour: '#f8e08a', arrows: false, map: ['Yellow (primary and secondary roads)', 'أصفر (طرق رئيسية وثانوية)'] },
   divided: { colour: '#ffffff', arrows: true, map: ['White, arrows both sides (a one-way street with its way back beside it, or up to 150 m away when it has the same name)', 'أبيض بأسهم في الجهتين (شارع باتجاه واحد وعكسه بجانبه، أو على بعد حتى 150 م إذا كان بنفس الاسم)'] },
   oneway: { colour: '#ffffff', arrows: true, map: ['White with arrows, alone (one-way street)', 'أبيض بأسهم، وحده (شارع باتجاه واحد)'] },
-  street: { colour: '#ffffff', arrows: false, map: ['White without arrows (streets both ways, and roads not on the map)', 'أبيض بدون أسهم (شوارع باتجاهين وطرق غير مرسومة)'] },
+  street: { colour: '#ffffff', arrows: false, map: ['White without arrows (streets both ways)', 'أبيض بدون أسهم (شوارع باتجاهين)'] },
 };
 export const NAME_MAX = 40;
 

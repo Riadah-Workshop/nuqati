@@ -195,7 +195,7 @@ void main() {
     expect(beside.limitAt(24.20022, 45.504, 90, 8), 60);                           // 3 m off the service road
     expect(beside.limitAt(24.20003, 45.504, 90, 8), 110);                          // 3 m off the highway
     expect(beside.limitAt(24.200125, 45.504, 90, 8), 110);                         // half way: a tie, the higher
-    expect(roads.limitAt(24.2075, 45.504, 90, 8), 30);                             // no road near, no yellow road within 100 m
+    expect(roads.limitAt(24.2075, 45.504, 90, 8), isNull);                         // no road near: not on the map, the general speed applies
     expect(roads.marginKmh, 10);
     expect(roads.holdSeconds, 10);
     roads.vehicleClass = 'MT';
@@ -205,6 +205,55 @@ void main() {
     expect([roads.marginKmh, roads.holdSeconds], [5, 20]);                         // their own margin and time
     roads.vehicleClass = 'MC';
     expect(roads.limitAt(24.2201, 45.504, 90, 8), 40);
+  });
+
+  test('entering a slower road or a turn reminds a driver who is still faster than it (23 December 2026)', () {
+    final watch = NuqatiRoadEntryWatch();
+    final t0 = DateTime(2026, 12, 23, 9);
+    DateTime at(int s) => t0.add(Duration(seconds: s));
+    expect(watch.check(110, false, 108, at(0)), isNull);
+    expect(watch.check(110, false, 108, at(3)), isNull);                           // the first road of the trip: nothing to compare with
+    expect(watch.check(80, false, 105, at(10)), isNull);                           // just read: it may be a GPS jump
+    expect(watch.check(110, false, 105, at(11)), isNull);                          // it was: back on the 110 road
+    expect(watch.check(80, false, 105, at(20)), isNull);
+    expect(watch.check(80, false, 104, at(22)), isNull);
+    final entered = watch.check(80, false, 103, at(23));                           // 3 seconds on the 80 road, still at 103
+    expect(entered?.limitKmh, 80);
+    expect(entered?.turn, isFalse);
+    expect(watch.check(80, false, 103, at(24)), isNull);                           // said once
+    expect(watch.check(110, false, 100, at(60)), isNull);
+    expect(watch.check(110, false, 100, at(63)), isNull);                          // a faster road: nothing
+    expect(watch.check(60, true, 90, at(100)), isNull);
+    final turn = watch.check(60, true, 85, at(103));                               // a turn of 60, entered at 85
+    expect(turn?.limitKmh, 60);
+    expect(turn?.turn, isTrue);
+    expect(watch.check(40, false, 60, at(105)), isNull);
+    expect(watch.check(40, false, 55, at(108)), isNull);                           // another one within 15 seconds: quiet
+    expect(watch.check(null, false, 50, at(130)), isNull);                         // the limit cannot be told: still the 40 road
+    expect(watch.check(60, false, 50, at(140)), isNull);
+    expect(watch.check(60, false, 50, at(143)), isNull);
+    expect(watch.check(30, false, 28, at(200)), isNull);
+    expect(watch.check(30, false, 28, at(203)), isNull);                           // already slower than the new limit: nothing
+    watch.reset();
+    expect(watch.check(30, false, 90, at(300)), isNull);
+    expect(watch.check(30, false, 90, at(303)), isNull);                           // a new trip starts with no road before it
+
+    final roads = NuqatiRoadLimits();
+    roads.apply({
+      'version': 1, 'vehicle_class': 'LV',
+      'cells': {
+        for (final lat in [24.2, 24.21])
+          for (final k in NuqatiRoadLimits.around(lat, 45.504))
+            k: [
+              [3, 0, 1, 24.2, 45.50, 24.2, 45.508],          // a highway
+              [8, 0, 1, 24.21, 45.50, 24.21, 45.508],        // a turn off a yellow road
+            ],
+      },
+    });
+    expect(roads.limitAt(24.2001, 45.504, 90, 8), 110);
+    expect(roads.lastWasTurn, isFalse);
+    expect(roads.limitAt(24.2101, 45.504, 90, 8), 60);
+    expect(roads.lastWasTurn, isTrue);
   });
 
   testWidgets('the driving-hours line fits one line on a small phone with a large font, in every language', (tester) async {

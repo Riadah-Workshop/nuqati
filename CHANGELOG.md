@@ -21,6 +21,39 @@ behind the pages the way al-riadah.sa shows it.
 - A company's own logo, when it has one, is unchanged. The manager app and the dashboard are unchanged.
 - Tests: `driver_app/test/nuqati_mark_test.dart` (+3: nothing is drawn around the emblem, the one-colour form has no outline,
   the background takes no touches and fits five screen sizes). Not yet seen on a real phone.
+### Changed: where the road's limit is known, the general speed does not apply (23 December 2026)
+
+- **The owner's request:** "If the road is 110 and the limit I set is 100, ignore mine. If the road's speed is there, the driver
+  is judged by the road's speed; if it is not clear or cannot be found, the general speed applies." Before, a driver at 105 on a
+  110 road was warned and counted by the general 100.
+- **When:** only for a company with "Speeding by road limit" **On**. On Trial the road's rule counts nothing, so the general
+  speed still applies everywhere; Off is unchanged.
+- **Phone:** while the app knows the road's limit, the recorder's general speed rule is silent: no event, no notification, no
+  buzzer or voice. The road's rule (its limit plus the company's margin, for its hold time) warns and counts instead. When the
+  road cannot be told (a poor fix, beside a main road without a match, the roads not on the phone yet), the general speed applies
+  again, at most 15 seconds later.
+- **Server:** a general-rule speeding event sent by a phone (an older app too) is acknowledged and not recorded where the road's
+  limit is known at that point (`ROAD_LIMIT_APPLIES`); the road's rule judges that stretch when the trip is checked. Where the
+  road cannot be told, the event is recorded as before.
+- **Roads that are not on the map** (the owner, 23 December 2026): no longer a 30 street. A point with no matching road within
+  30 m has no road limit, on the server and on the phone, so the company's general speed applies there, in Trial and On alike.
+  On the Road Speed page those kilometres now count as "unknown" instead of "street". Phones with the older app keep warning at
+  30 there until they update; the server no longer counts it.
+- The phone part needs a new app release and was not tried on a real phone; the server part works with the apps in use now.
+
+### Added: a spoken reminder on entering a slower road or a turn (23 December 2026)
+
+- **The owner's request:** "I was on a 110 road and entered an 80 road: please slow down, the speed on this road is 80. A turn:
+  please slow down to 60." Optional, chosen on the dashboard.
+- **Dashboard:** Configuration > Event rules > In-vehicle alerts has a new line, **Entering a slower road or a turn**, with the
+  same choices as the others (Off, Buzzer, Voice, Buzzer + voice) at the company, a class, a group or one vehicle. Off unless
+  chosen. It sounds at once (delay 0 unless changed) and once.
+- **Phone:** the driver is on a new road once its limit has been read for 3 seconds in a row (a GPS jump to the road beside him
+  says nothing). He hears the reminder when the new limit is lower than the road he was on and he is still faster than it; one
+  who has already slowed down, or who enters a faster road, hears nothing. At most one reminder in 15 seconds. A turn (a ramp or
+  a loop of a yellow road) has its own sentence. English, Arabic and Urdu, with the road's number spoken.
+- It is a reminder, not a violation: no event, no score. It needs "Speeding by road limit" on Trial or On, which is what puts
+  the roads' limits on the phone, and a new app release. Not yet tried on a real phone.
 
 ### Added: a tracker's whole record, its inputs, and the panic button (22 December 2026)
 

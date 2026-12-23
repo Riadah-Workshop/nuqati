@@ -4,7 +4,8 @@ and only once road data has been loaded (features/road_speed.py).
 
 * 'trial': each stretch of speeding is written to road_speed_findings; nothing else changes.
 * 'on':    the same, and a stretch the phone did not already flag (the company's own rule) becomes a speeding event of the trip, so it
-           counts in the score, the reports and the driver's list like any other.
+           counts in the score, the reports and the driver's list like any other. Where the road's limit is known the road's rule
+           alone judges (23 December 2026): the phone's event by the general rule is not recorded there (road_limit_at).
 
 A trip is checked once (a line in road_speed_trips), within three days of its end. A failure is logged and the trip is marked
 'failed' so it is not tried again and again; it never touches the trip itself.
@@ -56,6 +57,35 @@ def _pieces(db: Session, version: int, points: list) -> dict:
         if (row[0], row[1]) in cells:
             out.setdefault((row[0], row[1]), []).append((row[2], row[3], 1 if row[4] else 0, row[5], row[6], row[7], row[8]))
     return out
+
+
+def road_limit_at(db: Session, trip, at) -> int | None:
+    """The road's own limit where the trip was at `at`, when the company judges speeding by it (setting 'on'). None when the setting
+    is off or on trial, or the road cannot be told there. The owner, 23 December 2026: "if the road's speed is there, the driver is
+    judged by the road's speed and not by the general speed; if it is not clear, the general speed applies." So the phone's event
+    by the general rule (over 100 on a 110 road) is not recorded where this gives a number (features/trips.py); the road's rule
+    judges that stretch when the trip is checked."""
+    from .features.geofence_zones import phase4_settings
+
+    if phase4_settings(db, trip.company_id).get('road_speed', 'off') != 'on':
+        return None
+    active = active_version(db)
+    if active is None:
+        return None
+    vehicle_class = db.execute(text("SELECT COALESCE(vehicle_class, 'LV') FROM vehicles WHERE id = :v"), {'v': trip.vehicle_id}).scalar() or 'LV'
+    # the half minute before gives the direction of travel, which the matching needs
+    points = [tuple(r) for r in db.execute(text('''SELECT recorded_at, latitude, longitude, accuracy_m, speed_kmh FROM driver_locations
+                                                   WHERE trip_id = :t AND recorded_at BETWEEN :a AND :b ORDER BY recorded_at, id'''),
+                                           {'t': trip.id, 'a': at - timedelta(seconds=30), 'b': at + timedelta(seconds=5)}).all()]
+    pieces = _pieces(db, active['version'], points)
+
+    def near(lat, lon):
+        found = []
+        for cell in rules.cells_around(lat, lon):
+            found += pieces.get(cell, [])
+        return found
+
+    return rules.limit_at(rules.judge(points, near, vehicle_class, company_rules(db, trip.company_id)), at)
 
 
 def check_trip(db: Session, trip_id: int, mode: str, version: int, excessive_margin: float, company_rules: dict | None = None) -> int:

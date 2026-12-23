@@ -3474,8 +3474,8 @@ class _NuqatiAreYouOkState extends State<NuqatiAreYouOk> {
 /// The road's own speed limit on the phone (December 2026), the same rule as the server (backend/app/road_speed_logic.py):
 /// road pieces of the grid cells round the driver come from /api/v1/mobile/road-speed/cells with the company's numbers; a point is
 /// matched to the roads within 30 m whose direction agrees with the travel direction, the nearest wins (one no more than 8 m further is
-/// a tie the GPS cannot settle: the higher limit; a service road beside a highway, 16 December 2026); no road near and no
-/// main road or highway within 100 m means "other streets"; near a main road or highway but not matched means unknown (no limit shown).
+/// a tie the GPS cannot settle: the higher limit; a service road beside a highway, 16 December 2026); no road matched means
+/// unknown: no limit shown, and the company's general speed applies (23 December 2026, the owner; before, a 30 street).
 /// Since 15 December 2026 the roads follow the map's colours: highway (dark yellow) 110, trunk (less dark) 80, main (yellow) 60,
 /// white streets 60 when divided (one way, with one going the other way beside it), 40 one way alone, 30 both ways (the company's numbers).
 /// Category 6 marks a divided street in the road data.
@@ -3576,26 +3576,65 @@ class NuqatiRoadLimits {
     return p[2] == 1 ? d <= 45 : (d <= 45 || d >= 135);
   }
 
+  /// Whether the road the last limitAt() matched is a turn (a ramp or a loop of a yellow road), for the driver's reminder on entering it.
+  bool lastWasTurn = false;
+
   /// The limit at a point, or null when it cannot be told (cells not loaded, a poor fix, or a poor match next to a main road).
   int? limitAt(double lat, double lon, double? heading, double accuracyM) {
+    lastWasTurn = false;
     if (accuracyM <= 0 || accuracyM > maxAccuracyM) return null;
     final keys = around(lat, lon);
     if (keys.any((k) => !_cells.containsKey(k))) return null;
-    var nearMain = false;
-    final found = <List<double>>[];   // [metres, limit]
+    final found = <List<double>>[];   // [metres, limit, 1 for a turn]
     for (final k in keys) {
       for (final p in _cells[k]!) {
         final far = distanceTo(lat, lon, p);
         final cat = p[0].toInt();
-        if (far <= nearMainM && yellow(cat)) nearMain = true;
-        if (far <= matchM && agrees(heading, p)) found.add([far, limitFor(cat, p[1].toInt(), p[2] == 1).toDouble()]);
+        if (far <= matchM && agrees(heading, p)) found.add([far, limitFor(cat, p[1].toInt(), p[2] == 1).toDouble(), cat == ramp || cat == loop ? 1 : 0]);
       }
     }
     if (found.isNotEmpty) {
       final nearest = found.map((f) => f[0]).reduce(math.min);
-      return found.where((f) => f[0] <= nearest + tieM).map((f) => f[1]).reduce(math.max).toInt();
+      final best = found.where((f) => f[0] <= nearest + tieM).reduce((a, b) => b[1] > a[1] ? b : a);
+      lastWasTurn = best[2] == 1;
+      return best[1].toInt();
     }
-    return nearMain ? null : limitFor(street, 0);
+    return null;   // no road here on the map (23 December 2026: no longer a 30 street): the company's general speed applies
+  }
+}
+
+/// A reminder on entering a slower road or a turn (the owner, 23 December 2026): "I was on a 110 road and entered an 80 road:
+/// please slow down, the speed on this road is 80. A turn: please slow down to 60." Optional, chosen on the dashboard with the
+/// in-vehicle alerts (kind road_limit_change). Not a violation and never a score.
+///
+/// The driver is on a new road once its limit has been read for [settleSeconds] in a row, so a GPS jump to the road beside him
+/// says nothing. He is reminded when the new limit is lower than the road he was on and he is still faster than it; a driver who
+/// has already slowed down hears nothing, and neither does one entering a faster road. At most one reminder in [quietSeconds].
+class NuqatiRoadEntry {
+  const NuqatiRoadEntry(this.limitKmh, this.turn);
+  final int limitKmh;
+  final bool turn;
+}
+
+class NuqatiRoadEntryWatch {
+  static const int settleSeconds = 3, quietSeconds = 15;
+  int? _road, _next;
+  bool _nextTurn = false;
+  DateTime? _nextSince, _said;
+
+  void reset() { _road = null; _next = null; _nextSince = null; _said = null; }
+
+  /// Told at every reading: the road's limit now (null when it cannot be told), whether it is a turn, and the speed.
+  NuqatiRoadEntry? check(int? limitKmh, bool turn, double speedKmh, DateTime now) {
+    if (limitKmh == null || limitKmh == _road) { _next = null; _nextSince = null; return null; }
+    if (limitKmh != _next) { _next = limitKmh; _nextTurn = turn; _nextSince = now; }
+    if (now.difference(_nextSince!).inSeconds < settleSeconds) return null;
+    final before = _road;
+    _road = limitKmh; _next = null; _nextSince = null;
+    if (before == null || limitKmh >= before || speedKmh <= limitKmh) return null;
+    if (_said != null && now.difference(_said!).inSeconds < quietSeconds) return null;
+    _said = now;
+    return NuqatiRoadEntry(limitKmh, _nextTurn);
   }
 }
 
