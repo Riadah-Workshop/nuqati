@@ -20,6 +20,16 @@ server so the app uses them."
 - English and Urdu sentences for the road and the turn are unchanged. The voice is still the phone's own.
 - The reminder still sounds on entering the turn (the limit read 3 seconds in a row), not before it: "ahead" is the owner's wording.
 - Not tried on a real phone. Tests: `test_in_vehicle_alerts_logic.py`, `test_in_vehicle_alerts_app_contract.py`, `web/tests/inVehicleAlerts.test.ts`.
+### Removed: the Low Power Mode notice on iPhone (24 December 2026)
+
+The owner: "It turned out that Low Power Mode does not affect the trips, so I want it removed from the app, the notice entirely."
+
+- **iPhone:** no orange banner, no prompt (it came back every ten minutes) and no notification from the recorder when Low Power
+  Mode is on. `refreshPowerSave` never reports it on an iPhone; the recorder no longer listens for the change.
+- **Android is unchanged:** the Battery Saver banner and its one-time dialog stay (Battery Saver was not what the owner tested).
+- The support pages no longer tell drivers to switch Low Power Mode off.
+- Needs a new app release. Not measured: whether messages and uploads arrive later on an iPhone with Low Power Mode on.
+- Tests: `test_driver_ios_fixes_contract.py`, `test_driver_android_matches_ios_contract.py`, `test_ios_foreground_notifications_contract.py`.
 
 ### Added: the Al-Riadah Solutions emblem is drawn into the driver app (23 December 2026)
 

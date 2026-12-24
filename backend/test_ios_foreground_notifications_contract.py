@@ -86,10 +86,9 @@ def test_every_notification_of_the_recorder_goes_through_one_helper_that_marks_i
     assert 'content.userInfo = ["nuqati_native": true]' in deliver
     assert "UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)" in deliver
     assert "seconds > 0" in deliver, "no delay means shown at once"
-    # the five kinds of notification still use it, each with its own identifier
+    # the kinds of notification still use it (the Low Power Mode notice was removed on 24 December 2026), each with its own identifier
     for call in ('deliver(content, identifier: "nuqati-trip-started")',
                  "deliver(content, identifier: String(1_000_000 + seq))",
-                 'deliver(content, identifier: "nuqati-low-power-mode")',
                  "deliver(content, identifier: String(100000 + lastEventId)) { [weak self] error in",
                  'deliver(content, identifier: "nuqati-trip-completed")',
                  "deliver(content, identifier: stoppedNoticeId, after: wait)"):

@@ -331,7 +331,6 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         location.distanceFilter = kCLDistanceFilterNone
         location.pausesLocationUpdatesAutomatically = false
         openStore()
-        NotificationCenter.default.addObserver(self, selector: #selector(powerStateChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         if activeTrip != 0 {
             distance = (query("SELECT distance_m FROM trips WHERE id=?", [activeTrip]).first?["distance_m"] as? Double) ?? 0
             let stoppedMs = prefs.integer(forKey: "nuqati_stationary_since_ms")
@@ -1222,23 +1221,8 @@ final class NuqatiIOSNativeTracking: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    // Low Power Mode makes iOS slow background work down. iOS has no call that turns it off for an app, so the recorder (which keeps running in
-    // the background through its location updates) tells the driver at once, even with the screen off. While the app is open, Flutter shows a
-    // banner and a prompt (nuqati_driver_help.dart). The identifier is fixed, so a second notice replaces the first instead of piling up.
-    @objc private func powerStateChanged() {
-        guard ProcessInfo.processInfo.isLowPowerModeEnabled, driverId > 0, !privacy else { return }
-        let texts: [String: String] = [
-            "en": "Low Power Mode is on. Turn it off so Nuqati can keep recording your trips: Settings > Battery > Low Power Mode.",
-            "ar": "وضع الطاقة المنخفضة مفعّل. أوقفه حتى يستمر نقاطي في تسجيل رحلاتك: الإعدادات > البطارية > وضع الطاقة المنخفضة.",
-            "ur": "لو پاور موڈ آن ہے۔ اسے بند کریں تاکہ نقاطی آپ کے سفر ریکارڈ کرتا رہے: سیٹنگز > بیٹری > لو پاور موڈ۔"
-        ]
-        let language = prefs.string(forKey: "nuqati_language") ?? "en"
-        let content = UNMutableNotificationContent()
-        content.title = "Nuqati"
-        content.body = texts[language] ?? texts["en"] ?? ""
-        content.sound = .default
-        deliver(content, identifier: "nuqati-low-power-mode")
-    }
+    // Low Power Mode (24 December 2026, the owner: it does not affect the trips): the recorder no longer posts a notice when it is turned on,
+    // and the app shows no banner or prompt for it on an iPhone.
 
     private func emit(_ kind: String, value: Double, trip: Int, at: Date) {
         // Harsh and severe braking (or acceleration) are one incident: they share one wait of 15 s, the same on Android and on the server.

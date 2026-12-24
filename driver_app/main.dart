@@ -2214,7 +2214,7 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
  Timer? scoreRefreshTimer; bool safetyCountsLoading=false; bool scoreRefreshing=false; bool officialScoreReady=false; Map<String,dynamic>? officialScoreBreakdown;
  Map<String,dynamic> assistContacts={}; bool assistanceBusy=false; String assistanceCategory='manager'; final assistanceDescription=TextEditingController();
  // iPhone home screen: the shortcuts (messages, vehicle, awards) are hidden until the driver pulls the list down; Low Power Mode watch.
- bool shortcutsOpen=false; final pullReveal=NuqatiPullReveal(); bool powerSaveOn=false; Timer? powerSaveTimer; DateTime? powerSavePromptedAt;
+ bool shortcutsOpen=false; final pullReveal=NuqatiPullReveal(); bool powerSaveOn=false; Timer? powerSaveTimer;
  String alert='Drive safely to keep your score green.';
  DateTime? lastAlertAt;
  DateTime? lastLocalViolationAt; double? lastLocalHeading; DateTime? lastLocalHeadingAt;
@@ -2325,30 +2325,21 @@ class _DriverAppState extends State<DriverApp> with WidgetsBindingObserver{
     actions:[TextButton(onPressed:()=>Navigator.pop(context),child:Text(localizedAlert(language,'Later','لاحقاً','بعد میں'))),TextButton(onPressed:(){nuqatiNative.invokeMethod('openPowerSaveSettings');Navigator.pop(context);},child:Text(localizedAlert(language,'Open settings','فتح الإعدادات','سیٹنگز کھولیں')))]));
   }catch(e){await nuqatiLog('POWER_SAVE_CHECK_FAILED',e);}finally{batterySaverDialogOpen=false;}
  }
- // iPhone Low Power Mode: iOS cannot switch it off for the app, so the app shows a banner on every screen while it is on, asks once the driver
- // is not on a trip (and again every ten minutes while it stays on), and the native recorder posts a notice if it is turned on while the app is closed.
- // Android: the same banner (in Android's words) while Battery Saver is on; Android keeps its own one-time dialog (checkBatterySaverWarning)
- // and is not asked again every ten minutes.
+ // iPhone Low Power Mode (24 December 2026, the owner: "Low Power Mode does not affect the trips; remove it from the app"): the iPhone no
+ // longer shows the banner, the prompt or the recorder's notice. refreshPowerSave never reports it on an iPhone.
+ // Android: the banner (in Android's words) while Battery Saver is on, and its own one-time dialog (checkBatterySaverWarning), as before.
  void startPowerSaveWatch(){powerSaveTimer?.cancel();powerSaveTimer=Timer.periodic(const Duration(seconds:8),(_){unawaited(refreshPowerSave());});unawaited(refreshPowerSave());}
  Future<void> refreshPowerSave() async {
   if(!mounted)return;
   unawaited(refreshUsageAccess());   // asked at the same moments: when the app opens and when it comes back to the front
+  if(Platform.isIOS){if(powerSaveOn)setState(()=>powerSaveOn=false);return;}   // no Low Power Mode notice on an iPhone
   bool on;
   try{on=await nuqatiNative.invokeMethod<bool>('isPowerSaveMode')??false;}catch(e){await nuqatiLog('POWER_SAVE_CHECK_FAILED',e);return;}
   if(!mounted)return;
   if(on!=powerSaveOn)setState(()=>powerSaveOn=on);
-  if(!on){powerSavePromptedAt=null;return;}
-  final last=powerSavePromptedAt;
-  if(Platform.isIOS&&token.isNotEmpty&&tripId==null&&!batterySaverDialogOpen&&(last==null||DateTime.now().difference(last)>const Duration(minutes:10)))unawaited(showPowerSavePrompt());
  }
  Future<void> openPowerSaveSettings() async {
   try{if(Platform.isAndroid){await nuqatiNative.invokeMethod('openPowerSaveSettings');}else{await Geolocator.openAppSettings();}}catch(e){await nuqatiLog('POWER_SAVE_SETTINGS_FAILED',e);}
- }
- Future<void> showPowerSavePrompt() async {
-  if(!mounted||batterySaverDialogOpen)return;
-  batterySaverDialogOpen=true;powerSavePromptedAt=DateTime.now();
-  try{await showNuqatiPowerSavePrompt(context,language:language,onOpenSettings:openPowerSaveSettings);}
-  catch(e){await nuqatiLog('POWER_SAVE_PROMPT_FAILED',e);}finally{batterySaverDialogOpen=false;}
  }
  Widget powerSaveBanner()=>NuqatiPowerSaveBanner(language:language,android:Platform.isAndroid,onOpenSettings:openPowerSaveSettings,onCheck:refreshPowerSave);
  

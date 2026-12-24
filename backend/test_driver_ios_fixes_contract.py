@@ -85,38 +85,23 @@ def test_the_pull_down_rules_are_finger_drags_only_and_have_both_scroll_kinds():
 
 # ---- 4: Low Power Mode ---------------------------------------------------------------------------------------------------------------
 
-def test_low_power_mode_is_watched_shown_on_every_screen_and_asked_about_but_never_while_driving():
+def test_the_iphone_shows_no_low_power_mode_notice_and_android_keeps_its_battery_saver_banner():
+    """The owner, 24 December 2026: "Low Power Mode does not affect the trips; remove it from the app." Before, the iPhone showed a banner
+    on every screen, a prompt every ten minutes and a notice from the recorder. Android's Battery Saver banner and one-time dialog stay."""
     assert "startPowerSaveWatch();if(!Platform.isIOS){await checkBatterySaverWarning();}" in MAIN, "Android keeps its own one-time dialog and gets the banner"
     refresh = MAIN[MAIN.index(" Future<void> refreshPowerSave()"):MAIN.index(" Future<void> openPowerSaveSettings()")]
-    assert "invokeMethod<bool>('isPowerSaveMode')" in refresh
-    assert "tripId==null" in refresh, "no dialog while the driver is on a trip"
-    assert "const Duration(minutes:10)" in refresh, "the prompt returns while the mode stays on"
-    assert "if(Platform.isIOS&&token.isNotEmpty&&tripId==null" in refresh, "only the iPhone is asked again and again; Android gets the banner"
+    assert "if(Platform.isIOS){if(powerSaveOn)setState(()=>powerSaveOn=false);return;}" in refresh, "an iPhone never reports the mode"
+    assert refresh.index("if(Platform.isIOS)") < refresh.index("invokeMethod<bool>('isPowerSaveMode')"), "the iPhone is not even asked"
+    assert "showPowerSavePrompt" not in MAIN and "showNuqatiPowerSavePrompt(" not in MAIN, "no prompt any more"
     assert "Duration(seconds:8)" in MAIN
-    assert "if(token.isNotEmpty&&powerSaveOn)powerSaveBanner()" in MAIN, "the banner is on top of every screen once signed in"
+    assert "if(token.isNotEmpty&&powerSaveOn)powerSaveBanner()" in MAIN, "Android: the banner is on top of every screen once signed in"
     assert "powerSaveTimer?.cancel();timer?.cancel();" in MAIN, "stopped in dispose"
-    # The prompt cannot be closed by touching outside it; the banner has no dismiss.
-    assert "barrierDismissible: false" in HELP and "Dismissible(" not in HELP
+    assert "Dismissible(" not in HELP
 
 
-def test_ios_has_no_way_to_turn_low_power_mode_off_so_the_app_asks_and_opens_settings():
-    assert "Geolocator.openAppSettings()" in MAIN[MAIN.index(" Future<void> openPowerSaveSettings()"):][:400]
-    assert "Settings > Battery > Low Power Mode" in HELP
-    assert "Set Low Power Mode: Off" in HELP, "the Shortcuts automation tip"
-    for language in ("لو پاور موڈ", "وضع الطاقة المنخفضة"):
-        assert language in HELP
-
-
-def test_the_native_recorder_warns_when_low_power_mode_is_turned_on_with_the_app_closed():
-    assert "name: .NSProcessInfoPowerStateDidChange" in SWIFT
-    assert "#selector(powerStateChanged)" in SWIFT
-    body = SWIFT[SWIFT.index("@objc private func powerStateChanged()"):][:1800]
-    assert "ProcessInfo.processInfo.isLowPowerModeEnabled" in body
-    assert 'identifier: "nuqati-low-power-mode"' in body, "a fixed identifier: a second notice replaces the first"
-    for language in ('"en"', '"ar"', '"ur"'):
-        assert language in body
-    # Signed in and not in Privacy Mode only: a signed-out phone is not told anything.
-    assert "driverId > 0, !privacy" in body
+def test_the_native_recorder_posts_no_low_power_mode_notice():
+    assert "NSProcessInfoPowerStateDidChange" not in SWIFT and "powerStateChanged" not in SWIFT
+    assert "nuqati-low-power-mode" not in SWIFT
 
 
 # ---- 2: every iPhone screen ----------------------------------------------------------------------------------------------------------

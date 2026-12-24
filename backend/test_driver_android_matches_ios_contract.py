@@ -95,12 +95,12 @@ def test_the_power_saving_banner_is_watched_on_both_phones_in_each_phones_words(
 
 
 def test_android_opens_its_own_battery_saver_settings_and_is_not_asked_again_every_ten_minutes():
-    opener = _between(MAIN, " Future<void> openPowerSaveSettings()", " Future<void> showPowerSavePrompt()")
+    opener = _between(MAIN, " Future<void> openPowerSaveSettings()", " Widget powerSaveBanner()")
     assert "if(Platform.isAndroid){await nuqatiNative.invokeMethod('openPowerSaveSettings');}else{await Geolocator.openAppSettings();}" in opener
     assert '"openPowerSaveSettings" ->' in KOTLIN and "ACTION_BATTERY_SAVER_SETTINGS" in KOTLIN
     assert '"isPowerSaveMode" ->' in KOTLIN, "the same question the iPhone recorder answers"
     refresh = _between(MAIN, " Future<void> refreshPowerSave()", " Future<void> openPowerSaveSettings()")
-    assert "if(Platform.isIOS&&token.isNotEmpty&&tripId==null" in refresh, "the repeating prompt stays an iPhone thing; Android has its one-time dialog"
+    assert "showPowerSavePrompt" not in refresh, "no repeating prompt on either phone (24 December 2026: the iPhone's was removed); Android has its one-time dialog"
     assert "Future<void> checkBatterySaverWarning()" in MAIN
 
 
