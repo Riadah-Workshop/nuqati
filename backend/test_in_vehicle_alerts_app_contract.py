@@ -54,3 +54,7 @@ def test_entering_a_slower_road_or_a_turn_is_said_with_the_roads_limit():
     assert 'call.argument<Int>("limit_kmh"),call.argument<Boolean>("turn") == true)' in ACTIVITY
     assert 'replace("{limit}", limitKmh.toString())' in KOTLIN and 'chosen.optJSONObject("turn_words")' in KOTLIN
     assert 'replacingOccurrences(of: "{limit}", with: String(limit))' in SWIFT and 'one["turn_words"] as? [String: Any]' in SWIFT
+    # a sharp turn (24 December 2026): the turn's limit is sharp_turn_max_kmh or less; a policy without the key keeps the turn's words
+    assert 'turn && chosen.has("sharp_turn_max_kmh") && limitKmh <= chosen.optInt("sharp_turn_max_kmh", 0)' in KOTLIN
+    assert 'chosen.optJSONObject("sharp_turn_words")' in KOTLIN
+    assert 'turn && sharpMax != nil && limit <= sharpMax!' in SWIFT and 'one["sharp_turn_words"] as? [String: Any]' in SWIFT

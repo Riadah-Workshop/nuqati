@@ -71,8 +71,10 @@ def test_entering_a_slower_road_or_a_turn_is_a_reminder_with_the_roads_number():
     assert a.for_phone(a.pick(None, None, {'speeding': {'mode': 'buzzer'}})[0]).keys() == {'speeding'}, 'a list saved before it existed: off'
     told = a.for_phone(a.clean({'road_limit_change': {'mode': 'both'}}))['road_limit_change']
     assert told['lasting'] is False
-    assert told['words']['ar'] == 'يرجى تخفيض السرعة. السرعة في هذا الشارع {limit}.'
-    assert told['turn_words']['ar'] == 'منعطف. يرجى تخفيض السرعة إلى {limit}.'
-    for words in (told['words'], told['turn_words']):
+    assert told['words']['ar'] == 'دخلت شارع سرعته {limit}، خفّف السرعة.'   # the owner's own words, 24 December 2026
+    assert told['turn_words']['ar'] == 'أمامك منعطف، هدّئ السرعة إلى {limit}.'
+    assert told['sharp_turn_words']['ar'] == 'أمامك منعطف خطير، هدّئ السرعة إلى {limit}.' and told['sharp_turn_max_kmh'] == 40
+    for words in (told['words'], told['turn_words'], told['sharp_turn_words']):
         assert set(words) == {'en', 'ar', 'ur', 'ur_spoken'} and all('{limit}' in text for text in words.values())
-    assert 'turn_words' not in a.for_phone(a.clean({'speeding': {'mode': 'voice'}}))['speeding']
+    speeding = a.for_phone(a.clean({'speeding': {'mode': 'voice'}}))['speeding']
+    assert 'turn_words' not in speeding and 'sharp_turn_words' not in speeding and 'sharp_turn_max_kmh' not in speeding

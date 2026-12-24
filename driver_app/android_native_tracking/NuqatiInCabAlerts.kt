@@ -68,7 +68,8 @@ object NuqatiInCabAlerts {
     }
 
     /** A moment's event: it sounds delay_s later (once). Entering a slower road or a turn (road_limit_change, 23 December 2026)
-     *  comes with the road's limit, which takes the place of {limit} in the words; a turn has its own words (turn_words). */
+     *  comes with the road's limit, which takes the place of {limit} in the words; a turn has its own words (turn_words), and a
+     *  sharp turn (24 December 2026: its limit is sharp_turn_max_kmh or less) has sharp_turn_words. */
     @Synchronized
     fun moment(context: Context, policy: JSONObject, language: String, kind: String, limitKmh: Int? = null, turn: Boolean = false) {
         val chosen = settings(policy, kind.removePrefix("excessive_")) ?: return
@@ -81,7 +82,9 @@ object NuqatiInCabAlerts {
     }
 
     private fun withLimit(chosen: JSONObject, limitKmh: Int, turn: Boolean): JSONObject {
-        val from = (if (turn) chosen.optJSONObject("turn_words") else null) ?: chosen.optJSONObject("words") ?: JSONObject()
+        val sharp = turn && chosen.has("sharp_turn_max_kmh") && limitKmh <= chosen.optInt("sharp_turn_max_kmh", 0)
+        val from = (if (sharp) chosen.optJSONObject("sharp_turn_words") else null)
+            ?: (if (turn) chosen.optJSONObject("turn_words") else null) ?: chosen.optJSONObject("words") ?: JSONObject()
         val words = JSONObject()
         from.keys().forEach { key -> words.put(key, from.optString(key).replace("{limit}", limitKmh.toString())) }
         return JSONObject(chosen.toString()).put("words", words)
