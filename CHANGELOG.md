@@ -5,6 +5,22 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Changed: the road-entry reminder speaks the owner's own Arabic words, and a sharp turn has its own sentence (24 December 2026)
+
+The owner, by voice: "دخلت شارع 80 خفف السرعة. أمامك منعطف خطير هدئ السرعة إلى 40. أمامك منعطف هدئ السرعة إلى 60. Add them to the
+server so the app uses them."
+
+- **Arabic words changed on the server** (`in_vehicle_alerts_logic.py`), so phones with the app that has the reminder (#281) say
+  them after the server is deployed, with no new release:
+  - a slower road: «دخلت شارع سرعته {limit}، خفّف السرعة.»
+  - a turn: «أمامك منعطف، هدّئ السرعة إلى {limit}.»
+- **New: a sharp turn**, a turn whose limit is 40 or less (the loops): «أمامك منعطف خطير، هدّئ السرعة إلى {limit}.» English and Urdu
+  too. The server sends `sharp_turn_words` and `sharp_turn_max_kmh`; the Android and iPhone recorders choose them. **This part
+  needs a new app release**; an older app says the turn's sentence for a sharp turn.
+- English and Urdu sentences for the road and the turn are unchanged. The voice is still the phone's own.
+- The reminder still sounds on entering the turn (the limit read 3 seconds in a row), not before it: "ahead" is the owner's wording.
+- Not tried on a real phone. Tests: `test_in_vehicle_alerts_logic.py`, `test_in_vehicle_alerts_app_contract.py`, `web/tests/inVehicleAlerts.test.ts`.
+
 ### Added: the Al-Riadah Solutions emblem is drawn into the driver app (23 December 2026)
 
 The owner asked for the Solutions logo to be part of the app's graphics with no edges around it, drawn and not a picture, and

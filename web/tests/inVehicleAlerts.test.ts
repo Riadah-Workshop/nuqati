@@ -36,6 +36,6 @@ test('entering a slower road or a turn: a reminder that sounds at once, heard wi
   assert.equal(list.speeding.delay_s, 10);
   assert.equal(fullList({ road_limit_change: { ...DEFAULT, mode: 'voice', delay_s: 2 } }).road_limit_change.delay_s, 2);
   assert.equal(kindText('road_limit_change', 'ar'), 'دخول شارع أقل سرعة أو منعطف');
-  assert.equal(spoken('يرجى تخفيض السرعة. السرعة في هذا الشارع {limit}.'), 'يرجى تخفيض السرعة. السرعة في هذا الشارع 80.');
+  assert.equal(spoken('دخلت شارع سرعته {limit}، خفّف السرعة.'), 'دخلت شارع سرعته 80، خفّف السرعة.');
   assert.equal(toSave(list).road_limit_change.min_speed_kmh, null);
 });

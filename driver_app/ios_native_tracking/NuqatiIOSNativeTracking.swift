@@ -1591,12 +1591,16 @@ final class NuqatiInCabAlerts: NSObject {
     }
 
     /// Entering a slower road or a turn (road_limit_change, 23 December 2026) comes with the road's limit, which takes the place
-    /// of {limit} in the words; a turn has its own words (turn_words).
+    /// of {limit} in the words; a turn has its own words (turn_words), and a sharp turn (24 December 2026: its limit is
+    /// sharp_turn_max_kmh or less) has sharp_turn_words.
     func moment(policy: [String: Any], language: String, kind: String, limitKmh: Int? = nil, turn: Bool = false) {
         let base = kind.replacingOccurrences(of: "excessive_", with: "")
         guard var one = NuqatiInCabAlerts.settings(policy, base) else { return }
         if let limit = limitKmh {
-            let from = (turn ? one["turn_words"] as? [String: Any] : nil) ?? one["words"] as? [String: Any] ?? [:]
+            let sharpMax = (one["sharp_turn_max_kmh"] as? NSNumber)?.intValue
+            let sharp = turn && sharpMax != nil && limit <= sharpMax!
+            let from = (sharp ? one["sharp_turn_words"] as? [String: Any] : nil)
+                ?? (turn ? one["turn_words"] as? [String: Any] : nil) ?? one["words"] as? [String: Any] ?? [:]
             one["words"] = from.mapValues { ($0 as? String ?? "").replacingOccurrences(of: "{limit}", with: String(limit)) }
         }
         pending[kind]?.cancel()

@@ -22,7 +22,11 @@ policy (features/driving_policy.py, key `in_cab_alerts`) and sounds the alert it
 than the one he was on (110 to 80), or a turn (60, 40), still faster than the new limit, and hears "Please slow down. The speed
 limit on this road is 80." or "Turn. Please slow down to 60." The phone puts the number in place of {limit}. It sounds at once
 (delay 0 unless changed), once per road entered, and needs the company's "Speeding by road limit" on Trial or On, which is what
-puts the roads' limits on the phone."""
+puts the roads' limits on the phone.
+
+The Arabic words are the owner's own (24 December 2026, spoken): "دخلت شارع 80، خفّف السرعة", "أمامك منعطف، هدّئ السرعة إلى 60" and,
+for a sharp turn, "أمامك منعطف خطير، هدّئ السرعة إلى 40". A sharp turn is a turn whose limit is SHARP_TURN_MAX_KMH or less (the
+loops, 40); the phone chooses `sharp_turn_words` for it. A phone with an older app does not know them and says the turn's words."""
 
 KINDS = ('speeding', 'excessive_speeding', 'road_speeding', 'road_limit_change', 'phone_use', 'harsh_braking', 'harsh_acceleration', 'harsh_cornering')
 LASTING = ('speeding', 'excessive_speeding', 'road_speeding', 'phone_use')   # these last; the others are a moment
@@ -39,7 +43,7 @@ WORDS = {
     'excessive_speeding': ('Do not speed. Slow down now.', 'لا تسرع. خفّف السرعة الآن.', 'تیز رفتاری نہ کریں۔ ابھی رفتار کم کریں۔'),
     'road_speeding': ('You have exceeded the speed limit of this road.', 'لقد تجاوزت السرعة المحددة لهذا الطريق.',
                       'آپ نے اس سڑک کی رفتار کی حد سے تجاوز کیا ہے۔'),
-    'road_limit_change': ('Please slow down. The speed limit on this road is {limit}.', 'يرجى تخفيض السرعة. السرعة في هذا الشارع {limit}.',
+    'road_limit_change': ('Please slow down. The speed limit on this road is {limit}.', 'دخلت شارع سرعته {limit}، خفّف السرعة.',
                           'براہ کرم رفتار کم کریں۔ اس سڑک پر رفتار کی حد {limit} ہے۔'),
     'phone_use': ('Do not use the phone while driving.', 'لا تستخدم الجوال أثناء القيادة.', 'گاڑی چلاتے ہوئے فون استعمال نہ کریں۔'),
     'harsh_braking': ('Avoid sudden braking. Keep a safe distance.', 'تجنّب الفرملة المفاجئة وحافظ على مسافة آمنة.',
@@ -48,8 +52,12 @@ WORDS = {
     'harsh_cornering': ('Slow down at turns.', 'خفّف السرعة عند المنعطفات.', 'موڑ پر رفتار کم کریں۔'),
 }
 # Entering a turn (a ramp or a loop of a yellow road), instead of the road's sentence; the same keys as the phone's words.
-TURN_WORDS = {'en': 'Turn. Please slow down to {limit}.', 'ar': 'منعطف. يرجى تخفيض السرعة إلى {limit}.',
+TURN_WORDS = {'en': 'Turn. Please slow down to {limit}.', 'ar': 'أمامك منعطف، هدّئ السرعة إلى {limit}.',
               'ur': 'موڑ ہے۔ براہ کرم رفتار {limit} تک کم کریں۔', 'ur_spoken': 'मोड़ है। बराहे करम रफ़्तार {limit} तक कम करें।'}
+# A sharp turn (24 December 2026): a turn whose limit is this or less, which are the loops (40). The phone compares the limit itself.
+SHARP_TURN_MAX_KMH = 40
+SHARP_TURN_WORDS = {'en': 'Sharp turn. Please slow down to {limit}.', 'ar': 'أمامك منعطف خطير، هدّئ السرعة إلى {limit}.',
+                    'ur': 'خطرناک موڑ ہے۔ براہ کرم رفتار {limit} تک کم کریں۔', 'ur_spoken': 'ख़तरनाक मोड़ है। बराहे करम रफ़्तार {limit} तक कम करें।'}
 
 
 def default_for(kind: str) -> dict:
@@ -144,4 +152,6 @@ def for_phone(found: dict) -> dict:
         out[kind] = {**one, 'lasting': kind in LASTING, 'words': {**dict(zip(('en', 'ar', 'ur'), WORDS[kind])), 'ur_spoken': URDU_SPOKEN[kind]}}
         if kind == 'road_limit_change':
             out[kind]['turn_words'] = dict(TURN_WORDS)
+            out[kind]['sharp_turn_words'] = dict(SHARP_TURN_WORDS)
+            out[kind]['sharp_turn_max_kmh'] = SHARP_TURN_MAX_KMH
     return out
