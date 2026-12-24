@@ -5,6 +5,17 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Removed: the Low Power Mode notice on iPhone (24 December 2026)
+
+The owner: "It turned out that Low Power Mode does not affect the trips, so I want it removed from the app, the notice entirely."
+
+- **iPhone:** no orange banner, no prompt (it came back every ten minutes) and no notification from the recorder when Low Power
+  Mode is on. `refreshPowerSave` never reports it on an iPhone; the recorder no longer listens for the change.
+- **Android is unchanged:** the Battery Saver banner and its one-time dialog stay (Battery Saver was not what the owner tested).
+- The support pages no longer tell drivers to switch Low Power Mode off.
+- Needs a new app release. Not measured: whether messages and uploads arrive later on an iPhone with Low Power Mode on.
+- Tests: `test_driver_ios_fixes_contract.py`, `test_driver_android_matches_ios_contract.py`, `test_ios_foreground_notifications_contract.py`.
+
 ### Added: the Al-Riadah Solutions emblem is drawn into the driver app (23 December 2026)
 
 The owner asked for the Solutions logo to be part of the app's graphics with no edges around it, drawn and not a picture, and
