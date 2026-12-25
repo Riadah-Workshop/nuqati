@@ -5,6 +5,18 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: where to download the driver app, on the sign-in page and the support pages (24 December 2026)
+
+The owner: "Add the Apple iOS application as a scan (QR) and a link to download Nuqati, and a link for Google Play too."
+
+- **Dashboard sign-in page:** a "Driver app" block under the legal links: a QR code that opens Nuqati Driver on the App Store, the
+  App Store link, and a Google Play line (`web/src/AppDownload.tsx`, `appStores.ts`).
+- **Google Play says "Coming soon"**, not a link: the app is still in the closed test and has no public page (a link would open
+  "not found"). When Google grants production access, put the address in `PLAY_STORE_URL` in `web/src/appStores.ts`.
+- **Support pages** (`/support/`): a "Get the app" section with the App Store link.
+- Plain links, no store badge artwork (standing decision). Checked in headless Chrome at phone width, Arabic and English.
+- Tests: `web/tests/appStores.test.ts`.
+
 ### Changed: the road-entry reminder speaks the owner's own Arabic words, and a sharp turn has its own sentence (24 December 2026)
 
 The owner, by voice: "دخلت شارع 80 خفف السرعة. أمامك منعطف خطير هدئ السرعة إلى 40. أمامك منعطف هدئ السرعة إلى 60. Add them to the

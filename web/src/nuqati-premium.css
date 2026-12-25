@@ -366,6 +366,14 @@ body {background:var(--nq-bg);color:var(--nq-text);}
 .login-card input:focus {border-color:#b3e678;box-shadow:0 0 0 3px #a5d84c26;outline:0}
 .login-card .primary {min-height:45px}
 .login-card a {color:#c8f18e}
+/* "Driver app" on the sign-in page: the App Store QR code and a link for each store (AppDownload.tsx). */
+.login-card .nq-app-download {display:flex;align-items:center;gap:14px;padding:12px;border:1px solid #41616d;border-radius:16px;background:#0f2233}
+.login-card .nq-app-download-qr {flex:none;display:block;width:104px;height:104px;padding:6px;border-radius:10px;background:#fff}
+.login-card .nq-app-download-qr svg {display:block;width:100%;height:100%}
+.login-card .nq-app-download-text {display:grid;gap:4px;min-width:0;text-align:start;font-size:13.5px;color:#b4cbd7}
+.login-card .nq-app-download-text strong {color:#f0faff;font-size:15px}
+.login-card .nq-app-download-text a {font-weight:700}
+.login-card .nq-app-download-soon {color:#8fa6b3}
 
 /* Long forms, narrow laptops, touch and RTL/LTR consistency. */
 @media (max-width:1200px) {
