@@ -366,14 +366,17 @@ body {background:var(--nq-bg);color:var(--nq-text);}
 .login-card input:focus {border-color:#b3e678;box-shadow:0 0 0 3px #a5d84c26;outline:0}
 .login-card .primary {min-height:45px}
 .login-card a {color:#c8f18e}
-/* "Driver app" on the sign-in page: the App Store QR code and a link for each store (AppDownload.tsx). */
-.login-card .nq-app-download {display:flex;align-items:center;gap:14px;padding:12px;border:1px solid #41616d;border-radius:16px;background:#0f2233}
-.login-card .nq-app-download-qr {flex:none;display:block;width:104px;height:104px;padding:6px;border-radius:10px;background:#fff}
-.login-card .nq-app-download-qr svg {display:block;width:100%;height:100%}
-.login-card .nq-app-download-text {display:grid;gap:4px;min-width:0;text-align:start;font-size:13.5px;color:#b4cbd7}
-.login-card .nq-app-download-text strong {color:#f0faff;font-size:15px}
-.login-card .nq-app-download-text a {font-weight:700}
-.login-card .nq-app-download-soon {color:#8fa6b3}
+/* "Driver app" on the sign-in page: Apple's App Store badge beside a short title, and a quiet line under them (AppDownload.tsx). */
+.login-card .nq-app-download {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;padding:16px 18px;border:1px solid rgba(169,220,80,.22);border-radius:18px;background:linear-gradient(135deg,#12283a 0%,#0c1b29 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.login-card .nq-app-download-text {display:grid;gap:3px;min-width:0;text-align:start;font-size:13.5px;color:#b4cbd7}
+.login-card .nq-app-download-text strong {color:#f0faff;font-size:16px}
+.login-card .nq-app-download-badge {flex:none;display:block;border-radius:8px;line-height:0;transition:transform .15s ease,filter .15s ease}
+.login-card .nq-app-download-badge img {display:block;width:132px;height:44px}
+.login-card .nq-app-download-badge:hover {transform:translateY(-1px);filter:brightness(1.12)}
+.login-card .nq-app-download-badge:focus-visible {outline:2px solid #a9dc50;outline-offset:3px}
+.login-card .nq-app-download-more {flex-basis:100%;padding-top:10px;border-top:1px solid rgba(255,255,255,.07);text-align:start;font-size:12.5px;font-weight:700}
+.login-card .nq-app-download-soon {color:#8fa6b3;font-weight:400}
+@media (prefers-reduced-motion:reduce){.login-card .nq-app-download-badge {transition:none}}
 
 /* Long forms, narrow laptops, touch and RTL/LTR consistency. */
 @media (max-width:1200px) {

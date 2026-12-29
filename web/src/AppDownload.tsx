@@ -1,19 +1,22 @@
-import QrCode from './QrCode';
-import { qrTarget, storeLinks } from './appStores';
+import badge from './app-store-badge.svg';
+import { storeLinks } from './appStores';
 
-/** "Driver app" on the sign-in page: a QR code that opens Nuqati Driver on the App Store, and a link for each store. Plain links:
- *  the stores' badge artwork is not drawn (standing decision). */
+/** "Driver app" on the sign-in page: Apple's "Download on the App Store" badge, which opens Nuqati Driver on the App Store, and a
+ *  quiet line for a store that has no address yet. The badge is Apple's own artwork (app-store-badge.svg), unchanged: Apple's rules
+ *  ask for it as supplied, at least 40px high, with clear space around it. */
 export default function AppDownload({ lang }: { lang: string }) {
   const en = lang === 'en';
-  const qr = qrTarget();
+  const links = storeLinks(lang);
+  const apple = links.find(link => link.store === 'apple' && link.href);
+  const others = links.filter(link => link !== apple);
   return <div className="nq-app-download" role="group" aria-label={en ? 'Driver app' : 'تطبيق السائق'}>
-    {qr && <a className="nq-app-download-qr" href={qr} target="_blank" rel="noopener noreferrer"><QrCode text={qr} label={en ? 'QR code: Nuqati Driver on the App Store' : 'رمز QR: نقاطي للسائق في App Store'} /></a>}
     <div className="nq-app-download-text">
       <strong>{en ? 'Driver app' : 'تطبيق السائق'}</strong>
-      <span>{en ? 'Scan with the iPhone camera, or open a link:' : 'امسح الرمز بكاميرا الآيفون، أو افتح الرابط:'}</span>
-      {storeLinks(lang).map(link => link.href
-        ? <a key={link.store} href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
-        : <span key={link.store} className="nq-app-download-soon">{link.label} · {link.note}</span>)}
+      <span>{en ? 'Nuqati Driver for iPhone' : 'نقاطي للسائق على الآيفون'}</span>
     </div>
+    {apple && <a className="nq-app-download-badge" href={apple.href!} target="_blank" rel="noopener noreferrer"><img src={badge} width="132" height="44" alt={en ? 'Download Nuqati Driver on the App Store' : 'حمّل نقاطي للسائق من App Store'} /></a>}
+    {others.map(link => link.href
+      ? <a key={link.store} className="nq-app-download-more" href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
+      : <span key={link.store} className="nq-app-download-more nq-app-download-soon">{link.label} · {link.note}</span>)}
   </div>;
 }
