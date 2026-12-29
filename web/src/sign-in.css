@@ -1,0 +1,51 @@
+/* Sign-in page (29 December 2026): the Al-Riadah Solutions emblem is part of the background instead of a picture in a box.
+   The watermark is on every .login-screen page (sign-in, two-step, invite, reset); the rest is the sign-in form only.
+   The emblem is a mask, so its colour is set here; solutions-emblem-tone.svg holds the light parts of ops/brand/solutions-emblem.svg. */
+.login-screen{position:relative;isolation:isolate;overflow:hidden;grid-template-columns:minmax(0,1fr);align-content:center;gap:18px;
+  background:radial-gradient(ellipse 60% 55% at 50% 38%,#1c3a3d 0%,transparent 70%),linear-gradient(160deg,#0a1420,#0d1a28 60%,#0a131d)}
+.login-screen::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;height:min(90vh,58vw);
+  width:min(1500px,150vw);transform:translate(-50%,-52%);
+  background:#a8d941;opacity:.075;pointer-events:none;
+  -webkit-mask:url(./solutions-emblem-tone.svg) center/contain no-repeat;mask:url(./solutions-emblem-tone.svg) center/contain no-repeat}
+/* The stock logo picture is no longer shown on these pages; a logo uploaded under Branding still is. */
+.login-card img[src="/solutions-logo.png"]{display:none}
+.login-screen .login-card{background:rgba(20,32,44,.72);border:1px solid rgba(160,200,215,.16);border-radius:22px;
+  -webkit-backdrop-filter:blur(14px) saturate(1.15);backdrop-filter:blur(14px) saturate(1.15);
+  box-shadow:0 24px 70px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06)}
+
+.login-screen .nq-signin{width:min(420px,100%);gap:18px;padding:clamp(24px,4vw,36px)}
+.nq-signin-head{display:grid;justify-items:center;gap:6px;margin-bottom:4px;text-align:center}
+.nq-signin-head img{width:120px;max-height:70px;object-fit:contain;margin-bottom:6px}
+.nq-signin-head h1{margin:0;font-size:clamp(30px,5vw,38px);line-height:1.15;letter-spacing:0}
+.nq-signin-head p{margin:0;font-size:14.5px;color:#9fb6c3}
+.nq-signin label{font-size:13.5px}
+.nq-signin input:not([type=checkbox]){box-sizing:border-box;width:100%;min-width:0;min-height:48px;font-size:16px;text-align:start}
+.nq-signin input[dir=ltr]{text-align:left}
+[dir=rtl] .nq-signin input[dir=ltr]{text-align:right}
+.nq-signin-field{display:grid;gap:8px}
+.nq-signin-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.login-screen .nq-signin .nq-signin-link{width:auto;min-height:0;padding:2px 0;border:0;border-radius:4px;background:none;box-shadow:none;
+  color:#c8f18e;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transform:none}
+.login-screen .nq-signin .nq-signin-link:hover{text-decoration:underline;background:none;box-shadow:none;transform:none}
+.nq-signin .nq-password-field .nq-password-eye{width:auto;min-height:0;background:transparent;border:0;box-shadow:none}
+.nq-signin .nq-keep-signed-in{align-items:flex-start;font-weight:600}
+.nq-signin .nq-keep-signed-in input{accent-color:#a8d941}
+.nq-signin .nq-keep-signed-in small{text-align:start;font-size:12px;line-height:1.5}
+.login-screen .nq-signin .primary{min-height:50px;font-size:16px;border-radius:12px}
+.nq-signin .notice{border-radius:10px}
+.nq-signin-divider{height:1px;margin:4px 0;background:linear-gradient(90deg,transparent,rgba(160,200,215,.22),transparent)}
+.login-screen .nq-signin .nq-app-download{padding:12px 14px;border-radius:14px;background:rgba(10,20,30,.45);border-color:rgba(160,200,215,.14)}
+
+.login-screen .nq-signin-lang{position:absolute;top:18px;inset-inline-end:18px;display:inline-flex;align-items:center;gap:7px;width:auto;min-height:36px;
+  padding:6px 14px;border-radius:999px;border:1px solid rgba(160,200,215,.22);background:rgba(20,32,44,.6);color:#d7e6ef;
+  font:inherit;font-size:13px;font-weight:600;cursor:pointer;box-shadow:none}
+.login-screen .nq-signin-lang:hover{border-color:#a8d941;color:#fff}
+.nq-signin-foot{display:grid;justify-items:center;gap:6px;text-align:center;color:#8fa6b3;font-size:12.5px}
+.nq-signin-foot small{color:inherit}
+.nq-signin-foot a{color:#b9d98a}
+@media (max-width:520px){.login-screen::before{width:190vw;height:80vw;transform:translate(-50%,-50%)}.login-screen .nq-signin-lang{top:10px;inset-inline-end:10px}.login-screen{padding-top:58px}}
+.login-screen .nq-signin{grid-template-columns:minmax(0,1fr)}
+.nq-signin-row{flex-wrap:wrap}
+.nq-signin .nuqati-account-recovery{min-width:0;border-color:rgba(160,200,215,.2);background:rgba(10,20,30,.35)}
+.nq-signin .notice:empty{display:none}
+.nq-signin .nuqati-account-recovery .primary{box-sizing:border-box;width:100%}
