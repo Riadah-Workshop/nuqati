@@ -21,7 +21,7 @@ export function storeLinks(lang: string, appStore: string = APP_STORE_URL, playS
   ];
 }
 
-/** The address the QR code holds: the App Store page (the camera of an iPhone opens it directly). */
+/** The App Store page as a QR code address (the camera of an iPhone opens it directly). The sign-in page no longer shows the code. */
 export function qrTarget(appStore: string = APP_STORE_URL): string | null {
   return /^https:\/\/apps\.apple\.com\//.test(appStore) ? appStore : null;
 }
