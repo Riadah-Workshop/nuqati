@@ -65,6 +65,8 @@ record, and what was it before".
 - **Documents and cleaning:** `fleet_documents` (a vehicle's inspection, insurance and registration; a driver's licence and Iqama:
   the expiry day and that a photo was added, never the photo), `document_admin_reminders` (the day a company's managers were
   e-mailed their document reminders), `in_vehicle_alerts` (buzzer and voice settings per event), `truck_ban_rules`, `truck_ban_opt_outs`, `truck_ban_violations` (truck ban times and entries during a ban), `truck_ban_updates` (reminders and proposals from Muroor announcements), `company_class_switches` (a vehicle class's own event switches), `company_sites` (0042 only: removed by 0043, a driver has a city instead), `vehicle_cleaning`, `vehicle_cleaning_photos`
+- **Journey management:** `journeys` (a planned journey: who drives which vehicle where and when, its risk and its state),
+  `journey_approvals` (each approval or rejection of a journey, with who decided)
 - **Passenger accounts:** `passenger_attendance` (each boarding: check-in, check-out, arrived safely), `sos_alerts` (raised, acknowledged);
   the places are hidden as every coordinate is
 
