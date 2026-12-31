@@ -5,6 +5,36 @@ Notes written before this file existed are in [`docs/history/`](docs/history/REA
 
 ## [Unreleased]
 
+### Added: journey management, step 1: request, risk assessment and approval (31 December 2026)
+
+The owner: "Start the development, and do not forget the risk assessment and the approvals, like the MiX system."
+
+- **New dashboard page "Journeys"** (Safety group, after Driving Hours; custom roles get it as a page of its own). Off for every
+  company until its company admin switches it on in the page's Rules.
+- **Request:** a manager plans a journey: vehicle, driver, from, to, departure and arrival, road, weather, load, passengers, mobile
+  coverage, purpose. "Check the risk" shows what the journey would get before it is asked for.
+- **Checks before it can be asked for:** never allowed: a driver who is inactive or a passenger, a vehicle that is not Active, a
+  driver or a vehicle with another open journey at that time. Chosen per company (block, warn or off): expired documents (block),
+  overdue service (warn), longer than the class's daily driving limit (warn). A driver who is not the one linked to the vehicle is
+  always a warning.
+- **Risk assessment:** 16 factors in three groups (driver, journey, vehicle and load), each with points the company can change or
+  switch off: low safety score (last 28 days), documents expiring soon, long and very long drive (the company's driving-hours
+  values for the vehicle class), night and the small hours, unpaved and off-road, no coverage, bad weather, alone in a remote
+  area, truck or bus, hazardous or oversize load, passengers. The total gives the level: low, medium (20) or high (45).
+- **Approval by level:** each level has a route: approved automatically, one manager, the company admin, or a manager and then the
+  company admin. A new company starts with low automatic, medium one manager, high two steps. Nobody approves his own request
+  (the company can allow it) and the two steps are two people. A rejection and a cancellation need a written reason.
+- **States:** waiting for approval, approved, rejected, cancelled, in progress, completed. In this step a manager starts and
+  completes the journey; starting and closing it from the vehicle's tracker, late alerts and escalation are the next step.
+- The assessment is kept with the journey as it was when asked for; changing the rules later does not change it. Nothing here
+  changes a driver's score.
+- Server: `backend/app/journey_logic.py`, `backend/app/features/journeys.py` (`/api/v1/fleet/journeys...`). Dashboard:
+  `web/src/Journeys.tsx`, `journeysUi.ts`, `journeys.css`.
+- Database (revision 0049): `journeys`, `journey_approvals`; both are in the change log. Settings in `app_settings`
+  (`journeys:<company>`). Every request, decision, cancellation, start and completion is in the security audit.
+- Tests: `backend/test_journey_logic.py`, `backend/test_journeys_postgres.py` (live, in the CI list), `web/tests/journeys.test.ts`.
+- Not in this step: asking from the driver's app, notifications to approvers, route corridor and check-ins, the tracker link.
+
 ### Added: where to download the driver app, on the sign-in page and the support pages (24 December 2026)
 
 The owner: "Add the Apple iOS application as a scan (QR) and a link to download Nuqati, and a link for Google Play too."

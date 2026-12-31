@@ -17,7 +17,7 @@ NAV = NAV[:NAV.index("] as const;")]
 TOPBAR = APP[APP.index('<header className="topbar">'):]
 TOPBAR = TOPBAR[:TOPBAR.index("</header>")]
 PAGES = ["overview", "admin", "companies", "users", "roles", "vehicles", "drivers", "passengers", "handover", "assignment-board", "messages", "recognition", "live-tracking", "live-video", "video-gallery", "historical-tracking", "passenger-trips", "attendance", "sos-alerts",
-         "assistance", "maintenance", "mobile-diagnostics", "safety", "driving-hours", "road-speed", "configuration", "privacy-audit", "reports", "settings", "billing", "change-log", "my-account"]
+         "assistance", "maintenance", "mobile-diagnostics", "safety", "driving-hours", "journeys", "road-speed", "configuration", "privacy-audit", "reports", "settings", "billing", "change-log", "my-account"]
 
 
 def test_every_page_is_still_in_the_menu_with_its_emoji():

@@ -78,6 +78,7 @@ from .features import wallet_card_setup  # noqa: F401  (setting the card up from
 from .features import assignment_board  # noqa: F401  (the Assignment board page: drop a driver on a vehicle's line)
 from .features import google_wallet  # noqa: F401  (the driver's card in Google Wallet, and its setup)
 from .features import driving_hours  # noqa: F401  (driving hours: checks per company, the page, the app line)
+from .features import journeys  # noqa: F401  (journey management: request, risk assessment, approval)
 from .features import crash_checks  # noqa: F401  (crash detection: what the phones found, and the alert when nobody answers)
 from .features import road_speed  # noqa: F401  (speeding by the road's own limit: road data, results, reviews)
 from .features import vehicle_checks  # noqa: F401  (is the driver in the right vehicle: trips started away from it, two phones on one)

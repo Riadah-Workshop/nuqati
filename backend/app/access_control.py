@@ -21,7 +21,7 @@ RANK = {'none': 0, 'view': 1, 'manage': 2}
 # The pages a role speaks about, by the dashboard's own page ids, in menu order.
 PAGES = ('overview', 'vehicles', 'drivers', 'passengers', 'handover', 'assignment-board', 'messages', 'recognition',
          'live-tracking', 'live-video', 'video-gallery', 'historical-tracking', 'passenger-trips', 'attendance', 'sos-alerts', 'assistance', 'maintenance',
-         'mobile-diagnostics', 'safety', 'driving-hours', 'road-speed', 'configuration', 'privacy-audit', 'reports', 'users', 'change-log')
+         'mobile-diagnostics', 'safety', 'driving-hours', 'journeys', 'road-speed', 'configuration', 'privacy-audit', 'reports', 'users', 'change-log')
 
 MAX_NAME = 60
 READ_METHODS = ('GET', 'HEAD', 'OPTIONS')
@@ -66,6 +66,7 @@ RULES = (
     ('/api/v1/fleet/geofence-crossings', ('safety',), ('historical-tracking', 'reports'), False),
     ('/api/v1/fleet/geofence-visits', ('safety',), ('historical-tracking', 'reports'), False),
     ('/api/v1/fleet/driving-hours', ('driving-hours',), ('safety', 'reports'), False),
+    ('/api/v1/fleet/journeys', ('journeys',), ('reports',), False),   # journey management (31 December 2026)
     ('/api/v1/fleet/attendance', ('attendance',), (), False),
     ('/api/v1/fleet/vehicles', ('attendance',), (), False),          # the code of a bus's boarding sticker
     ('/api/v1/fleet/sos-alerts', ('sos-alerts',), (), False),

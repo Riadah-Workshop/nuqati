@@ -30,7 +30,7 @@ test('each finding reads plainly', () => {
 test('the page is in the menu and the choice is on Configuration', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /\{id:'road-speed',emoji:'🛣️',label:lang==='en'\?'Road Speed':'سرعة الطرق'/);
-  assert.match(app, /\['safety','driving-hours','road-speed','configuration','privacy-audit','recognition'\]/);
+  assert.match(app, /\['safety','driving-hours','journeys','road-speed','configuration','privacy-audit','recognition'\]/);
   // the Off / Trial / On control moved to the Road Speed page (December 2026); Configuration links there and never sends it
   assert.doesNotMatch(app, /data-road-speed/);
   assert.match(app, /const \{road_speed:_roadSpeed,\.\.\.settings\}=phase4Settings;/);
